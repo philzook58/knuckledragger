@@ -145,9 +145,10 @@ def exists_is_glb_of_bdd_below(l):
     A = l.fix()
     l.intro()
     l.intro()
-    l.have(bdd_above(-A), by=[bdd_above_neg(A)])
-    l.have(Exists(x, (-A)[x]), by=[])
-    h = l.have(Exists(u, is_lub(-A, u)), by=[exists_is_lub_of_bdd_above(-A)])
+    reflected = -A
+    bounded = l.have(bdd_above(reflected), by=[bdd_above_neg(A)])
+    nonempty = l.have(Exists(x, reflected[x]), by=[])
+    h = l.specialize(exists_is_lub_of_bdd_above, reflected, nonempty, bounded)
     lub, _ = l.obtain(h)
     l.exists(-lub)
     l.auto(by=[is_glb_of_is_lub_neg(A, -lub)])
