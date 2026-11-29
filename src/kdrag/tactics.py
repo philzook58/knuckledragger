@@ -1677,29 +1677,27 @@ class ProofState:
                 f"Rewrite tactic failed to apply lemma {rulethm} to target {target}"
             )
         else:
-            self.pop_goal()
             lhs1, subst = t_subst
             rhs1 = smt.substitute(rhs, *[(v, t) for v, t in subst.items()])
             rewritten: smt.BoolRef = smt.substitute(target, (lhs1, rhs1))
+            lemmas = []
             if isinstance(rulethm, smt.QuantifierRef) and rulethm.is_forall():
-                self.add_lemma(kd.kernel.specialize([subst[v] for v in vs], rulethm))
+                lemmas.append(kd.kernel.specialize([subst[v] for v in vs], rulethm))
             if isinstance(rule, kd.kernel.Proof):
-                self.add_lemma(rule)
+                lemmas.append(rule)
             if isinstance(rule, (int, smt.BoolRef)) and not target.eq(rewritten):
                 # Z3 proves the congruence here. Later tactics can erase either
                 # formula, so keep both visible for matching during reconstruction.
                 equality = smt.Eq(rhs1, lhs1) if rev else smt.Eq(lhs1, rhs1)
-                try:
-                    self.add_lemma(
-                        kd.kernel.prove(
-                            smt.Implies(equality, smt.Eq(target, rewritten)),
-                            solver=smt.Z3Solver,
-                            timeout=25,
-                        )
+                lemmas.append(
+                    kd.kernel.prove(
+                        smt.Implies(equality, smt.Eq(target, rewritten)),
+                        solver=smt.Z3Solver,
                     )
-                except (kd.kernel.SolverFailure, TimeoutError):
-                    # Reconstruction can still use the original rewrite rule.
-                    pass
+                )
+            self.pop_goal()
+            for lemma in lemmas:
+                self.add_lemma(lemma)
             if at is None:
                 self.push_goals(goalctx._replace(goal=rewritten))
             else:
