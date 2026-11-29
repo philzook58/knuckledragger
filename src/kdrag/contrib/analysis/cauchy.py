@@ -4,7 +4,7 @@ from kdrag import Theorem, prove
 from kdrag.smt import Eq, Exists, ForAll, If, IntVal, RealVal
 import kdrag.theories.real as real
 import kdrag.theories.real.rseq as seq
-from kdrag.theories.real.rseq import F, a, has_lim, is_cauchy, n, x
+from kdrag.theories.real.rseq import F, N, a, eps, has_lim, is_cauchy, k, m, n, x
 
 from .subsequence import (
     bolzano_weierstrass,
@@ -30,6 +30,23 @@ def is_cauchy_of_has_lim(l):
     l.specialize(close, i, keep=True)
     l.specialize(close, j)
     l.auto(by=[real.abs_triangle(a[i], a[j], x), real.abs_neg(a[j] - x)])
+
+
+@Theorem(
+    ForAll(
+        [a, eps],
+        is_cauchy(a),
+        eps > 0,
+        Exists(N, ForAll([m, k], m > N, k > N, real.abs(a[m] - a[k]) < eps)),
+    )
+)
+def exists_cauchy_cutoff(l):
+    """Expose the cutoff and its tail estimate from a Cauchy sequence."""
+    _, eps = l.fixes()
+    l.unfold(is_cauchy)
+    cauchy, positive = l.intros()
+    l.specialize(cauchy, eps, positive)
+    l.assumption()
 
 
 @Theorem(ForAll(a, is_cauchy(a), is_bounded_nonneg(a)))

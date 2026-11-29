@@ -114,6 +114,28 @@ def uniform_cauchy_on_of_has_uniform_lim_on(l):
 
 
 @Theorem(
+    ForAll(
+        [F, A, eps],
+        uniform_cauchy_on(F, A),
+        eps > 0,
+        Exists(
+            N,
+            ForAll(
+                [n, m], n > N, m > N, ForAll(x, A[x], real.abs(F[n][x] - F[m][x]) < eps)
+            ),
+        ),
+    )
+)
+def exists_uniform_cauchy_cutoff(l):
+    """Expose the common cutoff for a uniformly Cauchy family."""
+    _, _, eps = l.fixes()
+    l.unfold(uniform_cauchy_on)
+    cauchy, positive = l.intros()
+    l.specialize(cauchy, eps, positive)
+    l.assumption()
+
+
+@Theorem(
     ForAll([F, A], Eq(uniform_cauchy_on(F, A), Exists(f, has_uniform_lim_on(F, f, A))))
 )
 def uniform_cauchy_on_iff_exists_has_uniform_lim_on(l):

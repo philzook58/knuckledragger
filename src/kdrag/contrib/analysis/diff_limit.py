@@ -17,10 +17,11 @@ from kdrag.smt import (
 import kdrag.theories.real as real
 from kdrag.theories.real import rseq
 
-from .cauchy import is_cauchy_of_has_lim
+from .cauchy import exists_cauchy_cutoff, is_cauchy_of_has_lim
 from .cont import cont_on, cont_within_at_sub
 from .deriv import has_deriv_at, has_deriv_at_iff_remainder, has_deriv_at_sub
 from .funseq import (
+    exists_uniform_cauchy_cutoff,
     exists_uniform_lim_cutoff,
     has_pointwise_lim_on,
     has_pointwise_lim_on_of_has_uniform_lim_on,
@@ -375,6 +376,101 @@ def differentiable_limit_theorem(l):
 
 @Theorem(
     ForAll(
+        [f, g, df, dg, lo, hi, bound, p, q],
+        cont_on(f, real.icc(lo, hi)),
+        cont_on(g, real.icc(lo, hi)),
+        _derivatives(f, df, lo, hi),
+        _derivatives(g, dg, lo, hi),
+        ForAll(x, lo < x, x < hi, real.abs(df[x] - dg[x]) <= bound),
+        real.icc(lo, hi)[p],
+        real.icc(lo, hi)[q],
+        real.abs(f[q] - g[q]) <= real.abs(f[p] - g[p]) + bound * real.abs(q - p),
+    )
+)
+def _abs_sub_le_of_abs_deriv_sub_le(l):
+    """Control the difference of two functions from its value at one point."""
+    f, g, df, dg, lo, hi, bound, p, q = l.fixes()
+    l.intros()
+    l.auto(
+        by=[
+            _abs_increment_sub_le(f, g, df, dg, lo, hi, bound, p, q),
+            real.abs_triangle(f[q] - g[q], 0, f[p] - g[p]),
+        ]
+    )
+
+
+@Theorem(
+    ForAll(
+        [F, D, lo, hi, c],
+        _approximants(F, D, lo, hi),
+        uniform_cauchy_on(D, real.icc(lo, hi)),
+        real.icc(lo, hi)[c],
+        rseq.is_cauchy(Lambda(n, F[n][c])),
+        uniform_cauchy_on(F, real.icc(lo, hi)),
+    )
+)
+def uniform_cauchy_on_of_derivatives_and_point(l):
+    """A Cauchy anchor and uniformly Cauchy derivatives control the whole interval."""
+    F, D, lo, hi, c = l.fixes()
+    approximants, derivatives, _, anchor = l.intros()
+    domain = real.icc(lo, hi)
+    values = Lambda(n, F[n][c])
+    l.unfold(uniform_cauchy_on)
+    eps = l.fix()
+    l.intro()
+    width = hi - lo + 1
+    slope = eps / (2 * width)
+    l.have(width > 0, by=[real.icc.defn(lo, hi)])
+    half_positive = l.have(eps / 2 > 0, by=[])
+    slope_positive = l.have(slope > 0, by=[])
+
+    anchor_cutoff, anchor_tail = l.obtain(
+        l.specialize(exists_cauchy_cutoff, values, eps / 2, anchor, half_positive)
+    )
+    deriv_cutoff, deriv_tail = l.obtain(
+        l.specialize(
+            exists_uniform_cauchy_cutoff, D, domain, slope, derivatives, slope_positive
+        )
+    )
+    cutoff = If(anchor_cutoff >= deriv_cutoff, anchor_cutoff, deriv_cutoff)
+    l.exists(If(cutoff >= 0, cutoff, IntVal(0)))
+    i, j = l.fixes()
+    l.intros()
+    l.specialize(approximants, i, l.have(i >= 0, by=[]), keep=True)
+    l.specialize(approximants, j, l.have(j >= 0, by=[]))
+    l.specialize(anchor_tail, i, j)
+    near = l.specialize(
+        deriv_tail,
+        i,
+        j,
+        l.have(i > deriv_cutoff, by=[]),
+        l.have(j > deriv_cutoff, by=[]),
+    )
+
+    # The mean-value estimate only needs the derivative bound in the interior.
+    l.have(ForAll(x, lo < x, x < hi, real.abs(D[i][x] - D[j][x]) <= slope))
+    point = l.fix()
+    l.intros()
+    member = l.have(domain[point], by=[real.icc.defn(lo, hi)])
+    l.specialize(near, point, member)
+    l.auto()
+
+    point = l.fix()
+    l.intro()
+    dist = real.abs(point - c)
+    l.have(dist <= width, by=[real.icc.defn(lo, hi), real.abs.defn(point - c)])
+    l.have(slope * dist <= eps / 2, by=[])
+    l.auto(
+        by=[
+            _abs_sub_le_of_abs_deriv_sub_le(
+                F[i], F[j], D[i], D[j], lo, hi, slope, c, point
+            )
+        ]
+    )
+
+
+@Theorem(
+    ForAll(
         [F, D, g, lo, hi, c, a],
         _approximants(F, D, lo, hi),
         has_uniform_lim_on(D, g, real.icc(lo, hi)),
@@ -386,68 +482,17 @@ def differentiable_limit_theorem(l):
 def exists_uniform_lim_of_derivatives_and_point(l):
     """Abbott 6.3.2. Uniform derivative convergence and one point give a uniform limit."""
     F, D, g, lo, hi, c, value = l.fixes()
-    approximants, uniform, anchor_member, anchor_limit = l.intros()
+    l.intros()
     domain = real.icc(lo, hi)
     values = Lambda(n, F[n][c])
-    l.rw(uniform_cauchy_on_iff_exists_has_uniform_lim_on(F, domain), rev=True)
-    l.unfold(uniform_cauchy_on)
-    eps = l.fix()
-    l.intro()
-    width = hi - lo + 1
-    slope = eps / (2 * width)
-    l.have(width > 0, by=[real.icc.defn(lo, hi)])
-
-    # Take a common cutoff for the derivatives and for the values at c.
-    half_positive = l.have(eps / 2 > 0, by=[])
-    slope_positive = l.have(slope > 0, by=[])
-    anchor_cauchy = l.specialize(is_cauchy_of_has_lim, values, value, anchor_limit)
-    anchor_defn = rseq.is_cauchy.defn(values)
-    l.rw(anchor_defn, at=anchor_cauchy)
-    anchor_cutoff, anchor_tail = l.obtain(
-        l.specialize(anchor_defn.thm.arg(1), eps / 2, half_positive)
+    l.auto(
+        by=[
+            is_cauchy_of_has_lim(values, value),
+            uniform_cauchy_on_of_has_uniform_lim_on(D, g, domain),
+            uniform_cauchy_on_of_derivatives_and_point(F, D, lo, hi, c),
+            uniform_cauchy_on_iff_exists_has_uniform_lim_on(F, domain),
+        ]
     )
-    deriv_cauchy = l.specialize(
-        uniform_cauchy_on_of_has_uniform_lim_on, D, g, domain, uniform
-    )
-    deriv_defn = uniform_cauchy_on.defn(D, domain)
-    l.rw(deriv_defn, at=deriv_cauchy)
-    deriv_cutoff, deriv_tail = l.obtain(
-        l.specialize(deriv_defn.thm.arg(1), slope, slope_positive)
-    )
-    cutoff = If(anchor_cutoff >= deriv_cutoff, anchor_cutoff, deriv_cutoff)
-    l.exists(If(cutoff >= 0, cutoff, IntVal(0)))
-    i, j = l.fixes()
-    l.intros()
-    i_nonnegative = l.have(i >= 0, by=[])
-    j_nonnegative = l.have(j >= 0, by=[])
-    ci, di = l.andE(l.specialize(approximants, i, i_nonnegative, keep=True))
-    cj, dj = l.andE(l.specialize(approximants, j, j_nonnegative))
-    i_late = l.have(i > anchor_cutoff, by=[])
-    j_late = l.have(j > anchor_cutoff, by=[])
-    anchor_near = l.specialize(anchor_tail, i, j, i_late, j_late)
-    l.beta(at=anchor_near)
-    i_late = l.have(i > deriv_cutoff, by=[])
-    j_late = l.have(j > deriv_cutoff, by=[])
-    near = l.specialize(deriv_tail, i, j, i_late, j_late)
-
-    # The mean-value estimate only needs the derivative bound in the interior.
-    weak_bound = l.have(ForAll(x, lo < x, x < hi, real.abs(D[i][x] - D[j][x]) <= slope))
-    point = l.fix()
-    l.intros()
-    member = l.have(domain[point], by=[real.icc.defn(lo, hi)])
-    l.specialize(near, point, member)
-    l.auto()
-
-    point = l.fix()
-    member = l.intro()
-    dist = real.abs(point - c)
-    l.have(dist <= width, by=[real.icc.defn(lo, hi), real.abs.defn(point - c)])
-    l.have(slope * dist <= eps / 2, by=[])
-    increment_bound = _abs_increment_sub_le(
-        F[i], F[j], D[i], D[j], lo, hi, slope, c, point
-    )
-    l.specialize(increment_bound, ci, cj, di, dj, weak_bound, anchor_member, member)
-    l.auto(by=[real.abs_triangle(F[i][point] - F[j][point], 0, F[i][c] - F[j][c])])
 
 
 @Theorem(
