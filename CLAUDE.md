@@ -274,6 +274,9 @@ def sum_append(pf):
 - `0 <= x` in Python builds `x >= 0`. Write `RealVal(0) <= x` when a `have` must match an instantiated lemma premise syntactically.
 - For pointwise choice of a function (e.g. gauges), use `contrib.analysis._choice.axiom_of_choice` and state the premise with its binder names `x` and `y`.
 - Isolate extensional or rational identities from quantified limit hypotheses when proving derivative rules; import-order tests can reveal timeouts hidden by a standalone import.
+- To prove an equality of lambdas pointwise, don't instantiate a lemma at the Python constant used as the binder (`finsum_succ(Lambda([i], F[i, j]), n)`): extensionality picks a fresh witness, not `j`. Pass the quantified lemma, or fix `j` in a sub-lemma.
+- z3 rarely finds congruence under a `Lambda` binder: `finsum(Lambda([k], A[x][k]), p) == finsum(Lambda([k], A[i][k]), p)` from `x == i` timed out inside a larger goal. Keep the shared subterm folded (`M[x]` with `M` a named term or definition) so that congruence is first-order, or prove the step separately.
+- `rw` solves higher-order patterns only when a pattern variable is applied directly (`F[i, j]` with multi-arity `F`), not curried (`F[i][j]`). State lemmas meant for `rw` under binders with multi-arity arrays.
 
 
 ## Proof instability reports
