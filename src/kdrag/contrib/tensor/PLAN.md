@@ -136,17 +136,42 @@ congruence under the `finsum` lambda binder, which z3 doesn't find. So a derivat
      left. Occurrence control would help.
    - Unrelated: `theories/real/rset.py:150 exists_is_glb_of_bdd_below` fails under
      `smt.random_seed=9`. It is not yet reported.
-1. **ATL core, curried, in `contrib/tensor/atl.py`.**
-   - Core: gen, guard, scalar `Σ` (`finsum`), access, `zero(τ)`.
-   - Reshapes as per-sort `define`d families: transpose, flatten, split, truncr (then
-     concat, pad).
-   - Rules: transpose involution, the flatten/split duals, comprehension extraction
-     (`get_gen`), `[true]·e = e`, gen eta.
-   - Then replay the post's matmul to tiled-matmul derivation as a `Calc` chain, one rule per
-     step, and also ATL's running example (two-stage pipeline: fuse, split at 1, tile).
-   - Compare against ATL's scripts and against a one-shot endpoint check.
-   - kdrag needs that may come up: `rw` at a chosen occurrence (dual introduction rewrites a
-     variable pattern, which matches everywhere), and beta-reduction after higher-order `rw`.
+1. **ATL core: done** (`contrib/tensor/atl.py`; adds well under 0.1s on top of rseq;
+   passes on 30 seeds).
+   - Core constructs as Python helpers. Reshapes (transpose, flatten, split, truncr, concat)
+     are per-sort `define`d families. Rules: `transpose_transpose`, `split_flatten`,
+     `truncr_flatten_split`, all z3 one-liners.
+   - Comprehension extraction and `[true]·e = e` need no lemma, because z3 beta-reduces
+     and simplifies `If`.
+   - `Schedule`, the counterpart of ATL's `reschedule. rw ... done.`: each step proves a
+     local equation with z3, then lifts it through the folded context. The congruence
+     `x == y -> C[x] == C[y]` is proved for fresh constants and instantiated at the lambdas.
+   - `pipeline_fused`: ATL's running example (fuse, split off `i = 0`, drop the guard).
+   - `matmul_tiled`: Chlipala's example. Tile rows by 4, interchange `ii` and `j` behind a
+     folded transpose, tile `j` by 8.
+
+   Findings:
+   - z3 can't do congruence through lambda equalities. With `λ1 == λ2` asserted,
+     `f(λ1) == f(λ2)` comes back `unknown`; with named constants it's `unsat`. This blocks
+     plain `Calc` steps under folded context. Candidate z3 report.
+   - Alpha-equivalent lambdas are different z3 terms. `gen` and `sum_` now name binders by
+     nesting height (`_i1`, `_i2`, ...), so building the same program twice gives the same
+     term.
+   - Letting z3 instantiate a rule under a comprehension binder works but is
+     seed-dependent: it failed on seed 14. The stable form is ATL's own context lemma:
+     prove the step for a fresh `io`, then generalize.
+   - `kd.Calc` quantifies its variables in every step, so `by=` lemmas instantiated at
+     those variables are ignored. Use an open `Calc` plus `kernel.generalize`, or `Schedule`.
+   - Built-in `rw` can't run these derivations yet:
+     - `pmatch` treats any `v[t]` as a higher-order pattern, even when `t` isn't a bound
+       variable. `v[k]` against `V[4]` gives `v := Lambda(k, V[4])`, so folding with a
+       reversed definition never matches. Fix: use first-order matching unless the
+       arguments are distinct bound variables.
+     - `pmatch_rec` never descends under binders.
+     - Its worklist is last-in-first-out, so the right-hand side is tried first.
+     - Reversed rules with extra variables (dual introduction, where `n` and `k` don't
+       occur in `v`) fail with a `KeyError` instead of asking for them.
+
 2. **Reductions on the winner:** sum_axis, matmul, `matmul_assoc`, `(AB)ᵀ = BᵀAᵀ`,
    trace_mul_comm, sum of a flatten equals the double sum. Then ATL's blur, im2col and
    scatter-to-gather schedules.
