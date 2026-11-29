@@ -1686,7 +1686,8 @@ class ProofState:
             if isinstance(rule, kd.kernel.Proof):
                 self.add_lemma(rule)
             if isinstance(rule, (int, smt.BoolRef)) and not target.eq(rewritten):
-                # The equality is local, so record congruence conditional on it.
+                # Z3 proves the congruence here. Later tactics can erase either
+                # formula, so keep both visible for matching during reconstruction.
                 equality = smt.Eq(rhs1, lhs1) if rev else smt.Eq(lhs1, rhs1)
                 try:
                     self.add_lemma(
