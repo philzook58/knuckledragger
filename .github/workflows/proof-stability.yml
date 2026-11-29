@@ -4,18 +4,24 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
 
 permissions:
   contents: read
+
+concurrency:
+  group: proof-stability-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   proof-stability:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      PROOF_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: astral-sh/setup-uv@v5
         with:
@@ -37,3 +43,103 @@ jobs:
           name: proof-stability
           path: ${{ runner.temp }}/proof-stability
           if-no-files-found: ignore
+
+  proof-performance:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PROOF_REVISION: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: benchmark-base
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - name: Install base and head
+        run: |
+          uv sync --locked --no-dev
+          uv sync --project benchmark-base --locked --no-dev
+      - name: Compare imports on the same runner
+        run: |
+          .venv/bin/python tools/proof_performance.py \
+            --base-python benchmark-base/.venv/bin/python \
+            --head-python .venv/bin/python \
+            --output "$RUNNER_TEMP/proof-performance"
+      - name: Publish proof performance summary
+        if: always()
+        run: |
+          summary="$RUNNER_TEMP/proof-performance/summary.md"
+          if test -f "$summary"; then
+            cat "$summary" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: proof-performance
+          path: ${{ runner.temp }}/proof-performance
+          if-no-files-found: ignore
+
+  comment:
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+    needs: [proof-stability, proof-performance]
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: proof-stability
+          path: ${{ runner.temp }}/proof-stability
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: proof-performance
+          path: ${{ runner.temp }}/proof-performance
+      - uses: actions/github-script@v7
+        env:
+          STABILITY_RESULT: ${{ needs.proof-stability.result }}
+          PERFORMANCE_RESULT: ${{ needs.proof-performance.result }}
+        with:
+          script: |
+            const fs = require('node:fs');
+            const path = require('node:path');
+            const repo = context.repo;
+            const issue_number = context.payload.pull_request.number;
+            const sha = context.payload.pull_request.head.sha;
+            const {data: pr} = await github.rest.pulls.get({...repo, pull_number: issue_number});
+            if (pr.head.sha !== sha || pr.state !== 'open') return;
+
+            const marker = '<!-- knuckledragger-proof-performance -->';
+            const comments = await github.paginate(github.rest.issues.listComments, {...repo, issue_number});
+            const old = comments.find(c =>
+              c.user?.login === 'github-actions[bot]' && c.body?.startsWith(marker)
+            );
+            const read = name => {
+              const file = path.join(process.env.RUNNER_TEMP, name, 'comment.md');
+              return fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().slice(0, 12000) : '';
+            };
+            const stability = read('proof-stability') ||
+              (process.env.STABILITY_RESULT === 'failure' ? 'The stability job failed before generating a report.' : '');
+            const performance = read('proof-performance') ||
+              (process.env.PERFORMANCE_RESULT === 'failure' ? 'The base/head import comparison failed.' : '');
+            const sections = [stability, performance].filter(Boolean);
+            if (!old && !sections.length) return;
+
+            const run = `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${context.runId}`;
+            const findings = sections.join('\n\n') || 'No actionable changes in this run.';
+            const body = `${marker}\n## Proof performance\n\nCommit \`${sha.slice(0, 8)}\`\n\n${findings}\n\n[Job summaries and traces](${run})`;
+            if (old) {
+              await github.rest.issues.updateComment({...repo, comment_id: old.id, body});
+            } else {
+              await github.rest.issues.createComment({...repo, issue_number, body});
+            }

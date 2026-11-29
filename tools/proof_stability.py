@@ -39,9 +39,12 @@ def run_name(seed, order_seed):
     return f"seed-{seed}-order-{'sorted' if order_seed is None else order_seed}"
 
 
+def package_root():
+    return Path(importlib.util.find_spec("kdrag").origin).parent
+
+
 def import_order(order_seed):
-    spec = importlib.util.find_spec("kdrag")
-    root = Path(spec.origin).parent
+    root = package_root()
     modules = []
     # Discover files without executing package initializers and fixing their order.
     for package in ("theories", "contrib/analysis"):
@@ -71,6 +74,7 @@ def measure(seed, order_seed, output):
     z3.set_param("smt.random_seed", seed)
     z3.set_param("sat.random_seed", seed)
     order = import_order(order_seed)
+    root = package_root()
     label = run_name(seed, order_seed)
     checks = []
     check = z3.Solver.check
@@ -89,10 +93,33 @@ def measure(seed, order_seed, output):
         caller = sys._getframe(1)
         frame = caller
         stack = []
+        proof = None
+        location = None
         while frame is not None:
             module = frame.f_globals.get("__name__", "")
             if module.startswith("kdrag."):
-                stack.append(f"{module}:{frame.f_lineno}:{frame.f_code.co_qualname}")
+                name = frame.f_code.co_qualname
+                stack.append(f"{module}:{frame.f_lineno}:{name}")
+                if location is None and module.startswith(
+                    ("kdrag.theories.", "kdrag.contrib.")
+                ):
+                    filename = Path(frame.f_code.co_filename)
+                    if filename.is_relative_to(root):
+                        relpath = filename.relative_to(root)
+                        location = f"src/kdrag/{relpath.as_posix()}#L{frame.f_lineno}"
+                if (
+                    proof is None
+                    and module == "kdrag.tactics"
+                    and name == "Theorem.<locals>.res"
+                ):
+                    func = frame.f_locals["f"]
+                    filename = Path(func.__code__.co_filename)
+                    if filename.is_relative_to(root):
+                        relpath = filename.relative_to(root)
+                        proof = {
+                            "name": f"{func.__module__}.{func.__qualname__}",
+                            "location": f"src/kdrag/{relpath.as_posix()}#L{func.__code__.co_firstlineno}",
+                        }
             elif stack:
                 # Imports above the current module depend on the chosen order.
                 break
@@ -115,6 +142,8 @@ def measure(seed, order_seed, output):
             )
         row = {
             "site": stack,
+            "location": location,
+            "proof": proof,
             "goal_hash": fingerprint(formula),
             "goal": " ".join(formula.split())[:240],
             "seconds": elapsed,
@@ -170,6 +199,29 @@ def measure(seed, order_seed, output):
     return int(failure is not None or not checks)
 
 
+def source_link(label, location):
+    repo = os.getenv("GITHUB_REPOSITORY")
+    revision = os.getenv("PROOF_REVISION")
+    if repo and revision and location:
+        return f"[`{label}`](https://github.com/{repo}/blob/{revision}/{location})"
+    return f"`{label}`"
+
+
+def describe_outlier(row):
+    _, site, fastest, slowest = row
+    a, fast_run, first = fastest
+    b, slow_run, last = slowest
+    where = next(
+        (s for s in site if s.startswith(("kdrag.theories.", "kdrag.contrib."))),
+        site[0] if site else "unknown",
+    )
+    link = source_link(where, last.get("location"))
+    return (
+        f"- {link}: `{fast_run}` {a * 1000:.1f} ms ({first['resources']:,} Z3 resources)"
+        f" → `{slow_run}` {b * 1000:.1f} ms ({last['resources']:,} Z3 resources)"
+    )
+
+
 def report(runs, output):
     groups = defaultdict(lambda: defaultdict(list))
     for label, run in runs.items():
@@ -204,56 +256,83 @@ def report(runs, output):
         f"Timing outliers: {len(outliers)} (spread of at least 100 ms and maximum "
         "at least 2× the median). Timing outliers are advisory.",
     ]
-    for _, site, fastest, slowest in sorted(
-        outliers, key=lambda row: row[0], reverse=True
-    ):
-        a, fast_run, first = fastest
-        b, slow_run, last = slowest
-        where = next(
-            (s for s in site if s.startswith(("kdrag.theories.", "kdrag.contrib."))),
-            site[0] if site else "unknown",
-        )
+    outliers.sort(key=lambda row: row[0], reverse=True)
+    for row in outliers:
         lines.extend(
-            [
-                "",
-                f"- `{where}`",
-                f"  `{fast_run}` {a * 1000:.1f} ms ({first['resources']:,} Z3 resources) → "
-                f"`{slow_run}` {b * 1000:.1f} ms ({last['resources']:,} Z3 resources)",
-                f"  Goal excerpt: {last['goal']}",
-            ]
+            ["", describe_outlier(row), f"  Goal excerpt: {row[-1][-1]['goal']}"]
         )
     text = "\n".join(lines) + "\n"
     print(text)
     with (output / "summary.md").open("a", encoding="utf-8") as stream:
         stream.write(text)
+    return [describe_outlier(row) for row in outliers[:3]]
 
 
 def compare(output):
     runs = {}
-    failed = []
+    failures = []
     for seed, order_seed in VARIATIONS:
         label = run_name(seed, order_seed)
         args = [sys.executable, __file__, "--output", str(output), "--seed", str(seed)]
         if order_seed is not None:
             args += ["--order-seed", str(order_seed)]
         print(f"Running {label}", flush=True)
+        path = output / f"{label}.json"
+        path.unlink(missing_ok=True)
         result = subprocess.run(args, env={**os.environ, "PYTHONHASHSEED": "0"})
+        run = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
         if result.returncode:
-            failed.append(label)
-        else:
-            runs[label] = json.loads(
-                (output / f"{label}.json").read_text(encoding="utf-8")
+            error = run.get("failure") or {}
+            module = error.get("module")
+            unknown = next(
+                (
+                    row
+                    for row in reversed(run.get("checks", []))
+                    if row["result"] == "unknown"
+                ),
+                None,
             )
+            detail = (
+                f"- `{label}` failed importing `{module}`."
+                if module
+                else f"- `{label}` did not complete."
+            )
+            if unknown:
+                check = source_link(
+                    unknown["proof"]["name"]
+                    if unknown.get("proof")
+                    else module or "solver check",
+                    unknown.get("location"),
+                )
+                detail += (
+                    f" Last unknown check: {check} ({unknown['reason_unknown']}, "
+                    f"{unknown['seconds'] * 1000:.0f} ms)."
+                )
+            failures.append((label, detail))
+        else:
+            runs[label] = run
     (output / "summary.md").write_text(
         f"Successful runs: {len(runs)}/{len(VARIATIONS)}.\n\n"
-        + (f"Failed runs: {', '.join(failed)}.\n\n" if failed else ""),
+        + ("\n".join(detail for _, detail in failures) + "\n\n" if failures else ""),
         encoding="utf-8",
     )
-    if len(runs) >= 2:
-        report(runs, output)
-    if len(runs) != len(VARIATIONS):
-        print(f"Failed runs: {', '.join(failed)}", file=sys.stderr)
-    return int(bool(failed))
+    outliers = report(runs, output) if len(runs) >= 2 else []
+    comment = []
+    if failures:
+        comment += [
+            "**Failed stability runs**",
+            "",
+            *(detail for _, detail in failures),
+        ]
+        print(
+            f"Failed runs: {', '.join(label for label, _ in failures)}", file=sys.stderr
+        )
+    if outliers:
+        comment += ["", "**Timing outliers observed on this head**", "", *outliers]
+    (output / "comment.md").write_text(
+        "\n".join(comment).strip() + "\n", encoding="utf-8"
+    )
+    return int(bool(failures))
 
 
 def main():
