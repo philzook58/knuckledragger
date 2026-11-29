@@ -449,11 +449,12 @@ def uniform_cauchy_on_of_derivatives_and_point(l):
 
     # The mean-value estimate only needs the derivative bound in the interior.
     l.have(ForAll(x, lo < x, x < hi, real.abs(D[i][x] - D[j][x]) <= slope))
-    point = l.fix()
-    l.intros()
-    member = l.have(domain[point], by=[real.icc.defn(lo, hi)])
-    l.specialize(near, point, member)
-    l.auto()
+    with l:
+        point = l.fix()
+        l.intros()
+        member = l.have(domain[point], by=[real.icc.defn(lo, hi)])
+        l.specialize(near, point, member)
+        l.auto()
 
     point = l.fix()
     l.intro()
