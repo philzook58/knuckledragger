@@ -28,7 +28,7 @@ def test_atl_proofs_across_seeds(seed):
             "-c",
             f"""
 import kdrag.smt as smt
-import kdrag.theories.real.rseq
+import kdrag.real.rseq
 smt.set_param("smt.random_seed", {seed})
 smt.set_param("sat.random_seed", {seed})
 import kdrag.contrib.tensor.atl
