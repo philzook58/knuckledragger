@@ -66,6 +66,29 @@ def exists_uniform_lim_cutoff(l):
     l.assumption()
 
 
+@Theorem(ForAll([F, f, A], has_uniform_lim_on(F, f, A), has_pointwise_lim_on(F, f, A)))
+def has_pointwise_lim_on_of_has_uniform_lim_on(l):
+    """The common cutoff works at each point of the domain."""
+    F, f, A = l.fixes()
+    uniform = l.intro()
+    l.unfold(has_pointwise_lim_on)
+    point = l.fix()
+    member = l.intro()
+    l.unfold(rseq.has_lim)
+    l.beta()
+    eps = l.fix()
+    positive = l.intro()
+    cutoff, close = l.obtain(
+        l.specialize(exists_uniform_lim_cutoff, F, f, A, eps, uniform, positive)
+    )
+    l.exists(cutoff)
+    j = l.fix()
+    late = l.intro()
+    estimate = l.specialize(close, j, late)
+    l.specialize(estimate, point, member)
+    l.auto()
+
+
 @Theorem(ForAll([F, f, A], has_uniform_lim_on(F, f, A), uniform_cauchy_on(F, A)))
 def uniform_cauchy_on_of_has_uniform_lim_on(l):
     """Use the same cutoff for both terms, each within eps/2 of the limit."""
