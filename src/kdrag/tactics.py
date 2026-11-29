@@ -401,6 +401,27 @@ def simp(t: smt.ExprRef, by: list[kd.kernel.Proof] = [], **kwargs) -> kd.kernel.
     return prove(smt.Eq(t, t1), by=by, **kwargs)
 
 
+def cong(t: smt.ExprRef, a: smt.ExprRef, b: smt.ExprRef) -> kd.kernel.Proof:
+    """
+    Congruence: prove `a == b -> t == t[a := b]`, replacing every occurrence of `a`.
+
+    The solver only sees fresh constants in place of `a` and `b`. Asking it directly
+    fails when `a` and `b` are lambdas: z3 does not use an asserted equality of lambdas
+    for congruence.
+
+    >>> x = smt.Int("x")
+    >>> F, G = smt.Lambda([x], x + 1), smt.Lambda([x], 1 + x)
+    >>> f = smt.Function("f", F.sort(), smt.IntSort())
+    >>> cong(f(F) + 2, F, G)
+    |= Implies((Lambda(x, x + 1)) == (Lambda(x, 1 + x)),
+            f(Lambda(x, x + 1)) + 2 == f(Lambda(x, 1 + x)) + 2)
+    """
+    x, y = kd.kernel.FreshVar("x", a.sort()), kd.kernel.FreshVar("y", a.sort())
+    ctx = smt.substitute(t, (a, x))
+    pf = kd.kernel.prove(smt.Implies(x == y, smt.Eq(ctx, smt.substitute(ctx, (x, y)))))
+    return kd.kernel.instan([a, b], kd.kernel.generalize([x, y], pf))
+
+
 def subst(
     pf: kd.kernel.Proof, vs: list[smt.ExprRef], subst: list[smt.ExprRef]
 ) -> kd.kernel.Proof:
@@ -1736,21 +1757,41 @@ class ProofState:
         else:
             raise ValueError("Symm tactic failed. Not an equality", ctxgoal.goal)
 
-    def eq(self, rhs: smt.ExprRef, **kwargs):
-        """replace rhs in equational goal"""
+    def eq(self, rhs: smt.ExprRef, at: Optional[smt.ExprRef] = None, **kwargs):
+        """
+        Replace the right-hand side of an equational goal by `rhs`, proving them equal.
+
+        With `at=t`, replace only the subterm `t` of the right-hand side (every
+        occurrence) by `rhs`. Only `t == rhs` is sent to the solver; the result is lifted
+        into the surrounding term by congruence. The solver struggles to do that lifting
+        itself when the context contains lambdas.
+
+        >>> x, y = smt.Ints("x y")
+        >>> f = smt.Function("f", smt.IntSort(), smt.IntSort())
+        >>> l = Lemma(f(x + 0) + y == f(x) + y)
+        >>> l.symm()
+        [] ?|= f(x) + y == f(x + 0) + y
+        >>> l.eq(x, at=x + 0)
+        [] ?|= f(x) + y == f(x) + y
+        """
         # TODO: consider allow `by` keyword to reference context`
         ctxgoal = self.top_goal()
-        if smt.is_eq(ctxgoal.goal):
-            self.add_lemma(
-                kd.kernel.prove(
-                    smt.Implies(smt.And(ctxgoal.ctx), ctxgoal.goal.arg(1) == rhs),
-                    **kwargs,
-                )
-            )
-            self.goals[-1] = ctxgoal._replace(goal=smt.Eq(ctxgoal.goal.arg(0), rhs))
-            return self.top_goal()
-        else:
+        if not smt.is_eq(ctxgoal.goal):
             raise ValueError("Eq tactic failed. Not an equality", ctxgoal.goal)
+        lhs, old = ctxgoal.goal.arg(0), ctxgoal.goal.arg(1)
+        hyps = smt.And(ctxgoal.ctx)
+        if at is None:
+            new = rhs
+            step = kd.kernel.prove(smt.Implies(hyps, smt.Eq(old, new)), **kwargs)
+        else:
+            if not any(t.eq(at) for t in kd.utils.subterms(old, into_binder=True)):
+                raise ValueError("Eq tactic failed. Not a subterm of the goal", at)
+            local = kd.kernel.prove(smt.Implies(hyps, smt.Eq(at, rhs)), **kwargs)
+            step = kd.kernel.compose(local, cong(old, at, rhs))
+            new = step.thm.arg(1).arg(1)
+        self.add_lemma(step)
+        self.goals[-1] = ctxgoal._replace(goal=smt.Eq(lhs, new))
+        return self.top_goal()
 
     def newgoal(self, newgoal: smt.BoolRef, **kwargs):
         """

@@ -106,3 +106,21 @@ def test_lim_lemma_on_real_terms_in_index():
     # Unrecognized terms in n, such as a shifted sequence, are atoms.
     shifted = lim_lemma(a[n + 1] - a[n], n)
     assert "Lambda" in str(shifted.thm.body().arg(0))
+
+
+def test_rw_finsum_comm_higher_order_pattern():
+    from kdrag.contrib.analysis.finsum import finsum_comm
+    from kdrag.theories.real.rseq import finsum
+
+    # The body A[i, j] * B[j, k] is not literally F[i, j]; rw must solve for F.
+    M = smt.ArraySort(smt.IntSort(), smt.IntSort(), smt.RealSort())
+    A, B = smt.Consts("A B", M)
+    i, j, k, m, n = smt.Ints("i j k m n")
+    body = A[i, j] * B[j, k]
+    lhs = finsum(smt.Lambda([i], finsum(smt.Lambda([j], body), m)), n)
+    rhs = finsum(smt.Lambda([j], finsum(smt.Lambda([i], body), n)), m)
+    l = kd.Lemma(smt.ForAll([A, B, k, m, n], lhs == rhs))
+    l.fixes()
+    l.rw(finsum_comm)
+    l.auto()
+    l.qed()
