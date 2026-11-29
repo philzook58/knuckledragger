@@ -50,8 +50,13 @@ def test_limits_at_removable_discontinuities():
         ("mvt", 0),
         ("funseq", 0),
         ("diff_limit", 0),
+        ("funseries", 2),
         ("cauchy finsum rseq series contraction", 1),
-        ("lhopital sine ftc cauchy contraction compact connected ivt darboux mvt funseq diff_limit", 7),
+        (
+            "lhopital sine ftc cauchy contraction compact connected "
+            "ivt darboux mvt funseq diff_limit funseries",
+            7,
+        ),
         ("series lhopital", 0),
         ("lhopital sine", 7),
     ],

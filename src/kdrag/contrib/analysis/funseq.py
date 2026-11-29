@@ -1,18 +1,32 @@
 """Uniform convergence of real-valued function sequences."""
 
 from kdrag import Theorem, define
-from kdrag.smt import Array, Const, Eq, Exists, ForAll, IntSort, Ints, Lambda, Reals
+from kdrag.smt import (
+    Array,
+    Const,
+    Eq,
+    Exists,
+    ForAll,
+    If,
+    IntSort,
+    IntVal,
+    Ints,
+    Lambda,
+    Reals,
+)
 import kdrag.theories.real as real
 from kdrag.theories.real import rseq
 
 from .cauchy import is_cauchy_iff_exists_has_lim
+from .cont import cont_on, cont_within_at
 from .rseq import abs_sub_le_of_has_lim
 
 F = Array("F", IntSort(), real.RFun)
 f = Const("f", real.RFun)
 A = real.A
 n, m, N = Ints("n m N")
-x, eps = Reals("x eps")
+x, eps, p, delta = Reals("x eps p delta")
+g = Const("g", real.RFun)
 
 has_pointwise_lim_on = define(
     "analysis.has_pointwise_lim_on",
@@ -206,3 +220,77 @@ def uniform_cauchy_on_iff_exists_has_uniform_lim_on(l):
 
     f, _ = l.obtain(l.intro())
     l.auto(by=[uniform_cauchy_on_of_has_uniform_lim_on(F, f, A)])
+
+
+def _continuity_radius(f, A, p, eps):
+    return Exists(
+        delta,
+        delta > 0,
+        ForAll(x, A[x], real.abs(p - x) < delta, real.abs(f[p] - f[x]) < eps),
+    )
+
+
+@Theorem(
+    ForAll(
+        [f, g, A, p, eps],
+        A[p],
+        eps > 0,
+        cont_within_at(g, A, p),
+        ForAll(x, A[x], real.abs(g[x] - f[x]) < eps / 3),
+        _continuity_radius(f, A, p, eps),
+    )
+)
+def _continuity_radius_of_uniform_approximation(l):
+    f, g, A, p, eps = l.fixes()
+    l.unfold(cont_within_at)
+    member, _, continuous, close = l.intros()
+    third = l.have(eps / 3 > 0, by=[])
+    radius, witness = l.obtain(l.specialize(continuous, eps / 3, third))
+    _, nearby = l.andE(witness)
+    l.exists(radius)
+    l.split()
+    l.auto()
+    q = l.fix()
+    in_set, _ = l.intros()
+    l.specialize(nearby, q, in_set)
+    l.specialize(close, p, member, keep=True)
+    l.specialize(close, q, in_set)
+    l.auto(
+        by=[
+            real.abs_neg(g[p] - f[p]),
+            real.abs_triangle(f[p], f[q], g[p]),
+            real.abs_triangle(g[p], f[q], g[q]),
+        ]
+    )
+
+
+@Theorem(
+    ForAll(
+        [F, f, A],
+        ForAll(n, n >= 0, cont_on(F[n], A)),
+        has_uniform_lim_on(F, f, A),
+        cont_on(f, A),
+    )
+)
+def cont_on_of_has_uniform_lim_on(l):
+    """A uniform limit of continuous functions is continuous."""
+    F, f, A = l.fixes()
+    continuous, uniform = l.intros()
+    l.unfold(cont_on)
+    p = l.fix()
+    member = l.intro()
+    l.unfold(cont_within_at)
+    eps = l.fix()
+    l.intro()
+    third = l.have(eps / 3 > 0, by=[])
+    cutoff, close = l.obtain(
+        l.specialize(exists_uniform_lim_cutoff, F, f, A, eps / 3, uniform, third)
+    )
+    index = If(cutoff >= 0, cutoff, IntVal(0)) + 1
+    after_cutoff = l.have(index > cutoff, by=[])
+    nonnegative = l.have(index >= 0, by=[])
+    term_cont = l.specialize(continuous, index, nonnegative)
+    l.unfold(cont_on, at=term_cont)
+    l.specialize(cont_on.defn(F[index], A).thm.arg(1), p, member)
+    l.specialize(close, index, after_cutoff)
+    l.auto(by=[_continuity_radius_of_uniform_approximation(f, F[index], A, p, eps)])
