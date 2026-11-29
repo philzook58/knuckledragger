@@ -278,6 +278,7 @@ def sum_append(pf):
 
 ## Proof instability reports
 
+- Run `uv run python tools/proof_stability.py` to reproduce the independent proof stability CI job. To replay an individual run, set `PYTHONHASHSEED=0` and pass its `--seed` and, for a shuffled run, `--order-seed`. The report compares checks by source location and goal fingerprint and flags timing outliers for review.
 - Treat proof timeouts that vary with platform, solver version, seed, import order, term construction, or irrelevant context as reproducibility problems to investigate alongside the proof fix.
 - Preserve the original failing query and its options before changing the proof when possible. Record the source commit, platform, Python/Z3 versions, seed, timeout/resource limits, result, `reason_unknown()`, and timing or solver statistics. CI should retain failing SMT dumps when available.
 - Reduce the case to a small standalone SMT-LIB file or Z3 Python program requiring no knuckledragger imports. Remove irrelevant hypotheses and structure while checking that the observed behavior survives. Keep both the original export and the reduced reproducer when useful.
