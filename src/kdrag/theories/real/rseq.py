@@ -984,7 +984,9 @@ def has_lim_mul(l):
         ],
     )
     l.have(error_bound < eps, by=[real.abs_pos(u), real.abs_pos(v), real.abs_pos(x), real.abs_pos(y)])
-    l.auto(by=[mul.defn(a, b)])
+    # Unfold the product sequence on its own, away from the nonlinear bounds.
+    l.have((a * b)[m] == a[m] * b[m], by=[mul.defn(a, b)])
+    l.auto()
     l.auto(by=[eventually_mono(both, near(a * b, x * y, eps))])
 
 
