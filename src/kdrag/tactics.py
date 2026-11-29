@@ -1680,16 +1680,30 @@ class ProofState:
             self.pop_goal()
             lhs1, subst = t_subst
             rhs1 = smt.substitute(rhs, *[(v, t) for v, t in subst.items()])
-            target: smt.BoolRef = smt.substitute(target, (lhs1, rhs1))
+            rewritten: smt.BoolRef = smt.substitute(target, (lhs1, rhs1))
             if isinstance(rulethm, smt.QuantifierRef) and rulethm.is_forall():
                 self.add_lemma(kd.kernel.specialize([subst[v] for v in vs], rulethm))
             if isinstance(rule, kd.kernel.Proof):
                 self.add_lemma(rule)
+            if isinstance(rule, (int, smt.BoolRef)) and not target.eq(rewritten):
+                # The equality is local, so record congruence conditional on it.
+                equality = smt.Eq(rhs1, lhs1) if rev else smt.Eq(lhs1, rhs1)
+                try:
+                    self.add_lemma(
+                        kd.kernel.prove(
+                            smt.Implies(equality, smt.Eq(target, rewritten)),
+                            solver=smt.Z3Solver,
+                            timeout=25,
+                        )
+                    )
+                except (kd.kernel.SolverFailure, TimeoutError):
+                    # Reconstruction can still use the original rewrite rule.
+                    pass
             if at is None:
-                self.push_goals(goalctx._replace(ctx=ctx, goal=target))
+                self.push_goals(goalctx._replace(goal=rewritten))
             else:
                 self.push_goals(
-                    goalctx._replace(ctx=ctx[:at] + [target] + ctx[at + 1 :], goal=goal)
+                    goalctx._replace(ctx=ctx[:at] + [rewritten] + ctx[at + 1 :])
                 )
             if cond is not None:
                 self.have(
