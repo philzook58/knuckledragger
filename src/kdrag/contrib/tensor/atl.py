@@ -51,12 +51,18 @@ def Ten(rank: int) -> smt.SortRef:
 
 
 def rank(s: smt.SortRef) -> int:
-    return 0 if s == R else 1 + rank(s.range())
+    if s == R:
+        return 0
+    assert isinstance(s, smt.ArraySortRef)
+    return 1 + rank(s.range())
 
 
 def zero(s: smt.SortRef) -> smt.ExprRef:
     """The zero tensor of sort `s`. Out-of-shape entries are this."""
-    return RealVal(0) if s == R else K(Z, zero(s.range()))
+    if s == R:
+        return RealVal(0)
+    assert isinstance(s, smt.ArraySortRef)
+    return K(Z, zero(s.range()))
 
 
 def _height(e: smt.ExprRef) -> int:
