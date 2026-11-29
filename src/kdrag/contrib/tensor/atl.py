@@ -31,7 +31,6 @@ from kdrag.smt import (
     ForAll,
     FreshInt,
     If,
-    Implies,
     IntSort,
     Ints,
     K,
@@ -246,125 +245,96 @@ matmul = define(
 )
 
 
-class Schedule:
-    """
-    Rewrite a program step by step, like ATL's `reschedule. rw ... done.`
-
-    Each step proves a local equation `e == e'` with z3 and lifts it into the program by
-    congruence. z3 is poor at congruence once lambdas are involved: from `λ1 == λ2` it
-    cannot conclude `f(λ1) == f(λ2)`. So congruence is proved once for fresh constants
-    `x == y -> C[x] == C[y]` and then instantiated at the lambdas.
-    """
-
-    def __init__(self, prog: smt.ExprRef, assume: smt.BoolRef = smt.BoolVal(True)):
-        self.start = prog
-        self.prog = prog
-        self.assume = assume
-        self.pf = kd.kernel.prove(Implies(assume, smt.Eq(prog, prog)))
-
-    def rw(self, lhs: smt.ExprRef, rhs: smt.ExprRef, by=[]) -> "Schedule":
-        """Replace the subterm `lhs` of the program by `rhs`, proving `lhs == rhs` from `by`."""
-        if not any(t.eq(lhs) for t in kd.utils.subterms(self.prog, into_binder=True)):
-            raise ValueError("Schedule.rw: not a subterm of the program", lhs)
-        local = prove(Implies(self.assume, smt.Eq(lhs, rhs)), by=by)
-        x, y = kd.FreshVar("x", lhs.sort()), kd.FreshVar("y", lhs.sort())
-        ctx = smt.substitute(self.prog, (lhs, x))
-        cong = kd.kernel.prove(
-            Implies(x == y, smt.Eq(ctx, smt.substitute(ctx, (x, y))))
-        )
-        cong = kd.kernel.instan([lhs, rhs], kd.kernel.generalize([x, y], cong))
-        step = kd.kernel.compose(local, cong)
-        self.prog = step.thm.arg(1).arg(1)
-        # The programs are folded applications, so transitivity is first-order for z3.
-        self.pf = kd.kernel.prove(
-            Implies(self.assume, smt.Eq(self.start, self.prog)), by=[self.pf, step]
-        )
-        return self
-
-    def qed(self) -> kd.Proof:
-        return self.pf
-
-
 # ATL's running example (POPL 2022, Sections 4 and 6): fuse a two-stage pipeline, then
-# peel off the first iteration so the main loop has no guard.
+# peel off the first iteration so the main loop has no guard. Each `l.eq(new, at=old)`
+# is one ATL `rw`: z3 proves `old == new`, and congruence lifts it into the program.
+
+f = smt.Const("f", Ten(1))
 
 
-def _pipeline_fused() -> kd.Proof:
-    f = kd.FreshVar("f", Ten(1))
-    n = kd.FreshVar("n", Z)
+def _pipeline(f, n):
     # let buf := gen j < n. f(j) in gen i < n. [0 <= i - 1] buf[i - 1] + buf[i]
-    # `let` is Python sharing. The root `truncr` keeps the program a folded application.
     buf = gen(n, lambda j: f[j])
-    stage = gen(n, lambda i: guard(0 <= i - 1, buf[i - 1]) + buf[i])
-    s = Schedule(truncr(n, stage), assume=n >= 1)
+    return gen(n, lambda i: guard(0 <= i - 1, buf[i - 1]) + buf[i])
+
+
+def _peeled(f, n):
+    first = gen(1, lambda i: guard(0 <= i - 1, f[i - 1]) + f[i])
+    return concat(first, 1, gen(n - 1, lambda i: f[i] + f[i + 1]), n - 1)
+
+
+@kd.Theorem(
+    ForAll([f, n], n >= 1, truncr(n, _pipeline(f, n)) == truncr(n, _peeled(f, n)))
+)
+def pipeline_fused(l):
+    f, n = l.fixes()
+    l.intro()
+    l.symm()
     # Comprehension extraction, twice: buf[i - 1] and buf[i] are f's values.
     fused = gen(n, lambda i: guard(0 <= i - 1, f[i - 1]) + f[i])
-    s.rw(stage, fused)
+    l.eq(fused, at=_pipeline(f, n))
     # Split the loop at 1.
     first = gen(1, lambda i: guard(0 <= i - 1, f[i - 1]) + f[i])
     rest = gen(n - 1, lambda i: guard(0 <= i, f[i]) + f[i + 1])
-    s.rw(fused, concat(first, 1, rest, n - 1), by=[_reshapes(R).concat.defn])
+    l.eq(concat(first, 1, rest, n - 1), at=fused, by=[_reshapes(R).concat.defn])
     # In the main loop 0 <= i holds, so the guard goes away.
-    s.rw(rest, gen(n - 1, lambda i: f[i] + f[i + 1]))
-    return kd.kernel.generalize([f, n], s.qed())
-
-
-pipeline_fused = _pipeline_fused()
+    l.eq(gen(n - 1, lambda i: f[i] + f[i + 1]), at=rest)
+    l.auto()
 
 
 # Chlipala's matmul example: tile the rows by 4, then interchange the inner loops and
 # tile the columns by 8. The folded reshapes left in the result are layout directives.
 
 
-def _matmul_tiled() -> kd.Proof:
-    A, B = kd.FreshVars("A B", Ten(2))
-    n, m, p = kd.FreshVars("n m p", Z)
+def _cell(A, B, n, p, io, ii, j):
+    x = io * 4 + ii
+    return guard(x < n, sum_(p, lambda q: A[x][q] * B[q][j]))
+
+
+def _cols(A, B, n, m, p, io):
+    return gen(m, lambda j: gen(4, lambda ii: _cell(A, B, n, p, io, ii, j)))
+
+
+def _tile_cols(A, B, n, m, p, io):
+    return truncr(m, flatten(split(8, _cols(A, B, n, m, p, io), m), (m + 7) / 8, 8))
+
+
+def _matmul_tiled(A, B, n, m, p):
+    tiled = gen((n + 3) / 4, lambda io: transpose(_tile_cols(A, B, n, m, p, io), m, 4))
+    return truncr(n, flatten(tiled, (n + 3) / 4, 4))
+
+
+@kd.Theorem(
+    ForAll([A, B, n, m, p], matmul(A, B, n, m, p) == _matmul_tiled(A, B, n, m, p))
+)
+def matmul_tiled(l):
+    A, B, n, m, p = l.fixes()
     M = matmul(A, B, n, m, p)
     mdef = matmul.defn(A, B, n, m, p)
-    cn, cm = (n + 3) / 4, (m + 7) / 8
-
-    def cell(io, ii, j):
-        x = io * 4 + ii
-        return guard(x < n, sum_(p, lambda q: A[x][q] * B[q][j]))
-
-    s = Schedule(M)
+    cn = (n + 3) / 4
+    l.symm()
     # Introduce truncr . flatten . split around the whole matrix.
     S = split(4, M, n)
-    s.rw(
-        M,
+    l.eq(
         truncr(n, flatten(S, cn, 4)),
+        at=M,
         by=[truncr_flatten_split(Ten(1))(M, n, 4), kd.prove(has_len(M, n), by=[mdef])],
     )
     # Unfold split, and extract each row M[x] from the comprehension.
-    tiles = gen(cn, lambda io: gen(4, lambda ii: gen(m, lambda j: cell(io, ii, j))))
-    s.rw(S, tiles, by=[_reshapes(Ten(1)).split.defn, mdef])
+    tiles = gen(
+        cn, lambda io: gen(4, lambda ii: gen(m, lambda j: _cell(A, B, n, p, io, ii, j)))
+    )
+    l.eq(tiles, at=S, by=[_reshapes(Ten(1)).split.defn, mdef])
     # Compute j outside ii, but keep the storage order with a folded transpose.
-    swapped = gen(
-        cn,
-        lambda io: transpose(
-            gen(m, lambda j: gen(4, lambda ii: cell(io, ii, j))), m, 4
-        ),
-    )
-    s.rw(tiles, swapped, by=[_reshapes(R).transpose.defn])
-
+    swapped = gen(cn, lambda io: transpose(_cols(A, B, n, m, p, io), m, 4))
+    l.eq(swapped, at=tiles, by=[_reshapes(R).transpose.defn])
     # Tile the j loop by 8, under the io binder: prove it for a fixed io, then for all.
-    def cols(io):
-        return gen(m, lambda j: gen(4, lambda ii: cell(io, ii, j)))
-
-    def tile_cols(io):
-        return truncr(m, flatten(split(8, cols(io), m), cm, 8))
-
     io = kd.FreshVar("io", Z)
+    cols = _cols(A, B, n, m, p, io)
     each = prove(
-        cols(io) == tile_cols(io),
-        by=[
-            truncr_flatten_split(Ten(1))(cols(io), m, 8),
-            prove(has_len(cols(io), m)),
-        ],
+        cols == _tile_cols(A, B, n, m, p, io),
+        by=[truncr_flatten_split(Ten(1))(cols, m, 8), prove(has_len(cols, m))],
     )
-    tiled = gen(cn, lambda io: transpose(tile_cols(io), m, 4))
-    s.rw(swapped, tiled, by=[kd.kernel.generalize([io], each)])
-    return kd.kernel.generalize([A, B, n, m, p], s.qed())
-
-
-matmul_tiled = _matmul_tiled()
+    tiled = gen(cn, lambda io: transpose(_tile_cols(A, B, n, m, p, io), m, 4))
+    l.eq(tiled, at=swapped, by=[kd.kernel.generalize([io], each)])
+    l.auto()
