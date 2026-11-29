@@ -121,7 +121,7 @@ def is_bounded_of_is_compact(l):
     l.contra()
     # If the set is unbounded, choose a term with magnitude above n + 1.
     far = Lambda([n, x], And(A[x], real.abs(x) > ToReal(n) + 1))
-    l.have(ForAll(n, n >= 0, Exists(x, far[n, x])))
+    available = l.have(ForAll(n, n >= 0, Exists(y, far[n, y])))
     j = l.fix()
     l.intro()
     l.beta()
@@ -134,10 +134,7 @@ def is_bounded_of_is_compact(l):
     l.intro()
     l.auto()
     l.auto()
-    chosen = l.have(
-        Exists(a, ForAll(n, n >= 0, far[n, a[n]])),
-        by=[exists_seq_of_forall_exists(far)],
-    )
+    chosen = l.specialize(exists_seq_of_forall_exists, far, available)
     seq, large = l.obtain(chosen)
     in_set = l.have(ForAll(n, n >= 0, A[seq[n]]), by=[])
     (idx, limit), witness = l.obtain(
