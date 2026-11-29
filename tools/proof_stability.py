@@ -49,7 +49,8 @@ def import_order(order_seed):
             parts = path.relative_to(root).with_suffix("").parts
             if not any(part.startswith("_") for part in parts):
                 modules.append(".".join(("kdrag", *parts)))
-    modules.sort()
+    # Arb uses optional python-flint and has no import-time Z3 proofs.
+    modules = sorted(name for name in modules if name != "kdrag.theories.real.arb")
     if order_seed is not None:
         random.Random(order_seed).shuffle(modules)
     return modules + ["kdrag.all"]
