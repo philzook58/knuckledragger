@@ -5,6 +5,7 @@ Various term manipulation helpers. Pattern matchers, unifiers, rewriters, term o
 from kdrag.kernel import is_proof
 import kdrag.smt as smt
 import sys
+import types
 import kdrag as kd
 from typing import Optional, Generator, Any, Callable, Sequence, TypeAlias
 import os
@@ -1320,6 +1321,9 @@ def lemma_db() -> dict[str, kd.kernel.Proof]:
             best[pf.thm.get_id()] = (name, pf)
 
     for modname, mod in list(sys.modules.items()):
+        # sys.modules can hold non-modules, such as Pyodide's `js` proxy.
+        if not isinstance(mod, types.ModuleType):
+            continue
         for name, thm in list(mod.__dict__.items()):
             if name.startswith("_"):
                 continue

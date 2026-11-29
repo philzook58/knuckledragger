@@ -41,12 +41,11 @@ def test_coverage_must_hold_in_context():
 def test_failed_coverage_leaves_state_unchanged():
     n = smt.Int("n")
     l = kd.Lemma(smt.BoolVal(True))
-    goals = list(l.goals)
+    goal = l.top_goal()
     lemmas = [dict(scope) for scope in l.lemmas]
     with pytest.raises(kd.kernel.SolverFailure):
         l.cases(n < 0, n > 0)
-    assert all(a is b for a, b in zip(l.goals, goals))
-    assert len(l.goals) == len(goals)
+    assert l.top_goal() is goal
     assert l.lemmas == lemmas
     l.auto()
     l.qed()
@@ -64,7 +63,7 @@ def test_invalid_multiple_cases_leave_state_unchanged():
 def test_coverage_timeout_leaves_state_unchanged(monkeypatch):
     p = smt.Bool("p")
     l = kd.Lemma(p)
-    goals = list(l.goals)
+    goal = l.top_goal()
     lemmas = [dict(scope) for scope in l.lemmas]
 
     def timeout(*args, **kwargs):
@@ -74,8 +73,7 @@ def test_coverage_timeout_leaves_state_unchanged(monkeypatch):
     monkeypatch.setattr(kd, "prove", timeout)
     with pytest.raises(TimeoutError, match="coverage timed out"):
         l.cases(p, smt.Not(p), timeout=17)
-    assert len(l.goals) == len(goals)
-    assert all(a is b for a, b in zip(l.goals, goals))
+    assert l.top_goal() is goal
     assert l.lemmas == lemmas
 
 
@@ -88,6 +86,26 @@ def test_single_bool_retains_both_branches():
     assert l.ctx[-1].eq(p == smt.BoolVal(False))
     l.auto()
     l.qed()
+
+
+def test_case_label_checks_ast_id_without_solver(monkeypatch):
+    p = smt.Bool("p")
+    l = kd.Lemma(smt.BoolVal(True))
+    l.cases(p)
+    goal = l.top_goal()
+
+    def unexpected_solver_call(*args, **kwargs):
+        raise AssertionError("case labels should not invoke the solver")
+
+    monkeypatch.setattr(kd, "prove", unexpected_solver_call)
+    monkeypatch.setattr(kd.kernel, "prove", unexpected_solver_call)
+    assert l.case(smt.Bool("p") == smt.BoolVal(True)) is l
+    with pytest.raises(ValueError, match="Case label is not exactly a hypothesis"):
+        l.case(p)
+    with pytest.raises(ValueError, match="Case label is not exactly a hypothesis"):
+        l.case(p == smt.BoolVal(False))
+    assert l.top_goal() is goal
+    assert not l.lemmas[-1]
 
 
 def test_single_datatype_retains_constructor_branches():

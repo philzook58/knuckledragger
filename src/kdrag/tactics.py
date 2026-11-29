@@ -11,11 +11,11 @@ from enum import IntEnum
 import operator as op
 from typing import TYPE_CHECKING, NamedTuple, Optional, Sequence, Callable, Any, cast
 import pprint
-from functools import cache
+from functools import cache, partial
 import traceback
 import linecache
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import kdrag.parsers.microlean as microlean
 import kdrag.solvers.egraph as egraph
 from kdrag.printers.pretty import pretty_goal
@@ -241,12 +241,14 @@ def prove(
     # simps=simps,
     # intros / fix / herb = False
     unfold: Optional[int | list[smt.FuncDeclRef]] = None,
+    *,
+    _goal: Optional["Goal"] = None,
 ) -> kd.kernel.Proof:
     """Prove a theorem using a list of previously proved lemmas.
 
     In essence `prove(Implies(by, thm))`.
 
-    This wraps the kernel version in order to provide better counterexamples.
+    Solver failures report the goal and any verified change to `by`.
 
     ``solver`` accepts a solver factory or "z3", "cvc5", "vampire", "eprover".
 
@@ -327,28 +329,30 @@ def prove(
             pf = kd.kernel.generalize(fixes, pf)
         kdrag.config.perf_event("prove", thm, time.perf_counter() - start_time)
         return pf
-    except kd.kernel.LemmaError as e:
-        if not isinstance(e, kd.kernel.SolverFailure):
+    except (kd.kernel.SolverFailure, TimeoutError) as error:
+        if (
+            isinstance(error, kd.kernel.SolverFailure)
+            and len(error.args) == 4
+            and time.perf_counter() - start_time > timeout / 1000
+        ):
+            error = TimeoutError()
+        if _goal is not None:
+            raise _AutoFailure(_goal, error, by_list, timeout) from None
+        # Keep the diagnostic independent of the exception that owns it.
+        error_info = type(error)(*error.args)
+        explain = partial(
+            diagnose.explain,
+            Goal([], [], thm),
+            error_info,
+            by_list,
+            timeout,
+            source="prove",
+            solver=solver,
+        )
+        if isinstance(error, kd.kernel.SolverFailure):
+            error.diagnostic = explain
             raise
-        if time.perf_counter() - start_time > timeout / 1000:
-            raise TimeoutError(
-                "Timeout. Maybe you have given `prove` too many or not enough lemmas?"
-            )
-        elif isinstance(thm, smt.QuantifierRef):
-            while isinstance(thm, smt.QuantifierRef) and thm.is_forall():
-                _, thm = kd.utils.open_binder_unhygienic(thm)  # type: ignore
-            # We anticipate this failing with a better countermodel since we can now see the quantified variables
-            pf = kd.kernel.prove(
-                thm, by=by_list, timeout=timeout, dump=dump, solver=solver, admit=admit
-            )
-            # TODO: Maybe we should herbrandize and just let the quantifier free version work for us.
-            raise Exception(
-                "Worked with quantifier stripped. Something is going awry", pf
-            )
-        else:
-            raise e
-    except Exception as e:
-        raise e
+        raise TimeoutError("\n" + explain()) from None
 
 
 def exact(thm: smt.BoolRef, pf: kd.kernel.Proof) -> kd.kernel.Proof:
@@ -515,6 +519,28 @@ class LemmaCallback:
     annot: object = None
 
 
+@dataclass
+class _ProofScope:
+    """The pending goals, reconstruction callbacks, and lemmas for one target goal."""
+
+    target_goal: Goal
+    goals: list[Goal | LemmaCallback] = field(init=False)
+    lemmas: list[dict[int, kd.kernel.Proof]] = field(default_factory=lambda: [{}])
+    start_time: float = field(default_factory=time.perf_counter)
+
+    def __post_init__(self):
+        self.goals = [self.target_goal]
+
+    def build_proof(self, **kwargs) -> kd.kernel.Proof:
+        """Get the target proof, reconstructing it from the recorded lemmas on a miss."""
+        target = self.target_goal.to_expr()
+        proof = self.lemmas[-1].get(target.get_id())
+        if proof is not None:
+            return proof
+        by = [*kwargs.pop("by", ()), *self.lemmas[-1].values()]
+        return kd.kernel.prove(target, by=by, **kwargs)
+
+
 def Lemma(goal: smt.BoolRef, fixes=None, assumes=None) -> "ProofState":
     return Goal(
         sig=[] if fixes is None else fixes,
@@ -557,6 +583,14 @@ class _AutoFailure(ValueError):
         )
 
 
+class _UnfinishedFocus(ValueError):
+    """A `with l:` block that ended with its goal still open."""
+
+    def __init__(self, goal: Goal):
+        super().__init__("Unfinished focused proof", goal)
+        self.goal = goal
+
+
 @cache
 def _iff_intro() -> kd.kernel.Proof:
     """Assemble an equivalence without searching inside its quantified operands."""
@@ -590,13 +624,14 @@ class ProofState:
 
     """
 
-    def __init__(self, goal: Goal, _parent=None):
-        self.start_time = time.perf_counter()
-        self.lemmas: list[dict[int, kdrag.kernel.Proof]] = [{}]
-        self.thm = goal
-        self.goals: list[Goal | LemmaCallback] = [goal]
-        self.pushed = None
-        self._parent = _parent
+    def __init__(self, goal: Goal):
+        # The root scope is at the bottom. Each `with l:` pushes a scope for
+        # the current goal, and tactics work on the scope at the top.
+        self._scopes = [_ProofScope(goal)]
+
+    @property
+    def lemmas(self) -> list[dict[int, kd.kernel.Proof]]:
+        return self._scopes[-1].lemmas
 
     def add_lemma(self, lemma: kd.kernel.Proof):
         """
@@ -611,68 +646,11 @@ class ProofState:
         else:
             return l
 
-    def abort(self):
-        self.thm = Goal.empty()
-        self.lemmas = [{}]
-        self.goals = []
-
     def push_lemmas(self):
         self.lemmas.append({})
 
     def pop_lemmas(self):
         self.lemmas.pop()
-
-    def copy(self):
-        """
-        ProofState methods mutates the proof state. This can make you a copy.
-        Does not copy the pushed ProofState stack.
-
-        >>> p,q = smt.Bools("p q")
-        >>> l = Lemma(smt.Implies(p,q))
-        >>> l1 = l.copy()
-        >>> l.intro()
-        p
-        >>> l
-        [p] ?|= q
-        >>> l1
-        [] ?|= Implies(p, q)
-        """
-        lemma_cpy = ProofState(self.thm, _parent=self._parent)
-        lemma_cpy.goals = self.goals.copy()
-        lemma_cpy.lemmas = self.lemmas.copy()
-        lemma_cpy.pushed = None
-        return lemma_cpy
-
-    def push(self):
-        """
-        Push a copy of the current ProofState state onto a stack.
-        This why you can try things out, and if they fail
-
-        >>> p,q = smt.Bools("p q")
-        >>> l = Lemma(smt.Implies(p,q))
-        >>> l.push()
-        [] ?|= Implies(p, q)
-        >>> l.intro()
-        p
-        >>> l
-        [p] ?|= q
-        >>> l.pop()
-        [] ?|= Implies(p, q)
-        """
-        cpy = self.copy()
-        cpy.pushed = self.pushed
-        self.pushed = cpy
-        return self.top_goal()
-
-    def pop(self):
-        """
-        Pop state off the ProofState stack.
-        """
-        assert self.pushed is not None
-        self.lemmas = self.pushed.lemmas  # maybe we should store lemmas incrementally?
-        self.goals = self.pushed.goals
-        self.pushed = self.pushed.pushed
-        return self.top_goal()
 
     def search(self, *args, at=None, db={}):
         """
@@ -736,8 +714,8 @@ class ProofState:
                     l = self.get_lemma(smt.Implies(smt.And(ctx), newgoal))
                     self.add_lemma(kd.kernel.compose(l, herb_lemma))
 
-            self.goals.append(LemmaCallback(cb, annot=("fixes", goal)))
-            self.goals.append(goalctx._replace(sig=goalctx.sig + vs, goal=newgoal))
+            self.push_goals(LemmaCallback(cb, annot=("fixes", goal)))
+            self.push_goals(goalctx._replace(sig=goalctx.sig + vs, goal=newgoal))
             return vs
         else:
             raise ValueError(f"fixes tactic failed. Not a forall {goal}")
@@ -794,14 +772,12 @@ class ProofState:
         if smt.is_implies(goal):
             self.pop_goal()
             hyp = goal.arg(0)
-            self.goals.append(goalctx._replace(ctx=ctx + [hyp], goal=goal.arg(1)))
+            self.push_goals(goalctx._replace(ctx=ctx + [hyp], goal=goal.arg(1)))
             return hyp  # TODO: should return hyp
         elif smt.is_not(goal):
             self.pop_goal()
             hyp = goal.arg(0)
-            self.goals.append(
-                goalctx._replace(ctx=ctx + [hyp], goal=smt.BoolVal(False))
-            )
+            self.push_goals(goalctx._replace(ctx=ctx + [hyp], goal=smt.BoolVal(False)))
             return hyp
         elif smt.is_distinct(goal):
             self.pop_goal()
@@ -809,7 +785,7 @@ class ProofState:
                 raise NotImplementedError("Intro only implemented for two arguments")
             else:
                 hyp = smt.Eq(goal.arg(0), goal.arg(1))
-                self.goals.append(
+                self.push_goals(
                     goalctx._replace(ctx=ctx + [hyp], goal=smt.BoolVal(False))
                 )
                 return hyp
@@ -819,9 +795,9 @@ class ProofState:
             self.pop_goal()
             hyp = goal.arg(0).arg(0)
             if goal.num_args() == 2:
-                self.goals.append(goalctx._replace(ctx=ctx + [hyp], goal=goal.arg(1)))
+                self.push_goals(goalctx._replace(ctx=ctx + [hyp], goal=goal.arg(1)))
             else:
-                self.goals.append(
+                self.push_goals(
                     goalctx._replace(ctx=ctx + [hyp], goal=smt.Or(goal.children()[1:]))
                 )
             return hyp
@@ -912,7 +888,7 @@ class ProofState:
             #        "Simplify failed. Goal is already simplified.", oldgoal
             #    )
             assert isinstance(newgoal, smt.BoolRef)
-            self.goals[-1] = goalctx._replace(goal=newgoal)
+            self.replace_goal(goalctx._replace(goal=newgoal))
         else:
             oldctx = goalctx.ctx
             (at, old) = goalctx.ctx_find(at)
@@ -921,8 +897,8 @@ class ProofState:
             if new.eq(old):
                 raise ValueError("Simplify failed. Ctx is already simplified.")
             self.add_lemma(kd.kernel.prove(smt.Eq(old, new)))
-            self.goals[-1] = goalctx._replace(
-                ctx=oldctx[:at] + [new] + oldctx[at + 1 :]
+            self.replace_goal(
+                goalctx._replace(ctx=oldctx[:at] + [new] + oldctx[at + 1 :])
             )
         return self
 
@@ -975,7 +951,7 @@ class ProofState:
             *zip(trues, [smt.BoolVal(True)] * len(trues)),
             *zip(falses, [smt.BoolVal(False)] * len(falses)),
         )
-        self.goals[-1] = goalctx._replace(ctx=newctx, goal=newgoal)
+        self.replace_goal(goalctx._replace(ctx=newctx, goal=newgoal))
         return self
 
     def emt(self):
@@ -1006,7 +982,7 @@ class ProofState:
             self.add_lemma(
                 kd.kernel.prove(smt.Implies(smt.And(ctx), smt.Eq(goal, newgoal)))
             )
-            self.goals[-1] = goalctx._replace(goal=newgoal)
+            self.replace_goal(goalctx._replace(goal=newgoal))
             return self
 
     def cases(self, t, *options, timeout=1000):
@@ -1049,24 +1025,26 @@ class ProofState:
             )
             self.add_lemma(coverage)
             self.pop_goal()
-            self.goals.extend(
-                goalctx._replace(ctx=ctx + [condition], goal=goal)
-                for condition in reversed(conditions)
+            self.push_goals(
+                *(
+                    goalctx._replace(ctx=ctx + [condition], goal=goal)
+                    for condition in reversed(conditions)
+                )
             )
             return self.top_goal()
         if t.sort() == smt.BoolSort():
             self.pop_goal()
-            self.goals.append(
+            self.push_goals(
                 goalctx._replace(ctx=ctx + [t == smt.BoolVal(False)], goal=goal)
             )
-            self.goals.append(
+            self.push_goals(
                 goalctx._replace(ctx=ctx + [t == smt.BoolVal(True)], goal=goal)
             )
         elif isinstance(t, smt.DatatypeRef):
             self.pop_goal()
             dsort = t.sort()
             for i in reversed(range(dsort.num_constructors())):
-                self.goals.append(
+                self.push_goals(
                     goalctx._replace(
                         ctx=ctx + [dsort.recognizer(i)(t) == smt.BoolVal(True)],
                         goal=goal,
@@ -1101,12 +1079,12 @@ class ProofState:
                 and isinstance(e, smt.BoolRef)
             )
             self.pop_goal()
-            self.goals.append(
+            self.push_goals(
                 goalctx._replace(
                     ctx=goalctx.ctx + [smt.Eq(cond, smt.BoolVal(False))], goal=e
                 )
             )
-            self.goals.append(
+            self.push_goals(
                 goalctx._replace(
                     ctx=goalctx.ctx + [smt.Eq(cond, smt.BoolVal(True))], goal=t
                 )
@@ -1120,13 +1098,7 @@ class ProofState:
         `auto` discharges a goal using z3. It forwards all parameters to `kd.prove`
         """
         goalctx = self.top_goal()
-        try:
-            pf = kd.prove(goalctx.to_expr(), **kwargs)
-        except (kd.kernel.SolverFailure, TimeoutError) as error:
-            # from None: the solver's internal traceback is noise; it stays in .error
-            raise _AutoFailure(
-                goalctx, error, kwargs.get("by") or (), kwargs.get("timeout", 1000)
-            ) from None
+        pf = kd.prove(goalctx.to_expr(), _goal=goalctx, **kwargs)
         self.add_lemma(pf)
         self.pop_goal()
         self.top_goal()  # TODO: This is clearing lemmacallbacks but why do I need to?
@@ -1141,7 +1113,7 @@ class ProofState:
         >>> l.exfalso()
         [] ?|= False
         """
-        self.goals[-1] = self.top_goal()._replace(goal=smt.BoolVal(False))
+        self.replace_goal(self.top_goal()._replace(goal=smt.BoolVal(False)))
         return self
 
     def impossible(self, **kwargs) -> "ProofState":
@@ -1312,7 +1284,7 @@ class ProofState:
             self.add_lemma(obtain_lemma)
             fact = obtain_lemma.thm.arg(1)
             assert isinstance(fact, smt.BoolRef)
-            self.goals.append(
+            self.push_goals(
                 goalctx._replace(
                     sig=goalctx.sig + fs,
                     ctx=ctx[:n] + [fact] + ctx[n + 1 :],
@@ -1355,7 +1327,7 @@ class ProofState:
         for l in clemmas:
             self.add_lemma(l)
         newctx = ctx + [l.thm for l in clemmas]
-        self.goals[-1] = self.goalctx._replace(ctx=newctx)
+        self.replace_goal(self.goalctx._replace(ctx=newctx))
         return self
 
     def specialize(
@@ -1442,7 +1414,7 @@ class ProofState:
             ctx = goalctx.ctx + [thm]
         else:
             ctx = goalctx.ctx[:index] + [thm] + goalctx.ctx[index + 1 :]
-        self.goals[-1] = goalctx._replace(ctx=ctx)
+        self.replace_goal(goalctx._replace(ctx=ctx))
         return thm
 
     def ext(self, at=None):
@@ -1484,8 +1456,10 @@ class ProofState:
         (at, formula) = goalctx.ctx_find(n)
         if smt.is_and(formula):
             children = formula.children()
-            self.goals[-1] = goalctx._replace(
-                ctx=goalctx.ctx[:at] + children + goalctx.ctx[at + 1 :]
+            self.replace_goal(
+                goalctx._replace(
+                    ctx=goalctx.ctx[:at] + children + goalctx.ctx[at + 1 :]
+                )
             )
             return children
         else:
@@ -1518,9 +1492,9 @@ class ProofState:
                     self.pop_lemmas()
                     self.add_lemma(kd.kernel.andI(subproofs))
 
-                self.goals.append(LemmaCallback(cb, annot=("split", goal)))
-                self.goals.extend(
-                    [goalctx._replace(ctx=ctx, goal=c) for c in reversed(children)]
+                self.push_goals(LemmaCallback(cb, annot=("split", goal)))
+                self.push_goals(
+                    *[goalctx._replace(ctx=ctx, goal=c) for c in reversed(children)]
                 )
             elif smt.is_eq(goal):
                 self.pop_goal()
@@ -1544,14 +1518,14 @@ class ProofState:
                             kd.kernel.modus(combined, kd.kernel.prove(context))
                         )
 
-                self.goals.append(LemmaCallback(cb, annot=("split", goal)))
-                self.goals.append(goalctx._replace(ctx=ctx, goal=backward))
-                self.goals.append(goalctx._replace(ctx=ctx, goal=forward))
+                self.push_goals(LemmaCallback(cb, annot=("split", goal)))
+                self.push_goals(goalctx._replace(ctx=ctx, goal=backward))
+                self.push_goals(goalctx._replace(ctx=ctx, goal=forward))
             elif smt.is_distinct(goal):
                 self.pop_goal()
                 for i in range(goal.num_args()):
                     for j in range(i):
-                        self.goals.append(
+                        self.push_goals(
                             goalctx._replace(
                                 ctx=ctx + [smt.Eq(goal.arg(j), goal.arg(i))],
                                 goal=smt.BoolVal(False),
@@ -1566,13 +1540,13 @@ class ProofState:
                 # Make N new goals for each disjunct
                 self.pop_goal()
                 for c in hyp.children():
-                    self.goals.append(
+                    self.push_goals(
                         goalctx._replace(ctx=ctx[:at] + [c] + ctx[at + 1 :], goal=goal)
                     )
                 return self
             elif smt.is_and(hyp):  # TODO: phase this out in favor of andE.
                 self.pop_goal()
-                self.goals.append(
+                self.push_goals(
                     goalctx._replace(
                         ctx=ctx[:at] + ctx[at].children() + ctx[at + 1 :], goal=goal
                     )
@@ -1599,8 +1573,8 @@ class ProofState:
         if smt.is_or(goal):
             children = goal.children()
             newgoal = children.pop(n)
-            self.goals[-1] = goalctx._replace(
-                ctx=ctx + list(map(smt.Not, children)), goal=newgoal
+            self.replace_goal(
+                goalctx._replace(ctx=ctx + list(map(smt.Not, children)), goal=newgoal)
             )
             return self.top_goal()
         else:
@@ -1620,8 +1594,10 @@ class ProofState:
         ctx, goal = goalctx.ctx, goalctx.goal
         if smt.is_or(goal):
             children = goal.children()
-            self.goals[-1] = goalctx._replace(
-                ctx=ctx + list(map(smt.Not, children[:-1])), goal=children[-1]
+            self.replace_goal(
+                goalctx._replace(
+                    ctx=ctx + list(map(smt.Not, children[:-1])), goal=children[-1]
+                )
             )
             return self.top_goal()
         else:
@@ -1642,7 +1618,7 @@ class ProofState:
         # ts = []
         lemma = kd.kernel.forget(ts, goal)
         self.add_lemma(lemma)
-        self.goals[-1] = goalctx._replace(ctx=ctx, goal=lemma.thm.arg(0))
+        self.replace_goal(goalctx._replace(ctx=ctx, goal=lemma.thm.arg(0)))
         return self
 
     def rw(
@@ -1710,9 +1686,9 @@ class ProofState:
             if isinstance(rule, kd.kernel.Proof):
                 self.add_lemma(rule)
             if at is None:
-                self.goals.append(goalctx._replace(ctx=ctx, goal=target))
+                self.push_goals(goalctx._replace(ctx=ctx, goal=target))
             else:
-                self.goals.append(
+                self.push_goals(
                     goalctx._replace(ctx=ctx[:at] + [target] + ctx[at + 1 :], goal=goal)
                 )
             if cond is not None:
@@ -1731,8 +1707,8 @@ class ProofState:
         """
         ctxgoal = self.top_goal()
         if smt.is_eq(ctxgoal.goal):
-            self.goals[-1] = ctxgoal._replace(
-                goal=smt.Eq(ctxgoal.goal.arg(1), ctxgoal.goal.arg(0))
+            self.replace_goal(
+                ctxgoal._replace(goal=smt.Eq(ctxgoal.goal.arg(1), ctxgoal.goal.arg(0)))
             )
             return self.top_goal()
         else:
@@ -1749,7 +1725,7 @@ class ProofState:
                     **kwargs,
                 )
             )
-            self.goals[-1] = ctxgoal._replace(goal=smt.Eq(ctxgoal.goal.arg(0), rhs))
+            self.replace_goal(ctxgoal._replace(goal=smt.Eq(ctxgoal.goal.arg(0), rhs)))
             return self.top_goal()
         else:
             raise ValueError("Eq tactic failed. Not an equality", ctxgoal.goal)
@@ -1764,7 +1740,7 @@ class ProofState:
                 smt.Implies(smt.And(goalctx.ctx + [newgoal]), goalctx.goal), **kwargs
             )
         )
-        self.goals[-1] = goalctx._replace(goal=newgoal)
+        self.replace_goal(goalctx._replace(goal=newgoal))
         return self.top_goal()
 
     def beta(self, at=None):
@@ -1795,7 +1771,7 @@ class ProofState:
                     "Beta tactic failed. Goal is already beta reduced.", oldgoal
                 )
             self.add_lemma(kd.kernel.prove(smt.Eq(oldgoal, newgoal)))
-            self.goals[-1] = goalctx._replace(goal=newgoal)
+            self.replace_goal(goalctx._replace(goal=newgoal))
         else:
             oldctx = goalctx.ctx
             at, old = goalctx.ctx_find(at)
@@ -1808,8 +1784,8 @@ class ProofState:
                     "Beta tactic failed. Ctx is already beta reduced.", old
                 )
             self.add_lemma(kd.kernel.prove(smt.Eq(old, new)))
-            self.goals[-1] = goalctx._replace(
-                ctx=oldctx[:at] + [new] + oldctx[at + 1 :]
+            self.replace_goal(
+                goalctx._replace(ctx=oldctx[:at] + [new] + oldctx[at + 1 :])
             )
         return self.top_goal()
 
@@ -1850,13 +1826,13 @@ class ProofState:
                 self.add_lemma(lem)
             self.pop_goal()
             if keep:
-                self.goals.append(
+                self.push_goals(
                     goalctx._replace(
                         goal=e2, ctx=goalctx.ctx + [pf.thm for pf in trace]
                     )
                 )
             else:
-                self.goals.append(goalctx._replace(goal=e2))
+                self.push_goals(goalctx._replace(goal=e2))
         else:
             at, e = goalctx.ctx_find(at)
             trace = []
@@ -1868,7 +1844,7 @@ class ProofState:
                 self.add_lemma(lem)
             # self.add_lemma(kd.prove(e == e2, by=trace))
             self.pop_goal()
-            self.goals.append(
+            self.push_goals(
                 goalctx._replace(ctx=goalctx.ctx[:at] + [e2] + goalctx.ctx[at + 1 :])
             )
 
@@ -1910,7 +1886,7 @@ class ProofState:
                 newctx = ctx.copy()
                 newctx.pop(pf)
                 newctx.append(smt.Not(goal))
-                self.goals.append(goalctx._replace(ctx=newctx, goal=thm.arg(0)))
+                self.push_goals(goalctx._replace(ctx=newctx, goal=thm.arg(0)))
                 return self.top_goal()
         elif isinstance(pf, kd.Proof):
             thm = pf.thm
@@ -1932,7 +1908,7 @@ class ProofState:
             elif isinstance(pf, int) and len(rule.vs) > 0:
                 pf1 = kd.kernel.specialize([subst[v] for v in rule.vs], ctx[pf])
                 self.add_lemma(pf1)
-            self.goals[-1] = goalctx._replace(ctx=ctx, goal=newgoal)
+            self.replace_goal(goalctx._replace(ctx=ctx, goal=newgoal))
             return self.top_goal()
 
     def induct(
@@ -1958,8 +1934,8 @@ class ProofState:
         if smt.is_and(self.top_goal().goal):
             # self.split()
             goalctx = self.pop_goal()
-            self.goals.extend(
-                [goalctx._replace(goal=c) for c in reversed(goalctx.goal.children())]
+            self.push_goals(
+                *[goalctx._replace(goal=c) for c in reversed(goalctx.goal.children())]
             )
         return self.top_goal()
 
@@ -1975,7 +1951,7 @@ class ProofState:
         """
         goalctx = self.pop_goal()
         negated = smt.Not(goalctx.goal)
-        self.goals.append(
+        self.push_goals(
             goalctx._replace(ctx=goalctx.ctx + [negated], goal=smt.BoolVal(False))
         )
         return negated
@@ -1996,7 +1972,7 @@ class ProofState:
         ctx = ctxgoal.ctx.copy()
         n, _ = ctxgoal.ctx_find(n)
         ctx.pop(n)
-        self.goals.append(ctxgoal._replace(ctx=ctx))
+        self.push_goals(ctxgoal._replace(ctx=ctx))
         return self.top_goal()
 
     def generalize(self, *vs: smt.ExprRef):
@@ -2006,7 +1982,7 @@ class ProofState:
         goalctx = self.top_goal()
         self.pop_goal()
         self.add_lemma(kd.kernel.specialize(vs, smt.ForAll(vs, goalctx.goal)))
-        self.goals.append(goalctx._replace(goal=smt.ForAll(vs, goalctx.goal)))
+        self.push_goals(goalctx._replace(goal=smt.ForAll(vs, goalctx.goal)))
         return self.top_goal()
 
     def revert(self, n: int):
@@ -2025,9 +2001,7 @@ class ProofState:
         ctx = goalctx.ctx.copy()
         hyp = ctx.pop(n)
         self.pop_goal()
-        self.goals.append(
-            goalctx._replace(ctx=ctx, goal=smt.Implies(hyp, goalctx.goal))
-        )
+        self.push_goals(goalctx._replace(ctx=ctx, goal=smt.Implies(hyp, goalctx.goal)))
         return self.top_goal()
 
     def model(self, *exprs) -> dict[smt.ExprRef, smt.ExprRef]:
@@ -2041,56 +2015,26 @@ class ProofState:
         else:
             raise ValueError("Goal is not satisfiable, cannot produce model")
 
-    def sublemma(self) -> "ProofState":
-        """
-        Create a sub ProofState for the current goal. This is useful to break up a proof into smaller lemmas.
-        The goal is the same but the internally held `kd.Proof` database is cleared, making it easier for z3
-        On calling `'l.qed()`, the sublemma will propagate it's `kd.Proof`  back to it's parent.
-
-        >>> l1 = Lemma(smt.BoolVal(True))
-        >>> l2 = l1.sublemma()
-        >>> l2
-        [] ?|= True
-        >>> l2.auto()
-        Nothing to do. Hooray!
-        >>> l1
-        [] ?|= True
-        >>> l2.qed()
-        |= True
-        >>> l1
-        Nothing to do. Hooray!
-        >>> l1.qed()
-        |= True
-        """
-        goalctx = self.top_goal()
-        return ProofState(goalctx, _parent=self)
-
-    def sub(self) -> "ProofState":
-        return self.sublemma()
-
     def __enter__(self) -> "ProofState":
-        """
-        On entering a `with` block, return self.
-        This marks that at the exit of the `with` block, qed will be automatically called
-        and `kd.Proof` propagated back to a parent
-        """
-        if len(self.goals) != 1 or len(self.lemmas[-1]) != 0:
-            raise ValueError(
-                "Entered a non-fresh ProofState. Did you forget to call l.subproof?"
-            )
+        """Focus the current goal with a fresh lemma table."""
+        goal = self.top_goal()
+        if self.is_done():
+            raise ValueError("Cannot focus a proof with no open goals")
+        self._scopes.append(_ProofScope(goal))
         return self
 
     def __exit__(self, exc_type, exc_value, traceback):
-        """
-        On exiting a `with` block, if no exception occurred, call qed and propagate the proof to the parent
-        """
-        if exc_type is not None:
-            return False  # propagate exception
-        else:
-            if len(self.goals) == 0:
-                self.qed()
-            else:
-                print("Goal", self.top_goal())
+        """Restore the surrounding proof and export the completed goal's proof."""
+        try:
+            if exc_type is not None:
+                return
+            goal = self.top_goal()
+            if not self.is_done():
+                raise _UnfinishedFocus(goal)
+            proof = self._scopes[-1].build_proof()
+        finally:
+            self._scopes.pop()
+        self.exact(proof)
 
     def show(self, thm: smt.BoolRef, **kwargs) -> "ProofState":
         """
@@ -2104,8 +2048,8 @@ class ProofState:
         [x > 0] ?|= And(x > -2, x > -1)
         >>> l.split()
         [x > 0] ?|= x > -2
-        >>> with l.show(x > -2).sub() as sub1:
-        ...     _ = sub1.auto()
+        >>> with l.show(x > -2):
+        ...     _ = l.auto()
         >>> l
         [x > 0] ?|= x > -1
         >>> l.show(x > -1, by=[])
@@ -2185,9 +2129,9 @@ class ProofState:
             conc = conc0
         assert isinstance(conc, smt.BoolRef)
         goalctx = self.pop_goal()
-        self.goals.append(goalctx._replace(ctx=goalctx.ctx + [conc]))
+        self.push_goals(goalctx._replace(ctx=goalctx.ctx + [conc]))
         newgoal = goalctx._replace(goal=conc)
-        self.goals.append(newgoal)
+        self.push_goals(newgoal)
         if len(kwargs) != 0:
             self.auto(**kwargs)
             # self.add_lemma(
@@ -2195,26 +2139,26 @@ class ProofState:
             # )
         return conc
 
-    def case(self, thm=None) -> "ProofState":
-        """
-        To make more readable proofs, `case` lets you state which case you are currently in from a `cases`
-        It is basically an alias for `have` followed by `clear(-1)`.
+    def case(self, thm: smt.BoolRef) -> "ProofState":
+        """Label the current case with a formula already in the context.
+
+        The label must have the same AST ID as a hypothesis. This does not
+        invoke the solver or add a hypothesis.
 
         >>> p = smt.Bool("p")
         >>> l = Lemma(smt.Or(p, smt.Not(p)))
         >>> _ = l.cases(p)
-        >>> l.case(p)
+        >>> l.case(p == smt.BoolVal(True))
         [p == True] ?|= Or(p, Not(p))
         >>> _ = l.auto()
-        >>> l.case(smt.Not(p))
+        >>> l.case(p == smt.BoolVal(False))
         [p == False] ?|= Or(p, Not(p))
         """
-        if thm is None:
-            return self
-        else:
-            self.have(thm, by=[])  # self.assumption()?
-            self.clear(-1)
-            return self
+        ctx = self.ctx
+        label_id = thm.get_id()
+        if not any(hyp.get_id() == label_id for hyp in ctx):
+            raise ValueError("Case label is not exactly a hypothesis", thm, ctx)
+        return self
 
     def admit(self) -> Goal:
         """
@@ -2263,27 +2207,40 @@ class ProofState:
     # def llm():
     # def calc
 
+    def is_done(self) -> bool:
+        """Whether no goals or reconstruction callbacks remain."""
+        return len(self._scopes[-1].goals) == 0
+
+    def push_goals(self, *goals: Goal | LemmaCallback):
+        """Push goals onto the stack. The last one becomes the current goal."""
+        self._scopes[-1].goals.extend(goals)
+
+    def replace_goal(self, goal: Goal):
+        """Replace the current goal."""
+        self._scopes[-1].goals[-1] = goal
+
     def pop_goal(self) -> Goal:
         goal = self.top_goal()  # to clear possible LemmaCallback
-        self.goals.pop()
+        self._scopes[-1].goals.pop()
         return goal
 
     def top_goal(self) -> Goal:
-        while len(self.goals) > 0 and isinstance(self.goals[-1], LemmaCallback):
-            lc = self.goals.pop()
+        goals = self._scopes[-1].goals
+        while len(goals) > 0 and isinstance(goals[-1], LemmaCallback):
+            lc = goals.pop()
             assert isinstance(lc, LemmaCallback)  # for type checker
             try:
                 lc.cb()
             except Exception as e:
                 raise ValueError("LemmaCallback failed", lc.annot) from e
-        if len(self.goals) == 0:
+        if len(goals) == 0:
             return Goal.empty()  # kind of hacky
-        res = self.goals[-1]
+        res = goals[-1]
         assert isinstance(res, Goal)
         return res
 
     def __repr__(self):
-        if len(self.goals) == 0:
+        if self.is_done():
             return "Nothing to do. Hooray!"
         return repr(self.top_goal())
 
@@ -2291,28 +2248,18 @@ class ProofState:
         """
         return the actual final `Proof` of the lemma that was defined at the beginning.
         """
-        for lam_cb in reversed(self.goals):
+        scope = self._scopes[-1]
+        for lam_cb in reversed(scope.goals):
             if isinstance(lam_cb, LemmaCallback):
                 try:
                     lam_cb.cb()
                 except Exception as e:
                     raise ValueError("LemmaCallback failed", lam_cb.annot) from e
-        thm = self.thm.to_expr()
-        pf0 = self.lemmas[-1].get(thm.get_id())
-        if pf0 is not None:
-            pf = pf0
-        else:
-            if "by" in kwargs:
-                kwargs["by"].extend(self.lemmas[-1].values())
-            else:
-                kwargs["by"] = list(self.lemmas[-1].values())
-            pf = kd.kernel.prove(thm, **kwargs)
+        proof = scope.build_proof(**kwargs)
         kdrag.config.perf_event(
-            "ProofState", self.thm, time.perf_counter() - self.start_time
+            "ProofState", scope.target_goal, time.perf_counter() - scope.start_time
         )
-        if self._parent is not None:
-            self._parent.exact(pf)
-        return pf
+        return proof
 
 
 _TRUE = kd.kernel.prove(smt.BoolVal(True))
@@ -2331,7 +2278,7 @@ class ProofStateProxy(ProofState):
         start = time.perf_counter()
         pf = super().qed(**kwargs)
         end = time.perf_counter()
-        print(f"QED on {self.thm} took {end - start:.4f} seconds")
+        print(f"QED on {self._scopes[-1].target_goal} took {end - start:.4f} seconds")
         return pf
 
 
@@ -2451,7 +2398,11 @@ def PTheorem(
                 )
             )
             return
-        if len(l.goals) == 0:
+        except _UnfinishedFocus as unfinished:
+            # Stopping inside `with l:` while developing shows its open goal.
+            print(pretty_goal(unfinished.goal))
+            return
+        if l.is_done():
             l.qed()
             print("Lemma Complete! Change PTheorem to Theorem")
         else:
