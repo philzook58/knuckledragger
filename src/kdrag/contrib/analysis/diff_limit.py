@@ -1,0 +1,273 @@
+"""Differentiation of pointwise limits with uniformly convergent derivatives."""
+
+from kdrag import Theorem
+from kdrag.smt import (
+    And,
+    Array,
+    Consts,
+    Exists,
+    ForAll,
+    If,
+    IntSort,
+    IntVal,
+    Ints,
+    Lambda,
+    Reals,
+)
+import kdrag.theories.real as real
+from kdrag.theories.real import rseq
+
+from .cont import cont_on, cont_within_at_sub
+from .deriv import has_deriv_at, has_deriv_at_iff_remainder, has_deriv_at_sub
+from .funseq import exists_uniform_lim_cutoff, has_pointwise_lim_on, has_uniform_lim_on
+from .mvt import abs_increment_le_of_abs_deriv_le
+from .rseq import abs_sub_le_of_has_lim
+
+F = Array("F", IntSort(), real.RFun)
+D = Array("D", IntSort(), real.RFun)
+f, g, df, dg = Consts("f g df dg", real.RFun)
+A = real.A
+n, N = Ints("n N")
+c, eps, delta, y = Reals("c eps delta y")
+x, p, q, lo, hi, center, bound = Reals("x p q lo hi center bound")
+
+
+def _increment(f, p, q):
+    return f[q] - f[p]
+
+
+def _derivatives(f, df, lo, hi):
+    return ForAll(x, lo < x, x < hi, has_deriv_at(f, df[x], x))
+
+
+@Theorem(
+    ForAll(
+        [f, g, df, dg, lo, hi, bound, p, q],
+        cont_on(f, real.icc(lo, hi)),
+        cont_on(g, real.icc(lo, hi)),
+        _derivatives(f, df, lo, hi),
+        _derivatives(g, dg, lo, hi),
+        ForAll(x, lo < x, x < hi, real.abs(df[x] - dg[x]) <= bound),
+        real.icc(lo, hi)[p],
+        real.icc(lo, hi)[q],
+        real.abs(_increment(f, p, q) - _increment(g, p, q)) <= bound * real.abs(q - p),
+    )
+)
+def _abs_increment_sub_le(l):
+    f, g, df, dg, lo, hi, bound, p, q = l.fixes()
+    _, _, hf, hg, *_ = l.intros()
+    domain = real.icc(lo, hi)
+    diff = Lambda(x, f[x] - g[x])
+    ddiff = Lambda(x, df[x] - dg[x])
+    l.have(cont_on(diff, domain))
+    l.unfold(cont_on)
+    c = l.fix()
+    l.intro()
+    l.auto(
+        by=[
+            cont_on.defn(f, domain),
+            cont_on.defn(g, domain),
+            cont_within_at_sub(f, g, domain, c),
+        ]
+    )
+    l.have(_derivatives(diff, ddiff, lo, hi))
+    c = l.fix()
+    l.intros()
+    l.specialize(hf, c)
+    l.specialize(hg, c)
+    l.beta()
+    l.auto(by=[has_deriv_at_sub(f, g, c, df[c], dg[c])])
+    l.auto(
+        by=[
+            real.icc.defn(lo, hi),
+            abs_increment_le_of_abs_deriv_le(diff, ddiff, lo, hi, bound, p, q),
+        ]
+    )
+
+
+@Theorem(
+    ForAll(
+        [F, f, A, p, q, center, bound, N],
+        has_pointwise_lim_on(F, f, A),
+        A[p],
+        A[q],
+        ForAll(n, n >= N, real.abs(_increment(F[n], p, q) - center) <= bound),
+        real.abs(_increment(f, p, q) - center) <= bound,
+    )
+)
+def _abs_increment_limit_le(l):
+    F, f, A, p, q, center, bound, N = l.fixes()
+    l.unfold(has_pointwise_lim_on)
+    limits, left, right, tail = l.intros()
+    l.specialize(limits, p, left, keep=True)
+    l.specialize(limits, q, right)
+    left_values = Lambda(n, F[n][p])
+    right_values = Lambda(n, F[n][q])
+    increments = right_values - left_values
+    l.have(
+        rseq.has_lim(increments, _increment(f, p, q)),
+        by=[rseq.has_lim_sub(right_values, left_values, f[q], f[p])],
+    )
+    l.have(ForAll(n, n >= N, real.abs(increments[n] - center) <= bound))
+    index = l.fix()
+    late = l.intro()
+    l.specialize(tail, index, late)
+    l.auto(by=[rseq.sub.defn(right_values, left_values)])
+    l.auto(
+        by=[abs_sub_le_of_has_lim(increments, _increment(f, p, q), center, bound, N)]
+    )
+
+
+def _approximants(F, D, lo, hi):
+    return ForAll(
+        n,
+        n >= 0,
+        And(cont_on(F[n], real.icc(lo, hi)), _derivatives(F[n], D[n], lo, hi)),
+    )
+
+
+@Theorem(
+    ForAll(
+        [F, D, f, g, lo, hi, c, eps],
+        _approximants(F, D, lo, hi),
+        has_pointwise_lim_on(F, f, real.icc(lo, hi)),
+        has_uniform_lim_on(D, g, real.icc(lo, hi)),
+        lo < c,
+        c < hi,
+        eps > 0,
+        Exists(
+            delta,
+            delta > 0,
+            ForAll(
+                y,
+                real.abs(y - c) < delta,
+                real.abs(_increment(f, c, y) - g[c] * (y - c)) <= eps * real.abs(y - c),
+            ),
+        ),
+    )
+)
+def _exists_limit_remainder_radius(l):
+    F, D, f, g, lo, hi, c, eps = l.fixes()
+    approximants, pointwise, uniform, *_ = l.intros()
+    domain = real.icc(lo, hi)
+    error = eps / 3
+    positive = l.have(error / 2 > 0, by=[])
+    cutoff, close = l.obtain(
+        l.specialize(
+            exists_uniform_lim_cutoff, D, g, domain, error / 2, uniform, positive
+        )
+    )
+    index = If(cutoff < 0, IntVal(0), cutoff + 1)
+    late = l.have(index > cutoff, by=[])
+    nonnegative = l.have(index >= 0, by=[])
+    near = l.specialize(close, index, late, keep=True)
+    _, derivatives = l.andE(l.specialize(approximants, index, nonnegative, keep=True))
+
+    # Take the radius from one late approximant at c and stay inside [lo, hi].
+    l.specialize(derivatives, c, keep=True)
+    df = D[index][c]
+    rule = has_deriv_at_iff_remainder(F[index], df, c)
+    remainder = l.have(rule.thm.arg(1), by=[rule])
+    positive = l.have(error > 0, by=[])
+    radius, local = l.obtain(l.specialize(remainder, error, positive))
+    _, estimate = l.andE(local)
+    margin = real.min(c - lo, hi - c)
+    l.exists(real.min(radius, margin))
+    l.split()
+    l.auto(by=[real.min.defn(c - lo, hi - c), real.min.defn(radius, margin)])
+    y = l.fix()
+    l.intro()
+    member_c = l.have(domain[c], by=[real.icc.defn(lo, hi)])
+    member_y = l.have(
+        domain[y],
+        by=[
+            real.icc.defn(lo, hi),
+            real.min.defn(c - lo, hi - c),
+            real.min.defn(radius, margin),
+            real.abs.defn(y - c),
+        ],
+    )
+    l.specialize(estimate, y)
+
+    # Bound the increment difference uniformly in the late index, then pass to
+    # the pointwise limit at y and c.
+    increment = _increment(F[index], c, y)
+    budget = error * real.abs(y - c)
+    tail = l.have(
+        ForAll(n, n >= index, real.abs(_increment(F[n], c, y) - increment) <= budget)
+    )
+    other = l.fix()
+    l.intro()
+    late_other = l.have(other > cutoff, by=[])
+    nonnegative_other = l.have(other >= 0, by=[])
+    near_other = l.specialize(close, other, late_other)
+    l.specialize(approximants, other, nonnegative_other)
+    l.have(ForAll(x, lo < x, x < hi, real.abs(D[other][x] - D[index][x]) <= error))
+    z = l.fix()
+    l.intros()
+    member = l.have(domain[z], by=[real.icc.defn(lo, hi)])
+    l.specialize(near_other, z, member)
+    l.specialize(near, z, member)
+    l.auto(
+        by=[
+            real.abs_triangle(D[other][z], D[index][z], g[z]),
+            real.abs_neg(D[index][z] - g[z]),
+        ]
+    )
+    l.auto(
+        by=[
+            _abs_increment_sub_le(
+                F[other], F[index], D[other], D[index], lo, hi, error, c, y
+            )
+        ]
+    )
+
+    dy = y - c
+    linear = g[c] * dy
+    target = _increment(f, c, y)
+    l.specialize(
+        _abs_increment_limit_le,
+        F,
+        f,
+        domain,
+        c,
+        y,
+        increment,
+        budget,
+        index,
+        pointwise,
+        member_c,
+        member_y,
+        tail,
+    )
+    l.specialize(near, c, member_c)
+    l.auto(
+        by=[
+            real.min.defn(radius, margin),
+            real.abs_triangle(target, linear, increment),
+            real.abs_triangle(increment, linear, df * dy),
+            real.abs_mul(df - g[c], dy),
+            real.abs_pos(dy),
+        ]
+    )
+
+
+@Theorem(
+    ForAll(
+        [F, D, f, g, lo, hi],
+        _approximants(F, D, lo, hi),
+        has_pointwise_lim_on(F, f, real.icc(lo, hi)),
+        has_uniform_lim_on(D, g, real.icc(lo, hi)),
+        _derivatives(f, g, lo, hi),
+    )
+)
+def differentiable_limit_theorem(l):
+    """Abbott 6.3.1. The limit has derivative g at each interior point."""
+    F, D, f, g, lo, hi = l.fixes()
+    l.intros()
+    c = l.fix()
+    l.intros()
+    l.rw(has_deriv_at_iff_remainder(f, g[c], c))
+    eps = l.fix()
+    l.intro()
+    l.auto(by=[_exists_limit_remainder_radius(F, D, f, g, lo, hi, c, eps)])

@@ -21,7 +21,17 @@ from kdrag.smt import (
     Store,
 )
 
-from kdrag.theories.real import RFun, abs, abs_mul, cont_at, fmul, has_lim_at, min
+from kdrag.theories.real import (
+    RFun,
+    abs,
+    abs_mul,
+    abs_neg,
+    abs_triangle,
+    cont_at,
+    fmul,
+    has_lim_at,
+    min,
+)
 from kdrag.contrib.analysis.cont import (
     cont_at_comp,
     has_lim_at_congr,
@@ -205,6 +215,42 @@ def has_deriv_at_add(l):
     l.have(has_lim_at(qf + qg, p, a + b), by=[has_lim_at_add(qf, qg, p, a, b)])
     # The quotient of f + g is the sum of the quotients away from p.
     l.auto(by=[has_lim_at_congr(qf + qg, quot(f + g, p), p, a + b)])
+
+
+@Theorem(
+    ForAll(
+        [f, g, p, a, b],
+        has_deriv_at(f, a, p),
+        has_deriv_at(g, b, p),
+        has_deriv_at(Lambda(x, f[x] - g[x]), a - b, p),
+    )
+)
+def has_deriv_at_sub(l):
+    """Subtract the two linear approximations and bound their remainders."""
+    f, g, p, a, b = l.fixes()
+    l.rw(has_deriv_at_iff_remainder(f, a, p))
+    l.rw(has_deriv_at_iff_remainder(g, b, p))
+    l.rw(has_deriv_at_iff_remainder(Lambda(x, f[x] - g[x]), a - b, p))
+    hf, hg = l.intros()
+    error = l.fix()
+    l.intro()
+    positive = l.have(error / 2 > 0, by=[])
+    rf, wf = l.obtain(l.specialize(hf, error / 2, positive))
+    rg, wg = l.obtain(l.specialize(hg, error / 2, positive))
+    _, near_f = l.andE(wf)
+    _, near_g = l.andE(wg)
+    radius = min(rf, rg)
+    l.exists(radius)
+    l.split()
+    l.auto(by=[min.defn(rf, rg)])
+    point = l.fix()
+    l.intro()
+    l.specialize(near_f, point)
+    l.specialize(near_g, point)
+    ef = f[point] - f[p] - a * (point - p)
+    eg = g[point] - g[p] - b * (point - p)
+    l.beta()
+    l.auto(by=[min.defn(rf, rg), abs_triangle(ef, eg, 0), abs_neg(0 - eg)])
 
 
 @Theorem(

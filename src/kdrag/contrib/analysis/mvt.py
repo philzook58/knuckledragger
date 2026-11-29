@@ -3,9 +3,10 @@
 from kdrag import Theorem
 from kdrag.smt import And, Consts, Exists, ForAll, Lambda, Reals
 import kdrag.theories.real as real
+from kdrag.theories.real.rset import icc_subset_icc_iff
 
 from .compact import extreme_value_theorem, is_compact, is_compact_icc
-from .cont import cont_on, cont_within_at_of_cont_at, cont_within_at_sub
+from .cont import cont_on, cont_on_mono, cont_within_at_of_cont_at, cont_within_at_sub
 from .deriv import (
     cont_at_of_has_deriv_at,
     deriv_eq_zero_of_interior_extremum,
@@ -119,3 +120,58 @@ def mean_value_theorem(l):
     )
     l.exists(p)
     l.auto(by=[has_deriv_at_unique(g, p, df[p] - slope, 0)])
+
+
+p, q, bound = Reals("p q bound")
+
+
+@Theorem(
+    ForAll(
+        [f, df, lo, hi, bound, p, q],
+        cont_on(f, real.icc(lo, hi)),
+        ForAll(x, lo < x, x < hi, has_deriv_at(f, df[x], x)),
+        ForAll(x, lo < x, x < hi, real.abs(df[x]) <= bound),
+        lo <= p,
+        p <= hi,
+        lo <= q,
+        q <= hi,
+        real.abs(f[q] - f[p]) <= bound * real.abs(q - p),
+    )
+)
+def abs_increment_le_of_abs_deriv_le(l):
+    """A derivative bound controls increments on the closed interval."""
+    f, df, lo, hi, bound, p, q = l.fixes()
+    _, derivatives, bounded, *_ = l.intros()
+    l.cases(p == q, p < q, q < p)
+    l.auto(by=[real.abs.defn(0)])
+    for left, right in ((p, q), (q, p)):
+        subinterval = real.icc(left, right)
+        l.have(
+            cont_on(f, subinterval),
+            by=[
+                icc_subset_icc_iff(left, right, lo, hi),
+                cont_on_mono(f, real.icc(lo, hi), subinterval),
+            ],
+        )
+        l.have(ForAll(x, left < x, x < right, has_deriv_at(f, df[x], x)))
+        c = l.fix()
+        l.intros()
+        l.specialize(derivatives, c)
+        l.auto()
+        slope = (f[right] - f[left]) / (right - left)
+        witness = l.have(
+            Exists(x, left < x, x < right, has_deriv_at(f, slope, x)),
+            by=[mean_value_theorem(f, df, left, right)],
+        )
+        c, _ = l.obtain(witness)
+        l.specialize(derivatives, c)
+        l.specialize(bounded, c)
+        l.have(real.abs(slope) <= bound, by=[has_deriv_at_unique(f, c, df[c], slope)])
+        l.auto(
+            by=[
+                real.abs_div(f[right] - f[left], right - left),
+                real.abs.defn(q - p),
+                real.abs.defn(right - left),
+                real.abs_neg(f[q] - f[p]),
+            ],
+        )

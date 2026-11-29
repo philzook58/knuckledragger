@@ -14,6 +14,12 @@ A = real.A
 n, m, N = Ints("n m N")
 x, eps = Reals("x eps")
 
+has_pointwise_lim_on = define(
+    "analysis.has_pointwise_lim_on",
+    [F, f, A],
+    ForAll(x, A[x], rseq.has_lim(Lambda(n, F[n][x]), f[x])),
+)
+
 # Abbott 6.2.3. The cutoff in eventually is shared by every x in A.
 has_uniform_lim_on = define(
     "analysis.has_uniform_lim_on",
@@ -39,6 +45,25 @@ uniform_cauchy_on = define(
         ),
     ),
 )
+
+
+@Theorem(
+    ForAll(
+        [F, f, A, eps],
+        has_uniform_lim_on(F, f, A),
+        eps > 0,
+        Exists(N, ForAll(n, n > N, ForAll(x, A[x], real.abs(F[n][x] - f[x]) < eps))),
+    )
+)
+def exists_uniform_lim_cutoff(l):
+    """Expose the cutoff and its estimate from uniform convergence."""
+    _, _, _, eps = l.fixes()
+    l.unfold(has_uniform_lim_on)
+    l.unfold(rseq.eventually)
+    l.beta()
+    uniform, positive = l.intros()
+    l.specialize(uniform, eps, positive)
+    l.assumption()
 
 
 @Theorem(ForAll([F, f, A], has_uniform_lim_on(F, f, A), uniform_cauchy_on(F, A)))
