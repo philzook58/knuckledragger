@@ -24,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- Remove `ProofState.copy`, `abort`, and the `goals` attribute. With nested `with l:` scopes the goal stack is internal; use `l.top_goal()` or `l.is_done()`.
+
 ## [0.4.0]
 
 ### Added

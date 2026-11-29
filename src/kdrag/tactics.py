@@ -15,7 +15,7 @@ from functools import cache, partial
 import traceback
 import linecache
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import kdrag.parsers.microlean as microlean
 import kdrag.solvers.egraph as egraph
 from kdrag.printers.pretty import pretty_goal
@@ -519,6 +519,28 @@ class LemmaCallback:
     annot: object = None
 
 
+@dataclass
+class _ProofScope:
+    """The pending goals, reconstruction callbacks, and lemmas for one target goal."""
+
+    target_goal: Goal
+    goals: list[Goal | LemmaCallback] = field(init=False)
+    lemmas: list[dict[int, kd.kernel.Proof]] = field(default_factory=lambda: [{}])
+    start_time: float = field(default_factory=time.perf_counter)
+
+    def __post_init__(self):
+        self.goals = [self.target_goal]
+
+    def build_proof(self, **kwargs) -> kd.kernel.Proof:
+        """Get the target proof, reconstructing it from the recorded lemmas on a miss."""
+        target = self.target_goal.to_expr()
+        proof = self.lemmas[-1].get(target.get_id())
+        if proof is not None:
+            return proof
+        by = [*kwargs.pop("by", ()), *self.lemmas[-1].values()]
+        return kd.kernel.prove(target, by=by, **kwargs)
+
+
 def Lemma(goal: smt.BoolRef, fixes=None, assumes=None) -> "ProofState":
     return Goal(
         sig=[] if fixes is None else fixes,
@@ -561,6 +583,14 @@ class _AutoFailure(ValueError):
         )
 
 
+class _UnfinishedFocus(ValueError):
+    """A `with l:` block that ended with its goal still open."""
+
+    def __init__(self, goal: Goal):
+        super().__init__("Unfinished focused proof", goal)
+        self.goal = goal
+
+
 @cache
 def _iff_intro() -> kd.kernel.Proof:
     """Assemble an equivalence without searching inside its quantified operands."""
@@ -594,13 +624,14 @@ class ProofState:
 
     """
 
-    def __init__(self, goal: Goal, _parent=None):
-        self.start_time = time.perf_counter()
-        self.lemmas: list[dict[int, kdrag.kernel.Proof]] = [{}]
-        self.thm = goal
-        self.goals: list[Goal | LemmaCallback] = [goal]
-        self.pushed = None
-        self._parent = _parent
+    def __init__(self, goal: Goal):
+        # The root scope is at the bottom. Each `with l:` pushes a scope for
+        # the current goal, and tactics work on the scope at the top.
+        self._scopes = [_ProofScope(goal)]
+
+    @property
+    def lemmas(self) -> list[dict[int, kd.kernel.Proof]]:
+        return self._scopes[-1].lemmas
 
     def add_lemma(self, lemma: kd.kernel.Proof):
         """
@@ -615,68 +646,11 @@ class ProofState:
         else:
             return l
 
-    def abort(self):
-        self.thm = Goal.empty()
-        self.lemmas = [{}]
-        self.goals = []
-
     def push_lemmas(self):
         self.lemmas.append({})
 
     def pop_lemmas(self):
         self.lemmas.pop()
-
-    def copy(self):
-        """
-        ProofState methods mutates the proof state. This can make you a copy.
-        Does not copy the pushed ProofState stack.
-
-        >>> p,q = smt.Bools("p q")
-        >>> l = Lemma(smt.Implies(p,q))
-        >>> l1 = l.copy()
-        >>> l.intro()
-        p
-        >>> l
-        [p] ?|= q
-        >>> l1
-        [] ?|= Implies(p, q)
-        """
-        lemma_cpy = ProofState(self.thm, _parent=self._parent)
-        lemma_cpy.goals = self.goals.copy()
-        lemma_cpy.lemmas = self.lemmas.copy()
-        lemma_cpy.pushed = None
-        return lemma_cpy
-
-    def push(self):
-        """
-        Push a copy of the current ProofState state onto a stack.
-        This why you can try things out, and if they fail
-
-        >>> p,q = smt.Bools("p q")
-        >>> l = Lemma(smt.Implies(p,q))
-        >>> l.push()
-        [] ?|= Implies(p, q)
-        >>> l.intro()
-        p
-        >>> l
-        [p] ?|= q
-        >>> l.pop()
-        [] ?|= Implies(p, q)
-        """
-        cpy = self.copy()
-        cpy.pushed = self.pushed
-        self.pushed = cpy
-        return self.top_goal()
-
-    def pop(self):
-        """
-        Pop state off the ProofState stack.
-        """
-        assert self.pushed is not None
-        self.lemmas = self.pushed.lemmas  # maybe we should store lemmas incrementally?
-        self.goals = self.pushed.goals
-        self.pushed = self.pushed.pushed
-        return self.top_goal()
 
     def search(self, *args, at=None, db={}):
         """
@@ -2041,56 +2015,26 @@ class ProofState:
         else:
             raise ValueError("Goal is not satisfiable, cannot produce model")
 
-    def sublemma(self) -> "ProofState":
-        """
-        Create a sub ProofState for the current goal. This is useful to break up a proof into smaller lemmas.
-        The goal is the same but the internally held `kd.Proof` database is cleared, making it easier for z3
-        On calling `'l.qed()`, the sublemma will propagate it's `kd.Proof`  back to it's parent.
-
-        >>> l1 = Lemma(smt.BoolVal(True))
-        >>> l2 = l1.sublemma()
-        >>> l2
-        [] ?|= True
-        >>> l2.auto()
-        Nothing to do. Hooray!
-        >>> l1
-        [] ?|= True
-        >>> l2.qed()
-        |= True
-        >>> l1
-        Nothing to do. Hooray!
-        >>> l1.qed()
-        |= True
-        """
-        goalctx = self.top_goal()
-        return ProofState(goalctx, _parent=self)
-
-    def sub(self) -> "ProofState":
-        return self.sublemma()
-
     def __enter__(self) -> "ProofState":
-        """
-        On entering a `with` block, return self.
-        This marks that at the exit of the `with` block, qed will be automatically called
-        and `kd.Proof` propagated back to a parent
-        """
-        if len(self.goals) != 1 or len(self.lemmas[-1]) != 0:
-            raise ValueError(
-                "Entered a non-fresh ProofState. Did you forget to call l.subproof?"
-            )
+        """Focus the current goal with a fresh lemma table."""
+        goal = self.top_goal()
+        if self.is_done():
+            raise ValueError("Cannot focus a proof with no open goals")
+        self._scopes.append(_ProofScope(goal))
         return self
 
     def __exit__(self, exc_type, exc_value, traceback):
-        """
-        On exiting a `with` block, if no exception occurred, call qed and propagate the proof to the parent
-        """
-        if exc_type is not None:
-            return False  # propagate exception
-        else:
-            if self.is_done():
-                self.qed()
-            else:
-                print("Goal", self.top_goal())
+        """Restore the surrounding proof and export the completed goal's proof."""
+        try:
+            if exc_type is not None:
+                return
+            goal = self.top_goal()
+            if not self.is_done():
+                raise _UnfinishedFocus(goal)
+            proof = self._scopes[-1].build_proof()
+        finally:
+            self._scopes.pop()
+        self.exact(proof)
 
     def show(self, thm: smt.BoolRef, **kwargs) -> "ProofState":
         """
@@ -2104,8 +2048,8 @@ class ProofState:
         [x > 0] ?|= And(x > -2, x > -1)
         >>> l.split()
         [x > 0] ?|= x > -2
-        >>> with l.show(x > -2).sub() as sub1:
-        ...     _ = sub1.auto()
+        >>> with l.show(x > -2):
+        ...     _ = l.auto()
         >>> l
         [x > 0] ?|= x > -1
         >>> l.show(x > -1, by=[])
@@ -2265,32 +2209,33 @@ class ProofState:
 
     def is_done(self) -> bool:
         """Whether no goals or reconstruction callbacks remain."""
-        return len(self.goals) == 0
+        return len(self._scopes[-1].goals) == 0
 
     def push_goals(self, *goals: Goal | LemmaCallback):
         """Push goals onto the stack. The last one becomes the current goal."""
-        self.goals.extend(goals)
+        self._scopes[-1].goals.extend(goals)
 
     def replace_goal(self, goal: Goal):
         """Replace the current goal."""
-        self.goals[-1] = goal
+        self._scopes[-1].goals[-1] = goal
 
     def pop_goal(self) -> Goal:
         goal = self.top_goal()  # to clear possible LemmaCallback
-        self.goals.pop()
+        self._scopes[-1].goals.pop()
         return goal
 
     def top_goal(self) -> Goal:
-        while len(self.goals) > 0 and isinstance(self.goals[-1], LemmaCallback):
-            lc = self.goals.pop()
+        goals = self._scopes[-1].goals
+        while len(goals) > 0 and isinstance(goals[-1], LemmaCallback):
+            lc = goals.pop()
             assert isinstance(lc, LemmaCallback)  # for type checker
             try:
                 lc.cb()
             except Exception as e:
                 raise ValueError("LemmaCallback failed", lc.annot) from e
-        if len(self.goals) == 0:
+        if len(goals) == 0:
             return Goal.empty()  # kind of hacky
-        res = self.goals[-1]
+        res = goals[-1]
         assert isinstance(res, Goal)
         return res
 
@@ -2303,28 +2248,18 @@ class ProofState:
         """
         return the actual final `Proof` of the lemma that was defined at the beginning.
         """
-        for lam_cb in reversed(self.goals):
+        scope = self._scopes[-1]
+        for lam_cb in reversed(scope.goals):
             if isinstance(lam_cb, LemmaCallback):
                 try:
                     lam_cb.cb()
                 except Exception as e:
                     raise ValueError("LemmaCallback failed", lam_cb.annot) from e
-        thm = self.thm.to_expr()
-        pf0 = self.lemmas[-1].get(thm.get_id())
-        if pf0 is not None:
-            pf = pf0
-        else:
-            if "by" in kwargs:
-                kwargs["by"].extend(self.lemmas[-1].values())
-            else:
-                kwargs["by"] = list(self.lemmas[-1].values())
-            pf = kd.kernel.prove(thm, **kwargs)
+        proof = scope.build_proof(**kwargs)
         kdrag.config.perf_event(
-            "ProofState", self.thm, time.perf_counter() - self.start_time
+            "ProofState", scope.target_goal, time.perf_counter() - scope.start_time
         )
-        if self._parent is not None:
-            self._parent.exact(pf)
-        return pf
+        return proof
 
 
 _TRUE = kd.kernel.prove(smt.BoolVal(True))
@@ -2343,7 +2278,7 @@ class ProofStateProxy(ProofState):
         start = time.perf_counter()
         pf = super().qed(**kwargs)
         end = time.perf_counter()
-        print(f"QED on {self.thm} took {end - start:.4f} seconds")
+        print(f"QED on {self._scopes[-1].target_goal} took {end - start:.4f} seconds")
         return pf
 
 
@@ -2462,6 +2397,10 @@ def PTheorem(
                     source,
                 )
             )
+            return
+        except _UnfinishedFocus as unfinished:
+            # Stopping inside `with l:` while developing shows its open goal.
+            print(pretty_goal(unfinished.goal))
             return
         if l.is_done():
             l.qed()
