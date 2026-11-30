@@ -4,9 +4,9 @@ from kdrag import Theorem, define
 from kdrag.smt import And, Bool, Consts, Exists, ForAll, If, Ints, Lambda, Reals
 import kdrag.theories.int as int_
 import kdrag.theories.real as real
-from kdrag.theories.real import rset
 
 from .darboux_integral import (
+    _integral_between_rectangle_sums,
     _partition_gap,
     _rectangle_pair,
     _weighted_sum_le_on_partition,
@@ -14,9 +14,7 @@ from .darboux_integral import (
     has_darboux_integral,
     is_partition,
     lower_heights,
-    lower_sum_values,
     upper_heights,
-    upper_sum_values,
     weighted_sum,
     weighted_sum_succ,
     weighted_sum_zero,
@@ -310,37 +308,6 @@ def exists_darboux_integral_split(l):
                 by=[partition_gap_of_integrable(f, a, b, epsilon)],
             )
             l.auto(by=[partition_gap_split(f, a, c, b, epsilon)])
-
-
-@Theorem(
-    ForAll(
-        [f, xs, n, a, b, lo, hi, s, t, I],
-        _rectangle_pair(f, xs, n, a, b, lo, hi, s, t),
-        has_darboux_integral(f, a, b, I),
-        And(s <= I, I <= t),
-    )
-)
-def _integral_between_rectangle_sums(l):
-    f, xs, n, a, b, lo, hi, s, t, I = l.fixes()
-    pair, integrable = l.intros()
-    l.unfold(_rectangle_pair, at=pair)
-    lower, upper = lower_sum_values(f, a, b), upper_sum_values(f, a, b)
-    l.have(lower[s])
-    with l:
-        l.unfold(lower_sum_values)
-        l.beta()
-        l.exists(xs, n, lo)
-        l.auto()
-    l.have(upper[t])
-    with l:
-        l.unfold(upper_sum_values)
-        l.beta()
-        l.exists(xs, n, hi)
-        l.auto()
-    l.unfold(has_darboux_integral, at=integrable)
-    l.have(rset.is_ub(lower, I), by=[rset.is_ub_of_is_lub(lower, I)])
-    l.have(rset.is_lb(upper, I), by=[rset.is_glb.defn(upper, I)])
-    l.auto(by=[rset.is_ub.defn(lower, I), rset.is_lb.defn(upper, I)])
 
 
 @Theorem(

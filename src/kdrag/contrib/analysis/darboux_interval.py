@@ -13,6 +13,7 @@ from .darboux_integral import (
     has_darboux_integral,
     is_partition,
     lower_heights,
+    partition_gap_of_integrable as partition_gap_of_integrable,
     upper_heights,
     weighted_sum,
     weighted_sum_succ,
@@ -241,26 +242,6 @@ def exists_darboux_integral_same_endpoint(l):
     l.intro()
     l.have(_bounded_on(f, a, a, real.abs(f[a])), by=[])
     l.auto(by=[partition_gap_of_abs_le(f, a, a, real.abs(f[a]), epsilon)])
-
-
-@Theorem(
-    ForAll(
-        [f, a, b, eps],
-        Exists(I, has_darboux_integral(f, a, b, I)),
-        eps > 0,
-        _partition_gap(f, a, b, eps),
-    )
-)
-def partition_gap_of_integrable(l):
-    """Extract a small-gap partition at a specified tolerance."""
-    f, a, b, epsilon = l.fixes()
-    _, positive = l.intros()
-    gaps = l.have(
-        ForAll(eps, eps > 0, _partition_gap(f, a, b, eps)),
-        by=[darboux_partition_integrability_criterion(f, a, b)],
-    )
-    l.specialize(gaps, epsilon, positive)
-    l.assumption()
 
 
 @Theorem(
