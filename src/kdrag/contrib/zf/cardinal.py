@@ -212,62 +212,66 @@ def countable_bigunion(l):
 
     # h(A) is a one-to-one function from A into ω.
     l.have(ForAll(A, elem(A, C), elem(h(A), injs(A, omega))))
-    A0 = l.fix()
-    l.intro()
-    l.have(injs(A0, omega) != zf.emp, by=[injs_ne_emp, countable.defn(A0)])
-    l.have(injs(A0, omega) <= P)
-    l.rw(le.defn)
-    g0 = l.fix()
-    l.intro()
-    l.have(g0 <= prod(A0, omega), by=[elem_injs(A0, omega, g0), is_func.defn])
-    l.rw(zf.elem_pow)
-    l.rw(le.defn)
-    p0 = l.fix()
-    l.intro()
-    l.auto(
-        by=[
-            le.defn(g0, prod(A0, omega)),
-            elem_prod_iff(A0, omega, p0),
-            elem_prod_iff(U, omega, p0),
-            zf.bigunion_ax(C, pfst(p0)),
-        ]
-    )
-    l.auto(by=[is_choice_on.defn(f1, P)])
+    with l:
+        A0 = l.fix()
+        l.intro()
+        l.have(injs(A0, omega) != zf.emp, by=[injs_ne_emp, countable.defn(A0)])
+        l.have(injs(A0, omega) <= P)
+        with l:
+            l.rw(le.defn)
+            g0 = l.fix()
+            l.intro()
+            l.have(g0 <= prod(A0, omega), by=[elem_injs(A0, omega, g0), is_func.defn])
+            l.rw(zf.elem_pow)
+            l.rw(le.defn)
+            p0 = l.fix()
+            l.intro()
+            l.auto(
+                by=[
+                    le.defn(g0, prod(A0, omega)),
+                    elem_prod_iff(A0, omega, p0),
+                    elem_prod_iff(U, omega, p0),
+                    zf.bigunion_ax(C, pfst(p0)),
+                ]
+            )
+        l.auto(by=[is_choice_on.defn(f1, P)])
     # s(x) is a member of C that holds x.
     l.have(ForAll(x, elem(x, U), And(elem(s(x), C), elem(x, s(x)))))
-    x0 = l.fix()
-    l.intro()
-    Hx = holders(C, x0)
-    l.have(Exists(A, elem(A, Hx)), by=[zf.bigunion_ax(C, x0), elem_holders])
-    A1, _ = l.obtain(-1)
-    l.have(Hx != zf.emp, by=[zf.elem_emp(A1)])
-    l.have(Hx <= C, by=[le.defn, elem_holders])
-    l.have(elem(s(x0), Hx), by=[is_choice_on.defn(f2, C)])
-    l.auto(by=[elem_holders(C, x0, s(x0))])
+    with l:
+        x0 = l.fix()
+        l.intro()
+        Hx = holders(C, x0)
+        l.have(Exists(A, elem(A, Hx)), by=[zf.bigunion_ax(C, x0), elem_holders])
+        A1, _ = l.obtain(-1)
+        l.have(Hx != zf.emp, by=[zf.elem_emp(A1)])
+        l.have(Hx <= C, by=[le.defn, elem_holders])
+        l.have(elem(s(x0), Hx), by=[is_choice_on.defn(f2, C)])
+        l.auto(by=[elem_holders(C, x0, s(x0))])
 
     Phi = Lambda(x, pair(c0[s(x)], app(h(s(x)), x)))
     l.have(dominated(U, W))
-    l.unfold(dominated)
-    l.exists(Phi)
-    l.split()
-    l.unfold(maps_to)
-    x1 = l.fix()
-    l.intro()
-    l.simp()
-    l.auto(
-        by=[
-            pair_elem_prod,
-            maps_to.defn(c0, C, omega),
-            elem_injs(s(x1), omega, h(s(x1))),
-            app_elem(h(s(x1)), s(x1), omega, x1),
-        ]
-    )
-    l.unfold(inj_on)
-    x1, x2 = l.fixes()
-    l.intros()
-    l.simp(at=-1)
-    l.have(s(x1) == s(x2), by=[zf.pair_inj, inj_on.defn(c0, C)])
-    l.auto(by=[zf.pair_inj, elem_injs(s(x1), omega, h(s(x1)))])
+    with l:
+        l.unfold(dominated)
+        l.exists(Phi)
+        l.split()
+        l.unfold(maps_to)
+        x1 = l.fix()
+        l.intro()
+        l.simp()
+        l.auto(
+            by=[
+                pair_elem_prod,
+                maps_to.defn(c0, C, omega),
+                elem_injs(s(x1), omega, h(s(x1))),
+                app_elem(h(s(x1)), s(x1), omega, x1),
+            ]
+        )
+        l.unfold(inj_on)
+        x1, x2 = l.fixes()
+        l.intros()
+        l.simp(at=-1)
+        l.have(s(x1) == s(x2), by=[zf.pair_inj, inj_on.defn(c0, C)])
+        l.auto(by=[zf.pair_inj, elem_injs(s(x1), omega, h(s(x1)))])
     l.unfold(countable)
     l.auto(
         by=[
@@ -391,19 +395,20 @@ def card_eq(l):
     # card(Y) is a cardinal number of X as well.
     l.intro()
     l.have(is_card_of(card(Y), X))
-    l.unfold(is_card_of)
-    l.split()
-    l.auto(by=[is_card_of.defn])
-    l.auto(by=[is_card_of.defn, equivalent_trans(X, Y, card(Y))])
-    b0 = l.fix()
-    l.intros()
-    l.auto(
-        by=[
-            is_card_of.defn(card(Y), Y),
-            equivalent_symm(X, Y),
-            equivalent_trans(Y, X, b0),
-        ]
-    )
+    with l:
+        l.unfold(is_card_of)
+        l.split()
+        l.auto(by=[is_card_of.defn])
+        l.auto(by=[is_card_of.defn, equivalent_trans(X, Y, card(Y))])
+        b0 = l.fix()
+        l.intros()
+        l.auto(
+            by=[
+                is_card_of.defn(card(Y), Y),
+                equivalent_symm(X, Y),
+                equivalent_trans(Y, X, b0),
+            ]
+        )
     l.auto(by=[card_eq_of(X, card(Y))])
 
 
@@ -414,14 +419,15 @@ def card_nat(l):
     n0 = l.fix()
     l.intro()
     l.have(is_card_of(n0, n0))
-    l.unfold(is_card_of)
-    l.split()
-    l.auto(by=[nat_is_ordinal])
-    l.auto(by=[equivalent_refl])
-    b0 = l.fix()
-    l.intro()
-    l.have(elem(b0, omega), by=[omega_is_transitive, is_transitive.defn, le.defn])
-    l.auto(by=[nat_eq_of_equivalent(n0, b0), nat_not_elem_self(b0)])
+    with l:
+        l.unfold(is_card_of)
+        l.split()
+        l.auto(by=[nat_is_ordinal])
+        l.auto(by=[equivalent_refl])
+        b0 = l.fix()
+        l.intro()
+        l.have(elem(b0, omega), by=[omega_is_transitive, is_transitive.defn, le.defn])
+        l.auto(by=[nat_eq_of_equivalent(n0, b0), nat_not_elem_self(b0)])
     l.auto(by=[card_eq_of(n0, n0)])
 
 
@@ -429,13 +435,14 @@ def card_nat(l):
 def card_omega(l):
     """ℵ₀ = ω: ω is equivalent to no natural number, as it is infinite."""
     l.have(is_card_of(omega, omega))
-    l.unfold(is_card_of)
-    l.split()
-    l.auto(by=[omega_is_ordinal])
-    l.auto(by=[equivalent_refl])
-    l.fix()
-    l.intro()
-    l.auto(by=[omega_infinite, finite.defn(omega)])
+    with l:
+        l.unfold(is_card_of)
+        l.split()
+        l.auto(by=[omega_is_ordinal])
+        l.auto(by=[equivalent_refl])
+        l.fix()
+        l.intro()
+        l.auto(by=[omega_infinite, finite.defn(omega)])
     l.auto(by=[card_eq_of(omega, omega)])
 
 
@@ -525,12 +532,12 @@ def exists_equivalent_ssubset_of_infinite(l):
         by=[image.defn, zf.elem_sep],
     )
     l.have(ForAll(x, elem(x, Img), And(elem(I[x], omega), e0[I[x]] == x)))
-    x0 = l.fix()
-    l.intro()
-    l.have(Exists(n, And(elem(n, omega), e0[n] == x0)))
-    l.auto()
-    n0, _ = l.obtain(-1)
-    l.auto(by=[inv_apply(e0, omega, n0)])
+    with l:
+        x0 = l.fix()
+        l.intro()
+        l.have(Exists(n, And(elem(n, omega), e0[n] == x0)), by=[])
+        n0, _ = l.obtain(-1)
+        l.auto(by=[inv_apply(e0, omega, n0)])
     l.have(ForAll(n, elem(n, omega), elem(e0[n], Img)), by=[maps_to.defn])
     e_0 = e0[zero]
     l.have(elem(e_0, Img), by=[omega_zero])
@@ -550,19 +557,21 @@ def exists_equivalent_ssubset_of_infinite(l):
     l.intro()
     l.simp()
     l.cases(elem(x1, Img), Not(elem(x1, Img)))
-    k1 = I[x1]
-    l.auto(
-        by=[
-            elem_sub,
-            zf.elem_sing,
-            omega_succ(k1),
-            omega_zero,
-            maps_to.defn(e0, omega, X),
-            inj_on.defn(e0, omega),
-            succ_ne_zero(k1),
-        ]
-    )
-    l.auto(by=[elem_sub, zf.elem_sing])
+    with l.case(elem(x1, Img)):
+        k1 = I[x1]
+        l.auto(
+            by=[
+                elem_sub,
+                zf.elem_sing,
+                omega_succ(k1),
+                omega_zero,
+                maps_to.defn(e0, omega, X),
+                inj_on.defn(e0, omega),
+                succ_ne_zero(k1),
+            ]
+        )
+    with l.case(Not(elem(x1, Img))):
+        l.auto(by=[elem_sub, zf.elem_sing])
     # One-to-one: shifted points stay in the image, the others are fixed.
     l.unfold(inj_on)
     x1, x2 = l.fixes()
@@ -584,19 +593,23 @@ def exists_equivalent_ssubset_of_infinite(l):
     y0 = l.fix()
     l.intro()
     l.cases(elem(y0, Img), Not(elem(y0, Img)))
-    k0 = I[y0]
-    l.have(k0 != zero, by=[elem_sub, zf.elem_sing])
-    l.have(
-        Exists(n, And(elem(n, omega), k0 == succ(n))),
-        by=[exists_eq_succ_of_ne_zero(k0)],
-    )
-    j0, _ = l.obtain(-1)
-    l.exists(e0[j0])
-    l.simp()
-    l.auto(by=[inv_apply(e0, omega, j0), maps_to.defn, le.defn, elem_sub, zf.elem_sing])
-    l.exists(y0)
-    l.simp()
-    l.auto(by=[elem_sub])
+    with l.case(elem(y0, Img)):
+        k0 = I[y0]
+        l.have(k0 != zero, by=[elem_sub, zf.elem_sing])
+        l.have(
+            Exists(n, And(elem(n, omega), k0 == succ(n))),
+            by=[exists_eq_succ_of_ne_zero(k0)],
+        )
+        j0, _ = l.obtain(-1)
+        l.exists(e0[j0])
+        l.simp()
+        l.auto(
+            by=[inv_apply(e0, omega, j0), maps_to.defn, le.defn, elem_sub, zf.elem_sing]
+        )
+    with l.case(Not(elem(y0, Img))):
+        l.exists(y0)
+        l.simp()
+        l.auto(by=[elem_sub])
 
 
 @Theorem(

@@ -170,15 +170,16 @@ def schroeder_bernstein(l):
     l.have(
         ForAll(x, elem(x, X), Not(elem(x, D)), And(elem(Ginv[x], Y), G0[Ginv[x]] == x))
     )
-    x0 = l.fix()
-    l.intros()
-    l.have(
-        elem(x0, image(G0, Y, X)),
-        by=[desc_closed.defn(D, F0, G0, X, Y), le.defn, elem_sub],
-    )
-    l.have(Exists(y, And(elem(y, Y), G0[y] == x0)), by=[image.defn, zf.elem_sep])
-    y0, _ = l.obtain(-1)
-    l.auto(by=[inv_apply(G0, Y, y0)])
+    with l:
+        x0 = l.fix()
+        l.intros()
+        l.have(
+            elem(x0, image(G0, Y, X)),
+            by=[desc_closed.defn(D, F0, G0, X, Y), le.defn, elem_sub],
+        )
+        l.have(Exists(y, And(elem(y, Y), G0[y] == x0)), by=[image.defn, zf.elem_sep])
+        y0, _ = l.obtain(-1)
+        l.auto(by=[inv_apply(G0, Y, y0)])
 
     # Halmos: F on X_X, and G⁻¹ on the elements of X that originate in Y or nowhere.
     H = Lambda(x, If(elem(x, D), F0[x], Ginv[x]))
@@ -205,19 +206,21 @@ def schroeder_bernstein(l):
     y1 = l.fix()
     l.intro()
     l.cases(elem(G0[y1], D), Not(elem(G0[y1], D)))
-    l.have(
-        elem(G0[y1], image(G0, Y, X)),
-        by=[image.defn, zf.elem_sep, maps_to.defn(G0, Y, X)],
-    )
-    l.have(
-        Exists(x1, And(elem(x1, D), G0[F0[x1]] == G0[y1])),
-        by=[exists_parent_origin_x(F0, G0, X, Y, G0[y1])],
-    )
-    x3, _ = l.obtain(-1)
-    l.exists(x3)
-    l.auto(by=[inj_on.defn(G0, Y), maps_to.defn(F0, X, Y), le.defn])
-    l.exists(G0[y1])
-    l.auto(by=[inv_apply(G0, Y, y1), maps_to.defn(G0, Y, X)])
+    with l.case(elem(G0[y1], D)):
+        l.have(
+            elem(G0[y1], image(G0, Y, X)),
+            by=[image.defn, zf.elem_sep, maps_to.defn(G0, Y, X)],
+        )
+        l.have(
+            Exists(x1, And(elem(x1, D), G0[F0[x1]] == G0[y1])),
+            by=[exists_parent_origin_x(F0, G0, X, Y, G0[y1])],
+        )
+        x3, _ = l.obtain(-1)
+        l.exists(x3)
+        l.auto(by=[inj_on.defn(G0, Y), maps_to.defn(F0, X, Y), le.defn])
+    with l.case(Not(elem(G0[y1], D))):
+        l.exists(G0[y1])
+        l.auto(by=[inv_apply(G0, Y, y1), maps_to.defn(G0, Y, X)])
 
 
 @Theorem(ForAll([X, Y, Z], dominated(X, Y), dominated(Y, Z), dominated(X, Z)))

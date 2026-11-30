@@ -279,6 +279,7 @@ def sum_append(pf):
 - Proving `sep(ω, P) == ω` in one `have` timed out; state the three hypotheses of `eq_omega_of_inductive` as separate `have`s first.
 - In `contrib.zf`, an `auto` given unfolded order definitions (`is_partial_order.defn`, `is_well_order.defn`) passes under one random seed and times out under another. Instantiate `poset.partial_order_trans`, `partial_order_antisymm`, and `exists_least` at the exact terms instead. `tests/test_zf_contrib.py` runs several seeds to catch this.
 - A `using=` induction hook should instantiate a pointwise induction lemma and return its `kd.rewrite.beta` reduction. Proving the reduced statement from an instance at a lambda made z3 match `P[k]` under binders; this was seed- and state-dependent (it even changed with `config.timing`).
+- In `contrib.zf`, put the proof of a `have` with no `by=` in a `with l:` block, and each branch after `l.cases(p, q)` in `with l.case(p):`. A `have` closed by a lone `auto` becomes `have(X, by=...)`.
 - Keep a quantified induction hypothesis out of long case analyses: prove the cases as a separate lemma, then `l.specialize` the hypothesis at the end (see `countable.bit_eq_code`).
 
 

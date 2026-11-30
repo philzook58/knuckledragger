@@ -256,8 +256,10 @@ def pow_equivalent_funs_two(l):
     l.rw(zf.ext_ax)
     x0 = l.fix()
     l.cases(elem(x0, X), Not(elem(x0, X)))
-    l.auto(by=[app_chi(A0, X, x0), app_chi(B0, X, x0), zero_ne_one])
-    l.auto(by=[zf.elem_pow, le.defn])
+    with l.case(elem(x0, X)):
+        l.auto(by=[app_chi(A0, X, x0), app_chi(B0, X, x0), zero_ne_one])
+    with l.case(Not(elem(x0, X))):
+        l.auto(by=[zf.elem_pow, le.defn])
     # f is the characteristic function of the set where it is 1.
     l.unfold(surj_on)
     f0 = l.fix()
@@ -267,9 +269,12 @@ def pow_equivalent_funs_two(l):
     l.have(A1 <= X, by=[le.defn, elem_ones])
     l.have(is_func(f0, X, two), by=[elem_funs])
     l.have(ForAll(x, elem(x, X), app(f0, x) == chi_fn(A1)[x]))
-    x1 = l.fix()
-    l.intro()
-    l.auto(by=[chi_fn.defn, elem_ones(f0, X, x1), app_elem(f0, X, two, x1), elem_two])
+    with l:
+        x1 = l.fix()
+        l.intro()
+        l.auto(
+            by=[chi_fn.defn, elem_ones(f0, X, x1), app_elem(f0, X, two, x1), elem_two]
+        )
     l.simp()
     l.auto(by=[zf.elem_pow, chi.defn, eq_graph(f0, chi_fn(A1), X, two)])
 
@@ -382,21 +387,22 @@ def power_add_equivalent(l):
     l.have(maps_to(app_inl(g0), X, Y), by=[maps_to_app_inl_inr(g0, X, Z, Y)])
     l.have(maps_to(app_inr(g0), Z, Y), by=[maps_to_app_inl_inr(g0, X, Z, Y)])
     l.have(ForAll(p, elem(p, S), app(f0, p) == app(g0, p)))
-    p0 = l.fix()
-    l.intro()
-    x0 = pfst(p0)
-    l.auto(
-        by=[
-            elem_osum_set(X, Z, p0),
-            zf.pair_inj,
-            app_graph(app_inl(f0), X, Y, x0),
-            app_graph(app_inl(g0), X, Y, x0),
-            app_graph(app_inr(f0), Z, Y, x0),
-            app_graph(app_inr(g0), Z, Y, x0),
-            app_inl.defn,
-            app_inr.defn,
-        ]
-    )
+    with l:
+        p0 = l.fix()
+        l.intro()
+        x0 = pfst(p0)
+        l.auto(
+            by=[
+                elem_osum_set(X, Z, p0),
+                zf.pair_inj,
+                app_graph(app_inl(f0), X, Y, x0),
+                app_graph(app_inl(g0), X, Y, x0),
+                app_graph(app_inr(f0), Z, Y, x0),
+                app_graph(app_inr(g0), Z, Y, x0),
+                app_inl.defn,
+                app_inr.defn,
+            ]
+        )
     l.auto(by=[func_ext(f0, g0, S, Y)])
     # Given (g, h), define f by cases; its restrictions are g and h.
     l.unfold(surj_on)
@@ -409,19 +415,20 @@ def power_add_equivalent(l):
     )
     K = cases_fn(g1, h1)
     l.have(maps_to(K, S, Y))
-    l.unfold(maps_to)
-    p1 = l.fix()
-    l.intro()
-    l.auto(
-        by=[
-            cases_fn.defn,
-            elem_osum_set(X, Z, p1),
-            app_elem(g1, X, Y, pfst(p1)),
-            app_elem(h1, Z, Y, pfst(p1)),
-            zf.pair_inj,
-            zero_ne_one,
-        ]
-    )
+    with l:
+        l.unfold(maps_to)
+        p1 = l.fix()
+        l.intro()
+        l.auto(
+            by=[
+                cases_fn.defn,
+                elem_osum_set(X, Z, p1),
+                app_elem(g1, X, Y, pfst(p1)),
+                app_elem(h1, Z, Y, pfst(p1)),
+                zf.pair_inj,
+                zero_ne_one,
+            ]
+        )
     f1 = graph(K, S, Y)
     l.have(is_func(f1, S, Y), by=[is_func_graph(K, S, Y)])
     l.exists(f1)
@@ -429,31 +436,33 @@ def power_add_equivalent(l):
     l.have(maps_to(app_inl(f1), X, Y), by=[maps_to_app_inl_inr(f1, X, Z, Y)])
     l.have(maps_to(app_inr(f1), Z, Y), by=[maps_to_app_inl_inr(f1, X, Z, Y)])
     l.have(ForAll(x, elem(x, X), app(g1, x) == app_inl(f1)[x]))
-    x1 = l.fix()
-    l.intro()
-    l.auto(
-        by=[
-            app_inl.defn,
-            app_graph(K, S, Y, inl(x1)),
-            elem_osum_set(X, Z, inl(x1)),
-            cases_fn.defn,
-            pfst_pair,
-        ]
-    )
+    with l:
+        x1 = l.fix()
+        l.intro()
+        l.auto(
+            by=[
+                app_inl.defn,
+                app_graph(K, S, Y, inl(x1)),
+                elem_osum_set(X, Z, inl(x1)),
+                cases_fn.defn,
+                pfst_pair,
+            ]
+        )
     l.have(ForAll(x, elem(x, Z), app(h1, x) == app_inr(f1)[x]))
-    x1 = l.fix()
-    l.intro()
-    l.auto(
-        by=[
-            app_inr.defn,
-            app_graph(K, S, Y, inr(x1)),
-            elem_osum_set(X, Z, inr(x1)),
-            cases_fn.defn,
-            pfst_pair,
-            zf.pair_inj,
-            zero_ne_one,
-        ]
-    )
+    with l:
+        x1 = l.fix()
+        l.intro()
+        l.auto(
+            by=[
+                app_inr.defn,
+                app_graph(K, S, Y, inr(x1)),
+                elem_osum_set(X, Z, inr(x1)),
+                cases_fn.defn,
+                pfst_pair,
+                zf.pair_inj,
+                zero_ne_one,
+            ]
+        )
     l.auto(
         by=[
             elem_funs,
@@ -480,9 +489,10 @@ def maps_to_app_fst_snd(l):
     f, X, Y, Z = l.fixes()
     l.intro()
     l.have(ForAll(x, elem(x, X), elem(app(f, x), prod(Y, Z))))
-    x0 = l.fix()
-    l.intro()
-    l.auto(by=[app_elem(f, X, prod(Y, Z), x0)])
+    with l:
+        x0 = l.fix()
+        l.intro()
+        l.auto(by=[app_elem(f, X, prod(Y, Z), x0)])
     l.unfold(maps_to)
     l.auto(by=[app_fst.defn, app_snd.defn, elem_prod_iff])
 
@@ -535,23 +545,24 @@ def mul_power_equivalent(l):
         by=[maps_to_app_fst_snd(g0, X, Y, Z)],
     )
     l.have(ForAll(x, elem(x, X), app(f0, x) == app(g0, x)))
-    x0 = l.fix()
-    l.intro()
-    l.auto(
-        by=[
-            zf.pair_inj,
-            app_graph(app_fst(f0), X, Y, x0),
-            app_graph(app_fst(g0), X, Y, x0),
-            app_graph(app_snd(f0), X, Z, x0),
-            app_graph(app_snd(g0), X, Z, x0),
-            app_fst.defn,
-            app_snd.defn,
-            app_elem(f0, X, P, x0),
-            app_elem(g0, X, P, x0),
-            elem_prod_iff(Y, Z, app(f0, x0)),
-            elem_prod_iff(Y, Z, app(g0, x0)),
-        ]
-    )
+    with l:
+        x0 = l.fix()
+        l.intro()
+        l.auto(
+            by=[
+                zf.pair_inj,
+                app_graph(app_fst(f0), X, Y, x0),
+                app_graph(app_fst(g0), X, Y, x0),
+                app_graph(app_snd(f0), X, Z, x0),
+                app_graph(app_snd(g0), X, Z, x0),
+                app_fst.defn,
+                app_snd.defn,
+                app_elem(f0, X, P, x0),
+                app_elem(g0, X, P, x0),
+                elem_prod_iff(Y, Z, app(f0, x0)),
+                elem_prod_iff(Y, Z, app(g0, x0)),
+            ]
+        )
     l.auto(by=[func_ext(f0, g0, X, P)])
     # Given (g, h), x ↦ (g x, h x) has coordinates g and h.
     l.unfold(surj_on)
@@ -576,9 +587,10 @@ def mul_power_equivalent(l):
         by=[maps_to_app_fst_snd(f1, X, Y, Z)],
     )
     l.have(ForAll(x, elem(x, X), app(f1, x) == pair(app(g1, x), app(h1, x))))
-    x1 = l.fix()
-    l.intro()
-    l.auto(by=[app_graph(K, X, P, x1), pair_fn.defn])
+    with l:
+        x1 = l.fix()
+        l.intro()
+        l.auto(by=[app_graph(K, X, P, x1), pair_fn.defn])
     l.have(
         ForAll(x, elem(x, X), app(g1, x) == app_fst(f1)[x]),
         by=[app_fst.defn, pfst_pair],
@@ -688,30 +700,32 @@ def power_mul_equivalent(l):
     l.have(maps_to(uncurry(f0), W, Y), by=[maps_to_uncurry(f0, X, Y, Z)])
     l.have(maps_to(uncurry(g0), W, Y), by=[maps_to_uncurry(g0, X, Y, Z)])
     l.have(ForAll(y, elem(y, Z), app(f0, y) == app(g0, y)))
-    z0 = l.fix()
-    l.intro()
-    l.have(ForAll(x, elem(x, X), app(app(f0, z0), x) == app(app(g0, z0), x)))
-    x0 = l.fix()
-    l.intro()
-    p0 = pair(x0, z0)
-    l.auto(
-        by=[
-            pair_elem_prod(x0, z0, X, Z),
-            app_graph(uncurry(f0), W, Y, p0),
-            app_graph(uncurry(g0), W, Y, p0),
-            uncurry.defn,
-            pfst_pair,
-            psnd_pair,
-        ]
-    )
-    l.auto(
-        by=[
-            func_ext(app(f0, z0), app(g0, z0), X, Y),
-            elem_funs,
-            app_elem(f0, Z, FXY, z0),
-            app_elem(g0, Z, FXY, z0),
-        ]
-    )
+    with l:
+        z0 = l.fix()
+        l.intro()
+        l.have(ForAll(x, elem(x, X), app(app(f0, z0), x) == app(app(g0, z0), x)))
+        with l:
+            x0 = l.fix()
+            l.intro()
+            p0 = pair(x0, z0)
+            l.auto(
+                by=[
+                    pair_elem_prod(x0, z0, X, Z),
+                    app_graph(uncurry(f0), W, Y, p0),
+                    app_graph(uncurry(g0), W, Y, p0),
+                    uncurry.defn,
+                    pfst_pair,
+                    psnd_pair,
+                ]
+            )
+        l.auto(
+            by=[
+                func_ext(app(f0, z0), app(g0, z0), X, Y),
+                elem_funs,
+                app_elem(f0, Z, FXY, z0),
+                app_elem(g0, Z, FXY, z0),
+            ]
+        )
     l.auto(by=[func_ext(f0, g0, Z, FXY)])
     # Given k on X × Z, curry it: z ↦ (x ↦ k(x, z)).
     l.unfold(surj_on)
@@ -729,23 +743,25 @@ def power_mul_equivalent(l):
     l.simp()
     l.have(maps_to(uncurry(h1), W, Y), by=[maps_to_uncurry(h1, X, Y, Z)])
     l.have(ForAll(p, elem(p, W), app(k0, p) == uncurry(h1)[p]))
-    p1 = l.fix()
-    l.intro()
-    x1, z1 = pfst(p1), psnd(p1)
-    l.have(
-        And(elem(x1, X), elem(z1, Z), p1 == pair(x1, z1)), by=[elem_prod_iff(X, Z, p1)]
-    )
-    l.have(
-        app(h1, z1) == graph(slice_fn(k0, z1), X, Y),
-        by=[app_graph(C, Z, FXY, z1), curry.defn],
-    )
-    l.have(
-        app(graph(slice_fn(k0, z1), X, Y), x1) == app(k0, pair(x1, z1)),
-        by=[
-            is_func_slice(k0, X, Y, Z),
-            app_graph(slice_fn(k0, z1), X, Y, x1),
-            slice_fn.defn,
-        ],
-    )
-    l.auto(by=[uncurry.defn])
+    with l:
+        p1 = l.fix()
+        l.intro()
+        x1, z1 = pfst(p1), psnd(p1)
+        l.have(
+            And(elem(x1, X), elem(z1, Z), p1 == pair(x1, z1)),
+            by=[elem_prod_iff(X, Z, p1)],
+        )
+        l.have(
+            app(h1, z1) == graph(slice_fn(k0, z1), X, Y),
+            by=[app_graph(C, Z, FXY, z1), curry.defn],
+        )
+        l.have(
+            app(graph(slice_fn(k0, z1), X, Y), x1) == app(k0, pair(x1, z1)),
+            by=[
+                is_func_slice(k0, X, Y, Z),
+                app_graph(slice_fn(k0, z1), X, Y, x1),
+                slice_fn.defn,
+            ],
+        )
+        l.auto(by=[uncurry.defn])
     l.auto(by=[elem_funs, eq_graph(k0, uncurry(h1), W, Y)])

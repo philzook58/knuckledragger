@@ -223,8 +223,9 @@ def is_ordinal_succ(l):
     l.rw(is_ordinal_iff, at=0)
     l.split(at=0)
     l.have(Not(elem(A, A)))
-    l.intro()
-    l.auto()
+    with l:
+        l.intro()
+        l.auto()
     l.rw(is_ordinal_iff)
     l.split()
 
@@ -271,19 +272,21 @@ def is_ordinal_succ(l):
     E0 = l.fix()
     l.intros()
     l.cases(E0 & A != zf.emp, E0 & A == zf.emp)
-    l.have(E0 & A <= A, by=[le.defn, zf.elem_inter])
-    l.have(
-        Exists(a, is_least(nat_le_rel, E0 & A, a)),
-        by=[exists_least(nat_le_rel, A, E0 & A)],
-    )
-    a0, _ = l.obtain(-1)
-    l.exists(a0)
-    l.auto(by=[is_least.defn, zf.elem_inter, le.defn, elem_succ, nat_le.defn])
-    # E ∩ α = ∅: every element of E is α itself, and E has one.
-    l.exists(A)
-    l.have(ForAll(x, elem(x, E0), x == A), by=[eq_of_le_succ_of_inter_emp(E0, A)])
-    l.have(Exists(x, elem(x, E0)), by=[zf.not_emp_exists_elem(E0)])
-    l.auto(by=[is_least.defn(nat_le_rel, E0, A), nat_le.defn])
+    with l.case(E0 & A != zf.emp):
+        l.have(E0 & A <= A, by=[le.defn, zf.elem_inter])
+        l.have(
+            Exists(a, is_least(nat_le_rel, E0 & A, a)),
+            by=[exists_least(nat_le_rel, A, E0 & A)],
+        )
+        a0, _ = l.obtain(-1)
+        l.exists(a0)
+        l.auto(by=[is_least.defn, zf.elem_inter, le.defn, elem_succ, nat_le.defn])
+    with l.case(E0 & A == zf.emp):
+        # E ∩ α = ∅: every element of E is α itself, and E has one.
+        l.exists(A)
+        l.have(ForAll(x, elem(x, E0), x == A), by=[eq_of_le_succ_of_inter_emp(E0, A)])
+        l.have(Exists(x, elem(x, E0)), by=[zf.not_emp_exists_elem(E0)])
+        l.auto(by=[is_least.defn(nat_le_rel, E0, A), nat_le.defn])
 
     # α⁺ is transitive: α ⊆ α⁺, and elements of α are subsets of α.
     l.auto(by=[is_transitive.defn, le.defn, elem_succ])

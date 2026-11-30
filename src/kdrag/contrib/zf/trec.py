@@ -148,11 +148,12 @@ def trec_closed_trec(l):
     l.intros()
     q = pair(a0, F[t0])
     l.have(ForAll(A, A <= prod(W, X), trec_closed(A, F, R, W, X), elem(q, A)))
-    A0 = l.fix()
-    l.intros()
-    l.have(U <= A0, by=[trec_le_of_closed(F, R, W, X, A0)])
-    l.have(t0 <= A0, by=[le.defn(t0, U), le.defn(U, A0), le.defn(t0, A0)])
-    l.auto(by=[trec_closed.defn(A0, F, R, W, X)])
+    with l:
+        A0 = l.fix()
+        l.intros()
+        l.have(U <= A0, by=[trec_le_of_closed(F, R, W, X, A0)])
+        l.have(t0 <= A0, by=[le.defn(t0, U), le.defn(U, A0), le.defn(t0, A0)])
+        l.auto(by=[trec_closed.defn(A0, F, R, W, X)])
     l.auto(by=[elem_trec(F, R, W, X, q)])
 
 
@@ -252,33 +253,35 @@ def trec_unique_value_step(l):
     l.have(
         ForAll([x, y, z], elem(x, sa), elem(pair(x, y), U), elem(pair(x, z), U), y == z)
     )
-    x0, y0, z0 = l.fixes()
-    l.intros()
-    l.auto()
+    with l:
+        x0, y0, z0 = l.fixes()
+        l.intros()
+        l.auto()
     # U^a is a function from s(a) into X inside U ...
     l.have(T <= U, by=[restrict_le(U, sa)])
     l.have(is_func(T, sa, X))
-    l.unfold(is_func)
-    l.split()
-    l.unfold(le)
-    l.fix()
-    l.intro()
-    l.auto(
-        by=[
-            restrict.defn(U, sa),
-            zf.elem_sep,
-            trec_le_prod(F, R, W, X),
-            le.defn,
-            pair_elem_prod,
-            zf.pair_inj,
-        ]
-    )
-    l.fix()
-    l.intro()
-    l.auto(by=[elem_restrict_pair])
-    x2, y2, z2 = l.fixes()
-    l.intros()
-    l.auto(by=[elem_restrict_pair])
+    with l:
+        l.unfold(is_func)
+        l.split()
+        l.unfold(le)
+        l.fix()
+        l.intro()
+        l.auto(
+            by=[
+                restrict.defn(U, sa),
+                zf.elem_sep,
+                trec_le_prod(F, R, W, X),
+                le.defn,
+                pair_elem_prod,
+                zf.pair_inj,
+            ]
+        )
+        l.fix()
+        l.intro()
+        l.auto(by=[elem_restrict_pair])
+        x2, y2, z2 = l.fixes()
+        l.intros()
+        l.auto(by=[elem_restrict_pair])
     # ... so (a, F(U^a)) ∈ U, since U is f-closed.
     l.have(
         elem(pair(a0, F[T]), U),
@@ -294,19 +297,20 @@ def trec_unique_value_step(l):
     l.contra()
     p1 = pair(a0, c)
     l.have(trec_closed(U - sing(p1), F, R, W, X))
-    l.unfold(trec_closed)
-    b0, t0 = l.fixes()
-    l.intros()
-    l.have(t0 <= U, by=[le.defn, elem_sub])
-    l.have(
-        elem(pair(b0, F[t0]), U),
-        by=[trec_closed_trec(F, R, W, X), trec_closed.defn(U, F, R, W, X)],
-    )
-    l.have(
-        Implies(b0 == a0, t0 == T),
-        by=[func_eq_of_le(t0, T, U, sa, X)],
-    )
-    l.auto(by=[elem_sub, zf.elem_sing, zf.pair_inj])
+    with l:
+        l.unfold(trec_closed)
+        b0, t0 = l.fixes()
+        l.intros()
+        l.have(t0 <= U, by=[le.defn, elem_sub])
+        l.have(
+            elem(pair(b0, F[t0]), U),
+            by=[trec_closed_trec(F, R, W, X), trec_closed.defn(U, F, R, W, X)],
+        )
+        l.have(
+            Implies(b0 == a0, t0 == T),
+            by=[func_eq_of_le(t0, T, U, sa, X)],
+        )
+        l.auto(by=[elem_sub, zf.elem_sing, zf.pair_inj])
     l.auto(by=[not_elem_trec_of_sub_sing(F, R, W, X, p1)])
 
 

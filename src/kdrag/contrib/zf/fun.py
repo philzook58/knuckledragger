@@ -128,10 +128,11 @@ def app_eq_of_pair_elem(l):
     l.unfold(app)
     # The only value at x is y, so the set of values is {y}.
     l.have(sep(ran(f), Lambda(z, elem(pair(x, z), f))) == sing(y))
-    l.rw(zf.ext_ax)
-    l.fix()
-    l.rw(zf.elem_sep).rw(zf.elem_sing)
-    l.auto(by=[is_func.defn(f, X, Y), elem_ran_of_pair_elem(x, y, f)])
+    with l:
+        l.rw(zf.ext_ax)
+        l.fix()
+        l.rw(zf.elem_sep).rw(zf.elem_sing)
+        l.auto(by=[is_func.defn(f, X, Y), elem_ran_of_pair_elem(x, y, f)])
     l.auto(by=[bigunion_sing(y)])
 
 
@@ -209,17 +210,19 @@ def pfst_pair(l):
     l.unfold(pfst)
     # ⋂{{x}, {x, y}} = {x}
     l.have(sinter(pair(x, y)) == sing(x))
-    l.rw(zf.ext_ax)
-    z0 = l.fix()
-    # {x} ∈ (x, y), so the pair is nonempty and its members are {x} and {x, y}.
-    l.have(elem(sing(x), pair(x, y)), by=[zf.elem_pair(x, y, sing(x))])
-    l.have(pair(x, y) != zf.emp, by=[zf.elem_emp(sing(x))])
-    l.have(
-        elem(z0, sinter(pair(x, y))) == And(elem(z0, sing(x)), elem(z0, upair(x, y))),
-        by=[elem_sinter(pair(x, y), z0), zf.elem_pair, zf.elem_upair(x, y, x)],
-    )
-    # z is in both {x} and {x, y} iff z = x.
-    l.auto(by=[zf.elem_sing(z0, x), zf.elem_upair(x, y, z0)])
+    with l:
+        l.rw(zf.ext_ax)
+        z0 = l.fix()
+        # {x} ∈ (x, y), so the pair is nonempty and its members are {x} and {x, y}.
+        l.have(elem(sing(x), pair(x, y)), by=[zf.elem_pair(x, y, sing(x))])
+        l.have(pair(x, y) != zf.emp, by=[zf.elem_emp(sing(x))])
+        l.have(
+            elem(z0, sinter(pair(x, y)))
+            == And(elem(z0, sing(x)), elem(z0, upair(x, y))),
+            by=[elem_sinter(pair(x, y), z0), zf.elem_pair, zf.elem_upair(x, y, x)],
+        )
+        # z is in both {x} and {x, y} iff z = x.
+        l.auto(by=[zf.elem_sing(z0, x), zf.elem_upair(x, y, z0)])
     l.auto(by=[bigunion_sing(x)])
 
 
@@ -234,20 +237,21 @@ def psnd_pair(l):
     # {z ∈ ⋃(x, y) | (x, y) = (pfst (x, y), z)} = {y}, as pfst (x, y) = x.
     p = pair(x, y)
     l.have(sep(bigunion(p), Lambda(z, p == pair(pfst(p), z))) == sing(y))
-    l.rw(zf.ext_ax)
-    z0 = l.fix()
-    l.rw(zf.elem_sep)
-    l.simp()
-    l.have(pfst(p) == x, by=[pfst_pair])
-    l.have(
-        elem(y, bigunion(p)),
-        by=[
-            zf.bigunion_ax(p, y),
-            zf.elem_pair(x, y, upair(x, y)),
-            zf.elem_upair(x, y, y),
-        ],
-    )
-    l.auto(by=[zf.pair_inj, zf.elem_sing(z0, y)])
+    with l:
+        l.rw(zf.ext_ax)
+        z0 = l.fix()
+        l.rw(zf.elem_sep)
+        l.simp()
+        l.have(pfst(p) == x, by=[pfst_pair])
+        l.have(
+            elem(y, bigunion(p)),
+            by=[
+                zf.bigunion_ax(p, y),
+                zf.elem_pair(x, y, upair(x, y)),
+                zf.elem_upair(x, y, y),
+            ],
+        )
+        l.auto(by=[zf.pair_inj, zf.elem_sing(z0, y)])
     l.auto(by=[bigunion_sing(y)])
 
 

@@ -142,16 +142,18 @@ def exists_first(l):
         ForAll(x, elem(x, E), Not(elem(x, gA))),
         Exists(x, And(elem(x, E), elem(x, gA))),
     )
-    # Then g(A) ∈ M, so g(A) ⊆ A and A = X.
-    l.have(elem(gA, M), by=[elem_missing(f, X, E, gA)])
-    l.have(gA <= A0, by=[le.defn, zf.bigunion_ax])
-    l.have(gA == A0, by=[le_nxt(f, P, X, A0), zf.ext_ax, le.defn])
-    l.have(elem(A0, P), by=[is_tower.defn(T0, f, P, X), le.defn(T0, P)])
-    l.have(A0 == X, by=[eq_of_nxt_eq_pow(f, X, A0)])
-    l.have(Exists(x, elem(x, E)), by=[zf.not_emp_exists_elem(E)])
-    x0, _ = l.obtain(-1)
-    l.auto(by=[le.defn(E, X)])
-    l.auto()
+    with l.case(ForAll(x, elem(x, E), Not(elem(x, gA)))):
+        # Then g(A) ∈ M, so g(A) ⊆ A and A = X.
+        l.have(elem(gA, M), by=[elem_missing(f, X, E, gA)])
+        l.have(gA <= A0, by=[le.defn, zf.bigunion_ax])
+        l.have(gA == A0, by=[le_nxt(f, P, X, A0), zf.ext_ax, le.defn])
+        l.have(elem(A0, P), by=[is_tower.defn(T0, f, P, X), le.defn(T0, P)])
+        l.have(A0 == X, by=[eq_of_nxt_eq_pow(f, X, A0)])
+        l.have(Exists(x, elem(x, E)), by=[zf.not_emp_exists_elem(E)])
+        x0, _ = l.obtain(-1)
+        l.auto(by=[le.defn(E, X)])
+    with l.case(Exists(x, And(elem(x, E), elem(x, gA)))):
+        l.auto()
 
 
 # x ≼ y: x enters T₀ no later than y.
@@ -206,8 +208,7 @@ def exists_least_wo_rel(l):
         by=[exists_first(f, X, E)],
     )
     A0, _ = l.obtain(-1)
-    l.have(Exists(x, And(elem(x, E), elem(x, nxt(f, P, X, A0)))))
-    l.auto()
+    l.have(Exists(x, And(elem(x, E), elem(x, nxt(f, P, X, A0)))), by=[])
     x0, _ = l.obtain(-1)
     l.exists(x0)
     l.unfold(is_least)
@@ -220,8 +221,7 @@ def exists_least_wo_rel(l):
     l.intros()
     l.have(comparable_t0(f, P, X, B0), by=[comparable_of_elem_tower0(f, X, B0)])
     l.have(A0 <= B0, by=[comparable_t0.defn(f, P, X, B0), le.defn(B0, A0)])
-    l.have(A0 != B0)
-    l.auto()
+    l.have(A0 != B0, by=[])
     l.have(
         nxt(f, P, X, A0) <= B0, by=[nxt_le_of_ssubset(f, P, X, B0, A0), pow_tukey(X)]
     )

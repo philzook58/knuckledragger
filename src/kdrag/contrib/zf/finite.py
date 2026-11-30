@@ -85,10 +85,11 @@ def inv_apply(l):
     l.simp()
     # Injectivity makes {z ∈ A | F z = F x} the singleton {x}.
     l.have(sep(A, Lambda(z, F[z] == F[x])) == sing(x))
-    l.rw(zf.ext_ax)
-    l.fix()
-    l.rw(zf.elem_sep).rw(zf.elem_sing)
-    l.auto(by=[inj_on.defn(F, A)])
+    with l:
+        l.rw(zf.ext_ax)
+        l.fix()
+        l.rw(zf.elem_sep).rw(zf.elem_sing)
+        l.auto(by=[inj_on.defn(F, A)])
     l.auto(by=[bigunion_sing(x)])
 
 
@@ -209,34 +210,46 @@ def nat_eq_of_equivalent_le(l):
     l.have(elem(F0[k], E), by=[bij_on.defn, maps_to.defn, elem_succ_self])
     l.cases(elem(k, E), Not(elem(k, E)))
 
-    # k ∈ E: swap F k with k, so the correspondence sends k to k. Removing k from
-    # both sides, k is equivalent to E - {k} ⊆ k, so E - {k} = k and E = k⁺.
-    G0 = Lambda(x, swap(F0[k], k)[F0[x]])
-    l.have(bij_on(swap(F0[k], k), E, E), by=[bij_on_swap])
-    l.have(bij_on(G0, succ(k), E), by=[bij_on_comp(F0, swap(F0[k], k), succ(k), E, E)])
-    l.have(G0[k] == k, by=[swap.defn])
-    l.have(
-        bij_on(G0, k, E - sing(k)),
-        by=[bij_on_sub_sing(G0, succ(k), E, k), elem_succ_self, succ_sub_sing_self(k)],
-    )
-    l.have(E - sing(k) <= k, by=[le.defn, elem_sub, zf.elem_sing, elem_succ])
-    l.specialize(ih, E - sing(k), keep=True)
-    l.have(E - sing(k) == k, by=[equivalent.defn(k, E - sing(k))])
-    l.rw(zf.ext_ax)
-    z = l.fix()
-    l.auto(by=[elem_sub(z, E, sing(k)), zf.elem_sing(z, k), elem_succ(z, k)])
+    with l.case(elem(k, E)):
+        # k ∈ E: swap F k with k, so the correspondence sends k to k. Removing k from
+        # both sides, k is equivalent to E - {k} ⊆ k, so E - {k} = k and E = k⁺.
+        G0 = Lambda(x, swap(F0[k], k)[F0[x]])
+        l.have(bij_on(swap(F0[k], k), E, E), by=[bij_on_swap])
+        l.have(
+            bij_on(G0, succ(k), E), by=[bij_on_comp(F0, swap(F0[k], k), succ(k), E, E)]
+        )
+        l.have(G0[k] == k, by=[swap.defn])
+        l.have(
+            bij_on(G0, k, E - sing(k)),
+            by=[
+                bij_on_sub_sing(G0, succ(k), E, k),
+                elem_succ_self,
+                succ_sub_sing_self(k),
+            ],
+        )
+        l.have(E - sing(k) <= k, by=[le.defn, elem_sub, zf.elem_sing, elem_succ])
+        l.specialize(ih, E - sing(k), keep=True)
+        l.have(E - sing(k) == k, by=[equivalent.defn(k, E - sing(k))])
+        l.rw(zf.ext_ax)
+        z = l.fix()
+        l.auto(by=[elem_sub(z, E, sing(k)), zf.elem_sing(z, k), elem_succ(z, k)])
 
-    # k ∉ E: then E ⊆ k, and F restricted to k is a correspondence onto
-    # E - {F k} ⊆ k. So E - {F k} = k, but F k ∈ E ⊆ k: a contradiction.
-    l.have(E <= k, by=[le.defn, elem_succ])
-    l.have(
-        bij_on(F0, k, E - sing(F0[k])),
-        by=[bij_on_sub_sing(F0, succ(k), E, k), elem_succ_self, succ_sub_sing_self(k)],
-    )
-    l.have(E - sing(F0[k]) <= k, by=[le.defn, elem_sub])
-    l.specialize(ih, E - sing(F0[k]), keep=True)
-    l.have(E - sing(F0[k]) == k, by=[equivalent.defn(k, E - sing(F0[k]))])
-    l.auto(by=[le.defn(E, k), elem_sub(F0[k], E, sing(F0[k])), zf.elem_sing])
+    with l.case(Not(elem(k, E))):
+        # k ∉ E: then E ⊆ k, and F restricted to k is a correspondence onto
+        # E - {F k} ⊆ k. So E - {F k} = k, but F k ∈ E ⊆ k: a contradiction.
+        l.have(E <= k, by=[le.defn, elem_succ])
+        l.have(
+            bij_on(F0, k, E - sing(F0[k])),
+            by=[
+                bij_on_sub_sing(F0, succ(k), E, k),
+                elem_succ_self,
+                succ_sub_sing_self(k),
+            ],
+        )
+        l.have(E - sing(F0[k]) <= k, by=[le.defn, elem_sub])
+        l.specialize(ih, E - sing(F0[k]), keep=True)
+        l.have(E - sing(F0[k]) == k, by=[equivalent.defn(k, E - sing(F0[k]))])
+        l.auto(by=[le.defn(E, k), elem_sub(F0[k], E, sing(F0[k])), zf.elem_sing])
     l.auto()  # the side goal n ∈ ω left by induct
 
 
@@ -348,11 +361,14 @@ def eq_of_equivalent_le_of_finite(l):
     l.have(img == n0, by=[nat_eq_of_equivalent_le(n0)])
     # x ∈ X has g x ∈ n = g[Y], so g x = g y for some y ∈ Y, and x = y.
     l.have(X <= Y)
-    l.rw(le.defn)
-    x0 = l.fix()
-    l.intro()
-    l.have(elem(g0[x0], img), by=[bij_on.defn, maps_to.defn])
-    l.have(Exists(y, And(elem(y, Y), g0[y] == g0[x0])), by=[image.defn, zf.elem_sep])
-    y0, _ = l.obtain(-1)
-    l.auto(by=[bij_on.defn, inj_on.defn(g0, X), le.defn(Y, X)])
+    with l:
+        l.rw(le.defn)
+        x0 = l.fix()
+        l.intro()
+        l.have(elem(g0[x0], img), by=[bij_on.defn, maps_to.defn])
+        l.have(
+            Exists(y, And(elem(y, Y), g0[y] == g0[x0])), by=[image.defn, zf.elem_sep]
+        )
+        y0, _ = l.obtain(-1)
+        l.auto(by=[bij_on.defn, inj_on.defn(g0, X), le.defn(Y, X)])
     l.auto(by=[zf.ext_ax, le.defn])

@@ -202,72 +202,75 @@ def osum_well_order(l):
     L, Rt = left_part(E0, A), right_part(E0, B)
     tags = [zf.pair_inj, zero_ne_one, pfst_pair]
     l.cases(L != zf.emp, L == zf.emp)
-    # Some element of E comes from A: the least such one is least in E.
-    l.have(L <= A, by=[le.defn, elem_left_part])
-    l.have(Exists(a, is_least(R, L, a)), by=[exists_least(R, A, L)])
-    a0, _ = l.obtain(-1)
-    l.exists(pair(a0, zero))
-    l.unfold(is_least)
-    l.split()
-    l.auto(by=[is_least.defn(R, L, a0), elem_left_part(E0, A, a0)])
-    q0 = l.fix()
-    l.intro()
-    l.auto(
-        by=[
-            le.defn(E0, X),
-            elem_osum_set(A, B, q0),
-            is_least.defn(R, L, a0),
-            elem_left_part(E0, A, pfst(q0)),
-            osum_rel_apply(R, S, pair(a0, zero), q0),
-            osum_le.defn(R, S, pair(a0, zero), q0),
-        ]
-        + tags
-    )
-    # Otherwise all of E comes from B, and the least element of that part is least.
-    l.have(ForAll(q, elem(q, E0), q == pair(pfst(q), one)))
-    q1 = l.fix()
-    l.intro()
-    l.auto(
-        by=[
-            le.defn(E0, X),
-            elem_osum_set(A, B, q1),
-            elem_left_part(E0, A, pfst(q1)),
-            zf.elem_emp(pfst(q1)),
-        ]
-    )
-    l.have(Exists(q, elem(q, E0)), by=[zf.not_emp_exists_elem(E0)])
-    e0, _ = l.obtain(-1)
-    l.have(
-        elem(pfst(e0), Rt),
-        by=[
-            elem_right_part(E0, B, pfst(e0)),
-            le.defn(E0, X),
-            elem_osum_set(A, B, e0),
-            zf.pair_inj,
-            zero_ne_one,
-        ],
-    )
-    l.have(Rt <= B, by=[le.defn, elem_right_part])
-    l.have(Rt != zf.emp, by=[zf.elem_emp(pfst(e0))])
-    l.have(Exists(b, is_least(S, Rt, b)), by=[exists_least(S, B, Rt)])
-    b0, _ = l.obtain(-1)
-    l.exists(pair(b0, one))
-    l.unfold(is_least)
-    l.split()
-    l.auto(by=[is_least.defn(S, Rt, b0), elem_right_part(E0, B, b0)])
-    q2 = l.fix()
-    l.intro()
-    l.auto(
-        by=[
-            le.defn(E0, X),
-            elem_osum_set(A, B, q2),
-            is_least.defn(S, Rt, b0),
-            elem_right_part(E0, B, pfst(q2)),
-            osum_rel_apply(R, S, pair(b0, one), q2),
-            osum_le.defn(R, S, pair(b0, one), q2),
-        ]
-        + tags
-    )
+    with l.case(L != zf.emp):
+        # Some element of E comes from A: the least such one is least in E.
+        l.have(L <= A, by=[le.defn, elem_left_part])
+        l.have(Exists(a, is_least(R, L, a)), by=[exists_least(R, A, L)])
+        a0, _ = l.obtain(-1)
+        l.exists(pair(a0, zero))
+        l.unfold(is_least)
+        l.split()
+        l.auto(by=[is_least.defn(R, L, a0), elem_left_part(E0, A, a0)])
+        q0 = l.fix()
+        l.intro()
+        l.auto(
+            by=[
+                le.defn(E0, X),
+                elem_osum_set(A, B, q0),
+                is_least.defn(R, L, a0),
+                elem_left_part(E0, A, pfst(q0)),
+                osum_rel_apply(R, S, pair(a0, zero), q0),
+                osum_le.defn(R, S, pair(a0, zero), q0),
+            ]
+            + tags
+        )
+    with l.case(L == zf.emp):
+        # Otherwise all of E comes from B, and the least element of that part is least.
+        l.have(ForAll(q, elem(q, E0), q == pair(pfst(q), one)))
+        with l:
+            q1 = l.fix()
+            l.intro()
+            l.auto(
+                by=[
+                    le.defn(E0, X),
+                    elem_osum_set(A, B, q1),
+                    elem_left_part(E0, A, pfst(q1)),
+                    zf.elem_emp(pfst(q1)),
+                ]
+            )
+        l.have(Exists(q, elem(q, E0)), by=[zf.not_emp_exists_elem(E0)])
+        e0, _ = l.obtain(-1)
+        l.have(
+            elem(pfst(e0), Rt),
+            by=[
+                elem_right_part(E0, B, pfst(e0)),
+                le.defn(E0, X),
+                elem_osum_set(A, B, e0),
+                zf.pair_inj,
+                zero_ne_one,
+            ],
+        )
+        l.have(Rt <= B, by=[le.defn, elem_right_part])
+        l.have(Rt != zf.emp, by=[zf.elem_emp(pfst(e0))])
+        l.have(Exists(b, is_least(S, Rt, b)), by=[exists_least(S, B, Rt)])
+        b0, _ = l.obtain(-1)
+        l.exists(pair(b0, one))
+        l.unfold(is_least)
+        l.split()
+        l.auto(by=[is_least.defn(S, Rt, b0), elem_right_part(E0, B, b0)])
+        q2 = l.fix()
+        l.intro()
+        l.auto(
+            by=[
+                le.defn(E0, X),
+                elem_osum_set(A, B, q2),
+                is_least.defn(S, Rt, b0),
+                elem_right_part(E0, B, pfst(q2)),
+                osum_rel_apply(R, S, pair(b0, one), q2),
+                osum_le.defn(R, S, pair(b0, one), q2),
+            ]
+            + tags
+        )
 
 
 # The order of the sum on tagged elements, as in Mathlib's Sum.lex_inl_inl etc.
@@ -406,20 +409,22 @@ def similarity_osum(l):
         And(elem(pfst(y0), A2), y0 == inl(pfst(y0))),
         And(elem(pfst(y0), B2), y0 == inr(pfst(y0))),
     )
-    l.have(
-        Exists(x, And(elem(x, A), f[x] == pfst(y0))),
-        by=[bij_on.defn(f, A, A2), surj_on.defn(f, A, A2)],
-    )
-    x0, _ = l.obtain(-1)
-    l.exists(inl(x0))
-    l.auto(by=[osum_map_apply(f, g, x0), elem_osum_set(A, B, inl(x0)), pfst_pair])
-    l.have(
-        Exists(x, And(elem(x, B), g[x] == pfst(y0))),
-        by=[bij_on.defn(g, B, B2), surj_on.defn(g, B, B2)],
-    )
-    x1, _ = l.obtain(-1)
-    l.exists(inr(x1))
-    l.auto(by=[osum_map_apply(f, g, x1), elem_osum_set(A, B, inr(x1)), pfst_pair])
+    with l.case(And(elem(pfst(y0), A2), y0 == inl(pfst(y0)))):
+        l.have(
+            Exists(x, And(elem(x, A), f[x] == pfst(y0))),
+            by=[bij_on.defn(f, A, A2), surj_on.defn(f, A, A2)],
+        )
+        x0, _ = l.obtain(-1)
+        l.exists(inl(x0))
+        l.auto(by=[osum_map_apply(f, g, x0), elem_osum_set(A, B, inl(x0)), pfst_pair])
+    with l.case(And(elem(pfst(y0), B2), y0 == inr(pfst(y0)))):
+        l.have(
+            Exists(x, And(elem(x, B), g[x] == pfst(y0))),
+            by=[bij_on.defn(g, B, B2), surj_on.defn(g, B, B2)],
+        )
+        x1, _ = l.obtain(-1)
+        l.exists(inr(x1))
+        l.auto(by=[osum_map_apply(f, g, x1), elem_osum_set(A, B, inr(x1)), pfst_pair])
 
 
 # α + β is the ordinal number of the ordinal sum of α and β.
@@ -471,13 +476,14 @@ def oadd_zero(l):
         by=[elem_osum_set, zero.defn, zf.elem_emp],
     )
     l.have(is_order_embedding(f, oplus, X, nat_le_rel, A))
-    l.unfold(is_order_embedding)
-    l.split()
-    l.auto(by=[maps_to.defn(f, X, A)])
-    p0, q0 = l.fixes()
-    l.intros()
-    l.simp()
-    l.auto(by=[oplus_apply(A, zero, p0, q0), zero_ne_one, zf.pair_inj, nat_le.defn])
+    with l:
+        l.unfold(is_order_embedding)
+        l.split()
+        l.auto(by=[maps_to.defn(f, X, A)])
+        p0, q0 = l.fixes()
+        l.intros()
+        l.simp()
+        l.auto(by=[oplus_apply(A, zero, p0, q0), zero_ne_one, zf.pair_inj, nat_le.defn])
     # The inverse is x ↦ (x, 0).
     g = Lambda(x, pair(x, zero))
     l.have(maps_to(g, A, X), by=[maps_to.defn, elem_osum_set, pfst_pair])
@@ -510,51 +516,54 @@ def oadd_one(l):
     )
     l.have(ForAll(x, top != pair(x, zero)), by=[zf.pair_inj, zero_ne_one])
     l.have(is_similarity(f, oplus, X, nat_le_rel, succ(A)))
-    l.unfold(is_similarity)
-    l.unfold(is_order_embedding)
-    l.split()
-    l.split()
-    l.unfold(maps_to)
-    l.fix()
-    l.intro()
-    l.simp()
-    l.auto(by=[elem_succ])
-    # Within α the order is ≤; everything in α is below α; α is above nothing in α.
-    p1, q1 = l.fixes()
-    l.intros()
-    l.simp()
-    l.auto(
-        by=[
-            oplus_apply(A, one, p1, q1),
-            nat_le.defn,
-            zf.pair_inj,
-            zero_ne_one,
-            pfst_pair,
-            le.defn,
-        ]
-    )
-    l.unfold(bij_on)
-    l.split()
-    l.unfold(maps_to)
-    l.fix()
-    l.intro()
-    l.simp()
-    l.auto(by=[elem_succ])
-    l.unfold(inj_on)
-    p3, q3 = l.fixes()
-    l.intros()
-    l.simp(at=-1)
-    l.auto()
-    l.unfold(surj_on)
-    z0 = l.fix()
-    l.intro()
-    l.cases(z0 == A, z0 != A)
-    l.exists(top)
-    l.simp()
-    l.auto(by=[elem_osum_set(A, one, top), pfst_pair, elem_one])
-    l.exists(pair(z0, zero))
-    l.simp()
-    l.auto(by=[elem_osum_set(A, one, pair(z0, zero)), pfst_pair, elem_succ])
+    with l:
+        l.unfold(is_similarity)
+        l.unfold(is_order_embedding)
+        l.split()
+        l.split()
+        l.unfold(maps_to)
+        l.fix()
+        l.intro()
+        l.simp()
+        l.auto(by=[elem_succ])
+        # Within α the order is ≤; everything in α is below α; α is above nothing in α.
+        p1, q1 = l.fixes()
+        l.intros()
+        l.simp()
+        l.auto(
+            by=[
+                oplus_apply(A, one, p1, q1),
+                nat_le.defn,
+                zf.pair_inj,
+                zero_ne_one,
+                pfst_pair,
+                le.defn,
+            ]
+        )
+        l.unfold(bij_on)
+        l.split()
+        l.unfold(maps_to)
+        l.fix()
+        l.intro()
+        l.simp()
+        l.auto(by=[elem_succ])
+        l.unfold(inj_on)
+        p3, q3 = l.fixes()
+        l.intros()
+        l.simp(at=-1)
+        l.auto()
+        l.unfold(surj_on)
+        z0 = l.fix()
+        l.intro()
+        l.cases(z0 == A, z0 != A)
+        with l.case(z0 == A):
+            l.exists(top)
+            l.simp()
+            l.auto(by=[elem_osum_set(A, one, top), pfst_pair, elem_one])
+        with l.case(z0 != A):
+            l.exists(pair(z0, zero))
+            l.simp()
+            l.auto(by=[elem_osum_set(A, one, pair(z0, zero)), pfst_pair, elem_succ])
     l.unfold(oadd)
     l.auto(
         by=[
@@ -614,59 +623,62 @@ def one_oadd_omega(l):
         by=[comparable_zero, comparable.defn, elem_succ, zero.defn, zf.elem_emp],
     )
     l.have(is_similarity(f, oplus, X, nat_le_rel, omega))
-    l.unfold(is_similarity)
-    l.unfold(is_order_embedding)
-    l.split()
-    l.split()
-    l.unfold(maps_to)
-    l.fix()
-    l.intro()
-    l.simp()
-    l.auto(by=[omega_zero, omega_succ])
-    # 0 is below every n⁺, no n⁺ is ≤ 0, and n⁺ ≤ m⁺ iff n ≤ m.
-    p1, q1 = l.fixes()
-    l.intros()
-    l.simp()
-    l.auto(
-        by=[
-            oplus_apply(one, omega, p1, q1),
-            nat_le.defn,
-            zf.pair_inj,
-            zero_ne_one,
-            pfst_pair,
-            succ_ne_zero,
-            nat_le_succ_succ(pfst(p1), pfst(q1)),
-            zero.defn,
-            zf.elem_emp,
-        ]
-    )
-    l.unfold(bij_on)
-    l.split()
-    l.unfold(maps_to)
-    l.fix()
-    l.intro()
-    l.simp()
-    l.auto(by=[omega_zero, omega_succ])
-    l.unfold(inj_on)
-    p3, q3 = l.fixes()
-    l.intros()
-    l.simp(at=-1)
-    l.auto(by=[succ_ne_zero, succ_inj(pfst(p3), pfst(q3))])
-    l.unfold(surj_on)
-    k0 = l.fix()
-    l.intro()
-    l.cases(k0 == zero, k0 != zero)
-    l.exists(bot)
-    l.simp()
-    l.auto(by=[elem_osum_set(one, omega, bot), pfst_pair, elem_one])
-    l.have(
-        Exists(x, And(elem(x, omega), k0 == succ(x))),
-        by=[exists_eq_succ_of_ne_zero(k0)],
-    )
-    m0, _ = l.obtain(-1)
-    l.exists(pair(m0, one))
-    l.simp()
-    l.auto(by=[elem_osum_set(one, omega, pair(m0, one)), pfst_pair])
+    with l:
+        l.unfold(is_similarity)
+        l.unfold(is_order_embedding)
+        l.split()
+        l.split()
+        l.unfold(maps_to)
+        l.fix()
+        l.intro()
+        l.simp()
+        l.auto(by=[omega_zero, omega_succ])
+        # 0 is below every n⁺, no n⁺ is ≤ 0, and n⁺ ≤ m⁺ iff n ≤ m.
+        p1, q1 = l.fixes()
+        l.intros()
+        l.simp()
+        l.auto(
+            by=[
+                oplus_apply(one, omega, p1, q1),
+                nat_le.defn,
+                zf.pair_inj,
+                zero_ne_one,
+                pfst_pair,
+                succ_ne_zero,
+                nat_le_succ_succ(pfst(p1), pfst(q1)),
+                zero.defn,
+                zf.elem_emp,
+            ]
+        )
+        l.unfold(bij_on)
+        l.split()
+        l.unfold(maps_to)
+        l.fix()
+        l.intro()
+        l.simp()
+        l.auto(by=[omega_zero, omega_succ])
+        l.unfold(inj_on)
+        p3, q3 = l.fixes()
+        l.intros()
+        l.simp(at=-1)
+        l.auto(by=[succ_ne_zero, succ_inj(pfst(p3), pfst(q3))])
+        l.unfold(surj_on)
+        k0 = l.fix()
+        l.intro()
+        l.cases(k0 == zero, k0 != zero)
+        with l.case(k0 == zero):
+            l.exists(bot)
+            l.simp()
+            l.auto(by=[elem_osum_set(one, omega, bot), pfst_pair, elem_one])
+        with l.case(k0 != zero):
+            l.have(
+                Exists(x, And(elem(x, omega), k0 == succ(x))),
+                by=[exists_eq_succ_of_ne_zero(k0)],
+            )
+            m0, _ = l.obtain(-1)
+            l.exists(pair(m0, one))
+            l.simp()
+            l.auto(by=[elem_osum_set(one, omega, pair(m0, one)), pfst_pair])
     l.unfold(oadd)
     l.auto(
         by=[
@@ -703,13 +715,14 @@ def zero_oadd(l):
         by=[elem_osum_set, zero.defn, zf.elem_emp],
     )
     l.have(is_order_embedding(f, oplus, X, nat_le_rel, A))
-    l.unfold(is_order_embedding)
-    l.split()
-    l.auto(by=[maps_to.defn(f, X, A)])
-    p0, q0 = l.fixes()
-    l.intros()
-    l.simp()
-    l.auto(by=[oplus_apply(zero, A, p0, q0), zero_ne_one, zf.pair_inj, nat_le.defn])
+    with l:
+        l.unfold(is_order_embedding)
+        l.split()
+        l.auto(by=[maps_to.defn(f, X, A)])
+        p0, q0 = l.fixes()
+        l.intros()
+        l.simp()
+        l.auto(by=[oplus_apply(zero, A, p0, q0), zero_ne_one, zf.pair_inj, nat_le.defn])
     # The inverse is x ↦ (x, 1).
     g = Lambda(x, inr(x))
     l.have(maps_to(g, A, X), by=[maps_to.defn, elem_osum_set, pfst_pair])
@@ -878,12 +891,15 @@ def similarity_osum_assoc(l):
         And(elem(y2, B), y0 == inr(inl(y2))),
         And(elem(y2, C), y0 == inr(inr(y2))),
     )
-    l.exists(inl(inl(y1)))
-    l.auto(by=[osum_assoc_map_apply(y1), elem_osum_set] + tags)
-    l.exists(inl(inr(y2)))
-    l.auto(by=[osum_assoc_map_apply(y2), elem_osum_set] + tags)
-    l.exists(inr(y2))
-    l.auto(by=[osum_assoc_map_apply(y2), elem_osum_set] + tags)
+    with l.case(And(elem(y1, A), y0 == inl(y1))):
+        l.exists(inl(inl(y1)))
+        l.auto(by=[osum_assoc_map_apply(y1), elem_osum_set] + tags)
+    with l.case(And(elem(y2, B), y0 == inr(inl(y2)))):
+        l.exists(inl(inr(y2)))
+        l.auto(by=[osum_assoc_map_apply(y2), elem_osum_set] + tags)
+    with l.case(And(elem(y2, C), y0 == inr(inr(y2)))):
+        l.exists(inr(y2))
+        l.auto(by=[osum_assoc_map_apply(y2), elem_osum_set] + tags)
 
 
 @Theorem(

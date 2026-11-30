@@ -169,29 +169,30 @@ def fn_on_restrict(l):
     l.intros()
     gE = restrict(g, E)
     l.have(fn_on(gE, E))
-    l.unfold(fn_on)
-    l.split()
-    l.fix()
-    l.intro()
-    l.auto(by=[restrict.defn(g, E), zf.elem_sep])
-    x0 = l.fix()
-    l.intro()
-    l.auto(
-        by=[
-            pair_app_elem_of_fn_on(g, D, x0),
-            elem_restrict_pair(g, E, x0, app(g, x0)),
-            le.defn(E, D),
-        ]
-    )
-    x1, y1, z1 = l.fixes()
-    l.intros()
-    l.auto(
-        by=[
-            elem_restrict_pair(g, E, x1, y1),
-            elem_restrict_pair(g, E, x1, z1),
-            fn_on.defn(g, D),
-        ]
-    )
+    with l:
+        l.unfold(fn_on)
+        l.split()
+        l.fix()
+        l.intro()
+        l.auto(by=[restrict.defn(g, E), zf.elem_sep])
+        x0 = l.fix()
+        l.intro()
+        l.auto(
+            by=[
+                pair_app_elem_of_fn_on(g, D, x0),
+                elem_restrict_pair(g, E, x0, app(g, x0)),
+                le.defn(E, D),
+            ]
+        )
+        x1, y1, z1 = l.fixes()
+        l.intros()
+        l.auto(
+            by=[
+                elem_restrict_pair(g, E, x1, y1),
+                elem_restrict_pair(g, E, x1, z1),
+                fn_on.defn(g, D),
+            ]
+        )
     l.split()
     l.auto()
     x2 = l.fix()
@@ -298,20 +299,21 @@ def is_rec_on_unique(l):
     P = Lambda(x, app(g, x) == app(h, x))
     # If g and h agree below x, their restrictions to x are equal, so g x = h x.
     l.have(ForAll(a, elem(a, D), ForAll(b, elem(b, seg(nat_le_rel, D, a)), P[b]), P[a]))
-    a0 = l.fix()
-    l.intros()
-    l.have(seg(nat_le_rel, D, a0) == a0, by=[is_ordinal.defn(D)])
-    l.have(a0 <= D, by=[ordinal_le_of_elem(D, a0)])
-    l.have(
-        restrict(g, a0) == restrict(h, a0),
-        by=[
-            fn_on_ext(restrict(g, a0), restrict(h, a0), a0),
-            fn_on_restrict(g, D, a0),
-            fn_on_restrict(h, D, a0),
-        ],
-    )
-    l.simp()
-    l.auto(by=[is_rec_on.defn(G, g, D), is_rec_on.defn(G, h, D)])
+    with l:
+        a0 = l.fix()
+        l.intros()
+        l.have(seg(nat_le_rel, D, a0) == a0, by=[is_ordinal.defn(D)])
+        l.have(a0 <= D, by=[ordinal_le_of_elem(D, a0)])
+        l.have(
+            restrict(g, a0) == restrict(h, a0),
+            by=[
+                fn_on_ext(restrict(g, a0), restrict(h, a0), a0),
+                fn_on_restrict(g, D, a0),
+                fn_on_restrict(h, D, a0),
+            ],
+        )
+        l.simp()
+        l.auto(by=[is_rec_on.defn(G, g, D), is_rec_on.defn(G, h, D)])
     l.have(
         ForAll(a, elem(a, D), P[a]),
         by=[well_order_induction(nat_le_rel, D, P), ordinal_well_order(D)],
@@ -374,29 +376,30 @@ def is_rec_on_succ(l):
     )
     mem = [zf.elem_union, zf.elem_sing, zf.pair_inj]
     l.have(fn_on(g1, succ(D)))
-    l.unfold(fn_on)
-    l.split()
-    l.fix()
-    l.intro()
-    l.auto(by=[fn_on.defn(g, D), elem_succ] + mem)
-    x0 = l.fix()
-    l.intro()
-    l.auto(by=[fn_on.defn(g, D), elem_succ(x0, D)] + mem)
-    x1, y1, z1 = l.fixes()
-    l.intros()
-    # A pair of g has its first coordinate in δ, and δ ∉ δ.
-    l.auto(
-        by=[
-            fn_on_single(g, D, x1, y1, z1),
-            elem_of_pair_elem_fn_on(g, D, x1, y1),
-            elem_of_pair_elem_fn_on(g, D, x1, z1),
-            zf.elem_union(pair(x1, y1), g, sing(pair(D, v))),
-            zf.elem_union(pair(x1, z1), g, sing(pair(D, v))),
-            zf.elem_sing(pair(x1, y1), pair(D, v)),
-            zf.elem_sing(pair(x1, z1), pair(D, v)),
-            zf.pair_inj,
-        ]
-    )
+    with l:
+        l.unfold(fn_on)
+        l.split()
+        l.fix()
+        l.intro()
+        l.auto(by=[fn_on.defn(g, D), elem_succ] + mem)
+        x0 = l.fix()
+        l.intro()
+        l.auto(by=[fn_on.defn(g, D), elem_succ(x0, D)] + mem)
+        x1, y1, z1 = l.fixes()
+        l.intros()
+        # A pair of g has its first coordinate in δ, and δ ∉ δ.
+        l.auto(
+            by=[
+                fn_on_single(g, D, x1, y1, z1),
+                elem_of_pair_elem_fn_on(g, D, x1, y1),
+                elem_of_pair_elem_fn_on(g, D, x1, z1),
+                zf.elem_union(pair(x1, y1), g, sing(pair(D, v))),
+                zf.elem_union(pair(x1, z1), g, sing(pair(D, v))),
+                zf.elem_sing(pair(x1, y1), pair(D, v)),
+                zf.elem_sing(pair(x1, z1), pair(D, v)),
+                zf.pair_inj,
+            ]
+        )
     l.unfold(is_rec_on)
     l.split()
     l.auto()
@@ -404,27 +407,29 @@ def is_rec_on_succ(l):
     l.intro()
     l.have(Or(elem(x2, D), x2 == D), by=[elem_succ(x2, D)])
     l.cases(elem(x2, D), x2 == D)
-    # Below δ: same value, and δ is outside x, so the same restriction.
-    l.have(Not(elem(D, x2)), by=[ordinal_le_of_elem(D, x2), le.defn(x2, D)])
-    l.auto(
-        by=[
-            pair_app_elem_of_fn_on(g, D, x2),
-            app_eq_of_fn_on(g1, succ(D), x2, app(g, x2)),
-            zf.elem_union,
-            restrict_union_sing(g, D, v, x2),
-            is_rec_on.defn(G, g, D),
-        ]
-    )
-    # At δ: the new value G(δ, g), and g restricted to δ is g.
-    l.auto(
-        by=[
-            app_eq_of_fn_on(g1, succ(D), D, v),
-            zf.elem_union,
-            zf.elem_sing,
-            restrict_union_sing(g, D, v, D),
-            restrict_self(g, D),
-        ]
-    )
+    with l.case(elem(x2, D)):
+        # Below δ: same value, and δ is outside x, so the same restriction.
+        l.have(Not(elem(D, x2)), by=[ordinal_le_of_elem(D, x2), le.defn(x2, D)])
+        l.auto(
+            by=[
+                pair_app_elem_of_fn_on(g, D, x2),
+                app_eq_of_fn_on(g1, succ(D), x2, app(g, x2)),
+                zf.elem_union,
+                restrict_union_sing(g, D, v, x2),
+                is_rec_on.defn(G, g, D),
+            ]
+        )
+    with l.case(x2 == D):
+        # At δ: the new value G(δ, g), and g restricted to δ is g.
+        l.auto(
+            by=[
+                app_eq_of_fn_on(g1, succ(D), D, v),
+                zf.elem_union,
+                zf.elem_sing,
+                restrict_union_sing(g, D, v, D),
+                restrict_self(g, D),
+            ]
+        )
 
 
 # The attempt on δ, its one-point extension to δ⁺, and the union of the
@@ -450,13 +455,15 @@ def orec_spec(l):
     g0, _ = l.obtain(-1)
     P = Lambda(g, is_rec_on(G, g, D))
     l.have(ForAll(h, P[h], h == g0))
-    h0 = l.fix()
-    l.intro()
-    l.simp(at=-1)
-    l.auto(by=[is_rec_on_unique(G, h0, g0, D)])
+    with l:
+        h0 = l.fix()
+        l.intro()
+        l.simp(at=-1)
+        l.auto(by=[is_rec_on_unique(G, h0, g0, D)])
     l.have(P[g0])
-    l.simp()
-    l.auto()
+    with l:
+        l.simp()
+        l.auto()
     l.unfold(orec)
     l.auto(by=[the_eq(P, g0)])
 
@@ -490,8 +497,9 @@ def elem_orec_union(l):
     x1, _ = l.obtain(-1)
     l.exists(orec_ext(G, x1))
     l.have(Exists(x, And(elem(x, D), orec_ext(G, x1) == orec_ext(G, x))))
-    l.exists(x1)
-    l.auto()
+    with l:
+        l.exists(x1)
+        l.auto()
     l.auto(by=[elem_repl_orec_ext(G, D, orec_ext(G, x1))])
     l.intro()
     B0, _ = l.obtain(-1)
@@ -626,59 +634,67 @@ def orec_union_rec_on(l):
             Or(Ex(x) <= Ex(y), Ex(y) <= Ex(x)),
         )
     )
-    x1, y1 = l.fixes()
-    l.intros()
-    l.auto(
-        by=[
-            is_ordinal_of_elem(D, x1),
-            is_ordinal_of_elem(D, y1),
-            ordinal_comparable(x1, y1),
-            elem_succ(x1, y1),
-            elem_succ(y1, x1),
-            orec_ext_le(G, x1, y1),
-            orec_ext_le(G, y1, x1),
-        ]
-    )
+    with l:
+        x1, y1 = l.fixes()
+        l.intros()
+        l.auto(
+            by=[
+                is_ordinal_of_elem(D, x1),
+                is_ordinal_of_elem(D, y1),
+                ordinal_comparable(x1, y1),
+                elem_succ(x1, y1),
+                elem_succ(y1, x1),
+                orec_ext_le(G, x1, y1),
+                orec_ext_le(G, y1, x1),
+            ]
+        )
     l.have(ForAll(x, elem(x, D), Ex(x) <= U), by=[le.defn, elem_orec_union])
     l.have(fn_on(U, D))
-    l.unfold(fn_on)
-    l.split()
-    p0 = l.fix()
-    l.intro()
-    l.have(Exists(x, And(elem(x, D), elem(p0, Ex(x)))), by=[elem_orec_union(G, D, p0)])
-    x2, _ = l.obtain(-1)
-    l.have(
-        Exists([x, y], And(elem(x, succ(x2)), p0 == pair(x, y))),
-        by=[fn_on.defn(Ex(x2), succ(x2))],
-    )
-    (a2, b2), _ = l.obtain(-1)
-    l.exists(a2, b2)
-    l.auto(by=[le.defn(succ(x2), D)])
-    a3 = l.fix()
-    l.intro()
-    l.exists(app(Ex(a3), a3))
-    l.auto(
-        by=[
-            pair_app_elem_of_fn_on(Ex(a3), succ(a3), a3),
-            elem_succ_self(a3),
-            le.defn(Ex(a3), U),
-        ]
-    )
-    a4, b4, c4 = l.fixes()
-    l.intros()
-    l.have(Exists(x, And(elem(x, D), elem(pair(a4, b4), Ex(x)))), by=[elem_orec_union])
-    x4, _ = l.obtain(-1)
-    l.have(Exists(x, And(elem(x, D), elem(pair(a4, c4), Ex(x)))), by=[elem_orec_union])
-    y4, _ = l.obtain(-1)
-    # Both pairs lie in the larger extension, a function.
-    l.auto(
-        by=[
-            le.defn(Ex(x4), Ex(y4)),
-            le.defn(Ex(y4), Ex(x4)),
-            fn_on_single(Ex(x4), succ(x4), a4, b4, c4),
-            fn_on_single(Ex(y4), succ(y4), a4, b4, c4),
-        ]
-    )
+    with l:
+        l.unfold(fn_on)
+        l.split()
+        p0 = l.fix()
+        l.intro()
+        l.have(
+            Exists(x, And(elem(x, D), elem(p0, Ex(x)))), by=[elem_orec_union(G, D, p0)]
+        )
+        x2, _ = l.obtain(-1)
+        l.have(
+            Exists([x, y], And(elem(x, succ(x2)), p0 == pair(x, y))),
+            by=[fn_on.defn(Ex(x2), succ(x2))],
+        )
+        (a2, b2), _ = l.obtain(-1)
+        l.exists(a2, b2)
+        l.auto(by=[le.defn(succ(x2), D)])
+        a3 = l.fix()
+        l.intro()
+        l.exists(app(Ex(a3), a3))
+        l.auto(
+            by=[
+                pair_app_elem_of_fn_on(Ex(a3), succ(a3), a3),
+                elem_succ_self(a3),
+                le.defn(Ex(a3), U),
+            ]
+        )
+        a4, b4, c4 = l.fixes()
+        l.intros()
+        l.have(
+            Exists(x, And(elem(x, D), elem(pair(a4, b4), Ex(x)))), by=[elem_orec_union]
+        )
+        x4, _ = l.obtain(-1)
+        l.have(
+            Exists(x, And(elem(x, D), elem(pair(a4, c4), Ex(x)))), by=[elem_orec_union]
+        )
+        y4, _ = l.obtain(-1)
+        # Both pairs lie in the larger extension, a function.
+        l.auto(
+            by=[
+                le.defn(Ex(x4), Ex(y4)),
+                le.defn(Ex(y4), Ex(x4)),
+                fn_on_single(Ex(x4), succ(x4), a4, b4, c4),
+                fn_on_single(Ex(y4), succ(y4), a4, b4, c4),
+            ]
+        )
     # U(a) is the extension's value, and U restricted to a is the extension's.
     l.unfold(is_rec_on)
     l.split()
@@ -712,12 +728,13 @@ def exists_rec_on(l):
     l.have(is_ordinal(S), by=[is_ordinal_succ(D)])
     P = Lambda(x, Exists(g, is_rec_on(G, g, x)))
     l.have(ForAll(a, elem(a, S), ForAll(b, elem(b, seg(nat_le_rel, S, a)), P[b]), P[a]))
-    a0 = l.fix()
-    l.intros()
-    l.have(seg(nat_le_rel, S, a0) == a0, by=[is_ordinal.defn(S)])
-    l.simp()
-    l.exists(orec_union(G, a0))
-    l.auto(by=[orec_union_rec_on(G, a0), is_ordinal_of_elem(S, a0)])
+    with l:
+        a0 = l.fix()
+        l.intros()
+        l.have(seg(nat_le_rel, S, a0) == a0, by=[is_ordinal.defn(S)])
+        l.simp()
+        l.exists(orec_union(G, a0))
+        l.auto(by=[orec_union_rec_on(G, a0), is_ordinal_of_elem(S, a0)])
     l.have(
         ForAll(a, elem(a, S), P[a]),
         by=[well_order_induction(nat_le_rel, S, P), ordinal_well_order(S)],
