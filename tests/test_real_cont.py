@@ -55,12 +55,13 @@ def test_limits_at_removable_discontinuities():
         ("power_series_derivative", 2),
         ("taylor", 2),
         ("weierstrass interpolation", 2),
-        ("darboux_algebra darboux_split darboux_discontinuity", 2),
+        ("darboux_limit darboux_split darboux_discontinuity", 2),
         ("cauchy finsum rseq series contraction", 1),
         (
             "lhopital sine ftc cauchy contraction compact connected "
             "ivt darboux mvt funseq diff_limit funseries powerseries power_series_derivative taylor "
-            "interpolation weierstrass darboux_interval darboux_discontinuity darboux_split darboux_algebra",
+            "interpolation weierstrass darboux_interval darboux_discontinuity darboux_split "
+            "darboux_algebra darboux_limit",
             7,
         ),
         ("series lhopital", 0),
