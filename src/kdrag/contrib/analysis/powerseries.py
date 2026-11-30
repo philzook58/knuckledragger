@@ -1,14 +1,45 @@
 """Convergence of real power series centered at zero."""
 
 from kdrag import Theorem, define
-from kdrag.smt import ForAll, Exists, If, Int, IntVal, Lambda, RealVal, Reals
+from kdrag.smt import (
+    And,
+    Consts,
+    Exists,
+    ForAll,
+    If,
+    IntVal,
+    Ints,
+    Lambda,
+    Or,
+    RealVal,
+    Reals,
+    substitute,
+)
 import kdrag.theories.int as int_
 import kdrag.theories.real as real
-from kdrag.theories.real import rseq
+from kdrag.theories.real import rseq, rset
 
+from .abel import abel_tail_bound, tail
 from .cauchy import exists_cauchy_cutoff
-from .funseries import has_uniform_sum_on, weierstrass_m_test
-from .funseq import f
+from .compact import exists_extrema_of_is_compact, is_compact
+from .funseries import (
+    has_pointwise_sum_on,
+    has_uniform_sum_on,
+    partial_sums,
+    partial_sums_at,
+    uniform_cauchy_iff_exists_has_uniform_sum_on,
+    weierstrass_m_test,
+)
+from .funseq import (
+    A,
+    F,
+    exists_uniform_lim_cutoff,
+    f,
+    has_pointwise_lim_on,
+    has_pointwise_lim_on_of_has_uniform_lim_on,
+    has_uniform_lim_on,
+    uniform_cauchy_on,
+)
 from .series import (
     has_sum_geom,
     is_summable_iff_is_cauchy_cumsum,
@@ -16,12 +47,18 @@ from .series import (
 )
 
 a = rseq.a
-n = Int("n")
-x, y, c, eps = Reals("x y c eps")
+i, m, n = Ints("i m n")
+x, y, c, eps, B, lo, hi = Reals("x y c eps B lo hi")
+K, U = Consts("K U", A.sort())
+g = real.g
 
 
-def power_series_at(a, x):
-    return Lambda(n, a[n] * real.pownat(x, n))
+# Bind the summation index before substituting the coefficient expression.
+_power_series_at = Lambda(n, a[n] * real.pownat(x, n))
+
+
+def power_series_at(coefficients, point):
+    return substitute(_power_series_at, (a, coefficients), (x, point))
 
 
 power_series_terms = define(
@@ -230,3 +267,522 @@ def power_series_uniform_of_abs_summable(l):
             ]
         )
     l.auto(by=[weierstrass_m_test(power_series_terms(a), majorant, domain)])
+
+
+@Theorem(ForAll(n, n >= 0, real.pownat(1, n) == 1))
+def pownat_one(l):
+    n = l.fix()
+    l.intro()
+    l.induct(n, using=int_.induct_nat)
+    l.auto(by=[real.pownat_zero(1)])
+    k = l.fix()
+    l.intros()
+    l.auto(by=[real.pownat_succ(1, k)])
+
+
+@Theorem(
+    ForAll(
+        [x, y, n],
+        n >= 0,
+        real.pownat(x * y, n) == real.pownat(x, n) * real.pownat(y, n),
+    )
+)
+def pownat_mul(l):
+    x, y, n = l.fixes()
+    l.intro()
+    l.induct(n, using=int_.induct_nat)
+    l.auto(by=[real.pownat_zero(x * y), real.pownat_zero(x), real.pownat_zero(y)])
+    k = l.fix()
+    l.intros()
+    l.auto(
+        by=[real.pownat_succ(x * y, k), real.pownat_succ(x, k), real.pownat_succ(y, k)]
+    )
+
+
+@Theorem(
+    ForAll([a, x], Lambda(n, power_series_terms(a)[n][x]) == power_series_at(a, x))
+)
+def power_series_terms_at(l):
+    a, _ = l.fixes()
+    l.unfold(power_series_terms)
+    l.beta()
+    l.auto()
+
+
+@Theorem(
+    ForAll(
+        [a, x, c, m, n],
+        c != 0,
+        m >= 0,
+        n >= 0,
+        tail(power_series_at(a, c) * rseq.geom(x / c), m, m + n)
+        == tail(power_series_at(a, x), m, m + n),
+    )
+)
+def _power_series_tail_scale(l):
+    a, x, c, m, n = l.fixes()
+    l.intros()
+    l.have(c * (x / c) == x, by=[])
+    l.induct(n, using=int_.induct_nat)
+    l.auto()
+    k = l.fix()
+    l.intros()
+    j = m + k
+    terms = power_series_at(a, c)
+    weights = rseq.geom(x / c)
+    l.auto(
+        by=[
+            rseq.cumsum_succ(terms * weights, j),
+            rseq.cumsum_succ(power_series_at(a, x), j),
+            rseq.mul.defn(terms, weights),
+            rseq.geom.defn(x / c),
+            pownat_mul(c, x / c, j),
+        ]
+    )
+
+
+@Theorem(
+    ForAll(
+        [a, x, c, m, n, B],
+        Or(And(x >= 0, x <= c), And(c <= x, x <= 0)),
+        m >= 0,
+        m <= n,
+        B >= 0,
+        ForAll(i, m <= i, i <= n, real.abs(tail(power_series_at(a, c), m, i)) <= B),
+        real.abs(tail(power_series_at(a, x), m, n)) <= B,
+    )
+)
+def _abs_power_series_tail_le(l):
+    a, x, c, m, n, B = l.fixes()
+    l.intros()
+    l.cases(c == 0, c != 0)
+    with l.case(c == 0):
+        l.have(x == c, by=[])
+        l.auto()
+    with l.case(c != 0):
+        ratio = x / c
+        endpoint = power_series_at(a, c)
+        weights = rseq.geom(ratio)
+        l.have(And(ratio >= 0, ratio <= 1), by=[])
+        l.have(weights[n] >= 0, by=[rseq.geom.defn(ratio), pownat_nonneg(ratio, n)])
+        l.have(
+            weights[m] <= 1,
+            by=[
+                rseq.geom.defn(ratio),
+                abs_pownat_le(ratio, 1, m),
+                real.abs.defn(ratio),
+                pownat_nonneg(1, m),
+                real.abs.defn(real.pownat(1, m)),
+                pownat_one(m),
+                real.abs.defn(1),
+                real.abs.defn(real.pownat(ratio, m)),
+            ],
+        )
+        l.have(ForAll(i, m <= i, i < n, weights[i + 1] <= weights[i]))
+        with l:
+            j = l.fix()
+            l.intros()
+            l.auto(
+                by=[
+                    rseq.geom.defn(ratio),
+                    real.pownat_succ(ratio, j),
+                    pownat_nonneg(ratio, j),
+                ]
+            )
+        l.auto(
+            by=[
+                abel_tail_bound(endpoint, weights, m, n, B),
+                _power_series_tail_scale(a, x, c, m, n - m),
+            ]
+        )
+
+
+@Theorem(
+    ForAll(
+        [a, x, c, m, n, B],
+        Or(And(x >= 0, x <= c), And(c <= x, x <= 0)),
+        m >= 0,
+        n >= 0,
+        B >= 0,
+        ForAll(
+            i,
+            If(m <= n, m, n) <= i,
+            i <= If(m <= n, n, m),
+            real.abs(tail(power_series_at(a, c), If(m <= n, m, n), i)) <= B,
+        ),
+        real.abs(
+            partial_sums(power_series_terms(a))[m][x]
+            - partial_sums(power_series_terms(a))[n][x]
+        )
+        <= B,
+    )
+)
+def _abs_power_series_partial_sum_sub_le(l):
+    a, x, c, m, n, B = l.fixes()
+    l.intros()
+    first = If(m <= n, m, n)
+    last = If(m <= n, n, m)
+    terms = power_series_terms(a)
+    sums = partial_sums(terms)
+    scalar = power_series_at(a, x)
+    l.have(
+        real.abs(tail(scalar, first, last)) <= B,
+        by=[_abs_power_series_tail_le(a, x, c, first, last, B)],
+    )
+    for index in (m, n):
+        l.have(
+            sums[index][x] == rseq.cumsum(scalar)[index],
+            by=[partial_sums_at(terms, x), power_series_terms_at(a, x)],
+        )
+    l.auto(by=[real.abs_neg(tail(scalar, m, n))])
+
+
+def _bounded_window(sums, first, last, bound):
+    return ForAll(i, first <= i, i <= last, real.abs(sums[i] - sums[first]) <= bound)
+
+
+@Theorem(
+    ForAll(
+        [a, rseq.N, m, n, eps],
+        ForAll(
+            [rseq.m, rseq.k],
+            rseq.m > rseq.N,
+            rseq.k > rseq.N,
+            real.abs(a[rseq.m] - a[rseq.k]) < eps,
+        ),
+        m > rseq.N,
+        _bounded_window(a, m, n, eps),
+    )
+)
+def _bounded_window_of_cutoff(l):
+    a, _, m, _, _ = l.fixes()
+    close, _ = l.intros()
+    index = l.fix()
+    l.intros()
+    l.specialize(close, index, m)
+    l.auto()
+
+
+@Theorem(
+    ForAll(
+        [a, lo, hi, m, n, x, eps],
+        eps > 0,
+        m >= 0,
+        n >= 0,
+        _bounded_window(
+            rseq.cumsum(power_series_at(a, lo)),
+            If(m <= n, m, n),
+            If(m <= n, n, m),
+            eps / 2,
+        ),
+        _bounded_window(
+            rseq.cumsum(power_series_at(a, hi)),
+            If(m <= n, m, n),
+            If(m <= n, n, m),
+            eps / 2,
+        ),
+        real.icc(real.min(0, lo), real.max(0, hi))[x],
+        real.abs(
+            partial_sums(power_series_terms(a))[m][x]
+            - partial_sums(power_series_terms(a))[n][x]
+        )
+        < eps,
+    )
+)
+def _power_series_partial_sums_close_at(l):
+    a, lo, hi, j, k, x, epsilon = l.fixes()
+    l.intros()
+    limits = [
+        real.icc.defn(real.min(0, lo), real.max(0, hi)),
+        real.min.defn(0, lo),
+        real.max.defn(0, hi),
+    ]
+    l.cases(x < 0, x >= 0)
+    with l.case(x < 0):
+        l.auto(
+            by=[
+                *limits,
+                _abs_power_series_partial_sum_sub_le(a, x, lo, j, k, epsilon / 2),
+            ]
+        )
+    with l.case(x >= 0):
+        l.auto(
+            by=[
+                *limits,
+                _abs_power_series_partial_sum_sub_le(a, x, hi, j, k, epsilon / 2),
+            ]
+        )
+
+
+@Theorem(
+    ForAll(
+        [a, lo, hi],
+        rseq.is_summable(power_series_at(a, lo)),
+        rseq.is_summable(power_series_at(a, hi)),
+        Exists(
+            f,
+            has_uniform_sum_on(
+                power_series_terms(a), f, real.icc(real.min(0, lo), real.max(0, hi))
+            ),
+        ),
+    )
+)
+def power_series_uniform_of_summable_endpoints(l):
+    """Abbott 6.5.4. A convergent endpoint controls the segment to zero."""
+    a, lo, hi = l.fixes()
+    l.intros()
+    terms = power_series_terms(a)
+    domain = real.icc(real.min(0, lo), real.max(0, hi))
+    left = rseq.cumsum(power_series_at(a, lo))
+    right = rseq.cumsum(power_series_at(a, hi))
+    left_cauchy = l.have(
+        rseq.is_cauchy(left),
+        by=[is_summable_iff_is_cauchy_cumsum(power_series_at(a, lo))],
+    )
+    right_cauchy = l.have(
+        rseq.is_cauchy(right),
+        by=[is_summable_iff_is_cauchy_cumsum(power_series_at(a, hi))],
+    )
+    l.rw(uniform_cauchy_iff_exists_has_uniform_sum_on(terms, domain), rev=True)
+    l.unfold(uniform_cauchy_on)
+    epsilon = l.fix()
+    l.intro()
+    half = l.have(epsilon / 2 > 0, by=[])
+    Nl, left_close = l.obtain(
+        l.specialize(exists_cauchy_cutoff, left, epsilon / 2, left_cauchy, half)
+    )
+    Nr, right_close = l.obtain(
+        l.specialize(exists_cauchy_cutoff, right, epsilon / 2, right_cauchy, half)
+    )
+    # Choose one cutoff for both endpoints and use the endpoint on the side of x.
+    cutoff = If(Nl >= Nr, Nl, Nr)
+    l.exists(If(cutoff >= 0, cutoff, IntVal(0)))
+    j, k = l.fixes()
+    l.intros()
+    first = If(j <= k, j, k)
+    last = If(j <= k, k, j)
+    l.have(
+        _bounded_window(left, first, last, epsilon / 2),
+        by=[_bounded_window_of_cutoff(left, Nl, first, last, epsilon / 2)],
+    )
+    l.have(
+        _bounded_window(right, first, last, epsilon / 2),
+        by=[_bounded_window_of_cutoff(right, Nr, first, last, epsilon / 2)],
+    )
+    l.clear(left_close)
+    l.clear(right_close)
+    x = l.fix()
+    l.auto(by=[_power_series_partial_sums_close_at(a, lo, hi, j, k, x, epsilon)])
+
+
+@Theorem(
+    ForAll(
+        [a, c],
+        rseq.is_summable(power_series_at(a, c)),
+        Exists(
+            f,
+            has_uniform_sum_on(
+                power_series_terms(a), f, real.icc(real.min(0, c), real.max(0, c))
+            ),
+        ),
+    )
+)
+def abel_theorem(l):
+    a, c = l.fixes()
+    l.intro()
+    l.auto(by=[power_series_uniform_of_summable_endpoints(a, c, c)])
+
+
+@Theorem(
+    ForAll(
+        [a, f, A, x],
+        has_pointwise_sum_on(power_series_terms(a), f, A),
+        A[x],
+        rseq.has_sum(power_series_at(a, x), f[x]),
+    )
+)
+def power_series_has_sum_at(l):
+    a, f, A, x = l.fixes()
+    terms = power_series_terms(a)
+    l.unfold(has_pointwise_sum_on)
+    l.unfold(has_pointwise_lim_on, rseq.has_sum)
+    pointwise, member = l.intros()
+    l.specialize(pointwise, x, member)
+    l.auto(by=[partial_sums_at(terms, x), power_series_terms_at(a, x)])
+
+
+@Theorem(
+    ForAll(
+        [F, f, A],
+        has_uniform_sum_on(F, f, A),
+        has_pointwise_sum_on(F, f, A),
+    )
+)
+def has_pointwise_sum_on_of_has_uniform_sum_on(l):
+    F, f, A = l.fixes()
+    l.unfold(has_uniform_sum_on, has_pointwise_sum_on)
+    l.intro()
+    l.auto(by=[has_pointwise_lim_on_of_has_uniform_lim_on(partial_sums(F), f, A)])
+
+
+@Theorem(
+    ForAll(
+        [F, f, g, K, U],
+        K <= U,
+        ForAll(x, K[x], f[x] == g[x]),
+        has_uniform_sum_on(F, g, U),
+        has_uniform_sum_on(F, f, K),
+    )
+)
+def has_uniform_sum_on_restrict(l):
+    F, f, g, K, U = l.fixes()
+    l.unfold(has_uniform_sum_on)
+    _, equal, uniform = l.intros()
+    sums = partial_sums(F)
+    l.unfold(has_uniform_lim_on)
+    l.unfold(rseq.eventually)
+    l.beta()
+    eps = l.fix()
+    positive = l.intro()
+    N, close = l.obtain(
+        l.specialize(exists_uniform_lim_cutoff, sums, g, U, eps, uniform, positive)
+    )
+    l.exists(N)
+    j = l.fix()
+    late = l.intro()
+    close = l.specialize(close, j, late)
+    point = l.fix()
+    member = l.intro()
+    in_U = l.have(U[point], by=[])
+    l.specialize(close, point, in_U)
+    l.specialize(equal, point, member)
+    l.auto()
+
+
+@Theorem(ForAll([F, f, K], ~Exists(x, K[x]), has_uniform_sum_on(F, f, K)))
+def _has_uniform_sum_on_empty(l):
+    l.fixes()
+    l.intro()
+    l.unfold(has_uniform_sum_on)
+    l.unfold(has_uniform_lim_on)
+    l.unfold(rseq.eventually)
+    l.beta()
+    l.fix()
+    l.intro()
+    l.exists(IntVal(0))
+    l.auto()
+
+
+@Theorem(
+    ForAll(
+        [a, f, A, K],
+        has_pointwise_sum_on(power_series_terms(a), f, A),
+        is_compact(K),
+        K <= A,
+        has_uniform_sum_on(power_series_terms(a), f, K),
+    )
+)
+def power_series_uniform_on_compact(l):
+    """Abbott 6.5.5. A power series converges uniformly on compact subsets."""
+    a, f, A, K = l.fixes()
+    l.intros()
+    terms = power_series_terms(a)
+    nonempty = Exists(x, K[x])
+    l.cases(~nonempty, nonempty)
+    with l.case(~nonempty):
+        l.auto(by=[_has_uniform_sum_on_empty(terms, f, K)])
+    with l.case(nonempty):
+        (lo, hi), _ = l.obtain(
+            l.have(
+                Exists([x, y], K[x], K[y], rset.is_glb(K, x), rset.is_lub(K, y)),
+                by=[exists_extrema_of_is_compact(K)],
+            )
+        )
+        U = real.icc(real.min(0, lo), real.max(0, hi))
+        l.have(K <= U)
+        with l:
+            l.auto(
+                by=[
+                    rset.is_glb.defn(K, lo),
+                    rset.is_lub.defn(K, hi),
+                    rset.is_lb.defn(K, lo),
+                    rset.is_ub.defn(K, hi),
+                    real.icc.defn(real.min(0, lo), real.max(0, hi)),
+                    real.min.defn(0, lo),
+                    real.max.defn(0, hi),
+                ]
+            )
+        for endpoint in (lo, hi):
+            l.have(
+                rseq.is_summable(power_series_at(a, endpoint)),
+                by=[
+                    power_series_has_sum_at(a, f, A, endpoint),
+                    rseq.is_summable.defn(power_series_at(a, endpoint)),
+                ],
+            )
+        limit, _ = l.obtain(
+            l.have(
+                Exists(g, has_uniform_sum_on(terms, g, U)),
+                by=[power_series_uniform_of_summable_endpoints(a, lo, hi)],
+            )
+        )
+        l.have(
+            has_pointwise_sum_on(terms, limit, U),
+            by=[has_pointwise_sum_on_of_has_uniform_sum_on(terms, limit, U)],
+        )
+        l.have(ForAll(x, K[x], f[x] == limit[x]))
+        with l:
+            point = l.fix()
+            l.intro()
+            scalar = power_series_at(a, point)
+            l.auto(
+                by=[
+                    power_series_has_sum_at(a, f, A, point),
+                    power_series_has_sum_at(a, limit, U, point),
+                    rseq.has_sum.defn(scalar, f[point]),
+                    rseq.has_sum.defn(scalar, limit[point]),
+                    rseq.lim_unique(rseq.cumsum(scalar), f[point], limit[point]),
+                ]
+            )
+        l.auto(by=[has_uniform_sum_on_restrict(terms, f, limit, K, U)])
+
+
+power_series_sum = define(
+    "analysis.power_series_sum",
+    [a],
+    Lambda(x, rseq.lim(rseq.cumsum(power_series_at(a, x)))),
+)
+
+
+@Theorem(
+    ForAll(
+        [a, A],
+        ForAll(x, A[x], rseq.is_summable(power_series_at(a, x))),
+        has_pointwise_sum_on(power_series_terms(a), power_series_sum(a), A),
+    )
+)
+def has_pointwise_sum_on_of_summable_at(l):
+    a, A = l.fixes()
+    summable = l.intro()
+    l.unfold(has_pointwise_sum_on)
+    l.unfold(has_pointwise_lim_on)
+    point = l.fix()
+    member = l.intro()
+    series = power_series_at(a, point)
+    l.specialize(summable, point, member)
+    l.unfold(power_series_sum)
+    l.beta()
+    exists_sum = l.have(
+        Exists(y, rseq.has_sum(series, y)), by=[rseq.is_summable.defn(series)]
+    )
+    value, _ = l.obtain(exists_sum)
+    sums = rseq.cumsum(series)
+    l.have(rseq.has_lim(sums, value), by=[rseq.has_sum.defn(series, value)])
+    l.have(rseq.is_conv(sums), by=[rseq.is_conv.defn(sums)])
+    l.auto(
+        by=[
+            partial_sums_at(power_series_terms(a), point),
+            power_series_terms_at(a, point),
+            rseq.lim_defn.forall([rseq.A])(sums),
+        ]
+    )
