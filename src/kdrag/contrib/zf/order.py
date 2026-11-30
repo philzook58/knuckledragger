@@ -264,24 +264,25 @@ def mul_elem_mul_right(l):
     l.intros()
     # Write k = j⁺ and induct on j.
     l.have(ForAll(j, elem(j, omega), elem(mul(m, succ(j)), mul(n, succ(j)))))
-    j0 = l.fix()
-    l.intro()
-    l.induct(j0, using=induct_omega)
-    # m·1 = m·0 + m = m
-    l.auto(by=[mul_succ, mul_zero, zero_add, omega_zero])
-    # m·i⁺⁺ = m·i⁺ + m ∈ n·i⁺ + n = n·i⁺⁺
-    i = l.fix()
-    l.intros()
-    l.auto(
-        by=[
-            mul_succ(m, succ(i)),
-            mul_succ(n, succ(i)),
-            add_elem_add(mul(m, succ(i)), mul(n, succ(i)), m, n),
-            mul_elem_omega,
-            omega_succ,
-        ]
-    )
-    l.auto()  # the side goal j ∈ ω left by induct
+    with l:
+        j0 = l.fix()
+        l.intro()
+        l.induct(j0, using=induct_omega)
+        # m·1 = m·0 + m = m
+        l.auto(by=[mul_succ, mul_zero, zero_add, omega_zero])
+        # m·i⁺⁺ = m·i⁺ + m ∈ n·i⁺ + n = n·i⁺⁺
+        i = l.fix()
+        l.intros()
+        l.auto(
+            by=[
+                mul_succ(m, succ(i)),
+                mul_succ(n, succ(i)),
+                add_elem_add(mul(m, succ(i)), mul(n, succ(i)), m, n),
+                mul_elem_omega,
+                omega_succ,
+            ]
+        )
+        l.auto()  # the side goal j ∈ ω left by induct
     l.auto(by=[exists_eq_succ_of_ne_zero(k)])
 
 
@@ -300,29 +301,32 @@ def exists_least_of_nonempty(l):
     l.contra()
     # Suppose not. By induction, no element of any n ∈ ω is in E.
     l.have(ForAll(n, elem(n, omega), ForAll(m, elem(m, n), Not(elem(m, E)))))
-    n0 = l.fix()
-    l.intro()
-    l.induct(n0, using=induct_omega)
-    l.auto(by=[zero.defn, zf.elem_emp])
-    k = l.fix()
-    l.intros()
-    # If k were in E it would be least: no e ∈ E lies below k, so k ≤ e by comparability.
-    l.have(Not(elem(k, E)))
-    l.intro()
-    l.have(ForAll(m, elem(m, E), nat_le(k, m)))
-    m0 = l.fix()
-    l.intro()
-    l.auto(
-        by=[
-            le.defn(E, omega),
-            nat_comparable(k, m0),
-            comparable.defn(k, m0),
-            nat_le.defn(k, m0),
-        ]
-    )
-    l.auto()
-    l.auto(by=[elem_succ])
-    l.auto()  # the side goal n ∈ ω left by induct
+    with l:
+        n0 = l.fix()
+        l.intro()
+        l.induct(n0, using=induct_omega)
+        l.auto(by=[zero.defn, zf.elem_emp])
+        k = l.fix()
+        l.intros()
+        # If k were in E it would be least: no e ∈ E lies below k, so k ≤ e by comparability.
+        l.have(Not(elem(k, E)))
+        with l:
+            l.intro()
+            l.have(ForAll(m, elem(m, E), nat_le(k, m)))
+            with l:
+                m0 = l.fix()
+                l.intro()
+                l.auto(
+                    by=[
+                        le.defn(E, omega),
+                        nat_comparable(k, m0),
+                        comparable.defn(k, m0),
+                        nat_le.defn(k, m0),
+                    ]
+                )
+            l.auto()
+        l.auto(by=[elem_succ])
+        l.auto()  # the side goal n ∈ ω left by induct
     # But E has an element e, and e ∈ e⁺.
     l.have(Exists(e, elem(e, E)), by=[zf.not_emp_exists_elem(E)])
     e0, _ = l.obtain(-1)
@@ -371,12 +375,12 @@ def bit_elem_bit(l):
     )
     # so 2n < 2n + 1 < 2m ≤ 2m + 1.
     t = add(n, n)
-    l.have(elem(succ(t), add(m, m)))
-    l.auto(
+    l.have(
+        elem(succ(t), add(m, m)),
         by=[
             elem_succ_self(succ(t)),
             nat_elem_trans(succ(t), add(sn, sn), add(m, m)),
-        ]
+        ],
     )
     l.have(
         elem(t, add(m, m)),
@@ -411,13 +415,21 @@ def exists_bit(l):
     l.intros()
     n1, _ = l.obtain(-1)
     l.cases(k1 == bit(zero, n1), k1 == bit(one, n1))
-    # 2n + 1 is odd, and (2n + 1) + 1 = 2(n + 1).
-    l.exists(n1)
-    l.auto(by=[bit.defn, zero_ne_one])
-    l.exists(succ(n1))
-    l.auto(
-        by=[bit.defn, omega_succ, add_succ(succ(n1), n1), succ_add(n1, n1), zero_ne_one]
-    )
+    with l.case(k1 == bit(zero, n1)):
+        # 2n + 1 is odd, and (2n + 1) + 1 = 2(n + 1).
+        l.exists(n1)
+        l.auto(by=[bit.defn, zero_ne_one])
+    with l.case(k1 == bit(one, n1)):
+        l.exists(succ(n1))
+        l.auto(
+            by=[
+                bit.defn,
+                omega_succ,
+                add_succ(succ(n1), n1),
+                succ_add(n1, n1),
+                zero_ne_one,
+            ]
+        )
 
 
 @Theorem(

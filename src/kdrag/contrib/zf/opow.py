@@ -223,39 +223,42 @@ def one_opow(l):
     l.have(is_ordinal(S), by=[is_ordinal_succ(B)])
     P = Lambda(x, opow(one, x) == one)
     l.have(ForAll(a, elem(a, S), ForAll(b, elem(b, seg(nat_le_rel, S, a)), P[b]), P[a]))
-    a0 = l.fix()
-    l.intros()
-    l.have(seg(nat_le_rel, S, a0) == a0, by=[is_ordinal.defn(S)])
-    l.have(is_ordinal(a0), by=[is_ordinal_of_elem(S, a0)])
-    l.have(ForAll(b, elem(b, a0), opow(one, b) == one))
-    l.auto()
-    l.simp()
-    u = bigunion(a0)
-    l.cases(a0 == zero, a0 == succ(u), And(a0 != zero, a0 != succ(u)))
-    l.auto(by=[opow_zero(one)])
-    # 1^(γ+1) = 1^γ·1 = 1·1 = 1, with γ = ⋃δ < δ.
-    l.have(elem(u, a0), by=[elem_succ_self(u)])
-    l.have(is_ordinal(u), by=[is_ordinal_of_elem(a0, u)])
-    l.auto(
-        by=[
-            opow_succ(one, u),
-            one_omul(one),
-            nat_is_ordinal(one),
-            omega_succ(zero),
-            omega_zero,
-        ]
-    )
-    # At a limit, 1^λ is the union of copies of 1 below λ, and λ ≠ 0.
-    l.rw(zf.ext_ax)
-    x0 = l.fix()
-    l.have(
-        elem(x0, opow(one, a0))
-        == Exists(y, And(elem(y, a0), elem(x0, opow(one, y)))),
-        by=[elem_opow_limit(one, a0, x0)],
-    )
-    l.have(Exists(y, elem(y, a0)), by=[zf.not_emp_exists_elem(a0), zero.defn])
-    y0, _ = l.obtain(-1)
-    l.auto()
+    with l:
+        a0 = l.fix()
+        l.intros()
+        l.have(seg(nat_le_rel, S, a0) == a0, by=[is_ordinal.defn(S)])
+        l.have(is_ordinal(a0), by=[is_ordinal_of_elem(S, a0)])
+        l.have(ForAll(b, elem(b, a0), opow(one, b) == one), by=[])
+        l.simp()
+        u = bigunion(a0)
+        l.cases(a0 == zero, a0 == succ(u), And(a0 != zero, a0 != succ(u)))
+        with l.case(a0 == zero):
+            l.auto(by=[opow_zero(one)])
+        with l.case(a0 == succ(u)):
+            # 1^(γ+1) = 1^γ·1 = 1·1 = 1, with γ = ⋃δ < δ.
+            l.have(elem(u, a0), by=[elem_succ_self(u)])
+            l.have(is_ordinal(u), by=[is_ordinal_of_elem(a0, u)])
+            l.auto(
+                by=[
+                    opow_succ(one, u),
+                    one_omul(one),
+                    nat_is_ordinal(one),
+                    omega_succ(zero),
+                    omega_zero,
+                ]
+            )
+        with l.case(And(a0 != zero, a0 != succ(u))):
+            # At a limit, 1^λ is the union of copies of 1 below λ, and λ ≠ 0.
+            l.rw(zf.ext_ax)
+            x0 = l.fix()
+            l.have(
+                elem(x0, opow(one, a0))
+                == Exists(y, And(elem(y, a0), elem(x0, opow(one, y)))),
+                by=[elem_opow_limit(one, a0, x0)],
+            )
+            l.have(Exists(y, elem(y, a0)), by=[zf.not_emp_exists_elem(a0), zero.defn])
+            y0, _ = l.obtain(-1)
+            l.auto()
     l.have(
         ForAll(a, elem(a, S), P[a]),
         by=[well_order_induction(nat_le_rel, S, P), ordinal_well_order(S)],

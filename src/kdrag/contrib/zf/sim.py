@@ -100,38 +100,41 @@ def le_apply_of_order_embedding(l):
     E = sep(X, Lambda(x, Not(R[x, f[x]])))
     l.have(E <= X, by=[le.defn, zf.elem_sep])
     l.have(elem(a0, E))
-    l.rw(zf.elem_sep)
-    l.simp()
-    l.auto()
+    with l:
+        l.rw(zf.elem_sep)
+        l.simp()
+        l.auto()
     l.have(E != zf.emp, by=[zf.elem_emp(a0)])
     l.have(Exists(b, is_least(R, E, b)), by=[exists_least(R, X, E)])
     b0, _ = l.obtain(-1)
     l.have(elem(b0, E), by=[is_least.defn(R, E, b0)])
     l.have(And(elem(b0, X), Not(R[b0, f[b0]])))
-    l.have(elem(b0, E) == And(Not(R[b0, f[b0]]), elem(b0, X)))
-    l.rw(zf.elem_sep)
-    l.simp()
-    l.auto()
-    l.auto()
+    with l:
+        l.have(elem(b0, E) == And(Not(R[b0, f[b0]]), elem(b0, X)))
+        with l:
+            l.rw(zf.elem_sep)
+            l.simp()
+            l.auto()
+        l.auto()
     fb = f[b0]
     l.have(elem(fb, X), by=[maps_to.defn(f, X, X)])
-    l.have(R[fb, b0])
-    l.auto()
-    l.have(fb != b0)
-    l.auto()
+    l.have(R[fb, b0], by=[])
+    l.have(fb != b0, by=[])
     # ... then f(f(b)) < f(b) since f preserves the order, so f(b) is in E and below b.
     l.have(Not(R[fb, f[fb]]))
-    l.intro()
-    l.have(R[f[fb], fb])
-    l.auto()
-    l.have(
-        f[fb] == fb, by=[partial_order_antisymm(R, X, f[fb], fb), maps_to.defn(f, X, X)]
-    )
-    l.auto(by=[partial_order_antisymm(R, X, fb, b0)])
+    with l:
+        l.intro()
+        l.have(R[f[fb], fb], by=[])
+        l.have(
+            f[fb] == fb,
+            by=[partial_order_antisymm(R, X, f[fb], fb), maps_to.defn(f, X, X)],
+        )
+        l.auto(by=[partial_order_antisymm(R, X, fb, b0)])
     l.have(elem(fb, E))
-    l.rw(zf.elem_sep)
-    l.simp()
-    l.auto()
+    with l:
+        l.rw(zf.elem_sep)
+        l.simp()
+        l.auto()
     l.auto(by=[is_least.defn(R, E, b0), partial_order_antisymm(R, X, fb, b0)])
 
 
@@ -167,21 +170,22 @@ def le_of_similarities(l):
         by=[is_similarity.defn(h, R, X, S, Y), is_order_embedding.defn],
     )
     l.have(is_order_embedding(k, R, X, R, X))
-    l.unfold(is_order_embedding)
-    l.split()
-    l.auto(by=[maps_to.defn(h, X, Y), maps_to.defn(k, X, X)])
-    # a ≤ b iff h(a) ≤ h(b) iff g(g⁻¹h(a)) ≤ g(g⁻¹h(b)) iff g⁻¹h(a) ≤ g⁻¹h(b).
-    a1, b1 = l.fixes()
-    l.intros()
-    l.auto(
-        by=[
-            is_similarity.defn(g, R, X, S, Y),
-            is_similarity.defn(h, R, X, S, Y),
-            is_order_embedding.defn(g, R, X, S, Y),
-            is_order_embedding.defn(h, R, X, S, Y),
-            maps_to.defn(h, X, Y),
-        ]
-    )
+    with l:
+        l.unfold(is_order_embedding)
+        l.split()
+        l.auto(by=[maps_to.defn(h, X, Y), maps_to.defn(k, X, X)])
+        # a ≤ b iff h(a) ≤ h(b) iff g(g⁻¹h(a)) ≤ g(g⁻¹h(b)) iff g⁻¹h(a) ≤ g⁻¹h(b).
+        a1, b1 = l.fixes()
+        l.intros()
+        l.auto(
+            by=[
+                is_similarity.defn(g, R, X, S, Y),
+                is_similarity.defn(h, R, X, S, Y),
+                is_order_embedding.defn(g, R, X, S, Y),
+                is_order_embedding.defn(h, R, X, S, Y),
+                maps_to.defn(h, X, Y),
+            ]
+        )
     l.have(ForAll(a, elem(a, X), R[a, k[a]]), by=[le_apply_of_order_embedding(k, R, X)])
     l.fix()
     l.intro()
@@ -238,15 +242,16 @@ def not_similarity_seg(l):
     l.have(sa <= X, by=[seg.defn, zf.elem_sep, le.defn])
     # f maps X into s(a) ⊆ X preserving the order, so a ≤ f(a), but f(a) < a.
     l.have(is_order_embedding(f, R, X, R, X))
-    l.unfold(is_order_embedding)
-    l.auto(
-        by=[
-            is_similarity.defn(f, R, X, R, sa),
-            is_order_embedding.defn(f, R, X, R, sa),
-            maps_to.defn,
-            le.defn,
-        ]
-    )
+    with l:
+        l.unfold(is_order_embedding)
+        l.auto(
+            by=[
+                is_similarity.defn(f, R, X, R, sa),
+                is_order_embedding.defn(f, R, X, R, sa),
+                maps_to.defn,
+                le.defn,
+            ]
+        )
     l.have(R[a0, f[a0]], by=[le_apply_of_order_embedding(f, R, X)])
     l.have(
         elem(f[a0], sa),
@@ -257,10 +262,11 @@ def not_similarity_seg(l):
         ],
     )
     l.have(And(R[f[a0], a0], f[a0] != a0, elem(f[a0], X)))
-    l.unfold(seg, at=-1)
-    l.rw(zf.elem_sep, at=-1)
-    l.simp(at=-1)
-    l.auto()
+    with l:
+        l.unfold(seg, at=-1)
+        l.rw(zf.elem_sep, at=-1)
+        l.simp(at=-1)
+        l.auto()
     l.auto(
         by=[partial_order_antisymm(R, X, a0, f[a0]), partial_order_of_well_order(R, X)]
     )

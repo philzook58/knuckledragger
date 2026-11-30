@@ -246,18 +246,19 @@ def well_order_induction(l):
     )
     # Every b < a has the property: otherwise b ∈ Bad and a ≤ b < a.
     l.have(ForAll(b, elem(b, seg(R, X, a1)), P[b]))
-    b0 = l.fix()
-    l.intros()
-    l.contra()
-    l.auto(
-        by=[
-            elem_seg_iff(R, X, a1, b0),
-            elem_without(X, P, b0),
-            is_least.defn(R, Bad, a1),
-            partial_order_antisymm(R, X, a1, b0),
-            partial_order_of_well_order(R, X),
-        ]
-    )
+    with l:
+        b0 = l.fix()
+        l.intros()
+        l.contra()
+        l.auto(
+            by=[
+                elem_seg_iff(R, X, a1, b0),
+                elem_without(X, P, b0),
+                is_least.defn(R, Bad, a1),
+                partial_order_antisymm(R, X, a1, b0),
+                partial_order_of_well_order(R, X),
+            ]
+        )
     # So a has the property, but a ∈ Bad.
     l.auto()
 

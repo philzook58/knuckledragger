@@ -81,59 +81,60 @@ def eq_of_similarity(l):
     l.clear(is_similarity(f, nat_le_rel, A, nat_le_rel, B))
     # By transfinite induction f is the identity: f(ξ) = {f(η) | η < ξ} = {η | η < ξ} = ξ.
     l.have(ForAll(a, elem(a, A), f[a] == a))
-    l.have(
-        ForAll(
-            a,
-            elem(a, A),
-            ForAll(b, elem(b, seg(nat_le_rel, A, a)), f[b] == b),
-            f[a] == a,
+    with l:
+        l.have(
+            ForAll(
+                a,
+                elem(a, A),
+                ForAll(b, elem(b, seg(nat_le_rel, A, a)), f[b] == b),
+                f[a] == a,
+            )
         )
-    )
-    a0 = l.fix()
-    l.intros()
-    l.rw(zf.ext_ax)
-    y0 = l.fix()
-    l.split()
-    # η ∈ f(ξ): η ∈ β, so η = f(ζ) with ζ < ξ, and f(ζ) = ζ.
-    l.intro()
-    l.have(elem(f[a0], B), by=[maps_to.defn(f, A, B)])
-    l.have(elem(y0, B), by=[ordinal_le_of_elem(B, f[a0]), le.defn])
-    l.have(
-        Exists(x, And(elem(x, A), f[x] == y0)),
-        by=[bij_on.defn(f, A, B), surj_on.defn(f, A, B)],
-    )
-    z0, _ = l.obtain(-1)
-    l.auto(
-        by=[
-            nat_le.defn,
-            elem_seg(A, a0, z0),
-            ordinal_not_elem_self(B, f[a0]),
-        ]
-    )
-    # η ∈ ξ: η < ξ, so f(η) = η ≤ f(ξ), and f(η) = f(ξ) would give η = ξ ∈ ξ.
-    l.intro()
-    l.have(elem(y0, A), by=[ordinal_le_of_elem(A, a0), le.defn])
-    l.have(
-        elem(y0, seg(nat_le_rel, A, a0)),
-        by=[elem_seg(A, a0, y0), ordinal_not_elem_self(A, a0)],
-    )
-    l.have(f[y0] == y0)
-    l.auto()
-    l.have(nat_le(f[y0], f[a0]), by=[nat_le.defn(y0, a0)])
-    l.auto(
-        by=[
-            nat_le.defn(f[y0], f[a0]),
-            inj_on.defn(f, A),
-            bij_on.defn(f, A, B),
-            ordinal_not_elem_self(A, a0),
-        ]
-    )
-    l.auto(
-        by=[
-            well_order_induction(nat_le_rel, A, Lambda(x, f[x] == x)),
-            ordinal_well_order(A),
-        ]
-    )
+        with l:
+            a0 = l.fix()
+            l.intros()
+            l.rw(zf.ext_ax)
+            y0 = l.fix()
+            l.split()
+            # η ∈ f(ξ): η ∈ β, so η = f(ζ) with ζ < ξ, and f(ζ) = ζ.
+            l.intro()
+            l.have(elem(f[a0], B), by=[maps_to.defn(f, A, B)])
+            l.have(elem(y0, B), by=[ordinal_le_of_elem(B, f[a0]), le.defn])
+            l.have(
+                Exists(x, And(elem(x, A), f[x] == y0)),
+                by=[bij_on.defn(f, A, B), surj_on.defn(f, A, B)],
+            )
+            z0, _ = l.obtain(-1)
+            l.auto(
+                by=[
+                    nat_le.defn,
+                    elem_seg(A, a0, z0),
+                    ordinal_not_elem_self(B, f[a0]),
+                ]
+            )
+            # η ∈ ξ: η < ξ, so f(η) = η ≤ f(ξ), and f(η) = f(ξ) would give η = ξ ∈ ξ.
+            l.intro()
+            l.have(elem(y0, A), by=[ordinal_le_of_elem(A, a0), le.defn])
+            l.have(
+                elem(y0, seg(nat_le_rel, A, a0)),
+                by=[elem_seg(A, a0, y0), ordinal_not_elem_self(A, a0)],
+            )
+            l.have(f[y0] == y0, by=[])
+            l.have(nat_le(f[y0], f[a0]), by=[nat_le.defn(y0, a0)])
+            l.auto(
+                by=[
+                    nat_le.defn(f[y0], f[a0]),
+                    inj_on.defn(f, A),
+                    bij_on.defn(f, A, B),
+                    ordinal_not_elem_self(A, a0),
+                ]
+            )
+        l.auto(
+            by=[
+                well_order_induction(nat_le_rel, A, Lambda(x, f[x] == x)),
+                ordinal_well_order(A),
+            ]
+        )
     # So α = f[α] = β.
     l.rw(zf.ext_ax)
     l.fix()
@@ -223,35 +224,36 @@ def elem_of_transitive_ssubset(l):
     )
     # ξ = β: below ξ everything is in β, and an element of β above ξ would put ξ in β.
     l.have(c0 == B)
-    l.rw(zf.ext_ax)
-    y0 = l.fix()
-    l.split()
-    l.intro()
-    l.have(elem(y0, A), by=[ordinal_le_of_elem(A, c0), le.defn])
-    # η ∉ β would put η in α - β below its least element ξ.
-    l.have(
-        Implies(Not(elem(y0, B)), nat_le(c0, y0)),
-        by=[is_least.defn(nat_le_rel, D, c0), elem_sub(y0, A, B)],
-    )
-    l.auto(
-        by=[
-            nat_le.defn(c0, y0),
-            nat_le.defn(y0, c0),
-            partial_order_antisymm(nat_le_rel, A, c0, y0),
-            partial_order_of_well_order(nat_le_rel, A),
-            ordinal_well_order(A),
-            ordinal_not_elem_self(A, c0),
-        ]
-    )
-    l.intro()
-    l.auto(
-        by=[
-            le.defn(B, A),
-            ordinal_total(A, y0, c0),
-            is_transitive.defn(B),
-            le.defn(y0, B),
-        ]
-    )
+    with l:
+        l.rw(zf.ext_ax)
+        y0 = l.fix()
+        l.split()
+        l.intro()
+        l.have(elem(y0, A), by=[ordinal_le_of_elem(A, c0), le.defn])
+        # η ∉ β would put η in α - β below its least element ξ.
+        l.have(
+            Implies(Not(elem(y0, B)), nat_le(c0, y0)),
+            by=[is_least.defn(nat_le_rel, D, c0), elem_sub(y0, A, B)],
+        )
+        l.auto(
+            by=[
+                nat_le.defn(c0, y0),
+                nat_le.defn(y0, c0),
+                partial_order_antisymm(nat_le_rel, A, c0, y0),
+                partial_order_of_well_order(nat_le_rel, A),
+                ordinal_well_order(A),
+                ordinal_not_elem_self(A, c0),
+            ]
+        )
+        l.intro()
+        l.auto(
+            by=[
+                le.defn(B, A),
+                ordinal_total(A, y0, c0),
+                is_transitive.defn(B),
+                le.defn(y0, B),
+            ]
+        )
     l.auto()
 
 
@@ -298,53 +300,60 @@ def exists_least_of_ordinals(l):
     l.have(is_ordinal(e0), by=[le.defn])
     D = e0 & E
     l.cases(D == zf.emp, D != zf.emp)
-    # e ∩ E = ∅: nothing in E lies below e, so e is least by comparability.
-    l.exists(e0)
-    l.have(ForAll(x, elem(x, E), nat_le(e0, x)))
-    x0 = l.fix()
-    l.intro()
-    l.auto(
-        by=[
-            ordinal_comparable(e0, x0),
-            le.defn,
-            nat_le.defn(e0, x0),
-            zf.ext_ax(D, zf.emp),
-            zf.elem_inter,
-            zf.elem_emp,
-        ]
-    )
-    l.auto(by=[is_least.defn(nat_le_rel, E, e0)])
-    # Otherwise take the least m of e ∩ E in e; anything in E below m lies in e ∩ E.
-    l.have(D <= e0, by=[le.defn, zf.elem_inter])
-    l.have(
-        Exists(m, is_least(nat_le_rel, D, m)),
-        by=[exists_least(nat_le_rel, e0, D), ordinal_well_order(e0)],
-    )
-    m0, _ = l.obtain(-1)
-    l.have(
-        And(elem(m0, e0), elem(m0, E)),
-        by=[is_least.defn(nat_le_rel, D, m0), zf.elem_inter],
-    )
-    l.exists(m0)
-    l.have(ForAll(x, elem(x, E), nat_le(m0, x)))
-    x1 = l.fix()
-    l.intro()
-    l.have(
-        Implies(elem(x1, m0), elem(x1, D)),
-        by=[ordinal_le_of_elem(e0, m0), le.defn, zf.elem_inter],
-    )
-    l.have(Implies(elem(x1, D), nat_le(m0, x1)), by=[is_least.defn(nat_le_rel, D, m0)])
-    l.auto(
-        by=[
-            ordinal_comparable(m0, x1),
-            le.defn,
-            nat_le.defn(m0, x1),
-            is_ordinal_of_elem(e0, m0),
-            ordinal_le_of_elem(m0, x1),
-            ordinal_not_elem_self(m0, m0),
-        ]
-    )
-    l.auto(by=[is_least.defn(nat_le_rel, E, m0)])
+    with l.case(D == zf.emp):
+        # e ∩ E = ∅: nothing in E lies below e, so e is least by comparability.
+        l.exists(e0)
+        l.have(ForAll(x, elem(x, E), nat_le(e0, x)))
+        with l:
+            x0 = l.fix()
+            l.intro()
+            l.auto(
+                by=[
+                    ordinal_comparable(e0, x0),
+                    le.defn,
+                    nat_le.defn(e0, x0),
+                    zf.ext_ax(D, zf.emp),
+                    zf.elem_inter,
+                    zf.elem_emp,
+                ]
+            )
+        l.auto(by=[is_least.defn(nat_le_rel, E, e0)])
+    with l.case(D != zf.emp):
+        # Otherwise take the least m of e ∩ E in e; anything in E below m lies in e ∩ E.
+        l.have(D <= e0, by=[le.defn, zf.elem_inter])
+        l.have(
+            Exists(m, is_least(nat_le_rel, D, m)),
+            by=[exists_least(nat_le_rel, e0, D), ordinal_well_order(e0)],
+        )
+        m0, _ = l.obtain(-1)
+        l.have(
+            And(elem(m0, e0), elem(m0, E)),
+            by=[is_least.defn(nat_le_rel, D, m0), zf.elem_inter],
+        )
+        l.exists(m0)
+        l.have(ForAll(x, elem(x, E), nat_le(m0, x)))
+        with l:
+            x1 = l.fix()
+            l.intro()
+            l.have(
+                Implies(elem(x1, m0), elem(x1, D)),
+                by=[ordinal_le_of_elem(e0, m0), le.defn, zf.elem_inter],
+            )
+            l.have(
+                Implies(elem(x1, D), nat_le(m0, x1)),
+                by=[is_least.defn(nat_le_rel, D, m0)],
+            )
+            l.auto(
+                by=[
+                    ordinal_comparable(m0, x1),
+                    le.defn,
+                    nat_le.defn(m0, x1),
+                    is_ordinal_of_elem(e0, m0),
+                    ordinal_le_of_elem(m0, x1),
+                    ordinal_not_elem_self(m0, m0),
+                ]
+            )
+        l.auto(by=[is_least.defn(nat_le_rel, E, m0)])
 
 
 @Theorem(
@@ -401,21 +410,23 @@ def is_ordinal_bigunion(l):
     U = bigunion(C)
     # ⋃C is transitive (each member is), and its elements are elements of ordinals.
     l.have(is_transitive(U))
-    l.unfold(is_transitive)
-    x0 = l.fix()
-    l.intro()
-    l.have(Exists(B, And(elem(B, C), elem(x0, B))), by=[zf.bigunion_ax(C, x0)])
-    B0, _ = l.obtain(-1)
-    l.unfold(le)
-    z0 = l.fix()
-    l.intro()
-    l.auto(by=[ordinal_le_of_elem(B0, x0), le.defn, zf.bigunion_ax(C, z0)])
+    with l:
+        l.unfold(is_transitive)
+        x0 = l.fix()
+        l.intro()
+        l.have(Exists(B, And(elem(B, C), elem(x0, B))), by=[zf.bigunion_ax(C, x0)])
+        B0, _ = l.obtain(-1)
+        l.unfold(le)
+        z0 = l.fix()
+        l.intro()
+        l.auto(by=[ordinal_le_of_elem(B0, x0), le.defn, zf.bigunion_ax(C, z0)])
     l.have(ForAll(x, elem(x, U), is_ordinal(x)))
-    x1 = l.fix()
-    l.intro()
-    l.have(Exists(B, And(elem(B, C), elem(x1, B))), by=[zf.bigunion_ax(C, x1)])
-    B1, _ = l.obtain(-1)
-    l.auto(by=[is_ordinal_of_elem(B1, x1)])
+    with l:
+        x1 = l.fix()
+        l.intro()
+        l.have(Exists(B, And(elem(B, C), elem(x1, B))), by=[zf.bigunion_ax(C, x1)])
+        B1, _ = l.obtain(-1)
+        l.auto(by=[is_ordinal_of_elem(B1, x1)])
     l.auto(by=[is_ordinal_of_transitive(U)])
 
 

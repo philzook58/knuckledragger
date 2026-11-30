@@ -115,10 +115,12 @@ def nxt_elem(l):
     D = hat(K, X, A) - A
     l.unfold(nxt)
     l.cases(D == emp, D != emp)
-    l.auto()
-    l.have(D <= X, by=[le.defn, elem_sub, elem_hat])
-    l.have(elem(app(f, D), D), by=[is_choice_on.defn(f, X)])
-    l.auto(by=[elem_sub(app(f, D), hat(K, X, A), A), elem_hat(K, X, A, app(f, D))])
+    with l.case(D == emp):
+        l.auto()
+    with l.case(D != emp):
+        l.have(D <= X, by=[le.defn, elem_sub, elem_hat])
+        l.have(elem(app(f, D), D), by=[is_choice_on.defn(f, X)])
+        l.auto(by=[elem_sub(app(f, D), hat(K, X, A), A), elem_hat(K, X, A, app(f, D))])
 
 
 @Theorem(
@@ -334,10 +336,14 @@ def ubar_tower(l):
     l.have(elem(gA, T0), by=[is_tower.defn(T0, f, K, X)])
     l.have(A0 <= gA, by=[le_nxt(f, K, X, A0)])
     l.have(Or(gA <= C, gC <= gA))
-    l.cases(And(A0 <= C, A0 != C), A0 == C, gC <= A0)
-    l.auto(by=[nxt_le_of_ssubset(f, K, X, C, A0)])
-    l.auto(by=[le.defn(gC, gC)])
-    l.auto(by=[le.defn(gC, A0), le.defn(A0, gA), le.defn(gC, gA)])
+    with l:
+        l.cases(And(A0 <= C, A0 != C), A0 == C, gC <= A0)
+        with l.case(And(A0 <= C, A0 != C)):
+            l.auto(by=[nxt_le_of_ssubset(f, K, X, C, A0)])
+        with l.case(A0 == C):
+            l.auto(by=[le.defn(gC, gC)])
+        with l.case(gC <= A0):
+            l.auto(by=[le.defn(gC, A0), le.defn(A0, gA), le.defn(gC, gA)])
     l.auto(by=[elem_ubar(f, K, X, C, gA)])
     # A chain in U: either all of it lies in C, or some member contains g(C).
     C1 = l.fix()
@@ -348,19 +354,21 @@ def ubar_tower(l):
         ForAll(A, elem(A, C1), A <= C),
         Exists(A, And(elem(A, C1), Not(A <= C))),
     )
-    l.have(bigunion(C1) <= C, by=[le.defn, zf.bigunion_ax])
-    l.auto(by=[elem_ubar(f, K, X, C, bigunion(C1))])
-    A1, _ = l.obtain(-1)
-    l.have(gC <= A1, by=[le.defn(C1, U), elem_ubar(f, K, X, C, A1)])
-    l.have(A1 <= bigunion(C1), by=[le.defn, zf.bigunion_ax])
-    l.auto(
-        by=[
-            elem_ubar(f, K, X, C, bigunion(C1)),
-            le.defn(gC, A1),
-            le.defn(A1, bigunion(C1)),
-            le.defn(gC, bigunion(C1)),
-        ]
-    )
+    with l.case(ForAll(A, elem(A, C1), A <= C)):
+        l.have(bigunion(C1) <= C, by=[le.defn, zf.bigunion_ax])
+        l.auto(by=[elem_ubar(f, K, X, C, bigunion(C1))])
+    with l.case(Exists(A, And(elem(A, C1), Not(A <= C)))):
+        A1, _ = l.obtain(-1)
+        l.have(gC <= A1, by=[le.defn(C1, U), elem_ubar(f, K, X, C, A1)])
+        l.have(A1 <= bigunion(C1), by=[le.defn, zf.bigunion_ax])
+        l.auto(
+            by=[
+                elem_ubar(f, K, X, C, bigunion(C1)),
+                le.defn(gC, A1),
+                le.defn(A1, bigunion(C1)),
+                le.defn(gC, bigunion(C1)),
+            ]
+        )
 
 
 @Theorem(
@@ -405,53 +413,57 @@ def tower0_chain(l):
     Cm = comparables(f, K, X)
     l.have(is_tower(T0, f, K, X), by=[tower0_tower(f, K, X)])
     l.have(is_tower(Cm, f, K, X))
-    l.unfold(is_tower)
-    l.split()
-    l.auto(by=[le.defn, elem_comparables, is_tower.defn(T0, f, K, X)])
-    l.auto(
-        by=[
-            elem_comparables(f, K, X, emp),
-            comparable_t0.defn(f, K, X, emp),
-            is_tower.defn(T0, f, K, X),
-            le.defn,
-            zf.elem_emp,
-        ]
-    )
-    C0 = l.fix()
-    l.intro()
-    l.auto(
-        by=[
-            elem_comparables(f, K, X, C0),
-            elem_comparables(f, K, X, nxt(f, K, X, C0)),
-            comparable_nxt(f, K, X, C0),
-            is_tower.defn(T0, f, K, X),
-        ]
-    )
-    # A union of comparable sets is comparable: A ⊆ every member, or some member
-    # escapes A and then contains it.
-    C1 = l.fix()
-    l.intros()
-    V = bigunion(C1)
-    l.have(C1 <= T0, by=[le.defn(C1, Cm), le.defn(C1, T0), elem_comparables])
-    l.have(elem(V, T0), by=[is_tower.defn(T0, f, K, X)])
-    l.have(comparable_t0(f, K, X, V))
-    l.unfold(comparable_t0)
-    A0 = l.fix()
-    l.intro()
-    l.cases(
-        ForAll(B, elem(B, C1), B <= A0),
-        Exists(B, And(elem(B, C1), Not(B <= A0))),
-    )
-    l.auto(by=[le.defn, zf.bigunion_ax])
-    B0, _ = l.obtain(-1)
-    l.have(
-        comparable_t0(f, K, X, B0),
-        by=[le.defn(C1, Cm), elem_comparables(f, K, X, B0)],
-    )
-    l.have(A0 <= B0, by=[comparable_t0.defn(f, K, X, B0)])
-    l.have(B0 <= V, by=[le.defn, zf.bigunion_ax])
-    l.auto(by=[le.defn(A0, B0), le.defn(B0, V), le.defn(A0, V)])
-    l.auto(by=[elem_comparables(f, K, X, V)])
+    with l:
+        l.unfold(is_tower)
+        l.split()
+        l.auto(by=[le.defn, elem_comparables, is_tower.defn(T0, f, K, X)])
+        l.auto(
+            by=[
+                elem_comparables(f, K, X, emp),
+                comparable_t0.defn(f, K, X, emp),
+                is_tower.defn(T0, f, K, X),
+                le.defn,
+                zf.elem_emp,
+            ]
+        )
+        C0 = l.fix()
+        l.intro()
+        l.auto(
+            by=[
+                elem_comparables(f, K, X, C0),
+                elem_comparables(f, K, X, nxt(f, K, X, C0)),
+                comparable_nxt(f, K, X, C0),
+                is_tower.defn(T0, f, K, X),
+            ]
+        )
+        # A union of comparable sets is comparable: A ⊆ every member, or some member
+        # escapes A and then contains it.
+        C1 = l.fix()
+        l.intros()
+        V = bigunion(C1)
+        l.have(C1 <= T0, by=[le.defn(C1, Cm), le.defn(C1, T0), elem_comparables])
+        l.have(elem(V, T0), by=[is_tower.defn(T0, f, K, X)])
+        l.have(comparable_t0(f, K, X, V))
+        with l:
+            l.unfold(comparable_t0)
+            A0 = l.fix()
+            l.intro()
+            l.cases(
+                ForAll(B, elem(B, C1), B <= A0),
+                Exists(B, And(elem(B, C1), Not(B <= A0))),
+            )
+            with l.case(ForAll(B, elem(B, C1), B <= A0)):
+                l.auto(by=[le.defn, zf.bigunion_ax])
+            with l.case(Exists(B, And(elem(B, C1), Not(B <= A0)))):
+                B0, _ = l.obtain(-1)
+                l.have(
+                    comparable_t0(f, K, X, B0),
+                    by=[le.defn(C1, Cm), elem_comparables(f, K, X, B0)],
+                )
+                l.have(A0 <= B0, by=[comparable_t0.defn(f, K, X, B0)])
+                l.have(B0 <= V, by=[le.defn, zf.bigunion_ax])
+                l.auto(by=[le.defn(A0, B0), le.defn(B0, V), le.defn(A0, V)])
+        l.auto(by=[elem_comparables(f, K, X, V)])
     l.have(Cm <= T0, by=[le.defn, elem_comparables])
     l.have(Cm == T0, by=[eq_tower0(f, K, X, Cm)])
     l.unfold(is_chain)
@@ -548,25 +560,26 @@ def chains_tukey(l):
     V = bigunion(C0)
     l.have(V <= X, by=[le.defn, zf.bigunion_ax, le.defn(C0, Ch), elem_chains])
     l.have(is_chain_of(R, V))
-    l.unfold(is_chain_of)
-    x0, y0 = l.fixes()
-    l.intros()
-    l.have(Exists(A, And(elem(A, C0), elem(x0, A))), by=[zf.bigunion_ax(C0, x0)])
-    A1, _ = l.obtain(-1)
-    l.have(Exists(A, And(elem(A, C0), elem(y0, A))), by=[zf.bigunion_ax(C0, y0)])
-    A2, _ = l.obtain(-1)
-    l.auto(
-        by=[
-            is_chain.defn(C0),
-            le.defn(A1, A2),
-            le.defn(A2, A1),
-            le.defn(C0, Ch),
-            elem_chains(R, X, A1),
-            elem_chains(R, X, A2),
-            is_chain_of.defn(R, A1),
-            is_chain_of.defn(R, A2),
-        ]
-    )
+    with l:
+        l.unfold(is_chain_of)
+        x0, y0 = l.fixes()
+        l.intros()
+        l.have(Exists(A, And(elem(A, C0), elem(x0, A))), by=[zf.bigunion_ax(C0, x0)])
+        A1, _ = l.obtain(-1)
+        l.have(Exists(A, And(elem(A, C0), elem(y0, A))), by=[zf.bigunion_ax(C0, y0)])
+        A2, _ = l.obtain(-1)
+        l.auto(
+            by=[
+                is_chain.defn(C0),
+                le.defn(A1, A2),
+                le.defn(A2, A1),
+                le.defn(C0, Ch),
+                elem_chains(R, X, A1),
+                elem_chains(R, X, A2),
+                is_chain_of.defn(R, A1),
+                is_chain_of.defn(R, A2),
+            ]
+        )
     l.auto(by=[elem_chains(R, X, V)])
 
 
@@ -597,8 +610,7 @@ def zorn(l):
     )
     M, _ = l.obtain(-1)
     l.have(And(M <= X, is_chain_of(R, M)), by=[elem_chains(R, X, M)])
-    l.have(Exists(u, And(elem(u, X), ForAll(x, elem(x, M), R[x, u]))))
-    l.auto()
+    l.have(Exists(u, And(elem(u, X), ForAll(x, elem(x, M), R[x, u]))), by=[])
     u0, _ = l.obtain(-1)
     l.exists(u0)
     l.split()
@@ -608,20 +620,21 @@ def zorn(l):
     M1 = M | sing(x0)
     # M ∪ {x} is a chain: m ≤ u ≤ x for m ∈ M.
     l.have(is_chain_of(R, M1))
-    l.unfold(is_chain_of)
-    a0, b0 = l.fixes()
-    l.intros()
-    l.auto(
-        by=[
-            zf.elem_union,
-            zf.elem_sing,
-            is_chain_of.defn(R, M),
-            le.defn(M, X),
-            partial_order_trans(R, X, a0, u0, x0),
-            partial_order_trans(R, X, b0, u0, x0),
-            partial_order_refl(R, X, x0),
-        ]
-    )
+    with l:
+        l.unfold(is_chain_of)
+        a0, b0 = l.fixes()
+        l.intros()
+        l.auto(
+            by=[
+                zf.elem_union,
+                zf.elem_sing,
+                is_chain_of.defn(R, M),
+                le.defn(M, X),
+                partial_order_trans(R, X, a0, u0, x0),
+                partial_order_trans(R, X, b0, u0, x0),
+                partial_order_refl(R, X, x0),
+            ]
+        )
     l.have(
         elem(M1, Ch), by=[elem_chains(R, X, M1), le.defn, zf.elem_union, zf.elem_sing]
     )

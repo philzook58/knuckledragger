@@ -143,17 +143,19 @@ def bit_eq_code(l):
     a, n, m1, n1 = l.fixes()
     l.intros()
     l.cases(m1 == zero, m1 != zero)
-    l.auto(by=[code_zero(n1), bit_inj(a, zero, n, n1), zero_ne_one])
-    l.have(
-        Exists(k, And(elem(k, omega), m1 == succ(k))),
-        by=[exists_eq_succ_of_ne_zero(m1)],
-    )
-    k0, _ = l.obtain(-1)
-    c = code(k0, n1)
-    l.have(code(m1, n1) == bit(one, c), by=[code_succ(k0, n1)])
-    l.have(elem(c, omega), by=[code_elem_omega(k0, n1)])
-    l.have(And(a == one, n == c), by=[bit_inj(a, one, n, c)])
-    l.auto(by=[zero_ne_one])
+    with l.case(m1 == zero):
+        l.auto(by=[code_zero(n1), bit_inj(a, zero, n, n1), zero_ne_one])
+    with l.case(m1 != zero):
+        l.have(
+            Exists(k, And(elem(k, omega), m1 == succ(k))),
+            by=[exists_eq_succ_of_ne_zero(m1)],
+        )
+        k0, _ = l.obtain(-1)
+        c = code(k0, n1)
+        l.have(code(m1, n1) == bit(one, c), by=[code_succ(k0, n1)])
+        l.have(elem(c, omega), by=[code_elem_omega(k0, n1)])
+        l.have(And(a == one, n == c), by=[bit_inj(a, one, n, c)])
+        l.auto(by=[zero_ne_one])
 
 
 @Theorem(
@@ -204,32 +206,34 @@ def prod_omega_equivalent(l):
     n ↦ (n, 0); Schröder-Bernstein does the rest."""
     W = prod(omega, omega)
     l.have(dominated(W, omega))
-    l.unfold(dominated)
-    l.exists(Lambda(p, code(pfst(p), psnd(p))))
-    l.split()
-    l.unfold(maps_to)
-    p0 = l.fix()
-    l.intro()
-    l.simp()
-    l.auto(by=[elem_prod_iff(omega, omega, p0), code_elem_omega])
-    l.unfold(inj_on)
-    p0, q0 = l.fixes()
-    l.intros()
-    l.simp(at=-1)
-    l.auto(
-        by=[
-            elem_prod_iff(omega, omega, p0),
-            elem_prod_iff(omega, omega, q0),
-            code_inj(pfst(p0)),
-        ]
-    )
+    with l:
+        l.unfold(dominated)
+        l.exists(Lambda(p, code(pfst(p), psnd(p))))
+        l.split()
+        l.unfold(maps_to)
+        p0 = l.fix()
+        l.intro()
+        l.simp()
+        l.auto(by=[elem_prod_iff(omega, omega, p0), code_elem_omega])
+        l.unfold(inj_on)
+        p0, q0 = l.fixes()
+        l.intros()
+        l.simp(at=-1)
+        l.auto(
+            by=[
+                elem_prod_iff(omega, omega, p0),
+                elem_prod_iff(omega, omega, q0),
+                code_inj(pfst(p0)),
+            ]
+        )
     l.have(dominated(omega, W))
-    l.unfold(dominated)
-    l.exists(Lambda(n, pair(n, zero)))
-    l.unfold(maps_to)
-    l.unfold(inj_on)
-    l.simp()
-    l.auto(by=[pair_elem_prod, omega_zero, zf.pair_inj])
+    with l:
+        l.unfold(dominated)
+        l.exists(Lambda(n, pair(n, zero)))
+        l.unfold(maps_to)
+        l.unfold(inj_on)
+        l.simp()
+        l.auto(by=[pair_elem_prod, omega_zero, zf.pair_inj])
     l.auto(by=[schroeder_bernstein(W, omega)])
 
 
@@ -273,9 +277,11 @@ def finite_or_equivalent_omega(l):
         by=[well_order_subset(nat_le_rel, omega, X), omega_well_order],
     )
     l.cases(finite(X), Not(finite(X)))
-    l.auto()
-    l.have(dominated(omega, X), by=[omega_dominated_of_well_order(nat_le_rel, X)])
-    l.auto(by=[schroeder_bernstein(X, omega), dominated_of_le(omega, X)])
+    with l.case(finite(X)):
+        l.auto()
+    with l.case(Not(finite(X))):
+        l.have(dominated(omega, X), by=[omega_dominated_of_well_order(nat_le_rel, X)])
+        l.auto(by=[schroeder_bernstein(X, omega), dominated_of_le(omega, X)])
 
 
 @Theorem(ForAll(X, countable(X) == Or(finite(X), equivalent(X, omega))))
@@ -293,24 +299,28 @@ def countable_iff(l):
     l.have(equivalent(X, I), by=[bij_on_image(F0, X, omega), equivalent.defn])
     l.have(Or(finite(I), equivalent(I, omega)), by=[finite_or_equivalent_omega(I)])
     l.cases(finite(I), equivalent(I, omega))
-    l.have(Exists(n, And(elem(n, omega), equivalent(I, n))), by=[finite.defn(I)])
-    n0, _ = l.obtain(-1)
-    l.auto(by=[finite.defn(X), equivalent_trans(X, I, n0)])
-    l.auto(by=[equivalent_trans(X, I, omega)])
+    with l.case(finite(I)):
+        l.have(Exists(n, And(elem(n, omega), equivalent(I, n))), by=[finite.defn(I)])
+        n0, _ = l.obtain(-1)
+        l.auto(by=[finite.defn(X), equivalent_trans(X, I, n0)])
+    with l.case(equivalent(I, omega)):
+        l.auto(by=[equivalent_trans(X, I, omega)])
     # Conversely a natural number is a subset of ω.
     l.intro()
     l.unfold(countable)
     l.cases(finite(X), equivalent(X, omega))
-    l.have(Exists(n, And(elem(n, omega), equivalent(X, n))), by=[finite.defn(X)])
-    n0, _ = l.obtain(-1)
-    l.have(n0 <= omega, by=[omega_is_transitive, is_transitive.defn(omega)])
-    l.auto(
-        by=[
-            equivalent.defn(X, n0),
-            bij_on.defn,
-            dominated.defn,
-            dominated_of_le(omega, n0),
-            dominated_trans(X, n0, omega),
-        ]
-    )
-    l.auto(by=[equivalent.defn(X, omega), bij_on.defn, dominated.defn])
+    with l.case(finite(X)):
+        l.have(Exists(n, And(elem(n, omega), equivalent(X, n))), by=[finite.defn(X)])
+        n0, _ = l.obtain(-1)
+        l.have(n0 <= omega, by=[omega_is_transitive, is_transitive.defn(omega)])
+        l.auto(
+            by=[
+                equivalent.defn(X, n0),
+                bij_on.defn,
+                dominated.defn,
+                dominated_of_le(omega, n0),
+                dominated_trans(X, n0, omega),
+            ]
+        )
+    with l.case(equivalent(X, omega)):
+        l.auto(by=[equivalent.defn(X, omega), bij_on.defn, dominated.defn])

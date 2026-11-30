@@ -128,46 +128,49 @@ def osub_spec(l):
         by=[elem_osum_set],
     )
     l.have(is_similarity(f, oplus, X, nat_le_rel, B))
-    l.unfold(is_similarity)
-    l.unfold(is_order_embedding)
-    l.unfold(bij_on)
-    l.split()
-    l.split()
-    l.auto(by=[maps_to.defn(f, X, B), le.defn(A, B)])
-    # Within each part the order is ≤, and α comes before β − α.
-    p1, q1 = l.fixes()
-    l.intros()
-    l.simp()
-    x1, y1 = pfst(p1), pfst(q1)
-    l.auto(
-        by=[
-            oplus_apply(A, Dif, p1, q1),
-            nat_le.defn,
-            zf.pair_inj,
-            zero_ne_one,
-            elem_of_not_elem(A, B, x1, y1),
-            elem_of_not_elem(A, B, y1, x1),
-            ordinal_le_of_elem(A, y1),
-            le.defn(y1, A),
-        ]
-    )
-    l.split()
-    l.auto(by=[maps_to.defn(f, X, B), le.defn(A, B)])
-    l.unfold(inj_on)
-    p2, q2 = l.fixes()
-    l.intros()
-    l.simp(at=-1)
-    l.auto()
-    l.unfold(surj_on)
-    b0 = l.fix()
-    l.intro()
-    l.cases(elem(b0, A), Not(elem(b0, A)))
-    l.exists(inl(b0))
-    l.simp()
-    l.auto(by=[elem_osum_set(A, Dif, inl(b0)), pfst_pair])
-    l.exists(inr(b0))
-    l.simp()
-    l.auto(by=[elem_osum_set(A, Dif, inr(b0)), pfst_pair])
+    with l:
+        l.unfold(is_similarity)
+        l.unfold(is_order_embedding)
+        l.unfold(bij_on)
+        l.split()
+        l.split()
+        l.auto(by=[maps_to.defn(f, X, B), le.defn(A, B)])
+        # Within each part the order is ≤, and α comes before β − α.
+        p1, q1 = l.fixes()
+        l.intros()
+        l.simp()
+        x1, y1 = pfst(p1), pfst(q1)
+        l.auto(
+            by=[
+                oplus_apply(A, Dif, p1, q1),
+                nat_le.defn,
+                zf.pair_inj,
+                zero_ne_one,
+                elem_of_not_elem(A, B, x1, y1),
+                elem_of_not_elem(A, B, y1, x1),
+                ordinal_le_of_elem(A, y1),
+                le.defn(y1, A),
+            ]
+        )
+        l.split()
+        l.auto(by=[maps_to.defn(f, X, B), le.defn(A, B)])
+        l.unfold(inj_on)
+        p2, q2 = l.fixes()
+        l.intros()
+        l.simp(at=-1)
+        l.auto()
+        l.unfold(surj_on)
+        b0 = l.fix()
+        l.intro()
+        l.cases(elem(b0, A), Not(elem(b0, A)))
+        with l.case(elem(b0, A)):
+            l.exists(inl(b0))
+            l.simp()
+            l.auto(by=[elem_osum_set(A, Dif, inl(b0)), pfst_pair])
+        with l.case(Not(elem(b0, A))):
+            l.exists(inr(b0))
+            l.simp()
+            l.auto(by=[elem_osum_set(A, Dif, inr(b0)), pfst_pair])
     l.auto(by=[similar.defn(oplus, X, nat_le_rel, B)])
 
 
@@ -232,26 +235,29 @@ def seg_osum_inr(l):
     l.rw(elem_seg_iff)
     tags = [elem_osum_set(A, D, p0), elem_osum_set(A, C, p0), zf.pair_inj, zero_ne_one]
     l.cases(p0 == inl(x0), p0 == inr(x0), And(p0 != inl(x0), p0 != inr(x0)))
-    # (x, 0) is in both sides exactly when x ∈ α.
-    l.auto(by=[osum_rel_inl_inr(nat_le_rel, nat_le_rel, x0, C)] + tags)
-    # (x, 1) precedes (γ, 1) iff x < γ, and then x ∈ δ.
-    l.have(
-        oplus[p0, inr(C)] == Or(elem(x0, C), x0 == C),
-        by=[osum_rel_inr_inr(nat_le_rel, nat_le_rel, x0, C), nat_le.defn(x0, C)],
-    )
-    l.have((p0 == inr(C)) == (x0 == C), by=[zf.pair_inj])
-    l.have(p0 != inl(x0), by=[zf.pair_inj, zero_ne_one])
-    # γ ∉ γ, and x ∈ γ ⊆ δ.
-    l.have(elem(x0, C) == And(elem(x0, D), elem(x0, C)), by=[le.defn(C, D)])
-    l.auto(
-        by=[
-            elem_osum_set(A, D, p0),
-            elem_osum_set(A, C, p0),
-            ordinal_not_elem_self(D, C),
-        ]
-    )
-    # Anything else is in neither side.
-    l.auto(by=tags)
+    with l.case(p0 == inl(x0)):
+        # (x, 0) is in both sides exactly when x ∈ α.
+        l.auto(by=[osum_rel_inl_inr(nat_le_rel, nat_le_rel, x0, C)] + tags)
+    with l.case(p0 == inr(x0)):
+        # (x, 1) precedes (γ, 1) iff x < γ, and then x ∈ δ.
+        l.have(
+            oplus[p0, inr(C)] == Or(elem(x0, C), x0 == C),
+            by=[osum_rel_inr_inr(nat_le_rel, nat_le_rel, x0, C), nat_le.defn(x0, C)],
+        )
+        l.have((p0 == inr(C)) == (x0 == C), by=[zf.pair_inj])
+        l.have(p0 != inl(x0), by=[zf.pair_inj, zero_ne_one])
+        # γ ∉ γ, and x ∈ γ ⊆ δ.
+        l.have(elem(x0, C) == And(elem(x0, D), elem(x0, C)), by=[le.defn(C, D)])
+        l.auto(
+            by=[
+                elem_osum_set(A, D, p0),
+                elem_osum_set(A, C, p0),
+                ordinal_not_elem_self(D, C),
+            ]
+        )
+    with l.case(And(p0 != inl(x0), p0 != inr(x0))):
+        # Anything else is in neither side.
+        l.auto(by=tags)
 
 
 @Theorem(

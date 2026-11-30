@@ -164,21 +164,22 @@ def has_int_add(l):
     l.have(
         ForAll(j, j >= 0, has_int(add(x, from_int(j)), i + j)),
     )
-    j1 = l.fix()
-    l.intro()
-    l.induct(j1, using=induct_int)
-    l.auto(by=[has_int.defn, from_int_zero, add_zero(x)])
-    n = l.fix()
-    l.intros()
-    l.auto(
-        by=[
-            from_int_succ(n),
-            add_succ(x, from_int(n)),
-            from_int_elem_omega(n),
-            has_int_succ(add(x, from_int(n)), i + n),
-        ]
-    )
-    l.auto()
+    with l:
+        j1 = l.fix()
+        l.intro()
+        l.induct(j1, using=induct_int)
+        l.auto(by=[has_int.defn, from_int_zero, add_zero(x)])
+        n = l.fix()
+        l.intros()
+        l.auto(
+            by=[
+                from_int_succ(n),
+                add_succ(x, from_int(n)),
+                from_int_elem_omega(n),
+                has_int_succ(add(x, from_int(n)), i + n),
+            ]
+        )
+        l.auto()
     l.auto()
 
 
@@ -191,25 +192,25 @@ def has_int_mul(l):
     l.have(y == from_int(j), by=[has_int.defn])
     l.have(j >= 0, by=[has_int.defn])
     l.have(ForAll(j, j >= 0, has_int(mul(x, from_int(j)), i * j)))
-    j1 = l.fix()
-    l.intro()
-    l.induct(j1, using=induct_int)
-    l.auto(by=[has_int_zero, from_int_zero, mul_zero(x)])
-    # x · (n + 1) = x · n + x, and i · n + i = i · (n + 1).
-    n = l.fix()
-    l.intros()
-    l.have(
-        mul(x, from_int(n + 1)) == add(mul(x, from_int(n)), x),
-        by=[from_int_succ(n), mul_succ(x, from_int(n)), from_int_elem_omega(n)],
-    )
-    l.have(
-        has_int(add(mul(x, from_int(n)), x), i * n + i),
-        by=[has_int_add(mul(x, from_int(n)), x, i * n, i)],
-    )
-    l.have(i * (n + 1) == i * n + i)
-    l.auto()
-    l.auto()
-    l.auto()
+    with l:
+        j1 = l.fix()
+        l.intro()
+        l.induct(j1, using=induct_int)
+        l.auto(by=[has_int_zero, from_int_zero, mul_zero(x)])
+        # x · (n + 1) = x · n + x, and i · n + i = i · (n + 1).
+        n = l.fix()
+        l.intros()
+        l.have(
+            mul(x, from_int(n + 1)) == add(mul(x, from_int(n)), x),
+            by=[from_int_succ(n), mul_succ(x, from_int(n)), from_int_elem_omega(n)],
+        )
+        l.have(
+            has_int(add(mul(x, from_int(n)), x), i * n + i),
+            by=[has_int_add(mul(x, from_int(n)), x, i * n, i)],
+        )
+        l.have(i * (n + 1) == i * n + i, by=[])
+        l.auto()
+        l.auto()
 
 
 @Theorem(ForAll(i, i >= 0, ForAll(j, j >= 0, i < j, elem(from_int(i), from_int(j)))))

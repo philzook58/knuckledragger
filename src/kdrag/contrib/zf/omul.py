@@ -311,12 +311,13 @@ def ord_of_emp(l):
     """The empty set is similar to the ordinal 0."""
     R = l.fix()
     l.have(similar(R, zf.emp, nat_le_rel, zero))
-    l.unfold(similar)
-    l.exists(Lambda(x, x))
-    l.unfold(is_similarity)
-    l.unfold(is_order_embedding)
-    l.unfold(bij_on)
-    l.auto(by=[zero.defn, zf.elem_emp, maps_to.defn, inj_on.defn, surj_on.defn])
+    with l:
+        l.unfold(similar)
+        l.exists(Lambda(x, x))
+        l.unfold(is_similarity)
+        l.unfold(is_order_embedding)
+        l.unfold(bij_on)
+        l.auto(by=[zero.defn, zf.elem_emp, maps_to.defn, inj_on.defn, surj_on.defn])
     l.auto(by=[ord_of_eq(R, zf.emp, zero), nat_is_ordinal(zero), omega_zero, zero.defn])
 
 
@@ -369,18 +370,19 @@ def omul_one(l):
         by=[elem_prod_iff, elem_one],
     )
     l.have(is_order_embedding(f, otimes, X, nat_le_rel, A))
-    l.unfold(is_order_embedding)
-    l.split()
-    l.auto(by=[maps_to.defn(f, X, A)])
-    p0, q0 = l.fixes()
-    l.intros()
-    l.simp()
-    l.auto(
-        by=[
-            oprod_rel_pair(nat_le_rel, nat_le_rel, pfst(p0), zero, pfst(q0), zero),
-            nat_le.defn,
-        ]
-    )
+    with l:
+        l.unfold(is_order_embedding)
+        l.split()
+        l.auto(by=[maps_to.defn(f, X, A)])
+        p0, q0 = l.fixes()
+        l.intros()
+        l.simp()
+        l.auto(
+            by=[
+                oprod_rel_pair(nat_le_rel, nat_le_rel, pfst(p0), zero, pfst(q0), zero),
+                nat_le.defn,
+            ]
+        )
     # The inverse is x ↦ (x, 0).
     g = Lambda(x, pair(x, zero))
     l.have(maps_to(g, A, X), by=[maps_to.defn, pair_elem_prod, elem_one])
@@ -405,18 +407,19 @@ def one_omul(l):
         by=[elem_prod_iff, elem_one],
     )
     l.have(is_order_embedding(f, otimes, X, nat_le_rel, A))
-    l.unfold(is_order_embedding)
-    l.split()
-    l.auto(by=[maps_to.defn(f, X, A)])
-    p0, q0 = l.fixes()
-    l.intros()
-    l.simp()
-    l.auto(
-        by=[
-            oprod_rel_pair(nat_le_rel, nat_le_rel, zero, psnd(p0), zero, psnd(q0)),
-            nat_le.defn,
-        ]
-    )
+    with l:
+        l.unfold(is_order_embedding)
+        l.split()
+        l.auto(by=[maps_to.defn(f, X, A)])
+        p0, q0 = l.fixes()
+        l.intros()
+        l.simp()
+        l.auto(
+            by=[
+                oprod_rel_pair(nat_le_rel, nat_le_rel, zero, psnd(p0), zero, psnd(q0)),
+                nat_le.defn,
+            ]
+        )
     # The inverse is x ↦ (0, x).
     g = Lambda(x, pair(zero, x))
     l.have(maps_to(g, A, X), by=[maps_to.defn, pair_elem_prod, elem_one])
@@ -436,46 +439,48 @@ def omul_two(l):
     l.intro()
     X, Y = prod(A, two), osum_set(A, A)
     l.have(ForAll(p, elem(p, X) == elem(p, Y)))
-    p1 = l.fix()
-    l.auto(
-        by=[
-            elem_prod_iff(A, two, p1),
-            elem_two(psnd(p1)),
-            elem_osum_set(A, A, p1),
-            psnd_pair(pfst(p1), zero),
-            psnd_pair(pfst(p1), one),
-        ]
-    )
+    with l:
+        p1 = l.fix()
+        l.auto(
+            by=[
+                elem_prod_iff(A, two, p1),
+                elem_two(psnd(p1)),
+                elem_osum_set(A, A, p1),
+                psnd_pair(pfst(p1), zero),
+                psnd_pair(pfst(p1), one),
+            ]
+        )
     l.have(is_similarity(Lambda(x, x), otimes, X, oplus, Y))
-    l.unfold(is_similarity)
-    l.unfold(is_order_embedding)
-    l.unfold(bij_on)
-    l.split()
-    l.split()
-    l.auto(by=[maps_to.defn])
-    # (x, i) ≤ (y, j) iff i < j, or i = j and x ≤ y, in both orders.
-    p0, q0 = l.fixes()
-    l.intros()
-    l.simp()
-    l.auto(
-        by=[
-            elem_prod_iff(A, two, p0),
-            elem_prod_iff(A, two, q0),
-            elem_two(psnd(p0)),
-            elem_two(psnd(q0)),
-            oprod_rel_pair(
-                nat_le_rel, nat_le_rel, pfst(p0), psnd(p0), pfst(q0), psnd(q0)
-            ),
-            oplus_apply(A, A, p0, q0),
-            nat_le.defn,
-            zf.pair_inj,
-            zero_ne_one,
-            elem_one(zero),
-            zf.elem_emp,
-            zero.defn,
-        ]
-    )
-    l.auto(by=[maps_to.defn, inj_on.defn, surj_on.defn])
+    with l:
+        l.unfold(is_similarity)
+        l.unfold(is_order_embedding)
+        l.unfold(bij_on)
+        l.split()
+        l.split()
+        l.auto(by=[maps_to.defn])
+        # (x, i) ≤ (y, j) iff i < j, or i = j and x ≤ y, in both orders.
+        p0, q0 = l.fixes()
+        l.intros()
+        l.simp()
+        l.auto(
+            by=[
+                elem_prod_iff(A, two, p0),
+                elem_prod_iff(A, two, q0),
+                elem_two(psnd(p0)),
+                elem_two(psnd(q0)),
+                oprod_rel_pair(
+                    nat_le_rel, nat_le_rel, pfst(p0), psnd(p0), pfst(q0), psnd(q0)
+                ),
+                oplus_apply(A, A, p0, q0),
+                nat_le.defn,
+                zf.pair_inj,
+                zero_ne_one,
+                elem_one(zero),
+                zf.elem_emp,
+                zero.defn,
+            ]
+        )
+        l.auto(by=[maps_to.defn, inj_on.defn, surj_on.defn])
     l.have(
         And(is_ordinal(oadd(A, A)), similar(nat_le_rel, oadd(A, A), oplus, Y)),
         by=[oadd_spec(A, A)],
@@ -757,24 +762,30 @@ def similarity_odist(l):
         And(elem(pfst(y1), A), elem(psnd(y1), B), y0 == inl(pair(pfst(y1), psnd(y1)))),
         And(elem(pfst(y1), A), elem(psnd(y1), C), y0 == inr(pair(pfst(y1), psnd(y1)))),
     )
-    l.exists(pair(pfst(y1), inl(psnd(y1))))
-    l.auto(
-        by=[
-            odist_map_apply(pfst(y1), psnd(y1)),
-            pair_elem_prod(pfst(y1), inl(psnd(y1)), A, osum_set(B, C)),
-            elem_osum_set(B, C, inl(psnd(y1))),
-        ]
-        + tags
-    )
-    l.exists(pair(pfst(y1), inr(psnd(y1))))
-    l.auto(
-        by=[
-            odist_map_apply(pfst(y1), psnd(y1)),
-            pair_elem_prod(pfst(y1), inr(psnd(y1)), A, osum_set(B, C)),
-            elem_osum_set(B, C, inr(psnd(y1))),
-        ]
-        + tags
-    )
+    with l.case(
+        And(elem(pfst(y1), A), elem(psnd(y1), B), y0 == inl(pair(pfst(y1), psnd(y1))))
+    ):
+        l.exists(pair(pfst(y1), inl(psnd(y1))))
+        l.auto(
+            by=[
+                odist_map_apply(pfst(y1), psnd(y1)),
+                pair_elem_prod(pfst(y1), inl(psnd(y1)), A, osum_set(B, C)),
+                elem_osum_set(B, C, inl(psnd(y1))),
+            ]
+            + tags
+        )
+    with l.case(
+        And(elem(pfst(y1), A), elem(psnd(y1), C), y0 == inr(pair(pfst(y1), psnd(y1))))
+    ):
+        l.exists(pair(pfst(y1), inr(psnd(y1))))
+        l.auto(
+            by=[
+                odist_map_apply(pfst(y1), psnd(y1)),
+                pair_elem_prod(pfst(y1), inr(psnd(y1)), A, osum_set(B, C)),
+                elem_osum_set(B, C, inr(psnd(y1))),
+            ]
+            + tags
+        )
 
 
 # ((a, b), c) ↦ (a, (b, c))
@@ -1051,81 +1062,93 @@ def two_omul_omega(l):
         by=[bit.defn, elem_succ_self, zero_ne_one],
     )
     l.have(is_similarity(F, otimes, X, nat_le_rel, omega))
-    l.unfold(is_similarity)
-    l.unfold(is_order_embedding)
-    l.unfold(bij_on)
-    l.split()
-    l.split()
-    l.unfold(maps_to)
-    p0 = l.fix()
-    l.intro()
-    l.simp()
-    l.auto(by=[bit_elem_omega(pfst(p0), psnd(p0))])
-    # Compare n and m first; when they agree, 2n ≤ 2n + 1.
-    p1, q1 = l.fixes()
-    l.intros()
-    l.simp()
-    n1, m1 = psnd(p1), psnd(q1)
-    a1, b1 = pfst(p1), pfst(q1)
-    l.auto(
-        by=[
-            oprod_rel_pair(nat_le_rel, nat_le_rel, a1, n1, b1, m1),
-            nat_le.defn,
-            nat_comparable(n1, m1),
-            comparable.defn(n1, m1),
-            nat_elem_asymm(n1, m1),
-            bit_elem_bit(a1, b1, n1, m1),
-            bit_elem_bit(b1, a1, m1, n1),
-            bit_elem_omega(a1, n1),
-            bit_elem_omega(b1, m1),
-            nat_elem_asymm(bit(a1, n1), bit(b1, m1)),
-            nat_elem_asymm(bit(b1, m1), bit(a1, n1)),
-            nat_not_elem_self(bit(a1, n1)),
-            elem_one(zero),
-            zf.elem_emp(one),
-            zero.defn,
-            zero_ne_one,
-        ]
-    )
-    l.split()
-    l.unfold(maps_to)
-    p2 = l.fix()
-    l.intro()
-    l.simp()
-    l.auto(by=[bit_elem_omega(pfst(p2), psnd(p2))])
-    # Different pairs have different values, as the values are ordered like the pairs.
-    l.unfold(inj_on)
-    p3, q3 = l.fixes()
-    l.intros()
-    l.simp(at=-1)
-    n3, m3 = psnd(p3), psnd(q3)
-    a3, b3 = pfst(p3), pfst(q3)
-    l.auto(
-        by=[
-            nat_comparable(n3, m3),
-            comparable.defn(n3, m3),
-            bit_elem_bit(a3, b3, n3, m3),
-            bit_elem_bit(b3, a3, m3, n3),
-            bit_elem_omega(a3, n3),
-            nat_not_elem_self(bit(a3, n3)),
-        ]
-    )
-    # Every natural number is 2n or 2n + 1.
-    l.unfold(surj_on)
-    k0 = l.fix()
-    l.intro()
-    l.have(
-        Exists(n, And(elem(n, omega), Or(k0 == bit(zero, n), k0 == bit(one, n)))),
-        by=[exists_bit(k0)],
-    )
-    n4, _ = l.obtain(-1)
-    l.cases(k0 == bit(zero, n4), k0 == bit(one, n4))
-    l.exists(pair(zero, n4))
-    l.simp()
-    l.auto(by=[pair_elem_prod(zero, n4, two, omega), elem_two, pfst_pair, psnd_pair])
-    l.exists(pair(one, n4))
-    l.simp()
-    l.auto(by=[pair_elem_prod(one, n4, two, omega), elem_two, pfst_pair, psnd_pair])
+    with l:
+        l.unfold(is_similarity)
+        l.unfold(is_order_embedding)
+        l.unfold(bij_on)
+        l.split()
+        l.split()
+        l.unfold(maps_to)
+        p0 = l.fix()
+        l.intro()
+        l.simp()
+        l.auto(by=[bit_elem_omega(pfst(p0), psnd(p0))])
+        # Compare n and m first; when they agree, 2n ≤ 2n + 1.
+        p1, q1 = l.fixes()
+        l.intros()
+        l.simp()
+        n1, m1 = psnd(p1), psnd(q1)
+        a1, b1 = pfst(p1), pfst(q1)
+        l.auto(
+            by=[
+                oprod_rel_pair(nat_le_rel, nat_le_rel, a1, n1, b1, m1),
+                nat_le.defn,
+                nat_comparable(n1, m1),
+                comparable.defn(n1, m1),
+                nat_elem_asymm(n1, m1),
+                bit_elem_bit(a1, b1, n1, m1),
+                bit_elem_bit(b1, a1, m1, n1),
+                bit_elem_omega(a1, n1),
+                bit_elem_omega(b1, m1),
+                nat_elem_asymm(bit(a1, n1), bit(b1, m1)),
+                nat_elem_asymm(bit(b1, m1), bit(a1, n1)),
+                nat_not_elem_self(bit(a1, n1)),
+                elem_one(zero),
+                zf.elem_emp(one),
+                zero.defn,
+                zero_ne_one,
+            ]
+        )
+        l.split()
+        l.unfold(maps_to)
+        p2 = l.fix()
+        l.intro()
+        l.simp()
+        l.auto(by=[bit_elem_omega(pfst(p2), psnd(p2))])
+        # Different pairs have different values, as the values are ordered like the pairs.
+        l.unfold(inj_on)
+        p3, q3 = l.fixes()
+        l.intros()
+        l.simp(at=-1)
+        n3, m3 = psnd(p3), psnd(q3)
+        a3, b3 = pfst(p3), pfst(q3)
+        l.auto(
+            by=[
+                nat_comparable(n3, m3),
+                comparable.defn(n3, m3),
+                bit_elem_bit(a3, b3, n3, m3),
+                bit_elem_bit(b3, a3, m3, n3),
+                bit_elem_omega(a3, n3),
+                nat_not_elem_self(bit(a3, n3)),
+            ]
+        )
+        # Every natural number is 2n or 2n + 1.
+        l.unfold(surj_on)
+        k0 = l.fix()
+        l.intro()
+        l.have(
+            Exists(n, And(elem(n, omega), Or(k0 == bit(zero, n), k0 == bit(one, n)))),
+            by=[exists_bit(k0)],
+        )
+        n4, _ = l.obtain(-1)
+        l.cases(k0 == bit(zero, n4), k0 == bit(one, n4))
+        with l.case(k0 == bit(zero, n4)):
+            l.exists(pair(zero, n4))
+            l.simp()
+            l.auto(
+                by=[
+                    pair_elem_prod(zero, n4, two, omega),
+                    elem_two,
+                    pfst_pair,
+                    psnd_pair,
+                ]
+            )
+        with l.case(k0 == bit(one, n4)):
+            l.exists(pair(one, n4))
+            l.simp()
+            l.auto(
+                by=[pair_elem_prod(one, n4, two, omega), elem_two, pfst_pair, psnd_pair]
+            )
     l.unfold(omul)
     l.auto(
         by=[
