@@ -52,10 +52,11 @@ def test_limits_at_removable_discontinuities():
         ("diff_limit", 0),
         ("funseries", 2),
         ("powerseries", 2),
+        ("power_series_derivative", 2),
         ("cauchy finsum rseq series contraction", 1),
         (
             "lhopital sine ftc cauchy contraction compact connected "
-            "ivt darboux mvt funseq diff_limit funseries powerseries",
+            "ivt darboux mvt funseq diff_limit funseries powerseries power_series_derivative",
             7,
         ),
         ("series lhopital", 0),
