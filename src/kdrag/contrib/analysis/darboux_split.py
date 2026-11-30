@@ -12,6 +12,7 @@ from .darboux_integral import (
     _weighted_sum_le_on_partition,
     darboux_partition_integrability_criterion,
     has_darboux_integral,
+    has_darboux_integral_unique,
     is_partition,
     lower_heights,
     upper_heights,
@@ -433,3 +434,31 @@ def has_darboux_integral_join(l):
     )
     I_value, _ = l.obtain(total)
     l.auto(by=[darboux_integral_eq_add(f, a, c, b, I_value, J, K)])
+
+
+@Theorem(
+    ForAll(
+        [f, a, c, b, I, J],
+        a <= c,
+        c <= b,
+        has_darboux_integral(f, a, c, I),
+        has_darboux_integral(f, a, b, J),
+        has_darboux_integral(f, c, b, J - I),
+    )
+)
+def has_darboux_integral_sub_of_prefixes(l):
+    """Subtract two prefix integrals to get the integral between their endpoints."""
+    f, a, c, b, I, J = l.fixes()
+    l.intros()
+    split = l.have(
+        Exists(
+            [s, t],
+            has_darboux_integral(f, a, c, s),
+            has_darboux_integral(f, c, b, t),
+            J == s + t,
+        ),
+        by=[has_darboux_integral_split(f, a, c, b, J)],
+    )
+    (left, right), _ = l.obtain(split)
+    l.have(left == I, by=[has_darboux_integral_unique(f, a, c, left, I)])
+    l.auto()

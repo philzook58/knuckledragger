@@ -46,7 +46,7 @@ from .cont import cont_on, uniform_cont_on
 
 xs, ys, lower, upper = Consts("xs ys lower upper", real.RSeq)
 f = real.f
-a, b, x, s, t, eps, I = Reals("a b x s t eps I")
+a, b, x, s, t, eps, I, J = Reals("a b x s t eps I J")
 i, n, m, k = Ints("i n m k")
 zs, lo, hi, low, high = Consts("zs lo hi low high", real.RSeq)
 
@@ -228,6 +228,30 @@ has_darboux_integral = define(
         rset.is_glb(upper_sum_values(f, a, b), I),
     ),
 )
+
+
+@Theorem(
+    ForAll(
+        [f, a, b, I, J],
+        has_darboux_integral(f, a, b, I),
+        has_darboux_integral(f, a, b, J),
+        I == J,
+    )
+)
+def has_darboux_integral_unique(l):
+    """The lower integral determines the value."""
+    f, a, b, I, J = l.fixes()
+    l.unfold(has_darboux_integral)
+    l.intros()
+    lower = lower_sum_values(f, a, b)
+    l.have(rset.is_ub(lower, I), by=[rset.is_ub_of_is_lub(lower, I)])
+    l.have(rset.is_ub(lower, J), by=[rset.is_ub_of_is_lub(lower, J)])
+    l.auto(
+        by=[
+            rset.le_of_is_lub_of_is_ub(lower, I, J),
+            rset.le_of_is_lub_of_is_ub(lower, J, I),
+        ]
+    )
 
 
 @Theorem(
