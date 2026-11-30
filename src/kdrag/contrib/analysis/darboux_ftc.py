@@ -7,7 +7,12 @@ import kdrag.theories.real as real
 from kdrag.theories.real import rset
 
 from ._choice import axiom_of_choice
-from .cont import cont_on, cont_on_mono, cont_within_at
+from .cont import (
+    cont_on,
+    cont_on_mono,
+    cont_within_at,
+    exists_interval_bounds_of_cont_within_at,
+)
 from .darboux_algebra import (
     _exists_small_rectangle_pair,
     _small_rectangle_pairs,
@@ -224,99 +229,51 @@ def _has_prefix_integrals(f, G, a, b):
 def has_deriv_at_of_darboux_prefix_integrals(l):
     """Abbott 7.5.1(ii). The prefix integral has derivative f at continuity points."""
     f, G, a, b, c = l.fixes()
-    _, _, prefixes, _ = l.intros()
+    lo, hi, prefixes, continuous = l.intros()
     l.rw(has_deriv_at_iff_remainder(G, f[c], c))
     epsilon = l.fix()
     positive = l.intro()
-    domain = real.icc(a, b)
-    radius_var = Reals("delta")[0]
-    continuous = l.have(
-        ForAll(
-            eps,
-            eps > 0,
-            Exists(
-                radius_var,
-                radius_var > 0,
-                ForAll(
-                    x,
-                    domain[x],
-                    real.abs(c - x) < radius_var,
-                    real.abs(f[c] - f[x]) < eps,
-                ),
-            ),
-        ),
-        by=[cont_within_at.defn(f, domain, c)],
+    radius, facts = l.obtain(
+        l.specialize(
+            exists_interval_bounds_of_cont_within_at,
+            f,
+            a,
+            b,
+            c,
+            epsilon,
+            lo,
+            hi,
+            continuous,
+            positive,
+        )
     )
-    radius, facts = l.obtain(l.specialize(continuous, epsilon, positive))
-    _, close = l.andE(facts)
-    # Work inside the original interval and inside the continuity radius.
-    delta = real.min(radius, real.min(c - a, b - c))
-    l.have(
-        And(delta > 0, delta <= radius, delta <= c - a, delta <= b - c),
-        by=[real.min.defn(radius, real.min(c - a, b - c)), real.min.defn(c - a, b - c)],
-    )
-    l.exists(delta)
+    _, local = l.andE(facts)
+    l.exists(radius)
     l.split()
-    with l:
-        l.auto()
-    with l:
-        point = l.fix()
-        l.intro()
-        left, right = real.min(point, c), real.max(point, c)
-        l.have(
-            And(
-                a <= left,
-                left <= right,
-                right <= b,
-                right - left == real.abs(point - c),
-            ),
-            by=[
-                real.min.defn(point, c),
-                real.max.defn(point, c),
-                real.abs.defn(point - c),
-            ],
-        )
-        l.specialize(prefixes, left, keep=True)
-        l.specialize(prefixes, right)
-        l.have(
-            has_darboux_integral(f, left, right, G[right] - G[left]),
-            by=[
-                has_darboux_integral_sub_of_prefixes(
-                    f, a, left, right, G[left], G[right]
-                )
-            ],
-        )
-        l.have(ForAll(y, left <= y, y <= right, real.abs(f[y] - f[c]) <= epsilon))
-        with l:
-            sample = l.fix()
-            l.intros()
-            l.specialize(close, sample)
-            l.have(
-                real.abs(c - sample) < radius,
-                by=[
-                    real.abs.defn(c - sample),
-                    real.abs.defn(point - c),
-                    real.min.defn(point, c),
-                    real.max.defn(point, c),
-                ],
-            )
-            l.auto(by=[real.icc.defn(a, b), real.abs_neg(f[sample] - f[c])])
-        remainder = G[right] - G[left] - f[c] * (right - left)
-        l.have(
-            real.abs(remainder) <= epsilon * (right - left),
-            by=[
-                _abs_darboux_integral_sub_const_le(
-                    f, left, right, G[right] - G[left], f[c], epsilon
-                )
-            ],
-        )
-        l.auto(
-            by=[
-                real.min.defn(point, c),
-                real.max.defn(point, c),
-                real.abs_neg(G[point] - G[c] - f[c] * (point - c)),
-            ]
-        )
+    l.assumption()
+    point = l.fix()
+    near = l.intro()
+    l.andE(l.specialize(local, point, near))
+    left, right = real.min(point, c), real.max(point, c)
+    endpoints = [real.min.defn(point, c), real.max.defn(point, c)]
+    l.have(
+        And(left <= right, right - left == real.abs(point - c)),
+        by=[*endpoints, real.abs.defn(point - c)],
+    )
+    l.specialize(prefixes, left, keep=True)
+    l.specialize(prefixes, right)
+    value = G[right] - G[left]
+    l.have(
+        has_darboux_integral(f, left, right, value),
+        by=[has_darboux_integral_sub_of_prefixes(f, a, left, right, G[left], G[right])],
+    )
+    l.auto(
+        by=[
+            _abs_darboux_integral_sub_const_le(f, left, right, value, f[c], epsilon),
+            *endpoints,
+            real.abs_neg(G[point] - G[c] - f[c] * (point - c)),
+        ]
+    )
 
 
 @Theorem(

@@ -30,6 +30,7 @@ from kdrag.theories.real import (
     cont_at,
     has_lim_at,
     icc,
+    max,
     min,
     sqr,
     sqr_sqrt,
@@ -538,3 +539,91 @@ def has_lim_at_div(l):
     _, near_g = near_g.children()
     l.specialize(near_g, z, positive, gb)
     l.auto(by=[div_error_at(f[z], g[z], L, M, eps)])
+
+
+@Theorem(
+    ForAll(
+        [f, A, p, eps],
+        cont_within_at(f, A, p),
+        eps > 0,
+        Exists(
+            delta,
+            delta > 0,
+            ForAll(x, A[x], abs(p - x) < delta, abs(f[p] - f[x]) < eps),
+        ),
+    )
+)
+def exists_cont_within_at_radius(l):
+    """Choose the radius for a given continuity tolerance."""
+    _, _, _, epsilon = l.fixes()
+    l.unfold(cont_within_at)
+    continuous, positive = l.intros()
+    l.specialize(continuous, epsilon, positive)
+    l.assumption()
+
+
+a, b = Reals("a b")
+
+
+@Theorem(
+    ForAll(
+        [f, a, b, p, eps],
+        a < p,
+        p < b,
+        cont_within_at(f, icc(a, b), p),
+        eps > 0,
+        Exists(
+            delta,
+            delta > 0,
+            ForAll(
+                x,
+                abs(x - p) < delta,
+                And(
+                    a <= min(x, p),
+                    max(x, p) <= b,
+                    ForAll(y, min(x, p) <= y, y <= max(x, p), abs(f[y] - f[p]) <= eps),
+                ),
+            ),
+        ),
+    )
+)
+def exists_interval_bounds_of_cont_within_at(l):
+    """Control f on the whole interval between p and a nearby point."""
+    f, a, b, p, epsilon = l.fixes()
+    _, _, continuous, positive = l.intros()
+    domain = icc(a, b)
+    radius, facts = l.obtain(
+        l.specialize(
+            exists_cont_within_at_radius, f, domain, p, epsilon, continuous, positive
+        )
+    )
+    _, close = l.andE(facts)
+    delta = min(radius, min(p - a, b - p))
+    l.have(
+        And(delta > 0, delta <= radius, delta <= p - a, delta <= b - p),
+        by=[min.defn(radius, min(p - a, b - p)), min.defn(p - a, b - p)],
+    )
+    l.exists(delta)
+    l.split()
+    with l:
+        l.auto()
+    with l:
+        point = l.fix()
+        l.intro()
+        left, right = min(point, p), max(point, p)
+        endpoints = [min.defn(point, p), max.defn(point, p), abs.defn(point - p)]
+        l.have(And(a <= left, right <= b), by=endpoints)
+        l.split()
+        l.auto()
+        l.auto()
+        sample = l.fix()
+        l.intros()
+        l.specialize(close, sample)
+        l.auto(
+            by=[
+                *endpoints,
+                abs.defn(p - sample),
+                icc.defn(a, b),
+                abs_neg(f[sample] - f[p]),
+            ]
+        )
