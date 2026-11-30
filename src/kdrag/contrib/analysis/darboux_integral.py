@@ -6,12 +6,15 @@ from kdrag.smt import (
     Consts,
     Exists,
     ForAll,
+    IntSort,
     IntVal,
     Ints,
     If,
+    K,
     Lambda,
     RealVal,
     Reals,
+    Store,
 )
 import kdrag.theories.int as int_
 import kdrag.theories.real as real
@@ -30,7 +33,9 @@ from .cont import cont_on, uniform_cont_on
 xs, ys, lower, upper = Consts("xs ys lower upper", real.RSeq)
 f = real.f
 a, b, x, s, t, eps, I = Reals("a b x s t eps I")
-i, j, n, m, count = Ints("i j n m count")
+i, n, m, k, count = Ints("i n m k count")
+zs, lo, hi, low, high = Consts("zs lo hi low high", real.RSeq)
+y, rect_lo, rect_hi = Reals("y rect_lo rect_hi")
 
 
 # Zero-width cells contribute zero and match the tagged-partition convention.
@@ -104,19 +109,6 @@ def _monotone_prefix(xs, N):
     return ForAll(i, i >= 0, i < N, xs[i] <= xs[i + 1])
 
 
-def _compatible_cells(xs, ys, lower, upper, N, M):
-    return ForAll(
-        [i, j],
-        i >= 0,
-        i < N,
-        j >= 0,
-        j < M,
-        xs[i] <= ys[j + 1],
-        ys[j] <= xs[i + 1],
-        lower[i] <= upper[j],
-    )
-
-
 def _last_start(xs, n):
     return xs[If(n == 0, 0, n - 1)]
 
@@ -168,13 +160,155 @@ def _partial_weighted_sum_at_end(l):
     l.auto(by=[weighted_sum_succ(xs, lower, n - 1)])
 
 
+lower_heights = define(
+    "analysis.lower_heights",
+    [f, xs, n, lower],
+    ForAll([i, x], i >= 0, i < n, xs[i] <= x, x <= xs[i + 1], lower[i] <= f[x]),
+)
+upper_heights = define(
+    "analysis.upper_heights",
+    [f, xs, n, upper],
+    ForAll([i, x], i >= 0, i < n, xs[i] <= x, x <= xs[i + 1], f[x] <= upper[i]),
+)
+
+
+_rectangle_pair = define(
+    "analysis.darboux_rectangle_pair",
+    [f, zs, k, a, b, low, high, s, t],
+    And(
+        is_partition(zs, k, a, b),
+        lower_heights(f, zs, k, low),
+        upper_heights(f, zs, k, high),
+        weighted_sum(zs, low, k) == s,
+        weighted_sum(zs, high, k) == t,
+    ),
+)
+
+
 @Theorem(
     ForAll(
-        [xs, ys, lower, upper, N, M],
-        xs[0] == ys[0],
+        [zs, low, k, n, x, rect_lo],
+        n >= 0,
+        k >= n,
+        weighted_sum(Store(zs, k + 1, x), Store(low, k, rect_lo), n)
+        == weighted_sum(zs, low, n),
+    )
+)
+def _weighted_sum_store_beyond_prefix(l):
+    zs, low, k, n, x, rect_lo = l.fixes()
+    l.intro()
+    l.induct(n, using=int_.induct_nat)
+    stored_points, stored_heights = Store(zs, k + 1, x), Store(low, k, rect_lo)
+    l.intro()
+    l.auto(
+        by=[
+            weighted_sum_zero(stored_points, stored_heights),
+            weighted_sum_zero(zs, low),
+        ]
+    )
+    j = l.fix()
+    l.intros()
+    l.auto(
+        by=[
+            weighted_sum_succ(stored_points, stored_heights, j),
+            weighted_sum_succ(zs, low, j),
+        ]
+    )
+
+
+@Theorem(
+    ForAll(
+        [zs, low, k, x, rect_lo],
+        k >= 0,
+        weighted_sum(Store(zs, k + 1, x), Store(low, k, rect_lo), k + 1)
+        == weighted_sum(zs, low, k) + rect_lo * (x - zs[k]),
+    )
+)
+def _weighted_sum_append(l):
+    zs, low, k, x, rect_lo = l.fixes()
+    l.intro()
+    l.auto(
+        by=[
+            _weighted_sum_store_beyond_prefix(zs, low, k, k, x, rect_lo),
+            weighted_sum_succ(Store(zs, k + 1, x), Store(low, k, rect_lo), k),
+        ]
+    )
+
+
+@Theorem(
+    ForAll(
+        [f, zs, k, a, b, low, high, s, t, x, rect_lo, rect_hi],
+        _rectangle_pair(f, zs, k, a, b, low, high, s, t),
+        b <= x,
+        ForAll(y, b <= y, y <= x, And(rect_lo <= f[y], f[y] <= rect_hi)),
+        _rectangle_pair(
+            f,
+            Store(zs, k + 1, x),
+            k + 1,
+            a,
+            x,
+            Store(low, k, rect_lo),
+            Store(high, k, rect_hi),
+            s + rect_lo * (x - b),
+            t + rect_hi * (x - b),
+        ),
+    )
+)
+def _rectangle_pair_append(l):
+    f, zs, k, a, b, low, high, s, t, x, rect_lo, rect_hi = l.fixes()
+    l.unfold(_rectangle_pair)
+    pair, _, new_bounds = l.intros()
+    part, lower, upper, _, _ = l.andE(pair)
+    l.unfold(is_partition, at=part)
+    l.have(k >= 0, by=[])
+    l.have(zs[k] == b, by=[])
+    l.split()
+    with l:
+        l.unfold(is_partition)
+        l.split()
+        l.auto()
+        l.auto()
+        l.auto()
+        i = l.fix()
+        l.intros()
+        l.auto()
+    for old, predicate in ((lower, lower_heights), (upper, upper_heights)):
+        with l:
+            l.unfold(predicate, at=old)
+            l.unfold(predicate)
+            i, y = l.fixes()
+            l.intros()
+            l.auto()
+    with l:
+        l.auto(by=[_weighted_sum_append(zs, low, k, x, rect_lo)])
+    with l:
+        l.auto(by=[_weighted_sum_append(zs, high, k, x, rect_hi)])
+
+
+@Theorem(
+    ForAll(
+        [f, a],
+        Exists([zs, k, low, high], _rectangle_pair(f, zs, k, a, a, low, high, 0, 0)),
+    )
+)
+def _exists_zero_rectangle_pair(l):
+    f, a = l.fixes()
+    points, heights = K(IntSort(), a), K(IntSort(), RealVal(0))
+    l.exists(points, IntVal(0), heights, heights)
+    l.unfold(_rectangle_pair)
+    l.unfold(is_partition, lower_heights, upper_heights)
+    l.auto(by=[weighted_sum_zero(points, heights)])
+
+
+@Theorem(
+    ForAll(
+        [f, xs, ys, lo, hi, N, M, a],
+        xs[0] == a,
+        ys[0] == a,
         _monotone_prefix(xs, N),
         _monotone_prefix(ys, M),
-        _compatible_cells(xs, ys, lower, upper, N, M),
+        lower_heights(f, xs, N, lo),
+        upper_heights(f, ys, M, hi),
         ForAll(
             count,
             count >= 0,
@@ -189,88 +323,230 @@ def _partial_weighted_sum_at_end(l):
                 x <= xs[n],
                 _last_start(ys, m) <= x,
                 x <= ys[m],
-                _partial_weighted_sum(xs, lower, n, x)
-                <= _partial_weighted_sum(ys, upper, m, x),
+                Exists(
+                    [zs, k, low, high],
+                    _rectangle_pair(
+                        f,
+                        zs,
+                        k,
+                        a,
+                        x,
+                        low,
+                        high,
+                        _partial_weighted_sum(xs, lo, n, x),
+                        _partial_weighted_sum(ys, hi, m, x),
+                    ),
+                ),
             ),
         ),
     )
 )
-def _partial_weighted_sum_le(l):
-    """Walk backwards through the two partitions, finishing one cell at each step."""
-    xs, ys, lower, upper, N, M = l.fixes()
-    _, x_steps, y_steps, overlap = l.intros()
+def _exists_aligned_prefix(l):
+    """Split the two prefixes into common cells without changing either sum."""
+    f, xs, ys, lo, hi, N, M, a = l.fixes()
+    _, _, x_steps, y_steps, lower, upper = l.intros()
     total = l.fix()
     l.intro()
     l.induct(total, using=int_.induct_nat_strong)
-    k = l.fix()
+    total = l.fix()
     _, prior = l.intros()
     n, m, x = l.fixes()
     l.intros()
     l.cases(n == 0, n > 0)
     with l.case(n == 0):
-        l.auto(by=[_partial_weighted_sum_at_start(ys, upper, M, m)])
+        l.auto(
+            by=[
+                _partial_weighted_sum_at_start(ys, hi, M, m),
+                _exists_zero_rectangle_pair(f, a),
+            ]
+        )
     with l.case(n > 0):
         l.cases(m == 0, m > 0)
         with l.case(m == 0):
-            l.auto(by=[_partial_weighted_sum_at_start(xs, lower, N, n)])
+            l.auto(
+                by=[
+                    _partial_weighted_sum_at_start(xs, lo, N, n),
+                    _exists_zero_rectangle_pair(f, a),
+                ]
+            )
         with l.case(m > 0):
+            # Finish the overlapping part of the two last cells in one step.
             left, right = xs[n - 1], ys[m - 1]
-            l.specialize(overlap, n - 1, m - 1)
-            l.cases(left <= right, left > right)
-            with l.case(left <= right):
-                fewer = n + (m - 1)
-                nonnegative = l.have(fewer >= 0, by=[])
-                decreases = l.have(fewer < k, by=[])
-                earlier = l.specialize(prior, fewer, nonnegative, decreases)
-                l.specialize(y_steps, m - 2)
-                l.specialize(earlier, n, m - 1, right)
-                l.have(_last_start(ys, m - 1) <= right, by=[])
-                l.auto(by=[_partial_weighted_sum_at_end(ys, upper, m - 1)])
-            with l.case(left > right):
-                fewer = (n - 1) + m
-                nonnegative = l.have(fewer >= 0, by=[])
-                decreases = l.have(fewer < k, by=[])
-                earlier = l.specialize(prior, fewer, nonnegative, decreases)
-                l.specialize(x_steps, n - 2)
-                l.specialize(earlier, n - 1, m, left)
-                l.have(_last_start(xs, n - 1) <= left, by=[])
-                l.auto(by=[_partial_weighted_sum_at_end(xs, lower, n - 1)])
-
-
-lower_heights = define(
-    "analysis.lower_heights",
-    [f, xs, n, lower],
-    ForAll([i, x], i >= 0, i < n, xs[i] <= x, x <= xs[i + 1], lower[i] <= f[x]),
-)
-upper_heights = define(
-    "analysis.upper_heights",
-    [f, xs, n, upper],
-    ForAll([i, x], i >= 0, i < n, xs[i] <= x, x <= xs[i + 1], f[x] <= upper[i]),
-)
+            cut = If(left <= right, right, left)
+            p, q = If(left <= right, n, n - 1), If(left <= right, m - 1, m)
+            nonnegative = l.have(p + q >= 0, by=[])
+            decreases = l.have(p + q < total, by=[])
+            earlier = l.specialize(prior, p + q, nonnegative, decreases)
+            l.specialize(x_steps, n - 2)
+            l.specialize(y_steps, m - 2)
+            l.specialize(earlier, p, q, cut)
+            prefix_low = _partial_weighted_sum(xs, lo, p, cut)
+            prefix_high = _partial_weighted_sum(ys, hi, q, cut)
+            prefix = l.have(
+                Exists(
+                    [zs, k, low, high],
+                    _rectangle_pair(
+                        f,
+                        zs,
+                        k,
+                        a,
+                        cut,
+                        low,
+                        high,
+                        prefix_low,
+                        prefix_high,
+                    ),
+                ),
+                by=[],
+            )
+            (points, length, lower_rects, upper_rects), _ = l.obtain(prefix)
+            l.have(
+                ForAll(y, cut <= y, y <= x, And(lo[n - 1] <= f[y], f[y] <= hi[m - 1]))
+            )
+            with l:
+                l.fix()
+                l.intros()
+                l.unfold(lower_heights, at=lower)
+                l.unfold(upper_heights, at=upper)
+                l.auto()
+            l.have(
+                prefix_low + lo[n - 1] * (x - cut)
+                == _partial_weighted_sum(xs, lo, n, x),
+                by=[_partial_weighted_sum_at_end(xs, lo, n - 1)],
+            )
+            l.have(
+                prefix_high + hi[m - 1] * (x - cut)
+                == _partial_weighted_sum(ys, hi, m, x),
+                by=[_partial_weighted_sum_at_end(ys, hi, m - 1)],
+            )
+            l.exists(
+                Store(points, length + 1, x),
+                length + 1,
+                Store(lower_rects, length, lo[n - 1]),
+                Store(upper_rects, length, hi[m - 1]),
+            )
+            l.auto(
+                by=[
+                    _rectangle_pair_append(
+                        f,
+                        points,
+                        length,
+                        a,
+                        cut,
+                        lower_rects,
+                        upper_rects,
+                        prefix_low,
+                        prefix_high,
+                        x,
+                        lo[n - 1],
+                        hi[m - 1],
+                    )
+                ]
+            )
 
 
 @Theorem(
     ForAll(
-        [f, xs, ys, lower, upper, n, m],
-        lower_heights(f, xs, n, lower),
-        upper_heights(f, ys, m, upper),
-        _monotone_prefix(xs, n),
-        _monotone_prefix(ys, m),
-        _compatible_cells(xs, ys, lower, upper, n, m),
+        [f, xs, ys, lo, hi, n, m, a, b],
+        is_partition(xs, n, a, b),
+        is_partition(ys, m, a, b),
+        lower_heights(f, xs, n, lo),
+        upper_heights(f, ys, m, hi),
+        Exists(
+            [zs, k, low, high],
+            _rectangle_pair(
+                f,
+                zs,
+                k,
+                a,
+                b,
+                low,
+                high,
+                weighted_sum(xs, lo, n),
+                weighted_sum(ys, hi, m),
+            ),
+        ),
     )
 )
-def _compatible_of_heights(l):
-    f, xs, ys, lower, upper, n, m = l.fixes()
-    l.unfold(lower_heights, upper_heights)
-    below, above, x_steps, y_steps = l.intros()
-    i, j = l.fixes()
-    l.intros()
-    point = real.max(xs[i], ys[j])
-    l.specialize(x_steps, i)
-    l.specialize(y_steps, j)
-    l.specialize(below, i, point)
-    l.specialize(above, j, point)
-    l.auto(by=[real.max.defn(xs[i], ys[j])])
+def _exists_common_partition(l):
+    f, xs, ys, lo, hi, n, m, a, b = l.fixes()
+    xp, yp, lower, upper = l.intros()
+    l.unfold(is_partition, at=xp)
+    l.unfold(is_partition, at=yp)
+    x_start = l.have(xs[0] == a, by=[])
+    y_start = l.have(ys[0] == a, by=[])
+    x_steps = l.have(_monotone_prefix(xs, n), by=[])
+    y_steps = l.have(_monotone_prefix(ys, m), by=[])
+    aligned = l.specialize(
+        _exists_aligned_prefix,
+        f,
+        xs,
+        ys,
+        lo,
+        hi,
+        n,
+        m,
+        a,
+        x_start,
+        y_start,
+        x_steps,
+        y_steps,
+        lower,
+        upper,
+    )
+    nonnegative = l.have(n + m >= 0, by=[])
+    l.specialize(l.specialize(aligned, n + m, nonnegative), n, m, b)
+    l.specialize(x_steps, n - 1)
+    l.specialize(y_steps, m - 1)
+    l.auto(
+        by=[
+            _partial_weighted_sum_at_end(xs, lo, n),
+            _partial_weighted_sum_at_end(ys, hi, m),
+        ]
+    )
+
+
+@Theorem(
+    ForAll(
+        [f, xs, n, a, b, lower, upper],
+        is_partition(xs, n, a, b),
+        lower_heights(f, xs, n, lower),
+        upper_heights(f, xs, n, upper),
+        weighted_sum(xs, lower, n) <= weighted_sum(xs, upper, n),
+    )
+)
+def _weighted_sum_le_on_partition(l):
+    f, xs, n, a, b, lower, upper = l.fixes()
+    part, low, high = l.intros()
+    l.unfold(is_partition, at=part)
+    l.unfold(lower_heights, at=low)
+    l.unfold(upper_heights, at=high)
+    l.have(ForAll(i, i >= 0, i < n, And(xs[i] <= xs[i + 1], lower[i] <= upper[i])))
+    with l:
+        cell = l.fix()
+        l.intros()
+        l.have(xs[cell] <= xs[cell + 1], by=[])
+        l.have(lower[cell] <= f[xs[cell]], by=[])
+        l.have(f[xs[cell]] <= upper[cell], by=[])
+        l.auto()
+    l.have(n >= 0, by=[])
+    l.have(
+        ForAll(
+            k, k >= 0, k <= n, weighted_sum(xs, lower, k) <= weighted_sum(xs, upper, k)
+        )
+    )
+    with l:
+        length = l.fix()
+        l.intro()
+        l.induct(length, using=int_.induct_nat)
+        l.auto(by=[weighted_sum_zero(xs, lower), weighted_sum_zero(xs, upper)])
+        cell = l.fix()
+        l.intros()
+        l.auto(
+            by=[weighted_sum_succ(xs, lower, cell), weighted_sum_succ(xs, upper, cell)]
+        )
+        l.assumption()
+    l.auto()
 
 
 @Theorem(
@@ -287,42 +563,22 @@ def lower_sum_le_upper_sum(l):
     """Abbott 7.2.4. The lower and upper estimates may use different partitions."""
     f, xs, ys, lower, upper, n, m, a, b = l.fixes()
     l.intros()
-    x_steps = l.have(_monotone_prefix(xs, n), by=[is_partition.defn(xs, n, a, b)])
-    y_steps = l.have(_monotone_prefix(ys, m), by=[is_partition.defn(ys, m, a, b)])
-    start = l.have(
-        xs[0] == ys[0],
-        by=[is_partition.defn(xs, n, a, b), is_partition.defn(ys, m, a, b)],
+    lower_sum = weighted_sum(xs, lower, n)
+    upper_sum = weighted_sum(ys, upper, m)
+    common = l.have(
+        Exists(
+            [zs, k, low, high],
+            _rectangle_pair(f, zs, k, a, b, low, high, lower_sum, upper_sum),
+        ),
+        by=[_exists_common_partition(f, xs, ys, lower, upper, n, m, a, b)],
     )
-    l.have(n >= 0, by=[is_partition.defn(xs, n, a, b)])
-    l.have(m >= 0, by=[is_partition.defn(ys, m, a, b)])
-    l.have(xs[n] == b, by=[is_partition.defn(xs, n, a, b)])
-    l.have(ys[m] == b, by=[is_partition.defn(ys, m, a, b)])
-    compatible = l.have(
-        _compatible_cells(xs, ys, lower, upper, n, m),
-        by=[_compatible_of_heights(f, xs, ys, lower, upper, n, m)],
-    )
-    prefix_le = l.specialize(
-        _partial_weighted_sum_le,
-        xs,
-        ys,
-        lower,
-        upper,
-        n,
-        m,
-        start,
-        x_steps,
-        y_steps,
-        compatible,
-    )
-    nonnegative = l.have(n + m >= 0, by=[])
-    at_length = l.specialize(prefix_le, n + m, nonnegative)
-    l.specialize(at_length, n, m, b)
-    l.specialize(x_steps, n - 1)
-    l.specialize(y_steps, m - 1)
+    (points, length, lower_rects, upper_rects), facts = l.obtain(common)
+    l.unfold(_rectangle_pair, at=facts)
     l.auto(
         by=[
-            _partial_weighted_sum_at_end(xs, lower, n),
-            _partial_weighted_sum_at_end(ys, upper, m),
+            _weighted_sum_le_on_partition(
+                f, points, length, a, b, lower_rects, upper_rects
+            )
         ]
     )
 
@@ -731,6 +987,74 @@ def exists_darboux_integral_of_small_partition_gaps(l):
         l.exists(xs, n, high)
         l.auto()
     l.auto()
+
+
+@Theorem(
+    ForAll(
+        [f, a, b],
+        Exists(I, has_darboux_integral(f, a, b, I))
+        == ForAll(eps, eps > 0, _partition_gap(f, a, b, eps)),
+    )
+)
+def darboux_partition_integrability_criterion(l):
+    """Abbott 7.2.8. A single partition can make the upper and lower sums arbitrarily close."""
+    f, a, b = l.fixes()
+    l.split()
+    with l:
+        l.rw(darboux_integrability_criterion(f, a, b), at=l.intro())
+        epsilon = l.fix()
+        positive = l.intro()
+        close = l.have(
+            _arbitrarily_close(lower_sum_values(f, a, b), upper_sum_values(f, a, b)),
+            by=[],
+        )
+        (s, t), estimates = l.obtain(l.specialize(close, epsilon, positive))
+        lower, upper, _ = l.andE(estimates)
+        l.unfold(lower_sum_values, at=lower)
+        l.unfold(upper_sum_values, at=upper)
+        # Unfolding the set membership beta-reduces the defining lambda.
+        lower = l.have(
+            Exists(
+                [xs, n, lo],
+                is_partition(xs, n, a, b),
+                lower_heights(f, xs, n, lo),
+                s == weighted_sum(xs, lo, n),
+            ),
+            by=[],
+        )
+        upper = l.have(
+            Exists(
+                [ys, m, hi],
+                is_partition(ys, m, a, b),
+                upper_heights(f, ys, m, hi),
+                t == weighted_sum(ys, hi, m),
+            ),
+            by=[],
+        )
+        (x_points, x_count, x_heights), _ = l.obtain(lower)
+        (y_points, y_count, y_heights), _ = l.obtain(upper)
+        common = l.have(
+            Exists(
+                [zs, k, low, high], _rectangle_pair(f, zs, k, a, b, low, high, s, t)
+            ),
+            by=[
+                _exists_common_partition(
+                    f, x_points, y_points, x_heights, y_heights, x_count, y_count, a, b
+                )
+            ],
+        )
+        (points, length, lower_rects, upper_rects), _ = l.obtain(common)
+        l.exists(points, length, lower_rects, upper_rects)
+        l.auto(
+            by=[
+                _rectangle_pair.defn(
+                    f, points, length, a, b, lower_rects, upper_rects, s, t
+                )
+            ]
+        )
+    with l:
+        l.intro()
+        l.auto(by=[exists_darboux_integral_of_small_partition_gaps(f, a, b)])
 
 
 @Theorem(
