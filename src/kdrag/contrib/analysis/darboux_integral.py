@@ -344,7 +344,7 @@ def _exists_zero_rectangle_pair(l):
 def _exists_aligned_prefix(l):
     """Split the two prefixes into common cells without changing either sum."""
     f, xs, ys, lo, hi, N, M, a = l.fixes()
-    _, _, x_steps, y_steps, lower, upper = l.intros()
+    _, _, x_steps, y_steps, _, _ = l.intros()
     total = l.fix()
     l.intro()
     l.induct(total, using=int_.induct_nat_strong)
@@ -404,10 +404,10 @@ def _exists_aligned_prefix(l):
                 ForAll(y, cut <= y, y <= x, And(lo[n - 1] <= f[y], f[y] <= hi[m - 1]))
             )
             with l:
-                l.fix()
+                point = l.fix()
                 l.intros()
-                l.unfold(lower_heights, at=lower)
-                l.unfold(upper_heights, at=upper)
+                l.have(lo[n - 1] <= f[point], by=[lower_heights.defn(f, xs, N, lo)])
+                l.have(f[point] <= hi[m - 1], by=[upper_heights.defn(f, ys, M, hi)])
                 l.auto()
             l.have(
                 prefix_low + lo[n - 1] * (x - cut)
@@ -470,40 +470,34 @@ def _exists_aligned_prefix(l):
 )
 def _exists_common_partition(l):
     f, xs, ys, lo, hi, n, m, a, b = l.fixes()
-    xp, yp, lower, upper = l.intros()
-    l.unfold(is_partition, at=xp)
-    l.unfold(is_partition, at=yp)
-    x_start = l.have(xs[0] == a, by=[])
-    y_start = l.have(ys[0] == a, by=[])
-    x_steps = l.have(_monotone_prefix(xs, n), by=[])
-    y_steps = l.have(_monotone_prefix(ys, m), by=[])
-    aligned = l.specialize(
-        _exists_aligned_prefix,
-        f,
-        xs,
-        ys,
-        lo,
-        hi,
-        n,
-        m,
-        a,
-        x_start,
-        y_start,
-        x_steps,
-        y_steps,
-        lower,
-        upper,
-    )
-    nonnegative = l.have(n + m >= 0, by=[])
-    l.specialize(l.specialize(aligned, n + m, nonnegative), n, m, b)
-    l.specialize(x_steps, n - 1)
-    l.specialize(y_steps, m - 1)
-    l.auto(
-        by=[
-            _partial_weighted_sum_at_end(xs, lo, n),
-            _partial_weighted_sum_at_end(ys, hi, m),
-        ]
-    )
+    _, _, lower, upper = l.intros()
+    left, right = is_partition.defn(xs, n, a, b), is_partition.defn(ys, m, a, b)
+    with l:
+        x_start = l.have(xs[0] == a, by=[left])
+        y_start = l.have(ys[0] == a, by=[right])
+        x_steps = l.have(_monotone_prefix(xs, n), by=[left])
+        y_steps = l.have(_monotone_prefix(ys, m), by=[right])
+        nonnegative = l.have(n + m >= 0, by=[left, right])
+        aligned = l.specialize(
+            _exists_aligned_prefix(f, xs, ys, lo, hi, n, m, a),
+            x_start,
+            y_start,
+            x_steps,
+            y_steps,
+            lower,
+            upper,
+        )
+        l.specialize(l.specialize(aligned, n + m, nonnegative), n, m, b)
+        l.specialize(x_steps, n - 1)
+        l.specialize(y_steps, m - 1)
+        l.auto(
+            by=[
+                left,
+                right,
+                _partial_weighted_sum_at_end(xs, lo, n),
+                _partial_weighted_sum_at_end(ys, hi, m),
+            ]
+        )
 
 
 @Theorem(
