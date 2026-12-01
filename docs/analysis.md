@@ -43,9 +43,22 @@ its own lemma when it has a clear statement and can be reused.
 | §3.4, connected sets | `kdrag.contrib.analysis.connected.is_connected` forbids a partition into two nonempty, disjoint sides whose closures miss each other's side. `is_connected_iff_seq` turns contact with the closure into a convergent sequence. The two order lemmas characterize connected sets by containing points between their endpoints. | [Mathlib's `IsPreconnected`](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Topology/Connected/Basic.html#IsPreconnected) also includes the empty set. [`isPreconnected_iff_ordConnected`](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Topology/Order/IntermediateValue.html#isPreconnected_iff_ordConnected) is the order characterization. |
 | §§3.1, 3.4–3.5, Cantor set, perfect sets, and Baire's theorem | The Cantor set construction, perfect-set results, and Baire's theorem are gaps in this development. | [Mathlib's Baire theorem for complete metric spaces](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Topology/Baire/CompleteMetrizable.html) uses a nested closed-ball construction. |
 
-Lean's [`filter_upwards`](https://leanprover-community.github.io/mathlib-phrasebook/Filters/Proving-limits/)
-and Isabelle's [`eventually_elim`](https://isabelle.in.tum.de/website-Isabelle2025-1/dist/library/HOL/HOL-Analysis/Uniform_Limit.html)
-handle the shared tail of several eventual facts and leave a pointwise goal.
-The closed-set proof is a small example where that operation would remove
-the explicit conjunction and implication between eventual predicates.
-[Knuckledragger tactic proposal](https://github.com/philzook58/knuckledragger/issues/147)
+## Tactic ideas
+
+Collect automation ideas from the chapter reviews here. For an operation
+specific to a theory, start with a Python function that takes the proof state
+and calls existing tactics. Put it next to the lemmas it uses so the proof
+can import it directly.
+
+### Combine eventual hypotheses
+
+A helper in `kdrag.contrib.analysis.rseq` could take the proof state and
+selected hypotheses `eventually(P)` and `eventually(Q)` for a goal
+`eventually(R)`. It would introduce a fresh index `j` and leave the
+pointwise goal `R[j]` under `P[j]` and `Q[j]`, using `eventually_and` and
+`eventually_mono`. In the Chapter 3 closed-set limit proof, the pointwise
+goal says a term cannot belong to both a set and its complement.
+
+[Lean's `filter_upwards`](https://leanprover-community.github.io/mathlib-phrasebook/Filters/Proving-limits/) ·
+[Isabelle's `eventually_elim`](https://isabelle.in.tum.de/website-Isabelle2025-1/dist/library/HOL/HOL-Analysis/Uniform_Limit.html) ·
+[Original Knuckledragger discussion](https://github.com/philzook58/knuckledragger/issues/147)
