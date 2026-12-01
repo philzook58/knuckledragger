@@ -496,3 +496,16 @@ def test_instan_rejects_ill_sorted_terms():
         kd.kernel.specialize([smt.IntVal(0)], pf.thm)
     zero = smt.RealVal(0)
     assert pf(0).thm.eq(smt.Implies(smt.ForAll([x], x == x), zero <= zero))
+
+
+def test_prove_alpha_renamed_binders():
+    # Z3 hash conses binder names, so alpha-equivalent formulas are distinct
+    # terms unless kernel.alpha_canon renames them. Without it this times out.
+    n, p = smt.Int("n"), smt.Bool("p")
+    P = smt.Function("P", smt.IntSort(), smt.RealSort(), smt.BoolSort())
+
+    def Q(name):
+        a = smt.Array(name, smt.IntSort(), smt.RealSort())
+        return smt.Exists([a], smt.ForAll([n], P(n, a[n])))
+
+    kd.prove(smt.Implies(smt.And(p, smt.Implies(p, Q("a"))), Q("b")))
