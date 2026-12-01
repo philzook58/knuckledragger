@@ -80,6 +80,24 @@ remainder cannot reverse the sign of the linear term. Then compare the two
 uses. Fermat takes steps to both sides of one proposed extremum. Darboux
 takes steps inward from both endpoints to locate an interior extremum.
 
+## Chapter 6. Sequences and Series of Functions
+
+| Abbott | Knuckledragger | Related proofs |
+| --- | --- | --- |
+| §6.2, uniform convergence and the Cauchy criterion | In `funseq.has_uniform_lim_on`, the cutoff sits outside the quantifier over points of the domain. The Cauchy criterion first finds the pointwise limit by real completeness, then passes a common tail bound to that limit. | [Mathlib's `UniformCauchySeqOn.tendstoUniformlyOn_of_tendsto`](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Topology/UniformSpace/UniformConvergence.html#UniformCauchySeqOn.tendstoUniformlyOn_of_tendsto) packages the second step on its own. [Isabelle's `uniformly_convergent_eq_cauchy`](https://isabelle.in.tum.de/library/HOL/HOL-Analysis/Uniform_Limit.html#:~:text=lemma%20uniformly_convergent_eq_cauchy) states the full criterion in cutoff form. |
+| §6.3, continuity and differentiation of limits | `funseq.cont_on_of_has_uniform_lim_on` spends a third of the error on each of two approximations and the continuity of one approximant. In `diff_limit`, the mean value theorem bounds increments of differences of approximants. This estimate gives both the derivative of the limit and the uniform Cauchy property from convergence at one point. | [Isabelle's `uniform_limit_theorem`](https://isabelle.in.tum.de/library/HOL/HOL-Analysis/Uniform_Limit.html#:~:text=theorem%20uniform_limit_theorem) lets continuity hold eventually. [Mathlib's `uniformCauchySeqOnFilter_of_fderiv` and derivative limit theorems](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Analysis/Calculus/UniformLimitsDeriv.html#uniformCauchySeqOnFilter_of_fderiv) use the same increment estimate locally. |
+| §6.4, function series | `funseries` states the limit theorems for the sequence of partial sums. The M-test applies the uniform Cauchy criterion after bounding a finite tail by the corresponding tail of the real majorant. | [Mathlib's `tendstoUniformlyOn_tsum`](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Analysis/Normed/Group/FunctionSeries.html#tendstoUniformlyOn_tsum) and [Isabelle's `Weierstrass_m_test_ev`](https://isabelle.in.tum.de/library/HOL/HOL-Analysis/Uniform_Limit.html#:~:text=proposition%20Weierstrass_m_test_ev) prove convergence to the pointwise sum. Isabelle bounds the infinite tail directly and allows the majorant bound to start partway through the series. |
+| §6.5, power series | `powerseries` uses a geometric majorant on smaller intervals and `abel.abel_tail_bound` at a convergent endpoint. In `power_series_derivative`, choosing a strictly smaller radius absorbs the factor of `n + 1` before applying the differentiable limit theorem. | Compare [Mathlib's uniform convergence on smaller balls](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Analysis/Analytic/Basic.html#HasFPowerSeriesOnBall.tendstoUniformlyOn) and [its finite summation-by-parts identity](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Algebra/BigOperators/Module.html#Finset.sum_Ico_by_parts). |
+| §6.6, Taylor series | `taylor.taylor_formula` recovers the coefficients of a convergent power series from iterated derivatives. For `lagrange_remainder`, fix the evaluation point, vary the polynomial's center, and apply Rolle to the error after subtracting a multiple of the remainder weight. | [Mathlib's `taylor_mean_remainder_lagrange`](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Analysis/Calculus/Taylor.html#taylor_mean_remainder_lagrange) fixes the evaluation point and varies the center in its general remainder theorem, then chooses the Lagrange weight. |
+| §6.7, approximation | `weierstrass` builds Bernstein polynomials by repeated linear blending. `interpolation` uses a fine grid and linear interpolation between adjacent grid values. Both use uniform continuity to choose the grid scale. | [Mathlib's `bernsteinApproximation_uniform`](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Analysis/SpecialFunctions/Bernstein.html#bernsteinApproximation_uniform) writes the blend as a binomial sum and controls the far samples by its variance. |
+
+Read `exists_uniform_cauchy_cutoff` and
+`has_uniform_lim_on_of_uniform_cauchy_on_of_has_pointwise_lim_on` together.
+Fix a late index and a point, then pass the other index to infinity in the
+closed bound `eps / 2`. The cutoff was chosen before the point, so the bound
+works across the domain. The completeness part of Theorem 6.2.5 only supplies
+the pointwise limit used by this argument.
+
 ## Tactic ideas
 
 Collect automation ideas from the chapter reviews here. For an operation
