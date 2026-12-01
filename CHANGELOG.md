@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Add `kd.inductive(f, **rules)`: define an inductive relation by Lean-style rules. The kernel (`kernel.inductive_rel`) checks strict positivity and asserts the rules and a rule induction schema; `f.induct(P)` instantiates it and the inversion theorem `f.cases` is derived. Given a string, `kd.inductive` still parses a microlean datatype.
+- Add `kd.inductive(f, **rules)`: define an inductive relation by Lean-style rules, returned as a `kd.IndRel` that applies like `f`. The kernel (`kernel.inductive_rel`) checks strict positivity and asserts the rules and a rule induction schema; `ev.induct(P)` instantiates it and the inversion theorem `ev.cases` is derived. `kd.utils.lemma_db` includes an `IndRel`'s rules and inversion theorem.
 - Add `contrib.analysis` proofs of real function limit uniqueness and derivative rules for constants, identity, addition, scalar multiplication, continuity, and composition.
 - Add `contrib.analysis.rseq.lim_lemma` to compose sequence-limit rules, including arithmetic expressions in an index and the known limit of `1/n`.
 - Add `kdrag.contrib.analysis.integral`: the gauge (Henstock-Kurzweil) integral, Cousin's lemma, uniqueness of integrals, and the fundamental theorem of calculus in `kdrag.contrib.analysis.ftc`.
@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The microlean datatype parser is now `kd.linductive` (formerly `kd.inductive`), matching `kd.ldefine`.
 - `ProofState.obtain` now returns `(witness, fact)` or `(witnesses, fact)` for multiple binders. Use `witness, _ = l.obtain(h)` when the witness alone is needed.
 
 - Use one `contrib.analysis.deriv.has_deriv_at(f, a, p)` definition via the punctured difference-quotient limit. Prove the remainder estimate as `has_deriv_at_iff_remainder`; rename the former `has_diff_at` rules accordingly.

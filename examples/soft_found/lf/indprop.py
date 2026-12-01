@@ -1,7 +1,7 @@
 # IndProp: Inductively Defined Propositions (partial translation from indprop.v)
 # Goal: surface missing features / inconsistencies in knuckledragger as we go.
 
-from kdrag import Enum, Theorem, inductive, ldefine
+from kdrag import Enum, Theorem, ldefine, linductive
 from kdrag.smt import Empty, IntSort, SeqSort
 import kdrag.theories.nat as nat
 from kdrag.theories.int import even
@@ -32,7 +32,7 @@ except Exception as err:
     print("Expected failure (recursive definition):", err)
 
 
-Collatz_holds_for = inductive(
+Collatz_holds_for = linductive(
     "inductive Collatz_holds_for where "
     "| chf_one : Collatz_holds_for "
     "| chf_even : Collatz_holds_for -> Collatz_holds_for "
@@ -86,7 +86,7 @@ three = S(two)
 four = S(three)
 five = S(four)
 
-Le = inductive("inductive Le where | le_n : Le | le_S : Le -> Le")
+Le = linductive("inductive Le where | le_n : Le | le_S : Le -> Le")
 
 le_wf = ldefine(
     "def le_wf (ev : Le) (n m : Nat) : Bool := "
@@ -115,7 +115,7 @@ parent_of = ldefine(
     "if x = Person.Cleo /\\ y = Person.Moss then True else False"
 )
 
-ancestor_of = inductive(
+ancestor_of = linductive(
     "inductive ancestor_of where "
     "| t_step : ancestor_of "
     "| t_trans : Person -> ancestor_of -> ancestor_of -> ancestor_of"
@@ -146,7 +146,7 @@ def ancestor_of_ex(pf):
 # Evenness as an inductive proposition on Nat (explicit spine + wf).
 # Named Even0 to avoid clash with Even defined in standard library during tests
 # Note that later "Even" are referring to the python name, not the internal z3 name. This is somewhat confusing
-Even = inductive("inductive Even0 where | EvenZ : Even0 | EvenSS : Even0 -> Even0")
+Even = linductive("inductive Even0 where | EvenZ : Even0 | EvenSS : Even0 -> Even0")
 
 EvenZ = Even.EvenZ
 EvenSS = Even.EvenSS
@@ -272,7 +272,7 @@ def le_inversion(pf):
 
 IntSeq = SeqSort(IntSort())
 
-Perm3 = inductive(
+Perm3 = linductive(
     "inductive Perm3 where "
     "| perm3_swap12 : Perm3 "
     "| perm3_swap23 : Perm3 "
@@ -337,7 +337,7 @@ def perm3_rev(pf):
 # --------------------------------------------------------------------
 # Regular expressions (inductive evidence + wf predicate).
 
-RegExp = inductive(
+RegExp = linductive(
     "inductive RegExp where "
     "| EmptySet : RegExp "
     "| EmptyStr : RegExp "
@@ -347,7 +347,7 @@ RegExp = inductive(
     "| Star : RegExp -> RegExp"
 )
 
-ExpMatch = inductive(
+ExpMatch = linductive(
     "inductive ExpMatch where "
     "| MEmpty : ExpMatch "
     "| MChar : Int -> ExpMatch "

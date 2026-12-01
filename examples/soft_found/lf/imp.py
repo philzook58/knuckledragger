@@ -1,7 +1,7 @@
 # Imp: Simple Imperative Programs (partial translation from Imp.v)
 # Note: Using Int for arithmetic for now (Nat subtraction isn't in the library yet).
 
-from kdrag import Theorem, define, define_const, inductive, ldefine
+from kdrag import Theorem, define, define_const, ldefine, linductive
 import kdrag.smt as smt
 from kdrag.smt import (
     ArraySort,
@@ -24,7 +24,7 @@ import lark
 # --------------------------------------------------------------------
 # Arithmetic and Boolean Expressions
 
-AExp = inductive(
+AExp = linductive(
     "inductive AExp where "
     "| ANum : Int -> AExp "
     "| APlus : AExp -> AExp -> AExp "
@@ -32,7 +32,7 @@ AExp = inductive(
     "| AMult : AExp -> AExp -> AExp"
 )
 
-BExp = inductive(
+BExp = linductive(
     "inductive BExp where "
     "| BTrue : BExp "
     "| BFalse : BExp "
@@ -101,7 +101,7 @@ BY_BEVAL = [beval.defn, aeval.defn]
 # --------------------------------------------------------------------
 # Relational evaluation for arithmetic expressions.
 
-AevalR = inductive(
+AevalR = linductive(
     "inductive AevalR where "
     "| AE_Num : Int -> AevalR "
     "| AE_Plus : AExp -> AExp -> Int -> Int -> AevalR -> AevalR -> AevalR "
@@ -145,7 +145,7 @@ def aevalR_ex1(pf):
 # --------------------------------------------------------------------
 # Relational evaluation for boolean expressions.
 
-BevalR = inductive(
+BevalR = linductive(
     "inductive BevalR where "
     "| BE_True : BevalR "
     "| BE_False : BevalR "
@@ -216,7 +216,7 @@ A_X = "X"
 A_Y = "Y"
 A_Z = "Z"
 
-AExpV = inductive(
+AExpV = linductive(
     "inductive AExpV where "
     "| ANum : Int -> AExpV "
     "| AVar : String -> AExpV "
@@ -225,7 +225,7 @@ AExpV = inductive(
     "| AMult : AExpV -> AExpV -> AExpV"
 )
 
-BExpV = inductive(
+BExpV = linductive(
     "inductive BExpV where "
     "| BTrue : BExpV "
     "| BFalse : BExpV "
@@ -312,7 +312,7 @@ def test_beval_state2(pf):
 # --------------------------------------------------------------------
 # Commands and big-step evaluation.
 
-Com = inductive(
+Com = linductive(
     "inductive Com where "
     "| CSkip : Com "
     "| CAss : String -> AExpV -> Com "
@@ -321,7 +321,7 @@ Com = inductive(
     "| CWhile : BExpV -> Com -> Com"
 )
 
-Ceval = inductive(
+Ceval = linductive(
     "inductive Ceval where "
     "| CE_Skip : Ceval "
     "| CE_Ass : String -> AExpV -> Int -> Ceval "

@@ -20,6 +20,7 @@ pred(n)
 import kdrag.smt as smt
 import kdrag as kd
 import typing
+from dataclasses import dataclass
 from kdrag.kernel import Inductive
 
 
@@ -445,19 +446,56 @@ def Enum(name: str, args: str | list[str]) -> smt.DatatypeSortRef:
     return T
 
 
-def inductive(f, **rules: smt.BoolRef):
+def _instantiate_induct(schema: kd.kernel.Proof, P: smt.ExprRef) -> kd.kernel.Proof:
+    pf = kd.kernel.instan([P], schema)
+    thm = kd.rewrite.beta(pf.thm)
+    assert isinstance(thm, smt.BoolRef)
+    return kd.prove(thm, by=[pf])
+
+
+@dataclass(frozen=True)
+class IndRel:
+    """
+    An inductive relation made by `inductive`. Calling it applies `decl`.
+    Its rules are proofs available as attributes, as in `ev.ev_SS`.
+    """
+
+    decl: smt.FuncDeclRef
+    rules: dict[str, kd.kernel.Proof]
+    cases: kd.kernel.Proof
+    induct_schema: kd.kernel.Proof
+
+    def __call__(self, *args) -> smt.BoolRef:
+        return self.decl(*args)
+
+    def __getattr__(self, name: str) -> kd.kernel.Proof:
+        rules = self.__dict__.get("rules", {})
+        if name in rules:
+            return rules[name]
+        raise AttributeError(f"{self.decl} has no rule or attribute {name}")
+
+    def __repr__(self) -> str:
+        return f"IndRel({self.decl})"
+
+    def induct(self, P: smt.ExprRef) -> kd.kernel.Proof:
+        """Rule induction for the motive P, a lambda over the arguments."""
+        return _instantiate_induct(self.induct_schema, P)
+
+
+def inductive(f: smt.FuncDeclRef, **rules: smt.BoolRef) -> IndRel:
     """
     Define an inductive relation by its rules, like `inductive ... : Prop` in Lean.
-    Given a string instead, parse a microlean datatype declaration.
 
     `f` is the least relation closed under the rules. Each rule `∀ vs, p1 → ... → f(ts)`
-    becomes the axiom `f.<rule name>`, and `f.induct(P)` instantiates the axiomatized
-    rule induction principle at a lambda `P` over the arguments of `f`.
-    The inversion theorem `f.cases` is derived from them.
+    becomes an axiom, available by its name as in `ev.ev_SS`, and `ev.induct(P)`
+    instantiates the axiomatized rule induction principle at a lambda `P` over the
+    arguments. The inversion theorem `ev.cases` is derived from them.
 
     >>> n = smt.Int("n")
     >>> ev = smt.Function("ev", smt.IntSort(), smt.BoolSort())
     >>> ev = inductive(ev, ev_0=ev(0), ev_SS=smt.ForAll([n], ev(n), ev(n + 2)))
+    >>> ev(4)
+    ev(4)
     >>> ev.ev_SS
     |= ForAll(n, Implies(ev(n), ev(n + 2)))
     >>> ev.cases
@@ -469,24 +507,10 @@ def inductive(f, **rules: smt.BoolRef):
     >>> kd.prove(smt.ForAll([n], ev(n), n % 2 == 0), by=[ev.induct(P)])
     |= ForAll(n, Implies(ev(n), n%2 == 0))
     """
-    if isinstance(f, str):
-        from kdrag.parsers import microlean
-
-        _, caller_globals = kd.utils.calling_globals_locals()
-        return microlean.inductive(f, globals=caller_globals)
     for r in rules:
-        if hasattr(smt.FuncDeclRef, r) or r in ("cases", "induct", "induct_schema"):
-            raise ValueError(f"Rule name {r} clashes with an attribute of {f}")
+        if hasattr(IndRel, r) or r in IndRel.__dataclass_fields__:
+            raise ValueError(f"Rule name {r} clashes with an attribute of IndRel")
     intros, schema = kd.kernel.inductive_rel(f, list(rules.values()))
-    for r, pf in zip(rules, intros):
-        setattr(f, r, pf)
-
-    def induct(P: smt.ExprRef) -> kd.kernel.Proof:
-        """Rule induction for the motive P, a lambda over the arguments of f."""
-        pf = kd.kernel.instan([P], schema)
-        thm = kd.rewrite.beta(pf.thm)
-        assert isinstance(thm, smt.BoolRef)
-        return kd.prove(thm, by=[pf])
 
     # Inversion: f(xs) holds exactly when some rule concludes it.
     xs = [smt.FreshConst(f.domain(i), prefix="x") for i in range(f.arity())]
@@ -497,7 +521,7 @@ def inductive(f, **rules: smt.BoolRef):
         disj.append(smt.Exists(vs, body) if vs else body)
     # f(xs) → disjunction, by rule induction. Each rule's conclusion satisfies
     # that rule's own disjunct, with the rule's variables as witnesses.
-    ind = induct(smt.Lambda(xs, smt.Or(*disj)))
+    ind = _instantiate_induct(schema, smt.Lambda(xs, smt.Or(*disj)))
     l = kd.Lemma(ind.thm.arg(0))
     l.split()
     for i, (vs, side, rec, ts) in enumerate(parsed):
@@ -522,12 +546,7 @@ def inductive(f, **rules: smt.BoolRef):
                 ys, _ = l.obtain(-1)
                 intro = intro(*(ys if isinstance(ys, list) else [ys]))
             l.auto(by=[intro])
-    cases = l.qed()
-
-    attrs = dict(cases=cases, induct_schema=schema, induct=induct)
-    for k, v in attrs.items():
-        setattr(f, k, v)
-    return f
+    return IndRel(f, dict(zip(rules, intros)), l.qed(), schema)
 
 
 def inj_lemmas(dt: smt.DatatypeSortRef) -> list[kd.kernel.Proof]:

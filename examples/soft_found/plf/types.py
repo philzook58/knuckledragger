@@ -1,14 +1,18 @@
 # Types: Type Systems (partial translation of Software Foundations PLF, Types.v)
 # A typed arithmetic language with booleans and naturals, and type preservation.
 
-from kdrag import Enum, Lemma, inductive, prove
+from kdrag import Enum, Inductive, Lemma, inductive, prove
 from kdrag.smt import BoolSort, Consts, ForAll, Function, Lambda
 
-tm = inductive(
-    "inductive tm where "
-    "| tru : tm | fls : tm | ite : tm -> tm -> tm -> tm "
-    "| zro : tm | scc : tm -> tm | prd : tm -> tm | iszro : tm -> tm"
-)
+tm = Inductive("tm")
+tm.declare("tru")
+tm.declare("fls")
+tm.declare("ite", ("ite_c", tm), ("ite_t", tm), ("ite_e", tm))
+tm.declare("zro")
+tm.declare("scc", ("scc_t", tm))
+tm.declare("prd", ("prd_t", tm))
+tm.declare("iszro", ("iszro_t", tm))
+tm = tm.create()
 tru, fls, zro = tm.tru, tm.fls, tm.zro
 ite, scc, prd, iszro = tm.ite, tm.scc, tm.prd, tm.iszro
 ty = Enum("ty", "TBool TNat")
@@ -56,10 +60,7 @@ has_type = inductive(
     T_Pred=ForAll([t1], has_type(t1, TNat), has_type(prd(t1), TNat)),
     T_Iszero=ForAll([t1], has_type(t1, TNat), has_type(iszro(t1), TBool)),
 )
-rules = [
-    getattr(has_type, r)
-    for r in ("T_True", "T_False", "T_If", "T_0", "T_Succ", "T_Pred", "T_Iszero")
-]
+rules = list(has_type.rules.values())
 
 # Preservation, by rule induction on the typing derivation with t' generalized.
 ind = has_type.induct(Lambda([t, T], ForAll([t1], step(t, t1), has_type(t1, T))))

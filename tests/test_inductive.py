@@ -153,7 +153,7 @@ def test_rule_errors():
     with pytest.raises(ValueError, match="whole premise"):
         kd.inductive(hb, r=hb(Not(hb(True))))
     with pytest.raises(ValueError, match="clashes"):
-        kd.inductive(f, name=f(0))
+        kd.inductive(f, cases=f(0))
     with pytest.raises(ValueError, match="at least one rule"):
         kd.inductive(f)
     kd.inductive(f, r=f(0))
@@ -164,8 +164,26 @@ def test_rule_errors():
         kd.inductive(h, r=h(1))
 
 
-def test_inductive_string_still_parses_datatypes():
-    T = kd.inductive(
+def test_indrel_wrapper():
+    ev = Function("test_ev", IntSort(), BoolSort())
+    ev = kd.inductive(ev, ev_0=ev(0), ev_SS=ForAll([n], ev(n), ev(n + 2)))
+    assert isinstance(ev, kd.IndRel) and ev.decl.name() == "test_ev"
+    assert ev(n).eq(ev.decl(n)) and list(ev.rules) == ["ev_0", "ev_SS"]
+    with pytest.raises(AttributeError, match="no rule or attribute ev_S"):
+        ev.ev_S
+
+
+lemma_db_ev = Function("test_db_ev", IntSort(), BoolSort())
+lemma_db_ev = kd.inductive(lemma_db_ev, db_0=lemma_db_ev(0))
+
+
+def test_lemma_db_sees_indrel_proofs():
+    names = [k for k in kd.utils.lemma_db() if ".lemma_db_ev." in k]
+    assert sorted(k.rsplit(".", 1)[1] for k in names) == ["cases", "db_0"]
+
+
+def test_linductive_parses_datatypes():
+    T = kd.linductive(
         "inductive test_tree_dt where | leaf : test_tree_dt | node : test_tree_dt -> test_tree_dt -> test_tree_dt"
     )
     assert T.num_constructors() == 2
