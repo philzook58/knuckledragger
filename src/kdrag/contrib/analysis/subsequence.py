@@ -71,6 +71,16 @@ _is_late_level = define(
 )
 
 
+@Theorem(
+    ForAll([a, t], Not(_is_late_level(a, t)), Exists(m, ForAll(k, k > m, a[k] <= t)))
+)
+def _exists_upper_tail_of_not_is_late_level(l):
+    """A level that is not exceeded arbitrarily late bounds the tail."""
+    l.fixes()
+    l.unfold(_is_late_level)
+    l.auto()
+
+
 _cluster = define(
     "analysis.is_subseq_cluster",
     [a, s],
@@ -122,10 +132,10 @@ def _exists_cluster(l):
     # Above the supremum plus half the error, there are no late terms.
     hi, lo = limit + eps / 2, limit - eps / 2
     l.have(rset.is_ub(levels, limit), by=[rset.is_ub_of_is_lub(levels, limit)])
-    l.have(Not(levels[hi]), by=[rset.le_of_mem_of_is_ub(levels, hi, limit)])
-    upper = l.have(
-        Exists(m, ForAll(k, k > m, a[k] <= hi)), by=[_is_late_level.defn(a, hi)]
+    not_late = l.have(
+        Not(_is_late_level(a, hi)), by=[rset.le_of_mem_of_is_ub(levels, hi, limit)]
     )
+    upper = l.specialize(_exists_upper_tail_of_not_is_late_level, a, hi, not_late)
     end, upper_tail = l.obtain(upper)
     # Below the supremum minus half the error, some level is still exceeded.
     l.have(

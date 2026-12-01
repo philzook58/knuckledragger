@@ -62,6 +62,24 @@ is preserved, then `_level_of_mem_every_bracket` to see where continuity is
 used. The target level remains bracketed at every step, so both endpoint
 values cannot be closer to the limiting value than the level itself is.
 
+
+## Chapter 5. The Derivative
+
+| Abbott | Knuckledragger | Related proofs |
+| --- | --- | --- |
+| §5.2, the derivative and its rules | `kdrag.contrib.analysis.deriv.has_deriv_at` is the punctured limit of the difference quotient. `has_deriv_at_iff_remainder` expresses the same derivative by how well the tangent line approximates the function. The chain rule extends each slope continuously to the base point before composing. | [Mathlib's `hasDerivAt_iff_tendsto_slope`](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Analysis/Calculus/Deriv/Slope.html#hasDerivAt_iff_tendsto_slope) and [Isabelle's `has_field_derivative_iff`](https://github.com/isabelle-prover/mirror-isabelle/blob/master/src/HOL/Deriv.thy#L736) recover the slope-limit characterization from a linear approximation. |
+| Theorem 5.2.6, interior extrema | `deriv_eq_zero_of_interior_extremum` takes a short step to each side of the point. A nonzero derivative gives a higher value on one side and a lower value on the other. | [Isabelle's `DERIV_local_max` and `DERIV_local_min`](https://github.com/isabelle-prover/mirror-isabelle/blob/master/src/HOL/Deriv.thy) apply local increase and decrease lemmas to rule out both signs of the derivative. |
+| Theorem 5.2.7, Darboux | `kdrag.contrib.analysis.darboux.darboux` subtracts a line with the target slope. Opposite endpoint derivatives force an extremum into the interior. The step that rules out each endpoint uses the same directional lemma as the interior-extremum proof. | [Mathlib's `exists_hasDerivWithinAt_eq_of_gt_of_lt`](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Analysis/Calculus/Darboux.html#exists_hasDerivWithinAt_eq_of_gt_of_lt) makes the same line subtraction. It uses derivatives within the closed interval, so its endpoint argument only needs directions into the interval. |
+| Theorems 5.3.1–5.3.2, Rolle and mean value | `kdrag.contrib.analysis.mvt.rolle` finds an interior extremum from equal endpoint values. `mean_value_theorem` first subtracts the secant line's slope, then applies Rolle. `abs_increment_le_of_abs_deriv_le` turns the conclusion into a bound on increments. | [Mathlib's `exists_hasDerivAt_eq_zero`](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Analysis/Calculus/LocalExtr/Rolle.html#exists_hasDerivAt_eq_zero) uses a separate interior-extremum existence lemma. [Isabelle's `mvt`](https://github.com/isabelle-prover/mirror-isabelle/blob/master/src/HOL/Deriv.thy#L1531) also applies Rolle to the function after subtracting a line. [Mathlib's mean value proof](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Analysis/Calculus/Deriv/MeanValue.html#exists_hasDerivAt_eq_slope) specializes Cauchy's theorem to the identity function. |
+| §5.4 and related gaps | The continuous nowhere-differentiable example and Cauchy's mean value theorem are gaps. `kdrag.contrib.analysis.lhopital.lhopital_of_secant` transfers a limit once given the secant identity. | [Mathlib's Cauchy mean value theorem](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Analysis/Calculus/Deriv/MeanValue.html#exists_ratio_hasDerivAt_eq_ratio_slope) states the secant identity after clearing denominators. |
+
+For a short read-through, start with
+`exists_nearby_value_in_derivative_direction`. Its remainder estimate uses
+half the magnitude of the derivative as the error tolerance, so the
+remainder cannot reverse the sign of the linear term. Then compare the two
+uses. Fermat takes steps to both sides of one proposed extremum. Darboux
+takes steps inward from both endpoints to locate an interior extremum.
+
 ## Tactic ideas
 
 Collect automation ideas from the chapter reviews here. For an operation
@@ -94,3 +112,8 @@ places to measure whether a helper earns its keep.
 
 [Mathlib's `fun_prop`](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Tactic/FunProp.html) ·
 [Isabelle's `continuous_on_compose` rule](https://github.com/isabelle-prover/mirror-isabelle/blob/master/src/HOL/Topological_Spaces.thy)
+
+Isabelle applies the same approach to derivative goals with
+[`derivative_eq_intros`](https://github.com/isabelle-prover/mirror-isabelle/blob/master/src/HOL/Deriv.thy#L514).
+The derivative of the shifted function in the mean value proof is a small
+example for comparing explicit rule application with a rule-table helper.

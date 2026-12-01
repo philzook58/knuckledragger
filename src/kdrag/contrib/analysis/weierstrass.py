@@ -402,7 +402,7 @@ def _quadratic_error_bound(l):
 )
 def _weierstrass_approximation_nondegenerate(l):
     f, lo, hi, eps = l.fixes()
-    l.intros()
+    ordered, _, _ = l.intros()
     interval = real.icc(lo, hi)
     l.have(is_compact(interval), by=[is_compact_icc(lo, hi)])
     l.have(Exists(x, interval[x]), by=[real.icc.defn(lo, hi)])
@@ -508,13 +508,10 @@ def _weierstrass_approximation_nondegenerate(l):
     evaluated = l.specialize(
         eval_bernstein, samples, parameter, point, count, nonnegative
     )
-    l.specialize(evaluated, 0)
-    l.auto(
-        by=[
-            _eval_unit_parameter(lo, hi, point),
-            real.abs_neg(blend(samples, t, count, 0) - f[point]),
-        ]
-    )
+    # Identify the polynomial value with the blend before applying its error bound.
+    l.rw(l.specialize(evaluated, 0))
+    l.rw(l.specialize(_eval_unit_parameter, lo, hi, point, ordered))
+    l.auto(by=[real.abs_neg(blend(samples, t, count, 0) - f[point])])
 
 
 @Theorem(

@@ -22,14 +22,9 @@ from kdrag.smt import (
 import kdrag.theories.int as int_
 import kdrag.theories.real as real
 from kdrag.theories.real import rseq
-from kdrag.theories.real.cont import (
-    has_lim_at_add,
-    has_lim_at_mul,
-    has_lim_at_of_cont_at,
-)
 
 from ._int_recursion import int_recursion
-from .cont import cont_on, cont_within_at_of_cont_at, has_lim_at_congr, has_lim_at_const
+from .cont import cont_on, cont_within_at_of_cont_at
 from .deriv import (
     cont_at_of_has_deriv_at,
     has_deriv_at,
@@ -38,9 +33,9 @@ from .deriv import (
     has_deriv_at_const,
     has_deriv_at_const_mul,
     has_deriv_at_id,
+    has_deriv_at_mul as has_deriv_at_mul,
     has_deriv_at_sub,
     has_deriv_at_unique,
-    quot,
 )
 from .mvt import rolle
 from .power_series_derivative import (
@@ -222,70 +217,8 @@ def taylor_formula(l):
 
 
 f, g = Consts("f g", real.RFun)
-p, u, w, z, df, dg = Reals("p u w z df dg")
+p, df, dg = Reals("p df dg")
 A = real.A
-
-
-@Theorem(
-    ForAll(
-        [u, v, w, z, x, y],
-        x != y,
-        ((u - v) / (x - y)) * w + v * ((w - z) / (x - y)) == (u * w - v * z) / (x - y),
-    )
-)
-def _quotient_mul_algebra(l):
-    l.fixes()
-    l.intro()
-    l.auto()
-
-
-@Theorem(
-    ForAll(
-        [f, g, p, df, dg],
-        has_deriv_at(f, df, p),
-        has_deriv_at(g, dg, p),
-        has_deriv_at(f * g, df * g[p] + f[p] * dg, p),
-    )
-)
-def has_deriv_at_mul(l):
-    f, g, p, df, dg = l.fixes()
-    l.unfold(has_deriv_at)
-    l.intros()
-    qf, qg = quot(f, p), quot(g, p)
-    const = Lambda(x, f[p])
-    left, right = qf * g, const * qg
-    total = df * g[p] + f[p] * dg
-
-    l.have(ForAll(x, x != p, (left + right)[x] == quot(f * g, p)[x]))
-    with l:
-        t = l.fix()
-        l.intro()
-        l.have(
-            (left + right)[t] == qf[t] * g[t] + f[p] * qg[t],
-            by=[real.fmul.defn(qf, g), real.fmul.defn(const, qg)],
-        )
-        l.have(
-            quot(f * g, p)[t] == (f[t] * g[t] - f[p] * g[p]) / (t - p),
-            by=[real.fmul.defn(f, g)],
-        )
-        l.auto(by=[_quotient_mul_algebra(f[t], f[p], g[t], g[p], t, p)])
-
-    l.have(has_deriv_at(g, dg, p), by=[has_deriv_at.defn(g, dg, p)])
-    l.have(real.cont_at(g, p), by=[cont_at_of_has_deriv_at(g, p, dg)])
-    l.have(
-        real.has_lim_at(left, p, df * g[p]),
-        by=[has_lim_at_of_cont_at(g, p), has_lim_at_mul(qf, g, p, df, g[p])],
-    )
-    l.have(
-        real.has_lim_at(right, p, f[p] * dg),
-        by=[has_lim_at_const(f[p], p), has_lim_at_mul(const, qg, p, f[p], dg)],
-    )
-    l.auto(
-        by=[
-            has_lim_at_add(left, right, p, df * g[p], f[p] * dg),
-            has_lim_at_congr(left + right, quot(f * g, p), p, total),
-        ]
-    )
 
 
 taylor_polynomial = define(

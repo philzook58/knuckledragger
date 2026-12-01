@@ -14,6 +14,8 @@ from kdrag.smt import (
     Eq,
     Exists,
     ForAll,
+    If,
+    Implies,
     Lambda,
     Or,
     Reals,
@@ -50,7 +52,7 @@ f, g = Consts("f g", RFun)
 x, p, L, a, b, c = Reals("x p L a b c")
 F = Const("F", RFun)
 k, t, u, v, y, eps, delta = Reals("k t u v y eps delta")
-lo, hi = Reals("lo hi")
+lo, hi, d, q = Reals("lo hi d q")
 
 
 # The single derivative predicate: derivative value first, then the base point.
@@ -336,6 +338,72 @@ def cont_at_of_has_deriv_at(l):
     l.auto(by=[cont_at_update_of_has_lim_at(f, p, f[p])])
 
 
+df, dg, w, z = Reals("df dg w z")
+
+
+@Theorem(
+    ForAll(
+        [u, v, w, z, x, y],
+        x != y,
+        ((u - v) / (x - y)) * w + v * ((w - z) / (x - y)) == (u * w - v * z) / (x - y),
+    )
+)
+def _quotient_mul_algebra(l):
+    l.fixes()
+    l.intro()
+    l.auto()
+
+
+@Theorem(
+    ForAll(
+        [f, g, p, df, dg],
+        has_deriv_at(f, df, p),
+        has_deriv_at(g, dg, p),
+        has_deriv_at(f * g, df * g[p] + f[p] * dg, p),
+    )
+)
+def has_deriv_at_mul(l):
+    """The product rule for real functions."""
+    f, g, p, df, dg = l.fixes()
+    l.unfold(has_deriv_at)
+    l.intros()
+    qf, qg = quot(f, p), quot(g, p)
+    const = Lambda(x, f[p])
+    left, right = qf * g, const * qg
+    total = df * g[p] + f[p] * dg
+
+    l.have(ForAll(x, x != p, (left + right)[x] == quot(f * g, p)[x]))
+    with l:
+        t = l.fix()
+        l.intro()
+        l.have(
+            (left + right)[t] == qf[t] * g[t] + f[p] * qg[t],
+            by=[fmul.defn(qf, g), fmul.defn(const, qg)],
+        )
+        l.have(
+            quot(f * g, p)[t] == (f[t] * g[t] - f[p] * g[p]) / (t - p),
+            by=[fmul.defn(f, g)],
+        )
+        l.auto(by=[_quotient_mul_algebra(f[t], f[p], g[t], g[p], t, p)])
+
+    l.have(has_deriv_at(g, dg, p), by=[has_deriv_at.defn(g, dg, p)])
+    l.have(cont_at(g, p), by=[cont_at_of_has_deriv_at(g, p, dg)])
+    l.have(
+        has_lim_at(left, p, df * g[p]),
+        by=[has_lim_at_of_cont_at(g, p), has_lim_at_mul(qf, g, p, df, g[p])],
+    )
+    l.have(
+        has_lim_at(right, p, f[p] * dg),
+        by=[has_lim_at_const(f[p], p), has_lim_at_mul(const, qg, p, f[p], dg)],
+    )
+    l.auto(
+        by=[
+            has_lim_at_add(left, right, p, df * g[p], f[p] * dg),
+            has_lim_at_congr(left + right, quot(f * g, p), p, total),
+        ]
+    )
+
+
 @Theorem(
     ForAll(
         [f, g, p, a, b, x],
@@ -411,9 +479,8 @@ def straddle_of_has_deriv_at(l):
     h = l.intro()
     l.intro()
     positive = l.have(eps / 2 > 0, by=[])
-    r, _ = l.obtain(l.specialize(h, eps / 2, positive))
-    l.split(at=0)
-    near = l.top_goal().ctx[1]
+    r, witness = l.obtain(l.specialize(h, eps / 2, positive))
+    _, near = l.andE(witness)
     l.exists(r)
     l.split()
     l.assumption()
@@ -434,6 +501,62 @@ def straddle_of_has_deriv_at(l):
     )
 
 
+def _between(p, x, q):
+    return Or(And(p < x, x < q), And(q < x, x < p))
+
+
+def _nearby_value(f, d, p, q, x):
+    return And(
+        _between(p, x, q),
+        Implies(d * (q - p) < 0, f[x] < f[p]),
+        Implies(d * (q - p) > 0, f[p] < f[x]),
+    )
+
+
+@Theorem(
+    ForAll(
+        [f, d, p, q],
+        has_deriv_at(f, d, p),
+        d != 0,
+        p != q,
+        Exists(x, _nearby_value(f, d, p, q, x)),
+    )
+)
+def exists_nearby_value_in_derivative_direction(l):
+    """A short step toward q changes the value in the direction of d * (q - p)."""
+    f, d, p, q = l.fixes()
+    l.rw(has_deriv_at_iff_remainder(f, d, p))
+    differentiable, _, _ = l.intros()
+    error = abs(d) / 2
+    positive = l.have(error > 0, by=[abs.defn(d)])
+    radius, witness = l.obtain(l.specialize(differentiable, error, positive))
+    _, estimate = l.andE(witness)
+
+    # Move a short distance toward q, staying strictly between p and q.
+    extent = abs(q - p)
+    step = min(radius, extent) / 2
+    nearby = l.have(Exists(x, _between(p, x, q), abs(x - p) < radius))
+    point = p + If(p < q, step, -step)
+    l.exists(point)
+    l.auto(
+        by=[
+            abs.defn(q - p),
+            min.defn(radius, extent),
+            abs.defn(point - p),
+        ]
+    )
+    point, _ = l.obtain(nearby)
+    l.specialize(estimate, point)
+    l.exists(point)
+    l.auto(
+        by=[
+            abs.defn(d),
+            abs.defn(point - p),
+            abs.defn(f[point] - f[p] - d * (point - p)),
+        ]
+    )
+
+
 @Theorem(
     ForAll(
         [f, a, p, lo, hi],
@@ -450,51 +573,29 @@ def straddle_of_has_deriv_at(l):
 def deriv_eq_zero_of_interior_extremum(l):
     """Abbott 5.2.6, the interior extremum theorem."""
     f, a, p, lo, hi = l.fixes()
-    l.rw(has_deriv_at_iff_remainder(f, a, p))
-    _, _, differentiable, extremum = l.intros()
+    _, _, _, extremum = l.intros()
     l.contra()
-    error = abs(a) / 2
-    positive = l.have(error > 0, by=[abs.defn(a)])
-    radius, witness = l.obtain(l.specialize(differentiable, error, positive))
-    _, estimate = l.andE(witness)
 
-    # Test the remainder estimate at one point on each side of p.
-    left_step, right_step = min(radius, p - lo) / 2, min(radius, hi - p) / 2
-    left, right = p - left_step, p + right_step
-    nearby = l.have(
-        Exists(
-            [u, v],
-            And(lo < u, u < p, p < v, v < hi, abs(u - p) < radius, abs(v - p) < radius),
+    # A nonzero derivative gives a higher value on one side and a lower value on the other.
+    left, _ = l.obtain(
+        l.have(
+            Exists(x, _nearby_value(f, a, p, lo, x)),
+            by=[exists_nearby_value_in_derivative_direction(f, a, p, lo)],
         )
     )
-    l.exists(left, right)
-    l.auto(
-        by=[
-            min.defn(radius, p - lo),
-            min.defn(radius, hi - p),
-            abs.defn(left - p),
-            abs.defn(right - p),
-        ]
+    right, _ = l.obtain(
+        l.have(
+            Exists(x, _nearby_value(f, a, p, hi, x)),
+            by=[exists_nearby_value_in_derivative_direction(f, a, p, hi)],
+        )
     )
-    (left, right), _ = l.obtain(nearby)
-    l.specialize(estimate, left, keep=True)
-    l.specialize(estimate, right)
-
-    # Either extremum would contradict the estimate if a were nonzero.
     maximum, minimum = extremum.children()
     l.cases(maximum, minimum)
     for bound in (maximum, minimum):
-        l.specialize(bound, left, keep=True)
-        l.specialize(bound, right)
-        l.auto(
-            by=[
-                abs.defn(a),
-                abs.defn(left - p),
-                abs.defn(right - p),
-                abs.defn(f[left] - f[p] - a * (left - p)),
-                abs.defn(f[right] - f[p] - a * (right - p)),
-            ]
-        )
+        with l.case(bound):
+            l.specialize(bound, left, keep=True)
+            l.specialize(bound, right)
+            l.auto()
 
 
 @Theorem(ForAll(x, has_deriv_at(Lambda(t, t * t), 2 * x, x)))

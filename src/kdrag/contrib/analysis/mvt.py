@@ -112,12 +112,10 @@ def mean_value_theorem(l):
     zero = l.specialize(
         rolle, g, dg, lo, hi, ordered, continuous_g, shifted, equal_endpoints
     )
-    p, _ = l.obtain(zero)
-    l.specialize(derivatives, p)
-    l.have(
-        has_deriv_at(g, df[p] - slope, p),
-        by=[has_deriv_at_sub_linear(f, df[p], p, slope)],
-    )
+    p, witness = l.obtain(zero)
+    left, right, _ = l.andE(witness)
+    l.specialize(shifted, p, left, right)
+    l.specialize(derivatives, p, left, right)
     l.exists(p)
     l.auto(by=[has_deriv_at_unique(g, p, df[p] - slope, 0)])
 
