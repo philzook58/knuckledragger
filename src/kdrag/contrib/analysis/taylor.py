@@ -322,6 +322,20 @@ def _has_deriv_at_of_eq(l):
 
 @Theorem(
     ForAll(
+        [x, n],
+        n >= 0,
+        -(x / factorial[n]) == (1 / factorial[n + 1]) * -(ToReal(n + 1) * x),
+    )
+)
+def _neg_div_factorial_succ(l):
+    """Cancel the successor factor independently of derivative hypotheses."""
+    x, n = l.fixes()
+    l.intro()
+    l.auto(by=[factorial_succ(n), factorial_pos(n), factorial_pos(n + 1)])
+
+
+@Theorem(
+    ForAll(
         [x, p, n],
         n >= 0,
         has_deriv_at(
@@ -367,7 +381,7 @@ def _has_deriv_at_taylor_weight(l):
     value = -taylor_weight(n, x - p)
     same_value = l.have(
         value == scale * -derivative,
-        by=[factorial_succ(n), factorial_pos(n), factorial_pos(n + 1)],
+        by=[_neg_div_factorial_succ(real.pownat(x - p, n), n)],
     )
     l.specialize(
         _has_deriv_at_of_eq,
