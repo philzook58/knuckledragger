@@ -1,7 +1,7 @@
 """Finite real sums: subtraction, telescoping, and absolute-value bounds."""
 
 from kdrag import Theorem
-from kdrag.smt import ForAll, IntVal, Reals
+from kdrag.smt import And, ForAll, If, IntVal, RealVal, Reals
 import kdrag.theories.int as int_
 import kdrag.theories.real as real
 from kdrag.theories.real.rseq import (
@@ -122,3 +122,47 @@ def finsum_geom(l):
     l.intros()
     l.have(terms[n] == real.pownat(r, n), by=[geom.defn(r)])
     l.auto(by=[finsum_succ(terms, n), real.pownat_succ(r, n)])
+
+
+@Theorem(
+    ForAll(
+        [a, b, n],
+        n >= 0,
+        ForAll(i, i >= 0, i < n, a[i] <= b[i]),
+        finsum(a, n) <= finsum(b, n),
+    )
+)
+def finsum_le_finsum(l):
+    """Finite prefix sums preserve termwise order."""
+    a, b, n = l.fixes()
+    l.intro()
+    l.induct(n, using=int_.induct_nat)
+    l.auto(by=[finsum.defn(a, 0), finsum.defn(b, 0), cumsum.defn(a), cumsum.defn(b)])
+    k = l.fix()
+    l.intros()
+    l.have(finsum(a, k) <= finsum(b, k), by=[])
+    l.have(a[k] <= b[k], by=[])
+    l.auto(by=[finsum_succ(a, k), finsum_succ(b, k)])
+
+
+@Theorem(
+    ForAll(
+        [a, b, n, m, real.x],
+        n >= 0,
+        ForAll(i, i >= 0, i < n, b[i] == a[i] + If(i == m, real.x, RealVal(0))),
+        finsum(b, n) == finsum(a, n) + If(And(m >= 0, m < n), real.x, RealVal(0)),
+    )
+)
+def finsum_add_at(l):
+    """Changing one term changes each prefix containing that term."""
+    a, b, n, m, value = l.fixes()
+    l.intro()
+    l.induct(n, using=int_.induct_nat)
+    l.auto(by=[finsum.defn(a, 0), finsum.defn(b, 0), cumsum.defn(a), cumsum.defn(b)])
+    k = l.fix()
+    l.intros()
+    l.have(
+        finsum(b, k) == finsum(a, k) + If(And(m >= 0, m < k), value, RealVal(0)), by=[]
+    )
+    l.have(b[k] == a[k] + If(k == m, value, RealVal(0)), by=[])
+    l.auto(by=[finsum_succ(a, k), finsum_succ(b, k)])

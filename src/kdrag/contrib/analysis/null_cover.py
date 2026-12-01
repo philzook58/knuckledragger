@@ -43,20 +43,20 @@ def _nonnegative_lengths(lo, hi):
     return ForAll(i, i >= 0, lo[i] <= hi[i])
 
 
+def _short_cover(A, eps):
+    return Exists(
+        [lo, hi, total],
+        countable_interval_cover(A, lo, hi),
+        _nonnegative_lengths(lo, hi),
+        rseq.has_sum(interval_lengths(lo, hi), total),
+        total < eps,
+    )
+
+
 is_measure_zero = define(
     "analysis.is_measure_zero",
     [A],
-    ForAll(
-        eps,
-        eps > 0,
-        Exists(
-            [lo, hi, total],
-            countable_interval_cover(A, lo, hi),
-            _nonnegative_lengths(lo, hi),
-            rseq.has_sum(interval_lengths(lo, hi), total),
-            total < eps,
-        ),
-    ),
+    ForAll(eps, eps > 0, _short_cover(A, eps)),
 )
 
 

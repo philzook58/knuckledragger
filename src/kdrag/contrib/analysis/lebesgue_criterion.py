@@ -1,9 +1,10 @@
-"""The sufficient direction of Lebesgue's Riemann integrability criterion."""
+"""Lebesgue's criterion for Darboux integrability."""
 
 from kdrag import Theorem, define
 from kdrag.smt import (
     And,
     Consts,
+    Eq,
     Exists,
     ForAll,
     If,
@@ -43,6 +44,7 @@ from .integral import (
     le_of_monotone_steps,
     mem_icc_of_is_tagged_partition,
 )
+from .lebesgue_necessity import is_measure_zero_oscillation_set_of_darboux_integrable
 from .null_cover import (
     _nonnegative_lengths,
     finite_interval_cover,
@@ -51,10 +53,13 @@ from .null_cover import (
     is_measure_zero_mono,
     exists_small_finite_cover_of_is_compact_of_is_measure_zero,
 )
+from .null_union import is_measure_zero_iunion
 from .oscillation import (
+    _alpha_at_index,
     _oscillation_bound,
     alpha_cont_within_at,
     discontinuity_set,
+    discontinuity_set_eq_iunion_oscillation_set,
     alpha_cont_within_at_of_cont_within_at,
     is_compact_oscillation_set,
     oscillation_set,
@@ -493,3 +498,62 @@ def exists_darboux_integral_of_is_measure_zero_discontinuities(l):
             )
         ]
     )
+
+
+@Theorem(
+    ForAll(
+        [f, a, b, I],
+        has_darboux_integral(f, a, b, I),
+        is_measure_zero(discontinuity_set(f, real.icc(a, b))),
+    )
+)
+def is_measure_zero_discontinuities_of_has_darboux_integral(l):
+    """The discontinuity set is the countable union of null oscillation sets."""
+    f, a, b, I = l.fixes()
+    l.intro()
+    A = real.icc(a, b)
+    scales = Lambda(n, oscillation_set(f, A, _alpha_at_index(n)))
+    l.rw(discontinuity_set_eq_iunion_oscillation_set(f, A))
+    l.apply(is_measure_zero_iunion(scales))
+    index = l.fix()
+    l.intro()
+    l.auto(
+        by=[
+            is_measure_zero_oscillation_set_of_darboux_integrable(
+                f, a, b, I, _alpha_at_index(index)
+            )
+        ]
+    )
+
+
+@Theorem(
+    ForAll(
+        [f, a, b, B],
+        a <= b,
+        B >= 0,
+        _pointwise_bounded(f, real.icc(a, b), B),
+        Eq(
+            Exists(I, has_darboux_integral(f, a, b, I)),
+            is_measure_zero(discontinuity_set(f, real.icc(a, b))),
+        ),
+    )
+)
+def lebesgue_criterion(l):
+    """Abbott 7.6.5. A bounded function is integrable iff its discontinuities are null."""
+    f, a, b, B = l.fixes()
+    l.intros()
+    l.split()
+    with l:
+        integral, _ = l.obtain(l.intro())
+        l.auto(
+            by=[
+                is_measure_zero_discontinuities_of_has_darboux_integral(
+                    f, a, b, integral
+                )
+            ]
+        )
+    with l:
+        l.intro()
+        l.auto(
+            by=[exists_darboux_integral_of_is_measure_zero_discontinuities(f, a, b, B)]
+        )

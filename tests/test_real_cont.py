@@ -55,7 +55,7 @@ def test_limits_at_removable_discontinuities():
         ("power_series_derivative", 2),
         ("taylor", 2),
         ("weierstrass interpolation", 2),
-        ("lebesgue_necessity lebesgue_criterion darboux_ftc darboux_limit", 2),
+        ("null_union lebesgue_criterion darboux_ftc darboux_limit", 2),
         ("cauchy finsum rseq series contraction", 1),
         (
             "lhopital sine ftc cauchy contraction compact connected "
