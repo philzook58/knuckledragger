@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Add `kd.inductive(f, **rules)`: define an inductive relation by Lean-style rules. A derivation datatype and a checking function are generated, and the rules, an inversion theorem `f.cases`, and rule induction `f.induct(P)` are proved. Given a string, `kd.inductive` still parses a microlean datatype.
 - Add `contrib.analysis` proofs of real function limit uniqueness and derivative rules for constants, identity, addition, scalar multiplication, continuity, and composition.
 - Add `contrib.analysis.rseq.lim_lemma` to compose sequence-limit rules, including arithmetic expressions in an index and the known limit of `1/n`.
 - Add `kdrag.contrib.analysis.integral`: the gauge (Henstock-Kurzweil) integral, Cousin's lemma, uniqueness of integrals, and the fundamental theorem of calculus in `kdrag.contrib.analysis.ftc`.
@@ -24,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- Remove `kd.InductiveRel` and the `rel` dispatch. Use `kd.inductive(f, **rules)`.
 - Remove `ProofState.copy`, `abort`, and the `goals` attribute. With nested `with l:` scopes the goal stack is internal; use `l.top_goal()` or `l.is_done()`.
 
 ## [0.4.0]

@@ -445,87 +445,201 @@ def Enum(name: str, args: str | list[str]) -> smt.DatatypeSortRef:
     return T
 
 
-rel = kd.notation.SortDispatch(name="rel")
-"""SortDispatch for the relation associated with a Datatype of evidence"""
-smt.DatatypeRef.rel = lambda *args: rel(*args)
-# smt.DatatypeRef.rel = lambda self, *args: self.rel(*args)
+def _rule(vs: list[smt.ExprRef], prems: list, concl: smt.BoolRef) -> smt.BoolRef:
+    """Build `∀ vs, p1 → ... → concl`."""
+    for p in reversed(prems):
+        concl = smt.Implies(p, concl)
+    return smt.ForAll(vs, concl) if vs else concl
 
 
-def InductiveRel(name: str, *params: smt.ExprRef) -> smt.Datatype:
-    """Define an inductive type of evidence and a relation the recurses on that evidence
+def _open_rule(f: smt.FuncDeclRef, rule: smt.ExprRef):
+    """Split a rule `∀ vs, p1 → ... → f(ts)` into `(vs, names, side, rec, ts)`.
+    `rec` are the premises that are applications of `f`, `side` are the others."""
+    vs, names = [], []
+    while isinstance(rule, smt.QuantifierRef) and rule.is_forall():
+        n = rule.num_vars()
+        names += [rule.var_name(i) for i in range(n)]
+        ys = [
+            smt.FreshConst(rule.var_sort(i), prefix=nm)
+            for i, nm in enumerate(names[-n:])
+        ]
+        vs += ys
+        rule = smt.substitute_body(rule, *ys)
+    prems = []
+    while smt.is_implies(rule):
+        p, rule = rule.children()
+        prems += p.children() if smt.is_and(p) else [p]
+    if not (smt.is_app(rule) and rule.decl() == f):
+        raise ValueError(f"Rule conclusion must be an application of {f}", rule)
+    rec = [p for p in prems if smt.is_app(p) and p.decl() == f]
+    side = [p for p in prems if not (smt.is_app(p) and p.decl() == f)]
+    for p in side:
+        if kd.kernel.decl_occurs(f, p):
+            raise ValueError(f"{f} may only appear as a whole premise", p)
+    return vs, names, side, rec, rule.children()
 
-    >>> x = smt.Int("x")
-    >>> Even = InductiveRel("Even12", x)
-    >>> Even.declare("Ev_Z",                           pred = x == 0)
-    >>> Even.declare("Ev_SS", ("sub2_evidence", Even), pred = lambda evid: evid.rel(x-2))
-    >>> Even = Even.create()
-    >>> ev = smt.Const("ev", Even)
-    >>> ev.rel(4)
-    even12(4)[ev]
-    >>> ev(4)
-    even12(4)[ev]
-    >>> Even(4)
-    even12(4)
+
+def inductive(f, **rules: smt.BoolRef):
     """
+    Define an inductive relation by its rules, like `inductive ... : Prop` in Lean.
+    Given a string instead, parse a microlean datatype declaration.
 
-    dt = Inductive(name)
+    Each rule `∀ vs, p1 → ... → f(ts)` becomes a constructor of a datatype `f.Ev` of
+    derivations. Its fields are the rule variables that are not arguments of the
+    conclusion (witnesses), then one subderivation per premise that applies `f`.
+    Each rule also becomes one equation of `f.ev_ok(ev, *args)`, which checks that
+    `ev` derives `f(*args)`. Then `f(*args)` is defined as `∃ ev, f.ev_ok(ev, *args)`.
 
-    relname = name.lower()
-    olddeclare = dt.declare
-    preds = []  # tuck away extra predicate
+    The rules are proved as theorems `f.<rule name>`. `f.cases` is the inversion
+    theorem and `f.induct(P)` is rule induction for a motive `P` on the arguments of `f`.
 
-    def declare(
-        name, *args, pred=None
-    ):  # TODO: would it ever make sense to not have a pred?
-        olddeclare(name, *args)
-        preds.append(pred)
+    >>> n = smt.Int("n")
+    >>> ev = smt.Function("ev", smt.IntSort(), smt.BoolSort())
+    >>> ev = inductive(ev, ev_0=ev(0), ev_SS=smt.ForAll([n], ev(n), ev(n + 2)))
+    >>> ev.ev_SS
+    |= ForAll(n, Implies(ev(n), ev(n + 2)))
+    >>> ev.ev_ok.case1
+    |= ForAll([...],
+           ev_ev_ok(ev_SS(n!..., e0!...), x!...) ==
+           And(x!... == n!... + 2, ev_ev_ok(e0!..., n!...)))
+    >>> P = smt.Lambda([n], n % 2 == 0)
+    >>> kd.prove(smt.ForAll([n], ev(n), n % 2 == 0), by=[ev.induct(P)])
+    |= ForAll(n, Implies(ev(n), n%2 == 0))
+    """
+    if isinstance(f, str):
+        from kdrag.parsers import microlean
 
-    dt.declare = declare
+        _, caller_globals = kd.utils.calling_globals_locals()
+        return microlean.inductive(f, globals=caller_globals)
+    if not rules:
+        raise ValueError("inductive needs at least one rule")
+    if f in kd.kernel.defns:
+        raise ValueError(f"{f} is already defined")
+    for r in rules:
+        if hasattr(f, r) or r in ("Ev", "ev_ok", "cases", "induct", "induct_schema"):
+            raise ValueError(f"Rule name {r} clashes with an attribute of {f}")
+    name = f.name()
+    xs = [smt.FreshConst(f.domain(i), prefix="x") for i in range(f.arity())]
+    parsed = {r: _open_rule(f, rule) for r, rule in rules.items()}
 
-    oldcreate = dt.create
+    # Derivation datatype. Each argument of a conclusion that is a rule variable
+    # (first occurrence) is matched directly. Other variables are stored as witnesses.
+    Ev = Inductive(name + "_ev")
+    shapes = {}
+    for r, (vs, names, side, rec, ts) in parsed.items():
+        lhs = []
+        for t, x in zip(ts, xs):
+            new_var = any(t.eq(v) for v in vs) and not any(t.eq(u) for u in lhs)
+            lhs.append(t if new_var else x)
+        wits = [i for i, v in enumerate(vs) if not any(v.eq(u) for u in lhs)]
+        shapes[r] = (lhs, wits)
+        Ev.declare(
+            r,
+            *[(f"{r}_{names[i]}", vs[i].sort()) for i in wits],
+            *[(f"{r}_{k}", Ev) for k in range(len(rec))],
+        )
+    Ev = Ev.create()
 
-    def create_relation(dt):
-        """
-        When inductive is done being defined, call this function
-        """
-        ev = smt.FreshConst(dt, prefix=name.lower())
-        rel = smt.Function(relname, dt, *[x.sort() for x in params], smt.BoolSort())
-        cases = []
-        for i in range(dt.num_constructors()):
-            precond = dt.recognizer(i)(ev)  # recognize case of the evidence
-            pred = preds[i]  # In this case, this predicate should be true
-            if pred is None:
-                res = smt.BoolVal(True)
-            elif isinstance(pred, smt.ExprRef):
-                res = pred
-            else:
-                args = [dt.accessor(i, j)(ev) for j in range(dt.constructor(i).arity())]
-                res = pred(*args)
-            cases.append((precond, res))
-        rel = kd.define(relname, list(params), smt.Lambda([ev], kd.cond(*cases)))
-        return rel
+    # One equation per rule, by structural recursion on the derivation.
+    ev_ok = smt.Function(name + "_ev_ok", Ev, *[x.sort() for x in xs], smt.BoolSort())
+    eqs = []
+    for i, (r, (vs, names, side, rec, ts)) in enumerate(parsed.items()):
+        lhs, wits = shapes[r]
+        evs = [smt.FreshConst(Ev, prefix=f"e{k}") for k in range(len(rec))]
+        body = [x == t for x, t in zip(lhs, ts) if not x.eq(t)] + side
+        body += [ev_ok(e, *p.children()) for e, p in zip(evs, rec)]
+        pat = Ev.constructor(i)(*[vs[j] for j in wits], *evs)
+        eqs.append(smt.Eq(ev_ok(pat, *lhs), smt.And(body)))
+    ev_ok = define_fun(eqs)
 
-    def create():
-        dt = oldcreate()
-        if any(p is not None for p in preds):
-            dtrel = smt.Function(
-                relname, *[x.sort() for x in params], smt.ArraySort(dt, smt.BoolSort())
+    ev = smt.FreshConst(Ev, prefix="ev")
+    f = kd.define(name, xs, smt.Exists([ev], ev_ok(ev, *xs)))
+    ok_f = kd.prove(smt.ForAll([ev, *xs], ev_ok(ev, *xs), f(*xs)), by=[f.defn])
+
+    # The rules: obtain a derivation of each premise and build one of the conclusion.
+    for i, (r, (vs, names, side, rec, ts)) in enumerate(parsed.items()):
+        _, wits = shapes[r]
+        l = kd.Lemma(_rule(vs, side + rec, f(*ts)))
+        ys = l.fixes() if vs else []
+        l.intros()
+        evs = []
+        for k in range(len(side), len(side) + len(rec)):
+            l.unfold(f, at=k)
+            e, _ = l.obtain(k)
+            evs.append(e)
+        l.unfold(f)
+        l.exists(Ev.constructor(i)(*[ys[j] for j in wits], *evs))
+        l.auto(by=[getattr(ev_ok, f"case{i}")])
+        setattr(f, r, kd.prove(rules[r], by=[l.qed()]))
+
+    # Inversion. Case on the derivation; the rule variables are the matched
+    # arguments and the stored witnesses.
+    disj, fwd = [], []
+    for i, (r, (vs, names, side, rec, ts)) in enumerate(parsed.items()):
+        lhs, wits = shapes[r]
+        body = smt.And(*[x == t for x, t in zip(xs, ts)], *side, *rec)
+        disj.append(smt.Exists(vs, body) if vs else body)
+        # value of each rule variable in terms of the derivation ev and arguments xs
+        vals = [
+            Ev.accessor(i, wits.index(j))(ev)
+            if j in wits
+            else next(x for x, u in zip(xs, lhs) if u.eq(v))
+            for j, v in enumerate(vs)
+        ]
+        inst = smt.substitute(body, *zip(vs, vals))
+        fwd.append(
+            kd.prove(
+                smt.ForAll([ev, *xs], Ev.recognizer(i)(ev), ev_ok(ev, *xs), inst),
+                by=[ev_ok.defn, ok_f],
             )
-            kd.notation.call.register(dt, lambda self, *args: dtrel(*args)[self])
-            rel.register(
-                dt, lambda self, *args: dtrel(*args)[self]
-            )  # doing this here let's us tie the knot inside of lambdas and refer to the predicate.
-            dtrel = create_relation(dt)
-            dt.rel = dtrel
-            # ev = smt.FreshConst(dt, prefix=name.lower())
-            call_dict[dt] = dtrel  # lambda *args: smt.Lambda([ev], ev.rel(*args))
+        )
+    l = kd.Lemma(smt.ForAll(xs, f(*xs) == smt.Or(*disj)))
+    l.fixes()
+    l.split()
+    l.intro()
+    l.unfold(f, at=0)
+    e, _ = l.obtain(0)
+    l.cases(e)
+    for i in range(Ev.num_constructors()):
+        with l:
+            l.auto(by=fwd)
+    l.auto(by=[getattr(f, r) for r in rules])
+    cases = l.qed()
 
-            if len(params) == 0:
-                kd.notation.wf.register(dt, lambda x: x.rel())
-        return dt
+    # Rule induction. It is proved once by induction on derivations, for a schematic
+    # motive P that z3 cannot look inside, and instantiated by `f.induct(P)`.
+    P = kd.FreshVar("P", smt.ArraySort(*[x.sort() for x in xs], smt.BoolSort()))
+    hyps = []
+    for r, (vs, names, side, rec, ts) in parsed.items():
+        ihs = [smt.Select(P, *p.children()) for p in rec]
+        hyps.append(_rule(vs, side + rec + ihs, smt.Select(P, *ts)))
+    P_xs = smt.Select(P, *xs)
+    l = kd.Lemma(
+        smt.Implies(smt.And(hyps), smt.ForAll([ev], _rule(xs, [ev_ok(ev, *xs)], P_xs)))
+    )
+    l.intro()
+    l.induct(l.fix())
+    for i in range(Ev.num_constructors()):
+        if Ev.constructor(i).arity() > 0:
+            l.fixes()
+        l.auto(by=[ev_ok.defn, ok_f])
+    key = l.qed()
+    schema = kd.prove(
+        smt.Implies(smt.And(hyps), _rule(xs, [f(*xs)], P_xs)), by=[key, f.defn]
+    )
+    schema = kd.kernel.generalize([P], schema)
 
-    dt.create = create
-    return dt
+    def induct(P: smt.ExprRef) -> kd.kernel.Proof:
+        """Rule induction for the motive P, a lambda over the arguments."""
+        pf = kd.kernel.instan([P], schema)
+        thm = kd.rewrite.beta(pf.thm)
+        assert isinstance(thm, smt.BoolRef)
+        return kd.prove(thm, by=[pf])
+
+    attrs = dict(Ev=Ev, ev_ok=ev_ok, cases=cases, induct_schema=schema, induct=induct)
+    for k, v in attrs.items():
+        setattr(f, k, v)
+    return f
 
 
 def inj_lemmas(dt: smt.DatatypeSortRef) -> list[kd.kernel.Proof]:
