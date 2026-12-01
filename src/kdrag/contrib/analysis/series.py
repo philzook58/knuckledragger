@@ -201,24 +201,17 @@ def _is_cauchy_cumsum_iff_tails(l):
 def is_summable_iff_is_cauchy_cumsum(l):
     """A real series converges iff its partial sums form a Cauchy sequence."""
     a = l.fix()
-    partial = cumsum(a)
+    l.unfold(is_summable)
+    l.rw(is_cauchy_iff_exists_has_lim(cumsum(a)))
     l.split()
-    l.unfold(is_summable)
-    value, _ = l.obtain(l.intro())
-    l.have(has_lim(partial, value), by=[has_sum.defn(a, value)])
-    l.have(Exists(S, has_lim(partial, S)))
-    l.exists(value)
-    l.auto()
-    l.auto(by=[is_cauchy_iff_exists_has_lim(partial)])
-
-    l.intro()
-    converges = l.have(
-        Exists(S, has_lim(partial, S)), by=[is_cauchy_iff_exists_has_lim(partial)]
-    )
-    value, _ = l.obtain(converges)
-    l.unfold(is_summable)
-    l.exists(value)
-    l.auto(by=[has_sum.defn(a, value)])
+    with l:
+        value, _ = l.obtain(l.intro())
+        l.exists(value)
+        l.auto(by=[has_sum.defn(a, value)])
+    with l:
+        value, _ = l.obtain(l.intro())
+        l.exists(value)
+        l.auto(by=[has_sum.defn(a, value)])
 
 
 @Theorem(ForAll(a, is_cauchy(cumsum(diff(a))), is_cauchy(a)))

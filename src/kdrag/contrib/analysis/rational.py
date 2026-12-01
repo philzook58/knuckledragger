@@ -5,8 +5,8 @@ from kdrag.smt import Exists, ForAll, Ints, RealVal, Reals, ToInt, ToReal
 import kdrag.theories.int as int_
 import kdrag.theories.real as real
 
-a, b, x = Reals("a b x")
-m, n, p = Ints("m n p")
+a, b, x, y = Reals("a b x y")
+n, p = Ints("n p")
 
 
 is_rational = define(
@@ -16,6 +16,7 @@ is_rational = define(
 
 @Theorem(ForAll([a, b], a < b, Exists(x, a < x, x < b, is_rational(x))))
 def exists_rational_between(l):
+    """Abbott 1.4.3. A sufficiently fine rational grid meets the interval."""
     a, b = l.fixes()
     l.intro()
     large = l.have(
@@ -74,10 +75,9 @@ root_two = real.sqrt(RealVal(2))
 
 @Theorem(~is_rational(root_two))
 def irrational_sqrt_two(l):
+    """Abbott 1.1.1. Halving a hypothetical numerator and denominator descends."""
     l.unfold(is_rational)
-    l.contra()
-    ratio = l.have(Exists([p, n], n > 0, ToReal(n) * root_two == ToReal(p)), by=[])
-    (numerator, denominator), _ = l.obtain(ratio)
+    (numerator, denominator), _ = l.obtain(l.intro())
     l.have(root_two * root_two == 2, by=[real.sqrt_square(RealVal(2))])
     l.have(
         ToReal(numerator * numerator) == ToReal(2 * denominator * denominator), by=[]
@@ -90,44 +90,34 @@ def irrational_sqrt_two(l):
     l.auto()
 
 
+@Theorem(ForAll([x, y], is_rational(x), is_rational(y), is_rational(x - y)))
+def is_rational_sub(l):
+    """Subtract rational reals using a common positive denominator."""
+    x, y = l.fixes()
+    left, right = l.intros()
+    l.unfold(is_rational, at=left)
+    l.unfold(is_rational, at=right)
+    (p, n), _ = l.obtain(is_rational.defn(x).thm.arg(1))
+    (q, m), _ = l.obtain(is_rational.defn(y).thm.arg(1))
+    l.unfold(is_rational)
+    l.exists(p * m - q * n, n * m)
+    l.auto()
+
+
 @Theorem(ForAll([a, b], a < b, Exists(x, a < x, x < b, ~is_rational(x))))
 def exists_irrational_between(l):
+    """Abbott 1.4.4 and Exercise 1.4.5. Translate a rational by √2."""
     a, b = l.fixes()
     l.intro()
-    midpoint = (a + b) / 2
+    left, right = a - root_two, b - root_two
     rational = l.have(
-        Exists(x, a < x, x < midpoint, is_rational(x)),
-        by=[exists_rational_between(a, midpoint)],
+        Exists(x, left < x, x < right, is_rational(x)),
+        by=[exists_rational_between(left, right)],
     )
-    base, facts = l.obtain(rational)
-    _, _, rational = l.andE(facts)
-    large = l.have(
-        Exists(m, root_two < (b - midpoint) * ToReal(m)),
-        by=[real.archimedes(b - midpoint, root_two)],
-    )
-    scale, _ = l.obtain(large)
-    l.have(root_two >= 0, by=[real.sqrt_pos(RealVal(2))])
-    l.have(scale > 0, by=[])
-    point = base + root_two / ToReal(scale)
+    base, _ = l.obtain(rational)
+    point = base + root_two
     l.exists(point)
     l.split()
     l.auto()
     l.auto()
-    with l:
-        other = l.contra()
-        l.unfold(is_rational, at=rational)
-        l.unfold(is_rational, at=other)
-        left_ratio = l.have(Exists([p, n], n > 0, ToReal(n) * base == ToReal(p)), by=[])
-        right_ratio = l.have(
-            Exists([p, n], n > 0, ToReal(n) * point == ToReal(p)), by=[]
-        )
-        (p0, n0), _ = l.obtain(left_ratio)
-        (r0, k0), _ = l.obtain(right_ratio)
-        numerator, denominator = scale * (r0 * n0 - p0 * k0), k0 * n0
-        l.have(ToReal(denominator) * root_two == ToReal(numerator), by=[])
-        l.have(is_rational(root_two))
-        with l:
-            l.unfold(is_rational)
-            l.exists(numerator, denominator)
-            l.auto()
-        l.auto(by=[irrational_sqrt_two])
+    l.auto(by=[is_rational_sub(point, base), irrational_sqrt_two])
