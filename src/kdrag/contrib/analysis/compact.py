@@ -100,7 +100,7 @@ def exists_subseq_of_is_compact(l):
 def is_closed_of_is_compact(l):
     A = l.fix()
     compact = l.intro()
-    l.have(ForAll([a, x], ForAll(n, n >= 0, A[a[n]]), has_lim(a, x), A[x]))
+    l.apply(is_closed_of_seq_limits(A))
     seq, point = l.fixes()
     in_set, _ = l.intros()
     (idx, limit), witness = l.obtain(
@@ -110,7 +110,6 @@ def is_closed_of_is_compact(l):
     subseq = dommap(idx, seq)
     l.have(has_lim(subseq, point), by=[has_lim_subseq(seq, idx, point)])
     l.auto(by=[lim_unique(subseq, limit, point)])
-    l.auto(by=[is_closed_of_seq_limits(A)])
 
 
 @Theorem(ForAll(A, is_compact(A), is_bounded(A)))
@@ -236,15 +235,16 @@ def is_compact_icc(l):
     ForAll(
         An,
         nested(An),
-        ForAll(n, n >= 0, is_compact(An[n])),
+        is_compact(An[0]),
+        ForAll(n, n >= 0, real.is_closed(An[n])),
         ForAll(n, n >= 0, Exists(x, An[n][x])),
         Exists(x, real.iinter(An)[x]),
     )
 )
-def nonempty_iinter_of_nested_compact(l):
-    """Nested nonempty compact sets have a common point (Abbott 3.3.5)."""
+def nonempty_iinter_of_nested_closed_of_is_compact_first(l):
+    """Nested nonempty closed sets intersect if their first set is compact."""
     sets = l.fix()
-    _, compacts, _ = l.intros()
+    _, first, closed_sets, _ = l.intros()
     point_in_set = Lambda([n, x], sets[n][x])
     chosen = l.have(
         Exists(a, ForAll(n, n >= 0, point_in_set[n, a[n]])),
@@ -257,7 +257,6 @@ def nonempty_iinter_of_nested_compact(l):
     l.specialize(belongs, j)
     l.auto(by=[nested_subset(sets, 0, j)])
 
-    first = l.have(is_compact(sets[0]), by=[])
     (idx, limit), witness = l.obtain(
         l.specialize(exists_subseq_of_is_compact, sets[0], seq, first, in_first)
     )
@@ -267,7 +266,7 @@ def nonempty_iinter_of_nested_compact(l):
     l.beta()
     m = l.fix()
     l.intro()
-    l.specialize(compacts, m)
+    l.specialize(closed_sets, m)
     subseq = dommap(idx, seq)
     # The subsequence eventually lies in each fixed set.
     l.have(eventually(Lambda(n, sets[m][subseq[n]])))
@@ -278,12 +277,29 @@ def nonempty_iinter_of_nested_compact(l):
     l.have(idx[j] >= j, by=[le_subseq_index(idx, j)])
     l.specialize(belongs, idx[j])
     l.auto(by=[nested_subset(sets, m, idx[j]), dommap.defn(idx, seq)])
-    l.auto(
-        by=[
-            is_closed_of_is_compact(sets[m]),
-            mem_of_has_lim_of_eventually_mem(sets[m], subseq, limit),
-        ]
+    l.auto(by=[mem_of_has_lim_of_eventually_mem(sets[m], subseq, limit)])
+
+
+@Theorem(
+    ForAll(
+        An,
+        nested(An),
+        ForAll(n, n >= 0, is_compact(An[n])),
+        ForAll(n, n >= 0, Exists(x, An[n][x])),
+        Exists(x, real.iinter(An)[x]),
     )
+)
+def nonempty_iinter_of_nested_compact(l):
+    """Nested nonempty compact sets have a common point (Abbott 3.3.5)."""
+    sets = l.fix()
+    _, compacts, _ = l.intros()
+    l.have(ForAll(n, n >= 0, real.is_closed(sets[n])))
+    with l:
+        index = l.fix()
+        nonnegative = l.intro()
+        l.specialize(compacts, index, nonnegative)
+        l.auto(by=[is_closed_of_is_compact(sets[index])])
+    l.auto(by=[nonempty_iinter_of_nested_closed_of_is_compact_first(sets)])
 
 
 K = Const("K", real.RSet)

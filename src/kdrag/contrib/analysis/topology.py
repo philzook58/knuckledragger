@@ -1,12 +1,13 @@
 """The sequence characterization of closed subsets of the real line."""
 
 from kdrag import Theorem
-from kdrag.smt import And, Exists, ForAll, If, IntVal, Lambda, Not, RealVal
+from kdrag.smt import And, BoolVal, Exists, ForAll, If, IntVal, Lambda, Not, RealVal
 import kdrag.theories.real as real
 from kdrag.theories.real import rset
 from kdrag.theories.real.rseq import (
     a,
     eventually,
+    eventually_and,
     eventually_mono,
     eventually_near,
     has_lim,
@@ -82,23 +83,19 @@ def eventually_mem_of_is_open(l):
 def mem_of_has_lim_of_eventually_mem(l):
     """A closed set contains the limit of a sequence eventually in the set."""
     A, a, x = l.fixes()
-    l.unfold(eventually)
     l.intros()
     l.contra()
     inside = Lambda(n, A[a[n]])
     outside = Lambda(n, (~A)[a[n]])
+    both = Lambda(n, And(inside[n], outside[n]))
+    impossible = Lambda(n, BoolVal(False))
     l.have(
         eventually(outside),
         by=[real.is_closed.defn(A), eventually_mem_of_is_open(~A, a, x)],
     )
-    tail = l.have(eventually.defn(outside).thm.arg(1), by=[eventually.defn(outside)])
-    N, avoids = l.obtain(tail)
-    member_tail = l.have(eventually.defn(inside).thm.arg(1), by=[])
-    M, belongs = l.obtain(member_tail)
-    j = If(N < M, M, N) + 1
-    l.specialize(avoids, j)
-    l.specialize(belongs, j)
-    l.auto()
+    l.have(eventually(both), by=[eventually_and(inside, outside)])
+    l.have(eventually(impossible), by=[eventually_mono(both, impossible)])
+    l.auto(by=[eventually.defn(impossible)])
 
 
 @Theorem(
