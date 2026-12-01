@@ -7,6 +7,7 @@ Welcome to knuckledragger's documentation!
 .. toctree::
    :maxdepth: 2
    :caption: Contents:
+
    analysis
 
 .. autosummary::
