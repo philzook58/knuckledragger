@@ -8,7 +8,7 @@ from kdrag.theories.real import rseq
 
 from ._choice import exists_seq_of_forall_exists
 from .darboux_algebra import (
-    darboux_integral_bounds,
+    abs_darboux_integral_sub_const_le,
     has_darboux_integral_add,
     has_darboux_integral_smul,
 )
@@ -142,18 +142,14 @@ def abs_sub_darboux_integral_le_of_uniform_error(l):
         has_darboux_integral(difference, a, b, I - J),
         by=[has_darboux_integral_add(f, minus_g, a, b, I, -J)],
     )
-    l.have(ForAll(x, a <= x, x <= b, And(-eta <= f[x] - g[x], f[x] - g[x] <= eta)))
+    l.have(ForAll(x, a <= x, x <= b, real.abs(difference[x] - 0) <= eta))
     with l:
         point = l.fix()
         l.intros()
         l.specialize(close, point)
-        l.auto(by=[real.icc.defn(a, b), real.abs.defn(f[point] - g[point])])
-    l.auto(
-        by=[
-            darboux_integral_bounds(difference, a, b, I - J, -eta, eta),
-            real.abs.defn(I - J),
-        ]
-    )
+        l.beta()
+        l.auto(by=[real.icc.defn(a, b)])
+    l.auto(by=[abs_darboux_integral_sub_const_le(difference, a, b, I - J, 0, eta)])
 
 
 @Theorem(

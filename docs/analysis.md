@@ -98,6 +98,29 @@ closed bound `eps / 2`. The cutoff was chosen before the point, so the bound
 works across the domain. The completeness part of Theorem 6.2.5 only supplies
 the pointwise limit used by this argument.
 
+## Chapter 7. The Riemann Integral
+
+| Abbott | Knuckledragger | Related proofs |
+| --- | --- | --- |
+| §7.2, Darboux sums and integrability | `darboux_integral.has_darboux_integral` asks for a common value of the supremum of lower sums and the infimum of upper sums. The small-gap criterion uses a common refinement. For continuous functions, uniform continuity supplies a single positive radius that works across the interval. | [Mathlib's box integral Cauchy criterion](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Analysis/BoxIntegral/Basic.html#BoxIntegral.integrable_iff_cauchy_basis) compares two tagged sums. Its [Riemann integration parameters](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Analysis/BoxIntegral/Partition/Filter.html#BoxIntegral.IntegrationParams.RCond) require a constant gauge. |
+| §7.3, examples and endpoint trimming | `darboux_interval` spends part of the error budget on a short cell at the troublesome endpoint. For the Dirichlet function, `darboux_discontinuity` bounds every partition gap below by the interval length because the function takes both values in each positive-width cell. | Compare [Mathlib's continuous box integrability theorem](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Analysis/BoxIntegral/Basic.html#BoxIntegral.integrable_of_continuousOn) for the regular case. |
+| §7.4, properties of the integral | `darboux_split` clips a partition at the split point. `darboux_algebra` handles linearity and order. `darboux_limit` widens the heights of an approximant's partition to prove integrability of the uniform limit, then bounds the error in the integral values. | [Mathlib's adjacent-interval identity](https://leanprover-community.github.io/mathlib4_docs/Mathlib/MeasureTheory/Integral/IntervalIntegral/Basic.html#intervalIntegral.integral_add_adjacent_intervals) and [norm bound for the interval integral](https://leanprover-community.github.io/mathlib4_docs/Mathlib/MeasureTheory/Integral/IntervalIntegral/Basic.html#intervalIntegral.norm_integral_le_of_norm_le_const) isolate the same identities for the oriented Lebesgue integral. |
+| §7.5, fundamental theorem | In `darboux_ftc`, the mean value theorem bounds each increment of an antiderivative between its lower and upper rectangles, and the increments telescope. In the other direction, subtract two prefix integrals and bound the integral on the short interval by comparing the integrand to its value at the base point. | [Isabelle's Henstock–Kurzweil FTC](https://isabelle.in.tum.de/library/HOL/HOL-Analysis/Henstock_Kurzweil_Integration.html#:~:text=theorem%20fundamental_theorem_of_calculus) telescopes local derivative estimates for a gauge-fine tagged partition. [Mathlib's `integral_hasDerivAt_right`](https://leanprover-community.github.io/mathlib4_docs/Mathlib/MeasureTheory/Integral/IntervalIntegral/FundThmCalculus.html#intervalIntegral.integral_hasDerivAt_right) differentiates the oriented interval integral at its upper endpoint. |
+| §7.6, Lebesgue criterion | `oscillation` expresses discontinuities as a countable union of closed bad sets, one per positive oscillation scale. `lebesgue_necessity` covers the large-gap cells and the finitely many vertices of a small-gap partition. `lebesgue_criterion` uses compactness to get a short finite cover at a chosen scale. Its fine partition spends the error budget on small oscillations outside the cover and short total length inside it. | [Mathlib's box integrability from boundedness and continuity almost everywhere](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Analysis/BoxIntegral/Basic.html#BoxIntegral.integrable_of_bounded_and_ae_continuousWithinAt) makes the same two estimates for a common refinement of tagged partitions, using an open set of small measure. It corresponds to the sufficiency direction. |
+
+For §7.5, read `abs_darboux_integral_sub_const_le` before
+`has_deriv_at_of_darboux_prefix_integrals`. The width in the error bound is
+exactly the factor needed for the derivative remainder. The same estimate
+applied to the difference of two functions controls the integral in §7.4.
+
+In §7.6, follow one positive oscillation scale through both directions.
+A small Darboux gap forces the cells with large oscillation to have small
+total width. Conversely, a short cover of the bad set lets the proof choose
+a fine partition with a small gap. The proof uses
+`exists_tagged_partition_is_fine` from the gauge development to obtain
+that partition. The integral value in the criterion is defined by Darboux
+sums. The gauge FTC in `ftc` uses the separate `has_integral` predicate.
+
 ## Tactic ideas
 
 Collect automation ideas from the chapter reviews here. For an operation
@@ -135,3 +158,14 @@ Isabelle applies the same approach to derivative goals with
 [`derivative_eq_intros`](https://github.com/isabelle-prover/mirror-isabelle/blob/master/src/HOL/Deriv.thy#L514).
 The derivative of the shifted function in the mean value proof is a small
 example for comparing explicit rule application with a rule-table helper.
+
+### Lift pointwise inequalities through weighted sums
+
+Mathlib's box integrability proof uses `gcongr` for multiplying a pointwise
+inequality by a nonnegative volume. For the Darboux proofs, a small experiment
+would take an explicit cell inequality and apply the existing weighted-gap
+comparison to generate the cell-width and index premises. Compare
+`_weighted_gap_le` and `_gap_le_of_cell_budgets` before adding a helper.
+
+[Mathlib's box integrability proof](https://raw.githubusercontent.com/leanprover-community/mathlib4/master/Mathlib/Analysis/BoxIntegral/Basic.lean) ·
+[Mathlib's `gcongr` tactic](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Tactic/GCongr/Core.html)

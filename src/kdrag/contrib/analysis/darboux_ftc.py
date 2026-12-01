@@ -16,7 +16,7 @@ from .cont import (
 from .darboux_algebra import (
     _exists_small_rectangle_pair,
     _small_rectangle_pairs,
-    darboux_integral_bounds,
+    abs_darboux_integral_sub_const_le,
 )
 from .darboux_integral import (
     _rectangle_pair,
@@ -186,32 +186,6 @@ def darboux_integral_eq_sub_of_has_deriv_at(l):
     l.auto(by=[real.abs.defn(I - increment)])
 
 
-@Theorem(
-    ForAll(
-        [f, u, v, I, L, eps],
-        u <= v,
-        has_darboux_integral(f, u, v, I),
-        ForAll(y, u <= y, y <= v, real.abs(f[y] - L) <= eps),
-        real.abs(I - L * (v - u)) <= eps * (v - u),
-    )
-)
-def _abs_darboux_integral_sub_const_le(l):
-    f, u, v, I, L, epsilon = l.fixes()
-    _, _, close = l.intros()
-    l.have(ForAll(y, u <= y, y <= v, And(L - epsilon <= f[y], f[y] <= L + epsilon)))
-    with l:
-        point = l.fix()
-        l.intros()
-        l.specialize(close, point)
-        l.auto(by=[real.abs.defn(f[point] - L)])
-    l.auto(
-        by=[
-            darboux_integral_bounds(f, u, v, I, L - epsilon, L + epsilon),
-            real.abs.defn(I - L * (v - u)),
-        ]
-    )
-
-
 def _has_prefix_integrals(f, G, a, b):
     return ForAll(x, a <= x, x <= b, has_darboux_integral(f, a, x, G[x]))
 
@@ -269,7 +243,7 @@ def has_deriv_at_of_darboux_prefix_integrals(l):
     )
     l.auto(
         by=[
-            _abs_darboux_integral_sub_const_le(f, left, right, value, f[c], epsilon),
+            abs_darboux_integral_sub_const_le(f, left, right, value, f[c], epsilon),
             *endpoints,
             real.abs_neg(G[point] - G[c] - f[c] * (point - c)),
         ]

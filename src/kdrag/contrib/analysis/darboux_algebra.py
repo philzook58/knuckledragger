@@ -48,6 +48,7 @@ f, g = Consts("f g", real.RFun)
 xs, ys, zs, lo, hi, lg, hg = Consts("xs ys zs lo hi lg hg", real.RSeq)
 i, n, m, k = Ints("i n m k")
 a, b, x, r, u, v, I, J, eps = Reals("a b x r u v I J eps")
+y, L = Reals("y L")
 
 
 def _small_rectangle_pair(f, xs, n, a, b, lo, hi, I, eps):
@@ -614,6 +615,33 @@ def darboux_integral_bounds(l):
                 darboux_integral_mono(f, Lambda(x, v), a, b, I, v * (b - a)),
             ]
         )
+
+
+@Theorem(
+    ForAll(
+        [f, u, v, I, L, eps],
+        u <= v,
+        has_darboux_integral(f, u, v, I),
+        ForAll(y, u <= y, y <= v, real.abs(f[y] - L) <= eps),
+        real.abs(I - L * (v - u)) <= eps * (v - u),
+    )
+)
+def abs_darboux_integral_sub_const_le(l):
+    """Integrating a uniform error from a constant multiplies it by the width."""
+    f, u, v, I, L, epsilon = l.fixes()
+    _, _, close = l.intros()
+    l.have(ForAll(y, u <= y, y <= v, And(L - epsilon <= f[y], f[y] <= L + epsilon)))
+    with l:
+        point = l.fix()
+        l.intros()
+        l.specialize(close, point)
+        l.auto(by=[real.abs.defn(f[point] - L)])
+    l.auto(
+        by=[
+            darboux_integral_bounds(f, u, v, I, L - epsilon, L + epsilon),
+            real.abs.defn(I - L * (v - u)),
+        ]
+    )
 
 
 def _abs_lower(u, v):
