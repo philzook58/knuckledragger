@@ -14,7 +14,6 @@ from kdrag.smt import (
     Lambda,
     Not,
     Reals,
-    substitute,
     ToInt,
     ToReal,
 )
@@ -57,6 +56,7 @@ from .subsequence import (
 from .topology import (
     is_closed_icc,
     is_closed_of_seq_limits,
+    mem_image_of_mem,
     mem_of_has_lim_of_eventually_mem,
     mem_of_is_glb_of_is_closed,
     mem_of_is_lub_of_is_closed,
@@ -420,86 +420,6 @@ def exists_extrema_of_is_compact(l):
     )
 
 
-lo, hi = Reals("lo hi")
-
-
-@Theorem(
-    ForAll(
-        [f, K, lo, hi],
-        _image[lo],
-        _image[hi],
-        rset.is_lb(_image, lo),
-        rset.is_ub(_image, hi),
-        Exists([x, y], K[x], K[y], ForAll(z, K[z], And(f[x] <= f[z], f[z] <= f[y]))),
-    )
-)
-def _exists_extrema_on_of_extrema_image(l):
-    function, domain, lo, hi = l.fixes()
-    l.intros()
-    image = substitute(_image, (f, function), (K, domain))
-    # The extreme image values have preimages in K.
-    lower = l.have(Exists(x, domain[x], lo == function[x]), by=[])
-    upper = l.have(Exists(y, domain[y], hi == function[y]), by=[])
-    xmin, _ = l.obtain(lower)
-    xmax, _ = l.obtain(upper)
-    l.exists(xmin, xmax)
-    l.split()
-    l.auto()
-    l.auto()
-    point = l.fix()
-    l.intro()
-    l.have(image[function[point]])
-    l.beta()
-    l.exists(point)
-    l.auto()
-    l.auto(
-        by=[
-            rset.is_lb.defn(image, lo),
-            rset.le_of_mem_of_is_ub(image, function[point], hi),
-        ]
-    )
-
-
-@Theorem(ForAll([f, K], Exists(x, K[x]), Exists(x, _image[x])))
-def _image_nonempty(l):
-    function, domain = l.fixes()
-    point, _ = l.obtain(l.intro())
-    l.exists(function[point])
-    l.beta()
-    l.exists(point)
-    l.auto()
-
-
-@Theorem(
-    ForAll(
-        [f, K],
-        Exists(
-            [x, y], _image[x], _image[y], rset.is_glb(_image, x), rset.is_lub(_image, y)
-        ),
-        Exists([x, y], K[x], K[y], ForAll(z, K[z], And(f[x] <= f[z], f[z] <= f[y]))),
-    )
-)
-def _exists_extrema_on_of_image_contains_extrema(l):
-    function, domain = l.fixes()
-    image = substitute(_image, (f, function), (K, domain))
-    (lo, hi), bounds = l.obtain(l.intro())
-    lo_mem, hi_mem, _, _ = l.andE(bounds)
-    lower = l.have(rset.is_lb(image, lo), by=[rset.is_glb.defn(image, lo)])
-    upper = l.have(rset.is_ub(image, hi), by=[rset.is_ub_of_is_lub(image, hi)])
-    l.specialize(
-        _exists_extrema_on_of_extrema_image,
-        function,
-        domain,
-        lo,
-        hi,
-        lo_mem,
-        hi_mem,
-        lower,
-        upper,
-    )
-    l.auto()
-
-
 @Theorem(
     ForAll(
         [f, K],
@@ -510,17 +430,42 @@ def _exists_extrema_on_of_image_contains_extrema(l):
     )
 )
 def extreme_value_theorem(l):
-    """A continuous function on a nonempty compact set attains both extrema."""
-    function, domain = l.fixes()
-    image = substitute(_image, (f, function), (K, domain))
-    l.auto(
-        by=[
-            is_compact_image(function, domain, domain),
-            _image_nonempty(function, domain),
-            exists_extrema_of_is_compact(image),
-            _exists_extrema_on_of_image_contains_extrema(function, domain),
-        ]
+    """Abbott 4.4.2. A continuous function attains its extrema on a nonempty compact set."""
+    f, K = l.fixes()
+    _, _, nonempty = l.intros()
+    image = Image(f, K)
+    # Find the extreme values in the compact image.
+    compact = l.have(is_compact(image), by=[is_compact_image(f, K, K)])
+    nonempty_image = l.have(Exists(x, image[x]))
+    with l:
+        point, _ = l.obtain(nonempty)
+        l.exists(f[point])
+        l.auto(by=[mem_image_of_mem(f, K, point)])
+    (lo, hi), bounds = l.obtain(
+        l.specialize(exists_extrema_of_is_compact, image, compact, nonempty_image)
     )
+    l.andE(bounds)
+    below = l.have(
+        ForAll(x, image[x], lo <= x),
+        by=[rset.is_glb.defn(image, lo), rset.is_lb.defn(image, lo)],
+    )
+    above = l.have(rset.is_ub(image, hi), by=[rset.is_ub_of_is_lub(image, hi)])
+
+    # Choose preimages of the extreme values.
+    lower = l.have(Exists(x, K[x], lo == f[x]), by=[])
+    upper = l.have(Exists(y, K[y], hi == f[y]), by=[])
+    xmin, _ = l.obtain(lower)
+    xmax, _ = l.obtain(upper)
+    l.exists(xmin, xmax)
+    l.split()
+    l.auto()
+    l.auto()
+    point = l.fix()
+    l.intro()
+    member = l.have(image[f[point]], by=[mem_image_of_mem(f, K, point)])
+    l.specialize(below, f[point], member)
+    l.specialize(rset.le_of_mem_of_is_ub, image, f[point], hi, member, above)
+    l.auto()
 
 
 eps, delta = Reals("eps delta")
@@ -733,11 +678,13 @@ def uniform_cont_on_of_is_compact(l):
     f, K = l.fixes()
     l.intros()
     l.contra()
+    # Fix one tolerance for which arbitrarily close pairs have separated images.
     failure = l.have(
         Exists(eps, eps > 0, _bad_pairs_at_every_radius(f, K, eps)),
         by=[_exists_bad_pairs_of_not_uniform_cont_on(f, K)],
     )
     error, _ = l.obtain(failure)
+    # Compactness will be applied to one point from each bad pair.
     sequence = l.have(
         Exists(a, _bad_left_seq(f, K, error, a)),
         by=[_exists_bad_left_seq(f, K, error)],

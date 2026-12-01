@@ -1,6 +1,7 @@
 """The sequence characterization of closed subsets of the real line."""
 
 from kdrag import Theorem
+from kdrag.notation import Image
 from kdrag.smt import And, BoolVal, Exists, ForAll, If, IntVal, Lambda, Not, RealVal
 import kdrag.theories.real as real
 from kdrag.theories.real import rset
@@ -24,6 +25,16 @@ from ._choice import exists_seq_of_forall_exists
 from .rseq import has_lim_shift
 
 A = real.A
+
+
+@Theorem(ForAll([real.f, A, x], A[x], Image(real.f, A)[real.f[x]]))
+def mem_image_of_mem(l):
+    """The image of a member of A belongs to the image of A."""
+    f, A, x = l.fixes()
+    l.intro()
+    l.beta()
+    l.exists(x)
+    l.auto()
 
 
 @Theorem(

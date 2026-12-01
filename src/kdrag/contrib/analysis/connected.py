@@ -12,6 +12,7 @@ from .topology import (
     exists_seq_of_mem_closure,
     mem_closure_of_has_lim,
     mem_closure_of_is_lub,
+    mem_image_of_mem as mem_image_of_mem,
 )
 
 A, B, E, G = Consts("A B E G", real.RSet)
@@ -78,15 +79,6 @@ def is_connected_iff_seq(l):
 
 
 preimage = define("analysis.preimage", [f, A], Lambda(x, A[f[x]]))
-
-
-@Theorem(ForAll([f, E, x], E[x], Image(f, E)[f[x]]))
-def mem_image_of_mem(l):
-    f, E, x = l.fixes()
-    l.intro()
-    l.beta()
-    l.exists(x)
-    l.auto()
 
 
 @Theorem(

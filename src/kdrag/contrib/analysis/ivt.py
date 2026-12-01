@@ -22,7 +22,7 @@ from kdrag.theories.real import rset
 from kdrag.theories.real.rseq import n
 
 from ._int_recursion import int_recursion
-from .cont import cont_on, cont_within_at
+from .cont import cont_on, cont_within_at, exists_cont_within_at_radius
 
 _Bracket = Struct("analysis.Bracket", ("left", real.R), ("right", real.R))
 bracket = Const("bracket", _Bracket)
@@ -188,16 +188,16 @@ def _level_of_mem_every_bracket(l):
     l.specialize(bounds, 0, keep=True)
     domain = real.icc(lo, hi)
     l.have(domain[c], by=[real.icc.defn(lo, hi), real.icc.defn(a[0], b[0])])
-    l.have(cont_within_at(f, domain, c), by=[cont_on.defn(f, domain)])
+    continuous = l.have(cont_within_at(f, domain, c), by=[cont_on.defn(f, domain)])
     l.contra()
     # A sufficiently short bracket puts both endpoint values within this error.
     eps = real.abs(f[c] - level)
     positive = l.have(eps > 0, by=[real.abs.defn(f[c] - level)])
-    unfolded = l.have(
-        cont_within_at.defn(f, domain, c).thm.arg(1),
-        by=[cont_within_at.defn(f, domain, c)],
+    radius, near = l.obtain(
+        l.specialize(
+            exists_cont_within_at_radius, f, domain, c, eps, continuous, positive
+        )
     )
-    radius, near = l.obtain(l.specialize(unfolded, eps, positive))
     _, close = l.andE(near)
     big = l.have(
         Exists(n, hi - lo < radius * ToReal(n)), by=[real.archimedes(radius, hi - lo)]
@@ -221,6 +221,7 @@ def _level_of_mem_every_bracket(l):
             real.abs.defn(c - b[j]),
         ],
     )
+    # The two values straddle the level, so one differs from f[c] by at least eps.
     l.specialize(close, a[j], keep=True)
     l.specialize(close, b[j])
     l.auto(

@@ -43,6 +43,25 @@ its own lemma when it has a clear statement and can be reused.
 | §3.4, connected sets | `kdrag.contrib.analysis.connected.is_connected` forbids a partition into two nonempty, disjoint sides whose closures miss each other's side. `is_connected_iff_seq` turns contact with the closure into a convergent sequence. The two order lemmas characterize connected sets by containing points between their endpoints. | [Mathlib's `IsPreconnected`](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Topology/Connected/Basic.html#IsPreconnected) also includes the empty set. [`isPreconnected_iff_ordConnected`](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Topology/Order/IntermediateValue.html#isPreconnected_iff_ordConnected) is the order characterization. |
 | §§3.1, 3.4–3.5, Cantor set, perfect sets, and Baire's theorem | The Cantor set construction, perfect-set results, and Baire's theorem are gaps in this development. | [Mathlib's Baire theorem for complete metric spaces](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Topology/Baire/CompleteMetrizable.html) uses a nested closed-ball construction. |
 
+
+## Chapter 4. Functional Limits and Continuity
+
+| Abbott | Knuckledragger | Related proofs |
+| --- | --- | --- |
+| §§4.2–4.3, limits and continuity | `kdrag.theories.real.has_lim_at` uses a punctured neighborhood. The predicates `cont_within_at` and `cont_on` in `kdrag.contrib.analysis.cont` restrict the nearby inputs to the given set and use the function value at the center. | [Mathlib's `Metric.continuousWithinAt_iff`](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Topology/MetricSpace/Pseudo/Defs.html#Metric.continuousWithinAt_iff) exposes the same ε–δ test from a neighborhood-based definition. [Isabelle's `continuous_on_subset` and `continuous_on_compose`](https://github.com/isabelle-prover/mirror-isabelle/blob/master/src/HOL/Topological_Spaces.thy) show how the domain restriction travels through those rules. |
+| Theorem 4.4.1, compact images | `kdrag.contrib.analysis.compact.is_compact_image` chooses a preimage for each sequence term, extracts a convergent subsequence in the domain, and carries the same indices back to the image. | [Mathlib's `IsCompact.image_of_continuousOn`](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Topology/Compactness/Compact.html#IsCompact.image_of_continuousOn) transfers a cluster point through a continuous map using filters. |
+| Theorem 4.4.2, extreme values | `extreme_value_theorem` finds the least and greatest values in the compact image, then chooses input points that attain them. Read `exists_extrema_of_is_compact` for the use of completeness. | [Mathlib's `IsCompact.exists_isMinOn`](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Topology/Order/Compact.html#IsCompact.exists_isMinOn) and [Isabelle's `continuous_attains_sup`](https://github.com/isabelle-prover/mirror-isabelle/blob/master/src/HOL/Topological_Spaces.thy) use the same compact-image argument. |
+| Theorem 4.4.7 and Exercise 4.4.9, uniform continuity | `uniform_cont_on_of_is_compact` fixes one tolerance at which uniform continuity would fail and extracts a convergent subsequence from one side of the resulting pairs. Then local continuity rules out the failure. `uniform_cont_on_of_lipschitz_on` and the square-root example distinguish the two conditions. | [Isabelle's `compact_uniformly_continuous`](https://github.com/isabelle-prover/mirror-isabelle/blob/master/src/HOL/Analysis/Elementary_Metric_Spaces.thy) uses the finite-cover argument through its equicontinuity lemma. [Mathlib's `IsCompact.uniformContinuousOn_of_continuous`](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Topology/UniformSpace/HeineCantor.html#IsCompact.uniformContinuousOn_of_continuous) applies Heine–Cantor to the domain subtype. |
+| Theorems 4.5.1–4.5.2, the intermediate value theorem | `kdrag.contrib.analysis.connected.intermediate_value` applies connectedness to the image of the interval. `kdrag.contrib.analysis.ivt.intermediate_value_of_nested_intervals` follows Abbott's second proof on p. 138. | [Isabelle's `IVT'`](https://isabelle.in.tum.de/website-Isabelle2023/dist/library/HOL/HOL/Topological_Spaces.html) also uses the connected image. [Mathlib's `intermediate_value_Icc`](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Topology/Order/IntermediateValue.html#intermediate_value_Icc) states the result as inclusion of the interval of values in the image. |
+| §4.6, sets of discontinuity | `kdrag.contrib.analysis.oscillation` proves that fixed oscillation sets on a closed domain are closed and that their countable union is the discontinuity set. The same lemmas feed into §7.6. The one-sided limit and jump-discontinuity development is a gap. | The proof is organized around Abbott's α-continuity and the sets of points that fail it. |
+
+For a short read-through, start with the extreme-value theorem and trace its
+two witnesses from the image back to the domain. Then read the two IVT proofs
+side by side. In the bisection proof, follow `_bisection_invariant` to see what
+is preserved, then `_level_of_mem_every_bracket` to see where continuity is
+used. The target level remains bracketed at every step, so both endpoint
+values cannot be closer to the limiting value than the level itself is.
+
 ## Tactic ideas
 
 Collect automation ideas from the chapter reviews here. For an operation
@@ -62,3 +81,16 @@ from the pointwise algebra.
 [Lean's `filter_upwards`](https://leanprover-community.github.io/mathlib-phrasebook/Filters/Proving-limits/) ·
 [Isabelle's `eventually_elim`](https://isabelle.in.tum.de/website-Isabelle2025-1/dist/library/HOL/HOL-Analysis/Uniform_Limit.html) ·
 [Original Knuckledragger discussion](https://github.com/philzook58/knuckledragger/issues/147)
+
+### Apply continuity rules to compound expressions
+
+Mathlib's `fun_prop` and Isabelle's `continuous_intros` rules compose basic
+continuity lemmas. A small Knuckledragger experiment could follow the shape
+of `lim_lemma` for real sequences, using an explicit table of rules for
+constants, arithmetic, and composition. Domain membership and nonzero
+denominators should remain visible as premises. The continuity step in
+`has_deriv_at_comp` and the limit arithmetic in the derivative rules provide
+places to measure whether a helper earns its keep.
+
+[Mathlib's `fun_prop`](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Tactic/FunProp.html) ·
+[Isabelle's `continuous_on_compose` rule](https://github.com/isabelle-prover/mirror-isabelle/blob/master/src/HOL/Topological_Spaces.thy)
