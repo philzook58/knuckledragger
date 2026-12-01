@@ -29,6 +29,7 @@ from kdrag.smt import (
     is_select,
     is_sub,
 )
+from kdrag.tactics import ProofState
 from kdrag.utils import alpha_eq, occurs
 import kdrag.theories.real as real
 from kdrag.theories.real.rseq import (
@@ -65,6 +66,22 @@ from kdrag.theories.real.rseq import (
 )
 
 da, db, X, Y, B, eta, eps = Reals("da db X Y B eta eps")
+
+
+def eventually_from(l: ProofState, hp: BoolRef, hq: BoolRef) -> smt.ArithRef:
+    """Reduce an eventual goal to its pointwise consequence of two eventual facts."""
+    goal = l.goal
+    if not all(smt.is_app(term) and term.decl() == eventually for term in (goal, hp, hq)):
+        raise ValueError("Expected an eventually goal and two eventually hypotheses")
+    both = l.specialize(eventually_and, hp.arg(0), hq.arg(0), hp, hq)
+    l.apply(eventually_mono(both.arg(0), goal.arg(0)))
+    l.split()
+    l.assumption()
+    index = l.fix()
+    assert isinstance(index, smt.ArithRef)
+    l.beta()
+    l.andE(l.intro())
+    return index
 
 
 @Theorem(
@@ -212,22 +229,12 @@ def has_lim_mul(l):
     eta = real.min(1, eps / (2 * (real.abs(x) + real.abs(y) + 1)))
     l.have(eta > 0, by=[real.abs_pos(x), real.abs_pos(y), real.min.defn])
     Pa, Pb = near(a, x, eta), near(b, y, eta)
-    both = Lambda([n], And(Pa[n], Pb[n]))
-    l.have(eventually(Pa), by=[eventually_near(a, x, eta)])
-    l.have(eventually(Pb), by=[eventually_near(b, y, eta)])
-    l.have(eventually(both), by=[eventually_and(Pa, Pb)])
+    left = l.have(eventually(Pa), by=[eventually_near(a, x, eta)])
+    right = l.have(eventually(Pb), by=[eventually_near(b, y, eta)])
     # Pointwise: expand a[m] b[m] - x y and bound each term.
-    l.have(
-        ForAll(
-            [n],
-            And(real.abs(a[n] - x) < eta, real.abs(b[n] - y) < eta),
-            real.abs((a * b)[n] - x * y) < eps,
-        )
-    )
+    m = eventually_from(l, left, right)
     l.unfold(mul)
     l.beta()
-    m = l.fix()
-    l.intros()
     l.have(
         And(eta <= 1, 2 * eta * (real.abs(x) + real.abs(y) + 1) <= eps),
         by=[real.abs_pos(x), real.abs_pos(y), real.min.defn],
@@ -257,7 +264,6 @@ def has_lim_mul(l):
         ],
     )
     l.auto()
-    l.auto(by=[eventually_mono(both, near(a * b, x * y, eps))])
 
 
 @Theorem(
@@ -277,22 +283,12 @@ def has_lim_div(l):
     l.have(ea > 0, by=[])
     l.have(eb > 0, by=[real.abs_pos(x), real.min.defn])
     Pa, Pb = near(a, x, ea), near(b, y, eb)
-    both = Lambda([n], And(Pa[n], Pb[n]))
-    l.have(eventually(Pa), by=[eventually_near(a, x, ea)])
-    l.have(eventually(Pb), by=[eventually_near(b, y, eb)])
-    l.have(eventually(both), by=[eventually_and(Pa, Pb)])
+    left = l.have(eventually(Pa), by=[eventually_near(a, x, ea)])
+    right = l.have(eventually(Pb), by=[eventually_near(b, y, eb)])
     # Pointwise: split a[m]/b[m] - x/y into a numerator and a denominator error.
-    l.have(
-        ForAll(
-            [n],
-            And(real.abs(a[n] - x) < ea, real.abs(b[n] - y) < eb),
-            real.abs((a / b)[n] - x / y) < eps,
-        )
-    )
+    m = eventually_from(l, left, right)
     l.unfold(div)
     l.beta()
-    m = l.fix()
-    l.intros()
 
     am, bm = a[m], b[m]
     da, db, B = real.abs(am - x), real.abs(bm - y), real.abs(bm)
@@ -323,7 +319,6 @@ def has_lim_div(l):
     # Discharge congruence with just the equality and the scalar bound.
     result = real.abs(am / bm - x / y) < eps
     l.auto(by=[prove(Implies(And(decomp, bound), result))])
-    l.auto(by=[eventually_mono(both, near(a / b, x / y, eps))])
 
 
 # Limit rule for each sequence operation. A rule's binders are the operation's

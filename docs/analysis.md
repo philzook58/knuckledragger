@@ -52,12 +52,12 @@ can import it directly.
 
 ### Combine eventual hypotheses
 
-A helper in `kdrag.contrib.analysis.rseq` could take the proof state and
-selected hypotheses `eventually(P)` and `eventually(Q)` for a goal
-`eventually(R)`. It would introduce a fresh index `j` and leave the
-pointwise goal `R[j]` under `P[j]` and `Q[j]`, using `eventually_and` and
-`eventually_mono`. In the Chapter 3 closed-set limit proof, the pointwise
-goal says a term cannot belong to both a set and its complement.
+`kdrag.contrib.analysis.rseq.eventually_from(l, hp, hq)` takes two
+hypotheses `eventually(P)` and `eventually(Q)` for a goal `eventually(R)`.
+It returns a fresh index `j` and leaves the pointwise goal `R[j]` under
+`P[j]` and `Q[j]`, using `eventually_and` and `eventually_mono`. The
+product and quotient limit proofs use it to separate tail management
+from the pointwise algebra.
 
 [Lean's `filter_upwards`](https://leanprover-community.github.io/mathlib-phrasebook/Filters/Proving-limits/) ·
 [Isabelle's `eventually_elim`](https://isabelle.in.tum.de/website-Isabelle2025-1/dist/library/HOL/HOL-Analysis/Uniform_Limit.html) ·
