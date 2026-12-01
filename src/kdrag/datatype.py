@@ -445,87 +445,89 @@ def Enum(name: str, args: str | list[str]) -> smt.DatatypeSortRef:
     return T
 
 
-rel = kd.notation.SortDispatch(name="rel")
-"""SortDispatch for the relation associated with a Datatype of evidence"""
-smt.DatatypeRef.rel = lambda *args: rel(*args)
-# smt.DatatypeRef.rel = lambda self, *args: self.rel(*args)
-
-
-def InductiveRel(name: str, *params: smt.ExprRef) -> smt.Datatype:
-    """Define an inductive type of evidence and a relation the recurses on that evidence
-
-    >>> x = smt.Int("x")
-    >>> Even = InductiveRel("Even12", x)
-    >>> Even.declare("Ev_Z",                           pred = x == 0)
-    >>> Even.declare("Ev_SS", ("sub2_evidence", Even), pred = lambda evid: evid.rel(x-2))
-    >>> Even = Even.create()
-    >>> ev = smt.Const("ev", Even)
-    >>> ev.rel(4)
-    even12(4)[ev]
-    >>> ev(4)
-    even12(4)[ev]
-    >>> Even(4)
-    even12(4)
+def inductive(f, **rules: smt.BoolRef):
     """
+    Define an inductive relation by its rules, like `inductive ... : Prop` in Lean.
+    Given a string instead, parse a microlean datatype declaration.
 
-    dt = Inductive(name)
+    `f` is the least relation closed under the rules. Each rule `∀ vs, p1 → ... → f(ts)`
+    becomes the axiom `f.<rule name>`, and `f.induct(P)` instantiates the axiomatized
+    rule induction principle at a lambda `P` over the arguments of `f`.
+    The inversion theorem `f.cases` is derived from them.
 
-    relname = name.lower()
-    olddeclare = dt.declare
-    preds = []  # tuck away extra predicate
+    >>> n = smt.Int("n")
+    >>> ev = smt.Function("ev", smt.IntSort(), smt.BoolSort())
+    >>> ev = inductive(ev, ev_0=ev(0), ev_SS=smt.ForAll([n], ev(n), ev(n + 2)))
+    >>> ev.ev_SS
+    |= ForAll(n, Implies(ev(n), ev(n + 2)))
+    >>> ev.cases
+    |= ForAll(x!...,
+           ev(x!...) ==
+           Or(And(0 == x!...),
+              Exists(n!..., And(x!... == n!... + 2, ev(n!...)))))
+    >>> P = smt.Lambda([n], n % 2 == 0)
+    >>> kd.prove(smt.ForAll([n], ev(n), n % 2 == 0), by=[ev.induct(P)])
+    |= ForAll(n, Implies(ev(n), n%2 == 0))
+    """
+    if isinstance(f, str):
+        from kdrag.parsers import microlean
 
-    def declare(
-        name, *args, pred=None
-    ):  # TODO: would it ever make sense to not have a pred?
-        olddeclare(name, *args)
-        preds.append(pred)
+        _, caller_globals = kd.utils.calling_globals_locals()
+        return microlean.inductive(f, globals=caller_globals)
+    for r in rules:
+        if hasattr(smt.FuncDeclRef, r) or r in ("cases", "induct", "induct_schema"):
+            raise ValueError(f"Rule name {r} clashes with an attribute of {f}")
+    intros, schema = kd.kernel.inductive_rel(f, list(rules.values()))
+    for r, pf in zip(rules, intros):
+        setattr(f, r, pf)
 
-    dt.declare = declare
+    def induct(P: smt.ExprRef) -> kd.kernel.Proof:
+        """Rule induction for the motive P, a lambda over the arguments of f."""
+        pf = kd.kernel.instan([P], schema)
+        thm = kd.rewrite.beta(pf.thm)
+        assert isinstance(thm, smt.BoolRef)
+        return kd.prove(thm, by=[pf])
 
-    oldcreate = dt.create
+    # Inversion: f(xs) holds exactly when some rule concludes it.
+    xs = [smt.FreshConst(f.domain(i), prefix="x") for i in range(f.arity())]
+    parsed = [kd.kernel.open_rule(f, rule) for rule in rules.values()]
+    disj = []
+    for vs, side, rec, ts in parsed:
+        body = smt.And(*[x == t for x, t in zip(xs, ts)], *side, *rec)
+        disj.append(smt.Exists(vs, body) if vs else body)
+    # f(xs) → disjunction, by rule induction. Each rule's conclusion satisfies
+    # that rule's own disjunct, with the rule's variables as witnesses.
+    ind = induct(smt.Lambda(xs, smt.Or(*disj)))
+    l = kd.Lemma(ind.thm.arg(0))
+    l.split()
+    for i, (vs, side, rec, ts) in enumerate(parsed):
+        with l:
+            ys = l.fixes() if vs else []
+            l.intros()
+            l.left(i)
+            if vs:
+                l.exists(*ys)
+            l.auto()
+    fwd = kd.kernel.modus(ind, l.qed())
+    # disjunction → f(xs), one rule at a time.
+    l = kd.Lemma(smt.ForAll(xs, f(*xs) == smt.Or(*disj)))
+    zs = l.fixes()
+    l.split()
+    with l:
+        l.auto(by=[fwd(*zs)])
+    l.split(at=l.intro())
+    for (vs, side, rec, ts), intro in reversed(list(zip(parsed, intros))):
+        with l:
+            if vs:
+                ys, _ = l.obtain(-1)
+                intro = intro(*(ys if isinstance(ys, list) else [ys]))
+            l.auto(by=[intro])
+    cases = l.qed()
 
-    def create_relation(dt):
-        """
-        When inductive is done being defined, call this function
-        """
-        ev = smt.FreshConst(dt, prefix=name.lower())
-        rel = smt.Function(relname, dt, *[x.sort() for x in params], smt.BoolSort())
-        cases = []
-        for i in range(dt.num_constructors()):
-            precond = dt.recognizer(i)(ev)  # recognize case of the evidence
-            pred = preds[i]  # In this case, this predicate should be true
-            if pred is None:
-                res = smt.BoolVal(True)
-            elif isinstance(pred, smt.ExprRef):
-                res = pred
-            else:
-                args = [dt.accessor(i, j)(ev) for j in range(dt.constructor(i).arity())]
-                res = pred(*args)
-            cases.append((precond, res))
-        rel = kd.define(relname, list(params), smt.Lambda([ev], kd.cond(*cases)))
-        return rel
-
-    def create():
-        dt = oldcreate()
-        if any(p is not None for p in preds):
-            dtrel = smt.Function(
-                relname, *[x.sort() for x in params], smt.ArraySort(dt, smt.BoolSort())
-            )
-            kd.notation.call.register(dt, lambda self, *args: dtrel(*args)[self])
-            rel.register(
-                dt, lambda self, *args: dtrel(*args)[self]
-            )  # doing this here let's us tie the knot inside of lambdas and refer to the predicate.
-            dtrel = create_relation(dt)
-            dt.rel = dtrel
-            # ev = smt.FreshConst(dt, prefix=name.lower())
-            call_dict[dt] = dtrel  # lambda *args: smt.Lambda([ev], ev.rel(*args))
-
-            if len(params) == 0:
-                kd.notation.wf.register(dt, lambda x: x.rel())
-        return dt
-
-    dt.create = create
-    return dt
+    attrs = dict(cases=cases, induct_schema=schema, induct=induct)
+    for k, v in attrs.items():
+        setattr(f, k, v)
+    return f
 
 
 def inj_lemmas(dt: smt.DatatypeSortRef) -> list[kd.kernel.Proof]:
