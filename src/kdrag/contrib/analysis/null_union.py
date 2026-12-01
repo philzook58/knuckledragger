@@ -41,7 +41,7 @@ F = real.F
 L, U = Consts("L U", Matrix)
 B, S = Consts("B S", real.RSeq)
 i, j, n, r = Ints("i j n row")
-p, eps, total = Reals("p eps total")
+p, eps = Reals("p eps")
 half = RealVal("1/2")
 
 
@@ -220,7 +220,7 @@ def is_measure_zero_iunion(l):
     lower, upper = diagonal_enum(left), diagonal_enum(right)
     lengths = interval_lengths(lower, upper)
     l.have(lengths == diagonal_enum(matrix), by=[_flattened_lengths(left, right)])
-    l.have(ForAll(n, lengths[n] >= 0))
+    nonnegative_lengths = l.have(ForAll(n, lengths[n] >= 0))
     with l:
         count = l.fix()
         l.auto(by=[diagonal_enum_nonneg(matrix, count)])
@@ -239,9 +239,12 @@ def is_measure_zero_iunion(l):
             row_bounds,
         )
         l.auto(by=[_budget_prefix_le(epsilon, count), rseq.finsum.defn(lengths, count)])
-    summable = l.have(
-        Exists(total, rseq.has_sum(lengths, total)),
-        by=[exists_has_sum_of_nonneg_of_bounded(lengths, epsilon / 2)],
+    summable = l.specialize(
+        exists_has_sum_of_nonneg_of_bounded,
+        lengths,
+        epsilon / 2,
+        nonnegative_lengths,
+        prefix_bound,
     )
     value, _ = l.obtain(summable)
 
