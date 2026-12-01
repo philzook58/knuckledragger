@@ -69,7 +69,12 @@ da, db, X, Y, B, eta, eps = Reals("da db X Y B eta eps")
 
 
 def eventually_from(l: ProofState, hp: BoolRef, hq: BoolRef) -> smt.ArithRef:
-    """Reduce an eventual goal to its pointwise consequence of two eventual facts."""
+    """Reduce an eventual goal to a pointwise goal.
+
+    Given an active goal `eventually(R)` and hypotheses `hp = eventually(P)`
+    and `hq = eventually(Q)`, return a fresh integer index `j`. The active
+    goal becomes `R[j]`, with `P[j]` and `Q[j]` in the context.
+    """
     goal = l.goal
     if not all(smt.is_app(term) and term.decl() == eventually for term in (goal, hp, hq)):
         raise ValueError("Expected an eventually goal and two eventually hypotheses")
