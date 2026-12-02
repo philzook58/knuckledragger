@@ -156,6 +156,99 @@ class SolverFailure(LemmaError):
         return super().__str__()
 
 
+_alpha_canon_memo: dict[tuple[int, str, int], tuple[Any, Any]] = {}
+
+
+def alpha_canon(e: smt.ExprRef, name: str = "x") -> smt.ExprRef:
+    """
+    Rename every binder in `e` to the same name.
+
+    Z3 quantifier bodies use de Bruijn indices, so binder names carry no meaning,
+    but Z3's hash consing still compares them. Alpha-equivalent formulas with
+    different binder names become different terms, and Z3 must reason its way
+    to their equivalence instead of seeing one term. That can turn propositional
+    steps into timeouts. Canonicalizing names at the solver boundary makes
+    alpha-equivalent formulas the same Z3 term.
+
+    The result is alpha-equivalent to `e`. Shadowed names make its z3py
+    printing confusing, so use it only for terms sent to the solver.
+
+    >>> x, y = smt.Ints("x y")
+    >>> t1, t2 = smt.ForAll([x], x > 0), smt.ForAll([y], y > 0)
+    >>> t1.eq(t2)
+    False
+    >>> alpha_canon(t1).eq(alpha_canon(t2))
+    True
+    >>> alpha_canon(smt.Lambda([x], smt.Lambda([y], x + y))).sexpr()
+    '(lambda ((x Int)) (lambda ((x!1 Int)) (+ x x!1)))'
+    """
+    import z3
+
+    ctx = e.ctx
+    c = ctx.ref()
+    sym = z3.Z3_mk_string_symbol(c, name)
+    empty = z3.Z3_mk_string_symbol(c, "")
+    if len(_alpha_canon_memo) > 1_000_000:
+        _alpha_canon_memo.clear()
+    memo = _alpha_canon_memo
+    ctx_id = id(ctx)
+
+    # Walk raw ASTs; z3py's children() wrappers dominate the cost otherwise.
+    def go(a):
+        k = (ctx_id, name, z3.Z3_get_ast_id(c, a))
+        hit = memo.get(k)
+        if hit is not None:
+            return hit[1].ast
+        kind = z3.Z3_get_ast_kind(c, a)
+        r = a
+        if kind == z3.Z3_QUANTIFIER_AST:
+            body = go(z3.Z3_get_quantifier_body(c, a))
+            n = z3.Z3_get_quantifier_num_bound(c, a)
+            sorts = (z3.Sort * n)(
+                *[z3.Z3_get_quantifier_bound_sort(c, a, i) for i in range(n)]
+            )
+            names = (z3.Symbol * n)(*([sym] * n))
+            if z3.Z3_is_lambda(c, a):
+                r = z3.Z3_mk_lambda(c, n, sorts, names, body)
+            else:
+                # Patterns are kept as is.
+                npat = z3.Z3_get_quantifier_num_patterns(c, a)
+                nno = z3.Z3_get_quantifier_num_no_patterns(c, a)
+                pats = (z3.Pattern * npat)(
+                    *[z3.Z3_get_quantifier_pattern_ast(c, a, i) for i in range(npat)]
+                )
+                nos = (z3.Ast * nno)(
+                    *[z3.Z3_get_quantifier_no_pattern_ast(c, a, i) for i in range(nno)]
+                )
+                r = z3.Z3_mk_quantifier_ex(
+                    c,
+                    z3.Z3_is_quantifier_forall(c, a),
+                    z3.Z3_get_quantifier_weight(c, a),
+                    empty,
+                    empty,
+                    npat,
+                    pats,
+                    nno,
+                    nos,
+                    n,
+                    sorts,
+                    names,
+                    body,
+                )
+        elif kind == z3.Z3_APP_AST:
+            n = z3.Z3_get_app_num_args(c, a)
+            if n > 0:
+                old = [z3.Z3_get_app_arg(c, a, i) for i in range(n)]
+                args = [go(x) for x in old]
+                if any(x.value != y.value for x, y in zip(args, old)):
+                    r = z3.Z3_update_term(c, a, n, (z3.Ast * n)(*args))
+        # AstRef holds a reference count, keeping both ids valid.
+        memo[k] = (z3.AstRef(a, ctx), z3.AstRef(r, ctx))
+        return r
+
+    return z3.z3._to_expr_ref(go(e.as_ast()), ctx)
+
+
 def prove(
     thm: smt.BoolRef,
     by: Proof | Iterable[Proof] = [],
@@ -213,6 +306,21 @@ def prove(
         s.set("timeout", timeout)
         if sys.platform == "emscripten" and isinstance(s, smt.Z3Solver):
             s.set("rlimit", timeout * 10_000)  # timeout isn't reliable in Pyodide
+        canon = config.alpha_canon and isinstance(s, smt.Z3Solver)
+        added: list[smt.BoolRef] = []
+
+        def add(f: smt.BoolRef):
+            added.append(f)
+            s.add(alpha_canon(f) if canon else f)
+
+        def sexpr() -> str:
+            # Print the original binder names; canonical ones shadow each other.
+            if not canon:
+                return s.sexpr()
+            s1 = smt.Z3Solver()
+            s1.add(added)
+            return s1.sexpr()
+
         for p in by:
             if not isinstance(p, Proof):
                 raise LemmaError("In by reasons:", p, "is not a Proof object")
@@ -225,10 +333,10 @@ def prove(
                     "but expected",
                     fvs,
                 )
-            s.add(p.thm)
-        s.add(smt.Not(thm))
+            add(p.thm)
+        add(smt.Not(thm))
         if dump:
-            print(s.sexpr())
+            print(sexpr())
         start = time.perf_counter()
         res = s.check()
         config.perf_event("solver.check", thm, time.perf_counter() - start)
@@ -240,7 +348,7 @@ def prove(
                 with tempfile.NamedTemporaryFile(
                     delete=False, mode="w", suffix=".smt2"
                 ) as smtfile:
-                    smtfile.write(s.sexpr())
+                    smtfile.write(sexpr())
             raise SolverFailure("prove", thm, res, smtfile.name)
         else:
             reason: list[object] = ["prove"]
