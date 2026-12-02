@@ -80,6 +80,48 @@ def test_arguments_of_different_sorts():
     )
 
 
+# Soundness only needs positivity: the least fixed point of a monotone body always
+# exists (Knaster–Tarski), with no well-foundedness condition on the recursion.
+
+
+def test_missing_guard_is_still_nat():
+    # no x >= 0 guard needed: a negative x would need an ever more negative start
+    nat = Function("test_nat", IntSort(), BoolSort())
+    nat, induct = kd.define_indrel("test_nat", [x], Or(x == 0, nat(x - 1)))
+    kd.prove(ForAll([x], nat(x), x >= 0), by=[instantiate(induct, Lambda([x], x >= 0))])
+    kd.prove(nat(2), by=[nat.defn(2), nat.defn(1), nat.defn(0)])
+
+
+def test_no_base_case_is_empty():
+    # nat(x) == nat(x - 1) also holds of everything; the least fixed point is empty
+    nat = Function("test_nobase", IntSort(), BoolSort())
+    nat, induct = kd.define_indrel("test_nobase", [x], nat(x - 1))
+    kd.prove(
+        ForAll([x], Not(nat(x))), by=[instantiate(induct, Lambda([x], BoolVal(False)))]
+    )
+
+
+def test_accessibility_on_int_is_empty():
+    # an infinitary premise: x is accessible if everything below it is.
+    # < on Int has infinite descending chains, so nothing is accessible.
+    acc = Function("test_acc", IntSort(), BoolSort())
+    acc, induct = kd.define_indrel("test_acc", [x], ForAll([y], y < x, acc(y)))
+    kd.prove(
+        ForAll([x], Not(acc(x))), by=[instantiate(induct, Lambda([x], BoolVal(False)))]
+    )
+
+
+@pytest.mark.xfail(
+    strict=True, reason="#154: definitions may mention undefined symbols"
+)
+def test_negation_hidden_in_earlier_definition():
+    ev = Function("test_hidden", IntSort(), BoolSort())
+    kd.define("test_not_hidden", [x], Not(ev(x)))
+    not_ev = Function("test_not_hidden", IntSort(), BoolSort())
+    with pytest.raises(ValueError):
+        kd.define_indrel("test_hidden", [x], not_ev(x))
+
+
 def test_positive():
     f = Function("test_pos", IntSort(), BoolSort())
     assert kd.kernel.positive(f, Implies(x > 0, And(f(x), ForAll([m], f(m)))))
@@ -90,6 +132,7 @@ def test_positive():
         Eq(f(x), BoolVal(True)),
         If(f(0), f(x), x > 0),
         If(x > 0, Not(f(x)), f(x)),
+        If(f(x), BoolVal(False), BoolVal(True)),  # the liar, through If
         f(If(f(0), x, 0)),
         Lambda([m], f(m))[x],
     ]:
