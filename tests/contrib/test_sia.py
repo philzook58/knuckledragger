@@ -1,8 +1,7 @@
 import pytest
 
 import kdrag.smt as smt
-import kdrag as kd
-from kdrag.contrib.sia import iaxiom, iforall, instan, iprove, isubst, modus
+from kdrag.contrib.sia import iaxiom, iforall, instan, iprove, isubst, iweaken, modus
 
 R = smt.DeclareSort("R")
 AR = smt.ArraySort(R, R)
@@ -124,23 +123,27 @@ def test_instan_modus():
 
 
 def test_schema_vars():
-    y = kd.FreshVar("y", R)
-    # axioms may not mention schema variables
-    with pytest.raises(ValueError, match="schema variables"):
-        iaxiom(pa(y))
     ax = iaxiom(smt.ForAll([x], pa(h(x))))
-    py = instan(ax, y)
+    # y is not mentioned by ax, so it can be made schematic, then instantiated
+    py = instan(iweaken(ax, y), y)
     assert py.fvs == frozenset({y})
-    # generalize, and instantiate, the schema variable
-    assert iforall(py, y).fvs == frozenset()
+    assert iforall(py, y).thm.eq(smt.ForAll([y], pa(h(y))))
     pc = isubst(py, (y, c))
     assert pc.thm.eq(pa(h(c))) and pc.fvs == frozenset()
-    # an ordinary constant is not a schema variable
+    # without weakening, y is rigid and cannot be generalized
     with pytest.raises(ValueError, match="not a schema variable"):
-        iforall(instan(ax, c), c)
-    # weakening is automatic: modus unions the contexts
-    z_ = kd.FreshVar("z", R)
-    imp = iprove(smt.Implies(pa(h(y)), pa(h(y))))
+        iforall(instan(ax, y), y)
+    # a symbol pinned by an axiom cannot be made schematic
+    with pytest.raises(ValueError, match="rigidly"):
+        iweaken(iaxiom(pa(c)), c)
+    # rules weaken automatically, but not over a rigid occurrence
+    imp = iprove(smt.Implies(pa(h(y)), pa(h(y))), fvs=[y])
     assert modus(imp, py).fvs == frozenset({y})
-    keep_z = iprove(smt.Implies(pa(h(y)), smt.Implies(pa(z_), pa(z_))))
-    assert modus(keep_z, py).fvs == frozenset({y, z_})
+    with pytest.raises(ValueError, match="rigidly"):
+        modus(imp, instan(ax, y))
+    # a Bool variable cannot be substituted into a term position
+    pb = smt.Bool("pb")
+    gb = smt.Function("gb", smt.BoolSort(), R)
+    taut = iprove(smt.Implies(pb, pb), fvs=[pb])
+    with pytest.raises(ValueError, match="sort not allowed"):
+        isubst(taut, (pb, gb(pa(c)) == c))

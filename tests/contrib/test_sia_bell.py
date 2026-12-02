@@ -68,11 +68,12 @@ def test_bell_order_lemmas():
 
 def imp_trans(ab, bc):
     """From A → B and B → C conclude A → C, via a propositional schema."""
-    h, p, q = [kd.FreshVar(n, smt.BoolSort()) for n in "hpq"]
+    h, p, q = smt.Bools("h p q")
     schema = iprove(
         smt.Implies(
             smt.Implies(h, p), smt.Implies(smt.Implies(p, q), smt.Implies(h, q))
-        )
+        ),
+        fvs=[h, p, q],
     )
     a, b, c = ab.thm.arg(0), ab.thm.arg(1), bc.thm.arg(1)
     return modus(modus(isubst(schema, (h, a), (p, b), (q, c)), ab), bc)

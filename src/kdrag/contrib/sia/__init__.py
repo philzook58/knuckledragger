@@ -24,7 +24,6 @@ from typing import Any
 import z3
 
 import kdrag.smt as smt
-from kdrag.kernel import free_vars, is_fresh_var
 
 # Nadathur's Theorems 5, 6 and 8, as forbidden (connective, polarity) pairs.
 # Polarity True is the goal side (right rule); False is the hypothesis side (left rule).
@@ -109,9 +108,10 @@ def intros(
     Returns the remaining sequents.
     """
     if isinstance(thm, smt.QuantifierRef) and thm.is_forall():
+        # Only used to inspect shapes; z3 gets the original formula. So constants
+        # named after the binders are fine even if those names are taken.
         vs = [
-            smt.FreshConst(thm.var_sort(i), prefix=thm.var_name(i))
-            for i in range(thm.num_vars())
+            smt.Const(thm.var_name(i), thm.var_sort(i)) for i in range(thm.num_vars())
         ]
         return intros(smt.substitute_body(thm, *vs), hyps)  # type: ignore
     if smt.is_implies(thm):
@@ -147,16 +147,33 @@ def classify(thm: smt.BoolRef, hyps: list[smt.BoolRef]) -> list[tuple[int, bool]
     return [classify1(g, hs) for hs, g in intros(thm, hyps)]
 
 
+def consts(t: smt.ExprRef) -> set[smt.ExprRef]:
+    """The uninterpreted constants (0-ary symbols) occurring in `t`."""
+    out, todo, seen = set(), [t], set()
+    while todo:
+        t = todo.pop()
+        if t.get_id() in seen:
+            continue
+        seen.add(t.get_id())
+        if isinstance(t, smt.QuantifierRef):
+            todo.append(t.body())
+        elif smt.is_app(t):
+            if t.num_args() == 0 and smt.is_uninterp(t):
+                out.add(t)
+            todo.extend(t.children())
+    return out
+
+
 @dataclass(frozen=True)
 class IProof:
     """
-    `thm` holds intuitionistically for every value of the schema variables `fvs`
-    (made with `kd.FreshVar`). Deliberately not a `kd.Proof`: SIA's axioms are
-    classically inconsistent and must never reach the classical kernel.
+    `thm` holds intuitionistically however the symbols in `fvs` are reassigned. Other
+    constants in `thm` are rigid: they mean one fixed thing, perhaps pinned by axioms.
+    Deliberately not a `kd.Proof`: SIA's axioms are classically inconsistent and must
+    never reach the classical kernel.
 
-    Invariant: schema variables never occur in axioms, and every schema variable
-    occurring in `thm` is in `fvs`. So a schema variable is genuinely arbitrary, and
-    generalizing over it (`iforall`) or instantiating it (`isubst`) is sound.
+    No global freshness is needed. Axioms have empty `fvs`, and the only way to make a
+    symbol schematic is weakening, which requires that it not occur in the theorem.
     """
 
     fvs: frozenset[smt.ExprRef]
@@ -167,27 +184,57 @@ class IProof:
         return "|=ᵢ " + repr(self.thm)
 
 
-def _iproof(thm: smt.BoolRef, reason: list[Any], premises: list[IProof]) -> IProof:
+def _combine(
+    thm: smt.BoolRef,
+    reason: list[Any],
+    premises: list[IProof],
+    extra: tuple[smt.ExprRef, ...] = (),
+) -> IProof:
     """
-    Conclude `thm` from `premises`, taking the union of their schema variables
-    (automatic weakening). Adding a variable to a premise's context is sound because,
-    by the invariant, it does not occur in that premise's theorem unless already there.
+    Conclude `thm` from `premises` in the union of their contexts plus `extra`. Each
+    premise is weakened to that context, which is sound only for variables that do not
+    occur in its theorem, i.e. that are not rigid there.
     """
-    fvs = frozenset(free_vars(thm)).union(*(p.fvs for p in premises))
+    for x in extra:
+        if not (smt.is_const(x) and smt.is_uninterp(x)):
+            raise ValueError("schema variables must be uninterpreted constants", x)
+    fvs = frozenset(extra).union(*(p.fvs for p in premises))
+    for p in premises:
+        rigid = (fvs - p.fvs) & consts(p.thm)
+        if rigid:
+            raise ValueError(
+                "schema variable occurs rigidly in a premise", list(rigid), p
+            )
     return IProof(fvs, thm, reason)
 
 
 def iaxiom(thm: smt.BoolRef) -> IProof:
-    """Assert an intuitionistic axiom. Axioms may not mention schema variables."""
-    if free_vars(thm):
-        raise ValueError("iaxiom: axioms must not mention schema variables", thm)
+    """Assert an intuitionistic axiom. Its constants are rigid."""
     return IProof(frozenset(), thm, ["axiom"])
 
 
-def iprove(thm: smt.BoolRef, by: list[IProof] = [], timeout=1000) -> IProof:
+def iweaken(pf: IProof, *xs: smt.ExprRef) -> IProof:
+    """
+    Make `xs` schema variables of `pf`. Allowed only if they do not occur in `pf.thm`.
+
+    >>> R = smt.DeclareSort("R")
+    >>> p = smt.Function("p", R, smt.BoolSort())
+    >>> x, y = smt.Consts("x y", R)
+    >>> iweaken(iaxiom(smt.ForAll([x], p(x))), y).fvs
+    frozenset({y})
+    """
+    return _combine(pf.thm, ["weaken", pf, *xs], [pf], xs)
+
+
+def iprove(
+    thm: smt.BoolRef,
+    by: list[IProof] = [],
+    fvs: list[smt.ExprRef] = [],
+    timeout=1000,
+) -> IProof:
     """
     Prove `thm` from `by` with z3, if the sequent is in one of Nadathur's classes.
-    Schema variables are constants to z3.
+    `fvs` adds schema variables; they may not occur rigidly in any premise.
 
     >>> R = smt.DeclareSort("R")
     >>> lt = smt.Function("lt", R, R, smt.BoolSort())
@@ -209,7 +256,7 @@ def iprove(thm: smt.BoolRef, by: list[IProof] = [], timeout=1000) -> IProof:
     res = s.check()
     if res != smt.unsat:
         raise ValueError("iprove: z3 failed", thm, res)
-    return _iproof(thm, ["nadathur", [n for n, _ in ns], *by], by)
+    return _combine(thm, ["nadathur", [n for n, _ in ns], *by], by, tuple(fvs))
 
 
 def instan(pf: IProof, *ts: smt.ExprRef) -> IProof:
@@ -227,7 +274,7 @@ def instan(pf: IProof, *ts: smt.ExprRef) -> IProof:
     for t in ts:
         check_term(t, set())
     thm = smt.substitute_body(pf.thm, *ts)
-    return _iproof(thm, ["instan", pf, *ts], [pf])  # type: ignore
+    return _combine(thm, ["instan", pf, *ts], [pf])  # type: ignore
 
 
 def modus(ab: IProof, a: IProof) -> IProof:
@@ -240,11 +287,11 @@ def modus(ab: IProof, a: IProof) -> IProof:
     """
     if not (smt.is_implies(ab.thm) and ab.thm.arg(0).eq(a.thm)):
         raise ValueError("modus: not an implication from", a.thm, ab.thm)
-    return _iproof(ab.thm.arg(1), ["modus", ab, a], [ab, a])
+    return _combine(ab.thm.arg(1), ["modus", ab, a], [ab, a])
 
 
 def _check_schema_var(pf: IProof, x: smt.ExprRef, rule: str):
-    if not (is_fresh_var(x) and x in pf.fvs):
+    if x not in pf.fvs:
         raise ValueError(f"{rule}: not a schema variable of the proof", x, pf)
 
 
@@ -252,13 +299,11 @@ def iforall(pf: IProof, *xs: smt.ExprRef) -> IProof:
     """
     ∀-introduction: generalize over schema variables.
 
-    >>> from kdrag import FreshVar
     >>> R = smt.DeclareSort("R")
     >>> p = smt.Function("p", R, smt.BoolSort())
-    >>> x = smt.Const("x", R)
-    >>> y = FreshVar("y", R)
-    >>> iforall(instan(iaxiom(smt.ForAll([x], p(x))), y), y)
-    |=ᵢ ForAll(y!..., p(y!...))
+    >>> x, y = smt.Consts("x y", R)
+    >>> iforall(instan(iweaken(iaxiom(smt.ForAll([x], p(x))), y), y), y)
+    |=ᵢ ForAll(y, p(y))
     """
     for x in xs:
         _check_schema_var(pf, x, "iforall")
@@ -272,9 +317,8 @@ def isubst(pf: IProof, *pairs: tuple[smt.ExprRef, smt.ExprRef]) -> IProof:
     only ever occurs as an atom, so it may be replaced by any formula. That makes a
     propositional schema proved once by `iprove` reusable.
 
-    >>> from kdrag import FreshVar
-    >>> h, p, q = [FreshVar(n, smt.BoolSort()) for n in "hpq"]
-    >>> trans = iprove(smt.Implies(smt.Implies(h, p), smt.Implies(smt.Implies(p, q), smt.Implies(h, q))))
+    >>> h, p, q = smt.Bools("h p q")
+    >>> trans = iprove(smt.Implies(smt.Implies(h, p), smt.Implies(smt.Implies(p, q), smt.Implies(h, q))), fvs=[h, p, q])
     >>> a, b, c = smt.Bools("a b c")
     >>> isubst(trans, (h, a), (p, b), (q, c))
     |=ᵢ Implies(Implies(a, b), Implies(Implies(b, c), Implies(a, c)))
@@ -283,8 +327,9 @@ def isubst(pf: IProof, *pairs: tuple[smt.ExprRef, smt.ExprRef]) -> IProof:
         _check_schema_var(pf, x, "isubst")
         if not x.sort() == t.sort():
             raise ValueError("isubst: sort mismatch", x, t)
-        if t.sort() != smt.BoolSort():
+        if isinstance(t, smt.BoolRef):
+            occurrences(t, True, set())  # keeps Bool variables out of term positions
+        else:
             check_term(t, set())
     thm = smt.substitute(pf.thm, *pairs)
-    rest = IProof(pf.fvs - {x for x, _ in pairs}, pf.thm, pf.reason)
-    return _iproof(thm, ["isubst", pf, *pairs], [rest])
+    return IProof(pf.fvs - {x for x, _ in pairs}, thm, ["isubst", pf, *pairs])
