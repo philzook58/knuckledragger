@@ -3,7 +3,10 @@ import pytest
 import kdrag as kd
 from kdrag.smt import (
     And,
+    Bools,
     BoolSort,
+    BoolVal,
+    Eq,
     Exists,
     ForAll,
     Function,
@@ -57,6 +60,26 @@ def test_le_argument_order():
     kd.prove(ForAll([n, m, k], le(n, m), le(m, k), le(n, k)), by=[ind, le_n, le_S])
 
 
+def test_arguments_of_different_sorts():
+    # parity(n, b): b says whether n is even. A swapped argument order in the
+    # induction schema would be ill-sorted rather than subtly wrong.
+    b, c = Bools("b c")
+    parity = Function("test_parity", IntSort(), BoolSort(), BoolSort())
+    parity, induct = kd.define_indrel(
+        "test_parity",
+        [n, b],
+        Or(And(n == 0, b), Exists([m, c], And(n == m + 1, b == Not(c), parity(m, c)))),
+    )
+    kd.prove(
+        parity(2, True),
+        by=[parity.defn(2, True), parity.defn(1, False), parity.defn(0, True)],
+    )
+    kd.prove(
+        ForAll([n, b], parity(n, b), b == (n % 2 == 0)),
+        by=[instantiate(induct, Lambda([n, b], b == (n % 2 == 0)))],
+    )
+
+
 def test_positive():
     f = Function("test_pos", IntSort(), BoolSort())
     assert kd.kernel.positive(f, Implies(x > 0, And(f(x), ForAll([m], f(m)))))
@@ -64,7 +87,7 @@ def test_positive():
     for e in [
         Not(f(x)),
         Implies(f(0), f(x)),
-        f(x) == True,
+        Eq(f(x), BoolVal(True)),
         If(f(0), f(x), x > 0),
         If(x > 0, Not(f(x)), f(x)),
         f(If(f(0), x, 0)),
