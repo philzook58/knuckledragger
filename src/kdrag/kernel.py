@@ -823,8 +823,9 @@ def induct_inductive(x: smt.DatatypeRef, P: smt.QuantifierRef) -> Proof:
 
 def positive(f: smt.FuncDeclRef, e: smt.ExprRef) -> bool:
     """
-    Check that `f` occurs in `e` only through `And`, `Or`, `∀`, `∃` and the right side of `→`,
-    and never inside its own arguments. Then `e` is monotone in `f`.
+    Check that `f` occurs in `e` only through `And`, `Or`, `∀`, `∃`, the right side of `→`
+    and the branches of `If`, and never inside its own arguments or any other function.
+    Then `e` is monotone in `f`, provided no existing definition mentions `f`.
 
     >>> x = smt.Int("x")
     >>> f = smt.Function("f", smt.IntSort(), smt.BoolSort())
@@ -841,6 +842,9 @@ def positive(f: smt.FuncDeclRef, e: smt.ExprRef) -> bool:
         return all(positive(f, c) for c in e.children())
     if smt.is_implies(e):
         return not decl_occurs(f, e.arg(0)) and positive(f, e.arg(1))
+    if smt.is_if(e):
+        c, a, b = e.children()
+        return not decl_occurs(f, c) and positive(f, a) and positive(f, b)
     if isinstance(e, smt.QuantifierRef) and not e.is_lambda():
         return positive(f, e.body())
     return False
@@ -877,6 +881,10 @@ def define_indrel(
     f = smt.Function(name, *[x.sort() for x in xs], smt.BoolSort())
     if f in defns or f in _indrels:
         raise ValueError(f"{f} is already defined")
+    # A definition mentioning f could hide a negative occurrence, e.g. g(x) := Not(f(x)).
+    for g, d in defns.items():
+        if decl_occurs(f, d.ax.thm):
+            raise ValueError(f"{f} is already used in the definition of {g}")
     if not positive(f, body):
         raise ValueError(f"{f} must occur only positively", body)
     _indrels.add(f)

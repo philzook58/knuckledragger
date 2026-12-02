@@ -60,11 +60,13 @@ def test_le_argument_order():
 def test_positive():
     f = Function("test_pos", IntSort(), BoolSort())
     assert kd.kernel.positive(f, Implies(x > 0, And(f(x), ForAll([m], f(m)))))
+    assert kd.kernel.positive(f, If(x == 0, x > 0, f(x - 1)))
     for e in [
         Not(f(x)),
         Implies(f(0), f(x)),
         f(x) == True,
         If(f(0), f(x), x > 0),
+        If(x > 0, Not(f(x)), f(x)),
         f(If(f(0), x, 0)),
         Lambda([m], f(m))[x],
     ]:
@@ -80,6 +82,11 @@ def test_define_indrel_errors():
     kd.define_indrel("test_bad", [x], x == 0)
     with pytest.raises(ValueError, match="already defined"):
         kd.define_indrel("test_bad", [x], x == 1)
+    # a definition that already mentions the relation could hide a negation
+    g = Function("test_hidden", IntSort(), BoolSort())
+    kd.define("test_not_hidden", [x], Not(g(x)))
+    with pytest.raises(ValueError, match="already used in the definition"):
+        kd.define_indrel("test_hidden", [x], x == 0)
     kd.define("test_bad_def", [x], x > 0)
     with pytest.raises(ValueError, match="already defined"):
         kd.define_indrel("test_bad_def", [x], x == 1)
