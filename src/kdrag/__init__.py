@@ -77,9 +77,6 @@ Struct = datatype.Struct
 NewType = datatype.NewType
 
 
-InductiveRel = datatype.InductiveRel
-
-
 Enum = datatype.Enum
 
 

@@ -145,7 +145,6 @@ List = List.create()
 - `kd.Struct(name, *fields)` - Product types
 - `kd.NewType(name, basesort, pred)` - Refinement types
 - `kd.Enum(name, *constructors)` - Simple enums
-- `kd.InductiveRel(name, *params)` - Inductively defined relations
 - `kd.inductive(f, rule_name=rule, ...)` - Inductive relation from Lean-style rules, e.g. `ss=ForAll([n], ev(n), ev(n + 2))`. Declare `f` with `smt.Function` first. Returns a `kd.IndRel` that applies like `f`, with the rules as `ev.<rule_name>`, inversion `ev.cases`, rule induction `ev.induct(Lambda(args, P))`, and the declaration `ev.decl`. `kd.linductive` parses a microlean datatype string.
 
 ### Quantifier Helpers
