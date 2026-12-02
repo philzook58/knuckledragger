@@ -117,6 +117,8 @@ def intros(
         return intros(thm.arg(1), hyps + [thm.arg(0)])
     if smt.is_not(thm):
         return intros(smt.BoolVal(False), hyps + [thm.arg(0)])
+    if smt.is_distinct(thm) and thm.num_args() == 2:
+        return intros(smt.BoolVal(False), hyps + [thm.arg(0) == thm.arg(1)])
     if smt.is_and(thm):
         return [seq for c in thm.children() for seq in intros(c, hyps)]
     return [(hyps, thm)]
