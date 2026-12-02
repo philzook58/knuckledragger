@@ -767,7 +767,7 @@ def sanity_check_consistency(thms: list[smt.ExprRef | kd.kernel.Proof], timeout=
     sat
     """
     s = smt.Solver()
-    s.set("timeout", timeout)
+    smt.set_timeout(s, timeout)
     for thm in thms:
         if isinstance(thm, kd.kernel.Proof):
             s.add(thm.thm)
@@ -839,7 +839,7 @@ def prune(
     [p, q]
     """
     s = smt.Solver()
-    s.set("timeout", timeout)
+    smt.set_timeout(s, timeout)
     for n, p in enumerate(by):
         if isinstance(p, smt.ExprRef):
             s.assert_and_track(p, "KNUCKLEBY_{}".format(n))

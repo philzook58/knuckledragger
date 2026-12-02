@@ -258,7 +258,7 @@ def smt_generic_val(
     """
     x, y = smt.Consts("x y", sort)
     s = smt.Solver()
-    s.set("timeout", timeout)
+    smt.set_timeout(s, timeout)
     # s.set("random_seed", draw(st.integers())) # Did not seem to work.
     # According to Z3 docs, Solver is deterministic.
     s.add(x == y)
@@ -297,7 +297,7 @@ def quickcheck(thm: smt.QuantifierRef, deadline=100, **hyp_settings):
         hypothesis.note(("Simplifies to: ", t1))
         if not smt.is_true(t1):
             s = smt.Solver()
-            s.set("timeout", 100)
+            smt.set_timeout(s, 100)
             s.add(smt.Not(t1))
             res = s.check()
             if res == smt.sat:

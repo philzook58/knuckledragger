@@ -186,7 +186,7 @@ def esimp(vs: list[smt.ExprRef], goal: smt.BoolRef, max_iters=7, timeout=50):
         assert isinstance(goal1, smt.BoolRef)  # type checker
         goal = goal1
         s = smt.Solver()
-        s.set("timeout", timeout)
+        smt.set_timeout(s, timeout)
         s.add(goal)
         res = s.check()
         if res == smt.unsat:
@@ -197,7 +197,7 @@ def esimp(vs: list[smt.ExprRef], goal: smt.BoolRef, max_iters=7, timeout=50):
             subst = {v: m.eval(v) for v in vs}
             sgoal = smt.substitute(goal, *subst.items())
             s = smt.Solver()
-            s.set("timeout", timeout)
+            smt.set_timeout(s, timeout)
             s.add(smt.Not(sgoal))
             res = s.check()
             if res == smt.unsat:

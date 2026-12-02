@@ -6,6 +6,7 @@ This is controlled by setting the environment variable KNUCKLE_SOLVER to "cvc5" 
 """
 
 import os
+import sys
 from . import config
 from typing import TypeAlias, Optional, Sequence, TypeGuard
 
@@ -175,6 +176,28 @@ else:
     )
 
 config.solver = Solver
+
+
+def set_timeout(s, timeout: int) -> None:
+    """
+    Set a solver timeout in milliseconds.
+    For z3, also set an rlimit backstop of ``config.rlimit_per_ms`` units per ms,
+    because z3 can occasionally lose a timeout and run unbounded (knuckledragger#159).
+
+    >>> s = Solver()
+    >>> set_timeout(s, 100)
+    >>> s.add(BoolVal(True))
+    >>> s.check()
+    sat
+    """
+    import z3
+
+    s.set("timeout", timeout)
+    if isinstance(s, z3.Solver):
+        per_ms = 10_000 if sys.platform == "emscripten" else config.rlimit_per_ms
+        if per_ms:
+            # z3 reads rlimit as an unsigned 32-bit int and silently wraps larger values
+            s.set("rlimit", min(timeout * per_ms, 2**32 - 1))
 
 RawEq = ExprRef.__eq__
 
