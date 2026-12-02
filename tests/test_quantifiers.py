@@ -34,17 +34,19 @@ def test_variable_assumptions_precede_explicit_premises():
     assert smt.ForAll([x, y], x <= y, x + y >= 0).eq(expected)
 
 
-def test_registered_wf_is_inserted_by_quantifiers():
+def test_assumes_is_inserted_by_quantifiers():
     from kdrag.theories.int import NatI
 
     x = smt.Const("curried_wf_x", NatI)
-    assert x.assumes.eq(x.wf())
+    x.assumes = x.val >= 0
     premise, conclusion = x == NatI.mk(1), x == NatI.mk(2)
     expected = smt.RawForAll(
-        [x], smt.Implies(x.wf(), smt.Implies(premise, conclusion))
+        [x], smt.Implies(x.assumes, smt.Implies(premise, conclusion))
     )
     assert smt.ForAll([x], premise, conclusion).eq(expected)
-    assert smt.Exists([x], premise).eq(smt.RawExists([x], smt.And(x.wf(), premise)))
+    assert smt.Exists([x], premise).eq(
+        smt.RawExists([x], smt.And(x.assumes, premise))
+    )
 
 
 def test_existential_premises_still_conjoin():

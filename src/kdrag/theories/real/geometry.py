@@ -284,4 +284,4 @@ circle = define("circle", [c, p], Lambda([q], vec2.norm2(p - c) == vec2.norm2(q 
 is_circle = define("is_circle", [A], Exists([c, q], ForAll(p, circle(c, q)[p] == A[p])))
 # center, circp = kd.kernel.choose
 
-# convex = kd.define("convex", [A], smt.ForAll([p, q], A(p), A(q), A(vec.Vec2(smul(0.5, p + q)))))
+# convex = kd.define("convex", [A], ForAll([p, q], A(p), A(q), A(vec.Vec2(smul(0.5, p + q)))))

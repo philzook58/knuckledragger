@@ -70,8 +70,7 @@ class KnownBits_:
 
         kd.prove(KnownBits.mk(0, 0)[0], unfold=1)
 
-        self.wf = kd.notation.wf.define([x], (x.ones & x.unknowns) == 0)
-        # x, y, z predate the wf registration, so attach it for quantifiers
+        self.wf = kd.define(Tname + "wf", [x], (x.ones & x.unknowns) == 0)
         for v in (x, y, z):
             v.assumes = self.wf(v)
 

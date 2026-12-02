@@ -634,8 +634,6 @@ def generate(sort: smt.SortRef, pred=None) -> Generator[smt.ExprRef, None, None]
     s.add(x == y)  # trick to actually have x in model
     if pred is not None:
         s.add(pred(x))
-    if sort in kd.notation.wf.methods:
-        s.add(kd.notation.wf(x))
     while s.check() == smt.sat:
         m = s.model()
         yield m.eval(x)

@@ -178,8 +178,9 @@ def test_forall_curries_and_inserts_wf():
     )
     NatI = kd.theories.int.NatI
     x = smt.Const("x", NatI)
+    x.assumes = x.val >= 0
     assert smt.ForAll([x], x == NatI.mk(14)).eq(
-        smt.RawForAll([x], smt.Implies(x.wf(), x == NatI.mk(14)))
+        smt.RawForAll([x], smt.Implies(x.val >= 0, x == NatI.mk(14)))
     )
 
 
@@ -367,14 +368,11 @@ def test_eq():
     assert smt.Eq((x >= 14), x >= 13).arg(0).eq(x >= 14)
 
 
-def test_pred():
-    Even = kd.Struct(
-        "Even4899",
-        ("val", kd.Z),
-        ("div2", kd.Z),
-        pred=lambda x: 2 * x.div2 == x.val,
-    )
-    kd.prove(Even(0, 0).wf())
+def test_struct_assumes():
+    Even = kd.Struct("Even4899", ("val", kd.Z), ("div2", kd.Z))
+    x = smt.Const("x", Even)
+    x.assumes = 2 * x.div2 == x.val
+    kd.prove(smt.ForAll([x], x.val % 2 == 0))
 
 
 def test_induct():

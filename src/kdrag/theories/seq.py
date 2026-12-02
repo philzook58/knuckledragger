@@ -44,10 +44,10 @@ def induct(T: smt.SortRef, P) -> kd.kernel.Proof:
     return kd.axiom(
         smt.And(
             P(smt.Empty(sort)),
-            smt.ForAll([z], P(smt.Unit(z))),
-            smt.ForAll([x, y], P(x), P(y), P(smt.Concat(x, y))),
+            ForAll([z], P(smt.Unit(z))),
+            ForAll([x, y], P(x), P(y), P(smt.Concat(x, y))),
         )  # -------------------------------------------------
-        == smt.ForAll([x], P(x))
+        == ForAll([x], P(x))
     )
 """
 
@@ -83,21 +83,21 @@ def Seq(T: smt.SortRef) -> smt.SeqSortRef:
     empty = Empty(S)
     S.empty = empty
 
-    S.concat_empty = prove(smt.ForAll([x], empty + x == x))
-    S.empty_concat = prove(smt.ForAll([x], x + empty == x))
+    S.concat_empty = prove(ForAll([x], empty + x == x))
+    S.empty_concat = prove(ForAll([x], x + empty == x))
     S.concat_assoc = prove(
-        smt.ForAll(
+        ForAll(
             [x, y, z],
             (x + y) + z == x + (y + z),
         )
     )
 
-    S.length_empty = prove(smt.ForAll([x], Length(empty) == 0))
-    S.length_unit = prove(smt.ForAll([x], Length(smt.Unit(x)) == 1))
-    S.concat_length = prove(smt.ForAll([x, y], Length(x + y) == Length(x) + Length(y)))
-    S.length_zero_unique = prove(smt.ForAll([x], (Length(x) == 0) == (x == empty)))
+    S.length_empty = prove(ForAll([x], Length(empty) == 0))
+    S.length_unit = prove(ForAll([x], Length(smt.Unit(x)) == 1))
+    S.concat_length = prove(ForAll([x, y], Length(x + y) == Length(x) + Length(y)))
+    S.length_zero_unique = prove(ForAll([x], (Length(x) == 0) == (x == empty)))
     S.concat_head = prove(
-        smt.ForAll(
+        ForAll(
             [x],
             Length(x) > 0,
             smt.Unit(x[0]) + SubSeq(x, 1, Length(x) - 1) == x,
@@ -106,9 +106,9 @@ def Seq(T: smt.SortRef) -> smt.SeqSortRef:
 
     n, m = Ints("n m")
 
-    S.subseq_zero = prove(smt.ForAll([x, n], SubSeq(x, n, 0) == empty))
+    S.subseq_zero = prove(ForAll([x, n], SubSeq(x, n, 0) == empty))
     S.subseq_length = prove(
-        smt.ForAll(
+        ForAll(
             [x, n, m],
             m >= 0,
             n >= 0,
@@ -116,9 +116,9 @@ def Seq(T: smt.SortRef) -> smt.SeqSortRef:
             Length(SubSeq(x, n, m)) == m,
         )
     )
-    S.subseq_all = prove(smt.ForAll([x], SubSeq(x, 0, Length(x)) == x))
+    S.subseq_all = prove(ForAll([x], SubSeq(x, 0, Length(x)) == x))
     S.subseq_concat = prove(
-        smt.ForAll(
+        ForAll(
             [x, n],
             n >= 0,
             n <= Length(x),
@@ -127,25 +127,23 @@ def Seq(T: smt.SortRef) -> smt.SeqSortRef:
     )
 
     # S.head_length = kd.prove(
-    #    smt.ForAll(
+    #    ForAll(
     #        [x], smt.Length(x) != 0, x[0] + smt.SubSeq(x, 1, smt.Length(x) - 1) == x
     #    )
     # )
     S.contains_empty = prove(ForAll([x], Contains(x, empty)))
     S.contains_self = prove(ForAll([x], Contains(x, x)))
     S.contains_concat_left = prove(
-        smt.ForAll([x, y, z], Contains(x, z), Contains(x + y, z))
+        ForAll([x, y, z], Contains(x, z), Contains(x + y, z))
     )
     S.contains_concat_right = prove(
-        smt.ForAll([x, y, z], Contains(y, z), Contains(x + y, z))
+        ForAll([x, y, z], Contains(y, z), Contains(x + y, z))
     )
     S.contains_subseq = prove(ForAll([x], Contains(x, SubSeq(x, n, m))))
     # self.contains_unit = kd.kernel.prove(
-    #    smt.ForAll([x, y], smt.Contains(smt.Unit(x), y) == (smt.Unit(x) == y))
+    #    ForAll([x, y], smt.Contains(smt.Unit(x), y) == (smt.Unit(x) == y))
     # )
-    S.empty_contains = kd.kernel.prove(
-        smt.ForAll([x], Contains(empty, x), (x == empty))
-    )
+    S.empty_contains = kd.kernel.prove(ForAll([x], Contains(empty, x), (x == empty)))
 
     # InRe, Extract, IndexOf, LastIndexOf, prefixof, replace, suffixof
     # SeqMap, SeqMapI, SeqFoldLeft, SeqFoldLeftI

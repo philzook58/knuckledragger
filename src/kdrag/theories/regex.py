@@ -94,12 +94,12 @@ def ReSort(S: smt.SortRef) -> smt.ReSortRef:
     T.add_comm = prove(ForAll([x, y], x + y == y + x))
     T.add_assoc = prove(ForAll([x, y, z], (x + y) + z == x + (y + z)))
     # TODO: failing. Wrong or needs to be axiomatized?
-    # T.concat_assoc = kd.prove(smt.ForAll([x, y, z], (x * y) * z == x * (y * z)))
+    # T.concat_assoc = kd.prove(ForAll([x, y, z], (x * y) * z == x * (y * z)))
     T.add_zero = prove(ForAll([x], x + zero == x))
     T.add_zero_left = prove(ForAll([x], zero + x == x))
     T.add_idem = prove(ForAll([x], x + x == x))
     T.mul_zero = prove(ForAll([x], x * zero == zero))
-    # T.distrib = kd.prove(smt.ForAll([x, y, z], x * (y + z) == x * y + x * z))
+    # T.distrib = kd.prove(ForAll([x, y, z], x * (y + z) == x * y + x * z))
 
     T.concat_one = prove(ForAll([x], x * one == x))
 
@@ -118,14 +118,14 @@ def ReSort(S: smt.SortRef) -> smt.ReSortRef:
     T.le_refl = prove(ForAll([x], x <= x), by=[T.le.defn])
 
     # T.le_trans = kd.prove(
-    #    smt.ForAll([x, y, z], x <= y, y <= z, x <= z),
+    #    ForAll([x, y, z], x <= y, y <= z, x <= z),
     #    by=[T.le.defn],
     # )
 
     a = Const("a", S)
     T.to_set = define("to_set", [x], Lambda([a], x[a]))
 
-    # T.union_all_char = kd.prove(smt.ForAll([a], smt.AllChar(T) ==
+    # T.union_all_char = kd.prove(ForAll([a], smt.AllChar(T) ==
     # smt.
 
     return T

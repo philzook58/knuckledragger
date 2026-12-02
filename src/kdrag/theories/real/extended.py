@@ -6,7 +6,6 @@ from kdrag.smt import (
     Datatype,
     ForAll,
     Function,
-    Implies,
     Not,
     Or,
     RealSort,
@@ -95,4 +94,3 @@ EPosReal.declare("real", ("val", RealSort()))
 EPosReal.declare("inf")
 EPosReal = EPosReal.create()
 x_p = Const("x", EPosReal)
-kd.notation.wf.define([x_p], Implies(x_p.is_real, x_p.val >= 0))

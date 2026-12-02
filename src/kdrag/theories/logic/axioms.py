@@ -248,7 +248,7 @@ def consider(x: smt.ExprRef) -> kd.Proof:
     Axiom schema. We may give a fresh name to any constant. An "anonymous" form of define.
     Pointing out the interesting terms is sometimes the essence of a proof.
     """
-    # should be the same as skolem(smt.Exists([t], t == x))
+    # should be the same as skolem(Exists([t], t == x))
     return axiom(Eq(FreshConst(x.sort(), prefix="consider"), x))
 
 

@@ -13,7 +13,6 @@ cod = Function("cod", Arr, Ob)
 
 # not all arrow expressions are well formed.
 wf = Function("wf", Arr, BoolSort())
-kd.notation.wf.register(Arr, wf)
 
 comp = Function("comp", Arr, Arr, Arr)
 kd.notation.matmul.register(Arr, comp)

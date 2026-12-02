@@ -453,7 +453,7 @@ has_lim_at = define(
     ForAll(
         [eps],
         eps > RealVal(0),
-        smt.Exists(
+        Exists(
             [delta],
             delta > 0,
             ForAll(
@@ -477,7 +477,7 @@ cont_at = define(
     ForAll(
         [eps],
         eps > 0,
-        smt.Exists(
+        Exists(
             [delta],
             delta > 0,
             ForAll([y], abs(x - y) < delta, abs(f[x] - f[y]) < eps),

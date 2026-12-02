@@ -143,7 +143,7 @@ List = List.create()
 ```
 
 - `kd.Struct(name, *fields)` - Product types
-- `kd.NewType(name, basesort, pred)` - Refinement types
+- `kd.NewType(name, basesort)` - Wrapper sort for overloading
 - `kd.Enum(name, *constructors)` - Simple enums
 - `kd.InductiveRel(name, *params)` - Inductively defined relations
 
@@ -151,7 +151,7 @@ List = List.create()
 
 - `ForAll([x], h1, h2, body)` curries premises as `∀ x, h1 → h2 → body`. Use an explicit `And(h1, h2)` for a grouped premise.
 - `Exists([x], hyp, body)` → `Exists([x], And(hyp, body))`
-- Variables carrying `.assumes` (set by refinement sorts or a registered `kd.notation.wf`) get it inserted as the first premise/conjunct.
+- Variables carrying `.assumes` get it inserted as the first premise/conjunct. Set it explicitly (`x.assumes = x.val >= 0`) or create the constant with a set as its sort (`smt.Const("x", Lambda([n], n >= 0))`).
 - `kd.QImplies(hyp, conc)` → sugar for conditional implications
 
 ### Calc (Equational Reasoning)

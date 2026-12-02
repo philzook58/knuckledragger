@@ -16,11 +16,11 @@ class PreOrder(generic.TypeClass):
         x, y, z = Consts("x y z", T)
         assert kd.utils.alpha_eq(self.refl.thm, ForAll([x], x <= x))
         assert kd.utils.alpha_eq(
-            self.trans.thm, smt.ForAll([x, y, z], x <= y, y <= z, x <= z)
+            self.trans.thm, ForAll([x, y, z], x <= y, y <= z, x <= z)
         )
         assert kd.utils.alpha_eq(
             self.less_le_not_le.thm,
-            smt.ForAll([x, y], (x < y) == And(x <= y, Not(y <= x))),
+            ForAll([x, y], (x < y) == And(x <= y, Not(y <= x))),
         )
 
 
@@ -28,6 +28,6 @@ n, m, k = Ints("n m k")
 PreOrder.register(
     IntSort(),
     refl=prove(ForAll([n], n <= n)),
-    trans=prove(smt.ForAll([n, m, k], n <= m, m <= k, n <= k)),
-    less_le_not_le=prove(smt.ForAll([n, m], (n < m) == And(n <= m, Not(m <= n)))),
+    trans=prove(ForAll([n, m, k], n <= m, m <= k, n <= k)),
+    less_le_not_le=prove(ForAll([n, m], (n < m) == And(n <= m, Not(m <= n)))),
 )

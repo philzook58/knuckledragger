@@ -4,11 +4,6 @@ SortDispatch system for z3 sort based dispatch akin to `functools.singledispatch
 The `SortDispatch` system enables z3 sort based dispatch akin to ` functools.singledispatch`.
 This is the mechanism for operator overloading in knuckledragger.
 
-A special overloadable operation is the "well-formed" predicate `wf`.
-Registering `wf` for a sort also registers it with `smt.register_well_formed`, so constants of that sort
-created afterwards carry it in `.assumes`, and `ForAll` and `Exists` insert it automatically.
-In this way, we can achieve an effect similar to refinement types.
-
 Importing this module will add some syntactic sugar to smt.
 
 - Expr overload by single dispatch
@@ -413,16 +408,6 @@ ne = SortDispatch(name="ne", default=smt.NEq)
 """Sort based dispatch for `!=` syntax"""
 smt.ExprRef.__ne__ = lambda x, y: ne(x, y)  # type: ignore[ty:invalid-assignment]
 
-
-class _WellFormed(SortDispatch):
-    def register(self, sort, func):
-        super().register(sort, func)
-        smt.register_well_formed(sort, func)
-
-
-wf = _WellFormed(name="wf")
-"""`wf` is a special predicate for well-formedness. Registering it sets `.assumes` on new constants of the sort, which `ForAll` and `Exists` insert."""
-smt.ExprRef.wf = lambda x: wf(x)
 
 measure = SortDispatch(name="measure")
 """`measure is an Int value associated with an ExprRef for use in defining well-founded recursion."""

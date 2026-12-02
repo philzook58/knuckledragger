@@ -63,7 +63,7 @@ x, y = Reals("x y")
 m, m1, m2 = Consts("m m1 m2", RMSort)
 # Actually, let's just complete it to the identity function and use kd.define?
 round_def = axiom(
-    smt.ForAll(
+    ForAll(
         [m, x],
         NoOverflow(m, x, F32),
         round(m, x) == fpToReal(fpRealToFP(m, x, F32)),
@@ -75,10 +75,8 @@ pow2sb = IntVal(16777216)
 max_int = IntVal(0xFFFF_FF00_0000_0000_0000_0000_0000_0000)
 max_real = RealVal(2 - 2**-23) * 2**127  # smt.RealVal(0xFFFFFE * 2**121)
 z = Const("z", F32)
-max_real_thm = prove(
-    smt.ForAll([z], IsFinite(z), z <= fpRealToFP(RNE(), max_real, F32))
-)
-minfloat = prove(smt.ForAll([z], IsFinite(z), z >= fpRealToFP(RNE(), -max_real, F32)))
+max_real_thm = prove(ForAll([z], IsFinite(z), z <= fpRealToFP(RNE(), max_real, F32)))
+minfloat = prove(ForAll([z], IsFinite(z), z >= fpRealToFP(RNE(), -max_real, F32)))
 
 special_cases = prove(
     ForAll(
@@ -107,20 +105,18 @@ def no_overflow(m, x):
 
 
 bounded_real_no_overflow = prove(
-    # smt.ForAll( # quantifier form doesn't pass?
+    # ForAll( # quantifier form doesn't pass?
     #    [m, x],
     Implies(in_range(x), NoOverflow(m, x, F32))
     # )
 )
 
-bounded_no_overflow = axiom(smt.ForAll([m, x], in_range(x), no_overflow(m, x)))
+bounded_no_overflow = axiom(ForAll([m, x], in_range(x), no_overflow(m, x)))
 # round_monotonic shouldn't be an axiom if IsFinite(round). We need the axiom to extend rounding to be monotonic outside the range out floats.
-round_monotonic = axiom(smt.ForAll([x, y], x <= y, round(m, x) <= round(m, y)))
-round_idem = axiom(smt.ForAll([x, m1, m2], round(m1, round(m2, x)) == round(m2, x)))
+round_monotonic = axiom(ForAll([x, y], x <= y, round(m, x) <= round(m, y)))
+round_idem = axiom(ForAll([x, m1, m2], round(m1, round(m2, x)) == round(m2, x)))
 
-round_to_real = axiom(
-    smt.ForAll([z, m], IsFinite(z), round(m, fpToReal(z)) == fpToReal(z))
-)
+round_to_real = axiom(ForAll([z, m], IsFinite(z), round(m, fpToReal(z)) == fpToReal(z)))
 
 round_down_le = axiom(ForAll([x], round(RTN(), x) <= x))
 round_up_ge = axiom(ForAll([x], round(RTP(), x) >= x))
@@ -130,7 +126,7 @@ round_up_neg = axiom(ForAll([x], round(RTP(), -x) == -round(RTN(), x)))
 
 """
 round_idem_finite = kd.prove(
-    smt.ForAll(
+    ForAll(
         [x, m1, m2],
         NoOverflow(m2, x, F32),
         round(m1, round(m2, x)) == round(m2, x),
@@ -142,8 +138,8 @@ round_idem_finite = kd.prove(
 
 max64 = RealVal(sys.float_info.max)
 z = Const("z", F64)
-max_real_thm = prove(smt.ForAll([z], IsFinite(z), z <= fpRealToFP(RNE(), max64, F64)))
-min_float64 = prove(smt.ForAll([z], IsFinite(z), z >= fpRealToFP(RNE(), -max64, F64)))
+max_real_thm = prove(ForAll([z], IsFinite(z), z <= fpRealToFP(RNE(), max64, F64)))
+min_float64 = prove(ForAll([z], IsFinite(z), z >= fpRealToFP(RNE(), -max64, F64)))
 """
 >>> assert True
 """
