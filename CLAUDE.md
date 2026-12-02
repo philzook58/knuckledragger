@@ -273,6 +273,7 @@ def sum_append(pf):
 - Give witnesses involving division explicitly with `l.exists`, then `obtain` a fresh constant for them (e.g. `eta` with `eta * (|b - a| + 1) == eps`). Division terms inside later goals cause nonlinear timeouts.
 - `0 <= x` in Python builds `x >= 0`. Write `RealVal(0) <= x` when a `have` must match an instantiated lemma premise syntactically.
 - For pointwise choice of a function (e.g. gauges), use `contrib.analysis._choice.axiom_of_choice` and state the premise with its binder names `x` and `y`.
+- `contrib.sia` is intuitionistic: `IProof` is deliberately not a `kd.Proof`, because SIA is classically inconsistent. Do not feed SIA axioms to `kd.axiom`/`kd.prove`. z3's interpreted theories (reals, store, extensionality, array binders, Bool arguments) smuggle in classical principles; see `contrib/sia/README.md`. Prefer `<` over `≤` and function symbols over unique `∃`.
 - Isolate extensional or rational identities from quantified limit hypotheses when proving derivative rules; import-order tests can reveal timeouts hidden by a standalone import.
 
 
