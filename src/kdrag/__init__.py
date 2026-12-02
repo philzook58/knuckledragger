@@ -33,6 +33,7 @@ axiom = kernel.axiom
 
 
 define = kernel.define
+define_indrel = kernel.define_indrel
 
 
 trigger = kernel.trigger
@@ -600,6 +601,7 @@ __all__ = [
     "exact",
     "axiom",
     "define",
+    "define_indrel",
     "Proof",
     "QImplies",
     "QForAll",
