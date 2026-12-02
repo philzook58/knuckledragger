@@ -27,7 +27,11 @@ where a classical proof can be turned into an intuitionistic one.
    (a Horn theory). Arrays are allowed via `Select`, `K` and `Lambda`, only under
    Theorem 5, and never under a binder.
 
-Hand rules: `instan` (∀-elim) and `modus` (modus ponens).
+Hand rules, Hilbert style: `instan` (∀-elim), `modus` (modus ponens), `iforall`
+(generalize a schema variable) and `isubst` (instantiate one). An `IProof` carries
+the schema variables (`kd.FreshVar`) it is generic in, and axioms may not mention
+any, so generalizing needs no eigenvariable check. A Bool schema variable can be
+replaced by any formula, so a propositional schema proved once by `iprove` is reusable.
 
 ## Why the restrictions: things z3 proves that SIA refutes
 

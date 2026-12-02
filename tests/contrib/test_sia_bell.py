@@ -6,7 +6,7 @@ Infinitesimal Analysis", p. 19. They are local to this test, not library axioms.
 
 import kdrag as kd
 import kdrag.smt as smt
-from kdrag.contrib.sia import iaxiom, iprove
+from kdrag.contrib.sia import iaxiom, instan, iprove, isubst, modus
 
 R = smt.DeclareSort("R")
 add = smt.Function("add", R, R, R)
@@ -64,3 +64,39 @@ def test_bell_order_lemmas():
         "one_lt_two": [5],
         "zero_lt_two": [5],
     }
+
+
+def imp_trans(ab, bc):
+    """From A → B and B → C conclude A → C, via a propositional schema."""
+    h, p, q = [kd.FreshVar(n, smt.BoolSort()) for n in "hpq"]
+    schema = iprove(
+        smt.Implies(
+            smt.Implies(h, p), smt.Implies(smt.Implies(p, q), smt.Implies(h, q))
+        )
+    )
+    a, b, c = ab.thm.arg(0), ab.thm.arg(1), bc.thm.arg(1)
+    return modus(modus(isubst(schema, (h, a), (p, b), (q, c)), ab), bc)
+
+
+def test_not_every_nilsquare_is_zero():
+    """Bell's Theorem 1.1 (ii), as `(∀d. d·d = 0 → d = 0) → False`."""
+    d = smt.Const("d", R)
+    mul_zero = iaxiom(ForAll([a], a * zero == zero))
+    microcancel = iaxiom(
+        ForAll([a, b], ForAll([d], d * d == zero, a * d == b * d), a == b)
+    )
+    all_zero = ForAll([d], d * d == zero, d == zero)
+    # If every nilsquare is 0, then 0·d = 1·d on nilsquares (both are 0).
+    step1 = iprove(
+        smt.Implies(all_zero, ForAll([d], d * d == zero, zero * d == one * d)),
+        by=[mul_zero],
+    )
+    # Microcancellation turns that into 0 = 1 (by hand: it fits no class).
+    step2 = instan(microcancel, zero, one)
+    # And 0 = 1 contradicts 0 < 1.
+    step3 = iprove(
+        smt.Implies(zero == one, smt.BoolVal(False)), by=[lt_dich, lt_irrefl]
+    )
+    pf = imp_trans(imp_trans(step1, step2), step3)
+    assert pf.thm.eq(smt.Implies(all_zero, smt.BoolVal(False)))
+    assert pf.fvs == frozenset()

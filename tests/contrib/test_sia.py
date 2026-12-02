@@ -1,7 +1,8 @@
 import pytest
 
 import kdrag.smt as smt
-from kdrag.contrib.sia import iaxiom, instan, iprove, modus
+import kdrag as kd
+from kdrag.contrib.sia import iaxiom, iforall, instan, iprove, isubst, modus
 
 R = smt.DeclareSort("R")
 AR = smt.ArraySort(R, R)
@@ -120,3 +121,26 @@ def test_instan_modus():
         modus(instan(ax, c), iaxiom(pa(d)))
     with pytest.raises(ValueError, match="sort not allowed"):
         instan(iaxiom(smt.ForAll([r := smt.Real("r")], r == r)), smt.RealVal(1))
+
+
+def test_schema_vars():
+    y = kd.FreshVar("y", R)
+    # axioms may not mention schema variables
+    with pytest.raises(ValueError, match="schema variables"):
+        iaxiom(pa(y))
+    ax = iaxiom(smt.ForAll([x], pa(h(x))))
+    py = instan(ax, y)
+    assert py.fvs == frozenset({y})
+    # generalize, and instantiate, the schema variable
+    assert iforall(py, y).fvs == frozenset()
+    pc = isubst(py, (y, c))
+    assert pc.thm.eq(pa(h(c))) and pc.fvs == frozenset()
+    # an ordinary constant is not a schema variable
+    with pytest.raises(ValueError, match="not a schema variable"):
+        iforall(instan(ax, c), c)
+    # weakening is automatic: modus unions the contexts
+    z_ = kd.FreshVar("z", R)
+    imp = iprove(smt.Implies(pa(h(y)), pa(h(y))))
+    assert modus(imp, py).fvs == frozenset({y})
+    keep_z = iprove(smt.Implies(pa(h(y)), smt.Implies(pa(z_), pa(z_))))
+    assert modus(keep_z, py).fvs == frozenset({y, z_})
