@@ -132,7 +132,7 @@ Tactics are methods on `ProofState` (returned by `kd.Lemma` or passed to `@Theor
 ### Definitions and Axioms
 
 - `kd.define(name, vars, body)` - Define a function. Returns function with `.defn` attribute
-- `kd.define_indrel(name, xs, body)` - Least relation with `name(xs) == body`; the relation may occur in `body` only positively. Declare it with `smt.Function` first to mention it in `body`. Returns `(f, intro, induct)`: `intro` is `∀ xs, body → f(xs)` and `induct` is `∀ P, (∀ xs, body[P/f] → P(xs)) → ∀ xs, f(xs) → P(xs)`.
+- `kd.define_indrel(name, xs, body)` - Least relation with `name(xs) == body`; the relation may occur in `body` only positively. Declare it with `smt.Function` first to mention it in `body`. Registers the fixed point equation as `f.defn` (like `define`) and returns `(f, induct)`, where `induct` is `∀ P, (∀ xs, body[P/f] → P(xs)) → ∀ xs, f(xs) → P(xs)`.
 - `kd.define_const(name, body)` - Define a constant expression with `.defn`; `define(name, [], body)` returns a nullary function declaration.
 - `kd.axiom(thm)` - Assert axiom (use sparingly!)
 

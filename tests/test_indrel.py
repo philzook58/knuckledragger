@@ -27,26 +27,23 @@ def instantiate(induct, P):
 def test_ev():
     ev = Function("test_ev", IntSort(), BoolSort())
     body = Or(x == 0, Exists([n], And(x == n + 2, ev(n))))
-    ev, intro, induct = kd.define_indrel("test_ev", [x], body)
-    # inversion, by induction with P := the body
-    cases = kd.prove(
-        ForAll([x], ev(x) == body),
-        by=[instantiate(induct, Lambda([x], body)), intro],
-    )
-    # the rule shapes follow from the introduction axiom
-    kd.prove(ev(0), by=[intro])
-    kd.prove(ForAll([n], ev(n), ev(n + 2)), by=[intro])
+    ev, induct = kd.define_indrel("test_ev", [x], body)
+    # the definition is the fixed point equation
+    kd.prove(ForAll([x], ev(x) == body), by=[ev.defn])
+    # the rule shapes follow from the definition
+    kd.prove(ev(0), by=[ev.defn])
+    kd.prove(ForAll([n], ev(n), ev(n + 2)), by=[ev.defn])
     parity = kd.prove(
         ForAll([x], ev(x), x % 2 == 0),
         by=[instantiate(induct, Lambda([x], x % 2 == 0))],
     )
     kd.prove(Not(ev(1)), by=[parity])
-    kd.prove(ev(4), by=[cases])
+    kd.prove(ev(4), by=[ev.defn])
 
 
 def test_le_argument_order():
     le = Function("test_le", IntSort(), IntSort(), BoolSort())
-    le, intro, induct = kd.define_indrel(
+    le, induct = kd.define_indrel(
         "test_le", [x, y], Or(x == y, Exists([m], And(y == m + 1, le(x, m))))
     )
     # argument order matters here: le(x, y) → x ≤ y but not y ≤ x
@@ -54,8 +51,8 @@ def test_le_argument_order():
         ForAll([x, y], le(x, y), x <= y),
         by=[instantiate(induct, Lambda([x, y], x <= y))],
     )
-    le_n = kd.prove(ForAll([n], le(n, n)), by=[intro])
-    le_S = kd.prove(ForAll([n, m], le(n, m), le(n, m + 1)), by=[intro])
+    le_n = kd.prove(ForAll([n], le(n, n)), by=[le.defn])
+    le_S = kd.prove(ForAll([n, m], le(n, m), le(n, m + 1)), by=[le.defn])
     ind = instantiate(induct, Lambda([m, k], ForAll([n], le(n, m), le(n, k))))
     kd.prove(ForAll([n, m, k], le(n, m), le(m, k), le(n, k)), by=[ind, le_n, le_S])
 
