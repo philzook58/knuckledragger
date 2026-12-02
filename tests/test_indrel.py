@@ -4,6 +4,8 @@ import kdrag as kd
 from kdrag.smt import (
     And,
     Bools,
+    Const,
+    Int,
     BoolSort,
     BoolVal,
     Eq,
@@ -109,6 +111,18 @@ def test_accessibility_on_int_is_empty():
     kd.prove(
         ForAll([x], Not(acc(x))), by=[instantiate(induct, Lambda([x], BoolVal(False)))]
     )
+
+
+def test_assumes_do_not_relativize_induction():
+    # xa.assumes == (xa >= 0). A ForAll that added it would make the induction schema
+    # only about xa >= 0, but f(0) holds through f(-1), so P := False refuted it.
+    x0 = Int("x0")
+    xa = Const("xa", Lambda([x0], x0 >= 0))
+    f = Function("test_assumes", IntSort(), BoolSort())
+    f, induct = kd.define_indrel("test_assumes", [xa], Or(xa == -1, f(xa - 1)))
+    ind = instantiate(induct, Lambda([x0], BoolVal(False)))
+    with pytest.raises(kd.kernel.LemmaError):
+        kd.prove(BoolVal(False), by=[ind, f.defn(0), f.defn(-1)])
 
 
 @pytest.mark.xfail(
