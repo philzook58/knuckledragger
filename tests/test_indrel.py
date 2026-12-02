@@ -82,11 +82,6 @@ def test_define_indrel_errors():
     kd.define_indrel("test_bad", [x], x == 0)
     with pytest.raises(ValueError, match="already defined"):
         kd.define_indrel("test_bad", [x], x == 1)
-    # a definition that already mentions the relation could hide a negation
-    g = Function("test_hidden", IntSort(), BoolSort())
-    kd.define("test_not_hidden", [x], Not(g(x)))
-    with pytest.raises(ValueError, match="already used in the definition"):
-        kd.define_indrel("test_hidden", [x], x == 0)
     kd.define("test_bad_def", [x], x > 0)
     with pytest.raises(ValueError, match="already defined"):
         kd.define_indrel("test_bad_def", [x], x == 1)

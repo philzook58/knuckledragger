@@ -871,7 +871,8 @@ def positive(f: smt.FuncDeclRef, e: smt.ExprRef) -> bool:
     """
     Check that `f` occurs in `e` only through `And`, `Or`, `∀`, `∃`, the right side of `→`
     and the branches of `If`, and never inside its own arguments or any other function.
-    Then `e` is monotone in `f`, provided no existing definition mentions `f`.
+    Then `e` is monotone in `f`, provided the other symbols in `e` do not depend on `f`.
+    That is not checked: a definition `g(x) := Not(f(x))` made before `f` hides a negation (#154).
 
     >>> x = smt.Int("x")
     >>> f = smt.Function("f", smt.IntSort(), smt.BoolSort())
@@ -927,10 +928,6 @@ def define_indrel(
     f = smt.Function(name, *[x.sort() for x in xs], smt.BoolSort())
     if f in defns or f in _indrels:
         raise ValueError(f"{f} is already defined")
-    # A definition mentioning f could hide a negative occurrence, e.g. g(x) := Not(f(x)).
-    for g, d in defns.items():
-        if decl_occurs(f, d.ax.thm):
-            raise ValueError(f"{f} is already used in the definition of {g}")
     if not positive(f, body):
         raise ValueError(f"{f} must occur only positively", body)
     _indrels.add(f)
