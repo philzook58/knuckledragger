@@ -146,6 +146,7 @@ List = List.create()
 - `kd.NewType(name, basesort, pred)` - Refinement types
 - `kd.Enum(name, *constructors)` - Simple enums
 - `kd.InductiveRel(name, *params)` - Inductively defined relations
+- `kd.inductive(f, rule_name=rule, ...)` - Inductive relation from Lean-style rules, e.g. `ss=ForAll([n], ev(n), ev(n + 2))`. Declare `f` with `smt.Function` first. Returns a `kd.IndRel` that applies like `f`, with the rules as `ev.<rule_name>`, inversion `ev.cases`, rule induction `ev.induct(Lambda(args, P))`, and the declaration `ev.decl`. `kd.linductive` parses a microlean datatype string.
 
 ### Quantifier Helpers
 
@@ -255,6 +256,8 @@ def sum_append(pf):
 
 ## Test Reliability Notes
 
+- `kd.inductive` relations over `Int` cannot refute out-of-range goals by inversion alone (`ev(1)` inverts to `ev(-1)`, `ev(-3)`, ...). Prove a bound by `f.induct` first, as with `n % 2 == 0` for `ev`.
+- Rules that quantify over a relation-valued (array) argument can get a wrong `sat` from z3 5.3.3 (#151). Instantiate the rules explicitly, e.g. `tc.step(succ, 0, 1)`.
 - Use `smt.substitute_body(q, *terms)` for binder substitution; it checks sorts and reverses binder-order arguments internally. Z3 can silently leave loose bound variables on sort mismatches. Convenience APIs should cast Python literals to the binder sort; kernel rules require already-sorted expressions.
 
 - Automatic lifting creates lambdas with fresh binder names. Compare results semantically rather than with AST `.eq`, and instantiate lemmas at concrete arguments when quantifier matching through lambda arguments is unstable.

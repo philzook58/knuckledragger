@@ -20,6 +20,7 @@ pred(n)
 import kdrag.smt as smt
 import kdrag as kd
 import typing
+from dataclasses import dataclass
 from kdrag.kernel import Inductive
 
 
@@ -526,6 +527,109 @@ def InductiveRel(name: str, *params: smt.ExprRef) -> smt.Datatype:
 
     dt.create = create
     return dt
+
+
+def _instantiate_induct(schema: kd.kernel.Proof, P: smt.ExprRef) -> kd.kernel.Proof:
+    pf = kd.kernel.instan([P], schema)
+    thm = kd.rewrite.beta(pf.thm)
+    assert isinstance(thm, smt.BoolRef)
+    return kd.prove(thm, by=[pf])
+
+
+@dataclass(frozen=True)
+class IndRel:
+    """
+    An inductive relation made by `inductive`. Calling it applies `decl`.
+    Its rules are proofs available as attributes, as in `ev.ev_SS`.
+    """
+
+    decl: smt.FuncDeclRef
+    rules: dict[str, kd.kernel.Proof]
+    cases: kd.kernel.Proof
+    induct_schema: kd.kernel.Proof
+
+    def __call__(self, *args) -> smt.BoolRef:
+        return self.decl(*args)
+
+    def __getattr__(self, name: str) -> kd.kernel.Proof:
+        rules = self.__dict__.get("rules", {})
+        if name in rules:
+            return rules[name]
+        raise AttributeError(f"{self.decl} has no rule or attribute {name}")
+
+    def __repr__(self) -> str:
+        return f"IndRel({self.decl})"
+
+    def induct(self, P: smt.ExprRef) -> kd.kernel.Proof:
+        """Rule induction for the motive P, a lambda over the arguments."""
+        return _instantiate_induct(self.induct_schema, P)
+
+
+def inductive(f: smt.FuncDeclRef, **rules: smt.BoolRef) -> IndRel:
+    """
+    Define an inductive relation by its rules, like `inductive ... : Prop` in Lean.
+
+    `f` is the least relation closed under the rules. Each rule `∀ vs, p1 → ... → f(ts)`
+    becomes an axiom, available by its name as in `ev.ev_SS`, and `ev.induct(P)`
+    instantiates the axiomatized rule induction principle at a lambda `P` over the
+    arguments. The inversion theorem `ev.cases` is derived from them.
+
+    >>> n = smt.Int("n")
+    >>> ev = smt.Function("ev", smt.IntSort(), smt.BoolSort())
+    >>> ev = inductive(ev, ev_0=ev(0), ev_SS=smt.ForAll([n], ev(n), ev(n + 2)))
+    >>> ev(4)
+    ev(4)
+    >>> ev.ev_SS
+    |= ForAll(n, Implies(ev(n), ev(n + 2)))
+    >>> ev.cases
+    |= ForAll(x!...,
+           ev(x!...) ==
+           Or(And(0 == x!...),
+              Exists(n!..., And(x!... == n!... + 2, ev(n!...)))))
+    >>> P = smt.Lambda([n], n % 2 == 0)
+    >>> kd.prove(smt.ForAll([n], ev(n), n % 2 == 0), by=[ev.induct(P)])
+    |= ForAll(n, Implies(ev(n), n%2 == 0))
+    """
+    for r in rules:
+        if hasattr(IndRel, r) or r in IndRel.__dataclass_fields__:
+            raise ValueError(f"Rule name {r} clashes with an attribute of IndRel")
+    intros, schema = kd.kernel.inductive_rel(f, list(rules.values()))
+
+    # Inversion: f(xs) holds exactly when some rule concludes it.
+    xs = [smt.FreshConst(f.domain(i), prefix="x") for i in range(f.arity())]
+    parsed = [kd.kernel.open_rule(f, rule) for rule in rules.values()]
+    disj = []
+    for vs, side, rec, ts in parsed:
+        body = smt.And(*[x == t for x, t in zip(xs, ts)], *side, *rec)
+        disj.append(smt.Exists(vs, body) if vs else body)
+    # f(xs) → disjunction, by rule induction. Each rule's conclusion satisfies
+    # that rule's own disjunct, with the rule's variables as witnesses.
+    ind = _instantiate_induct(schema, smt.Lambda(xs, smt.Or(*disj)))
+    l = kd.Lemma(ind.thm.arg(0))
+    l.split()
+    for i, (vs, side, rec, ts) in enumerate(parsed):
+        with l:
+            ys = l.fixes() if vs else []
+            l.intros()
+            l.left(i)
+            if vs:
+                l.exists(*ys)
+            l.auto()
+    fwd = kd.kernel.modus(ind, l.qed())
+    # disjunction → f(xs), one rule at a time.
+    l = kd.Lemma(smt.ForAll(xs, f(*xs) == smt.Or(*disj)))
+    zs = l.fixes()
+    l.split()
+    with l:
+        l.auto(by=[fwd(*zs)])
+    l.split(at=l.intro())
+    for (vs, side, rec, ts), intro in reversed(list(zip(parsed, intros))):
+        with l:
+            if vs:
+                ys, _ = l.obtain(-1)
+                intro = intro(*(ys if isinstance(ys, list) else [ys]))
+            l.auto(by=[intro])
+    return IndRel(f, dict(zip(rules, intros)), l.qed(), schema)
 
 
 def inj_lemmas(dt: smt.DatatypeSortRef) -> list[kd.kernel.Proof]:

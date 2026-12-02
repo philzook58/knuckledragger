@@ -1339,6 +1339,9 @@ def lemma_db() -> dict[str, kd.kernel.Proof]:
                     decl = thm.decl()
                 if decl is not None and decl in kd.kernel.defns:
                     add(modname + "." + name + ".defn", kd.kernel.defns[decl].ax)
+            elif isinstance(thm, kd.datatype.IndRel):
+                for name2, thm2 in [*thm.rules.items(), ("cases", thm.cases)]:
+                    add(modname + "." + name + "." + name2, thm2)
             # TODO: Scan GenericProof, SortDispatch objects, objects.
     return dict(best.values())
 

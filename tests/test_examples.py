@@ -8,5 +8,6 @@ import tempfile
 def test_examples():
     import examples.soft_found.lf.indprop
     import examples.soft_found.lf.imp as imp
+    import examples.soft_found.plf.types
     #import examples.kt as ks
     imp.AExp
