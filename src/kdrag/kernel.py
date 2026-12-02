@@ -851,20 +851,18 @@ _indrels: set[smt.FuncDeclRef] = set()
 
 def define_indrel(
     name: str, xs: list[smt.ExprRef], body: smt.BoolRef
-) -> tuple[smt.FuncDeclRef, Proof, Proof]:
+) -> tuple[smt.FuncDeclRef, Proof]:
     """
     Define `name(xs)` as the least relation with `name(xs) == body`.
-    `body` may mention `name` only positively (see `positive`), so the least relation exists.
-    Returns the relation, the introduction axiom `∀ xs, body → name(xs)`,
-    and the induction schema: any `P` closed under `body` contains the relation.
+    `body` may mention `name` only positively (see `positive`), so the least fixed point exists.
+    The fixed point equation is registered as the definition `f.defn`, as by `define`.
+    Returns the relation and the induction schema: any `P` closed under `body` contains it.
 
     >>> x, n = smt.Ints("x n")
     >>> ev = smt.Function("ev", smt.IntSort(), smt.BoolSort())
-    >>> ev, intro, induct = define_indrel("ev", [x], smt.Or(x == 0, smt.Exists([n], smt.And(x == n + 2, ev(n)))))
-    >>> intro
-    |= ForAll(x,
-           Implies(Or(x == 0, Exists(n, And(x == n + 2, ev(n)))),
-                   ev(x)))
+    >>> ev, induct = define_indrel("ev", [x], smt.Or(x == 0, smt.Exists([n], smt.And(x == n + 2, ev(n)))))
+    >>> ev.defn
+    |= ForAll(x, ev(x) == Or(x == 0, Exists(n, And(x == n + 2, ev(n)))))
     >>> induct
     |= ForAll(P!...,
            Implies(ForAll(x,
@@ -882,7 +880,7 @@ def define_indrel(
     if not positive(f, body):
         raise ValueError(f"{f} must occur only positively", body)
     _indrels.add(f)
-    intro = axiom(smt.ForAll(xs, smt.Implies(body, f(*xs))), by=["indrel intro", f])
+    f = define(name, xs, body)  # a fixed point exists because body is monotone in f
     P = smt.FreshConst(
         smt.ArraySort(*[x.sort() for x in xs], smt.BoolSort()), prefix="P"
     )
@@ -890,8 +888,9 @@ def define_indrel(
     body_P = smt.substitute_funs(body, (f, P_xs))
     closed = smt.ForAll(xs, smt.Implies(body_P, smt.Select(P, *xs)))
     concl = smt.ForAll(xs, smt.Implies(f(*xs), smt.Select(P, *xs)))
+    # among the fixed points, f is the least
     induct = axiom(smt.ForAll([P], smt.Implies(closed, concl)), by=["indrel induct", f])
-    return f, intro, induct
+    return f, induct
 
 
 _datatypes: dict[str, smt.DatatypeSortRef] = {}
