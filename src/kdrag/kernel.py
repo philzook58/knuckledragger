@@ -883,18 +883,19 @@ def positive(f: smt.FuncDeclRef, e: smt.ExprRef) -> bool:
     """
     if not decl_occurs(f, e):
         return True
-    if smt.is_app(e) and e.decl() == f:
+    elif smt.is_app(e) and e.decl() == f:
         return not any(decl_occurs(f, a) for a in e.children())
-    if smt.is_and(e) or smt.is_or(e):
+    elif smt.is_and(e) or smt.is_or(e):
         return all(positive(f, c) for c in e.children())
-    if smt.is_implies(e):
+    elif smt.is_implies(e):
         return not decl_occurs(f, e.arg(0)) and positive(f, e.arg(1))
-    if smt.is_if(e):
+    elif smt.is_if(e):
         c, a, b = e.children()
         return not decl_occurs(f, c) and positive(f, a) and positive(f, b)
-    if isinstance(e, smt.QuantifierRef) and not e.is_lambda():
+    elif isinstance(e, smt.QuantifierRef) and not e.is_lambda():
         return positive(f, e.body())
-    return False
+    else:
+        return False
 
 
 _indrels: set[smt.FuncDeclRef] = set()
