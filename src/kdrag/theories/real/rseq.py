@@ -1,6 +1,6 @@
 """Real sequences, convergence, limit algebra, and series."""
 import kdrag as kd
-from kdrag import FreshVars, QExists, QForAll, Theorem, define, define_const, prove
+from kdrag import FreshVars, Theorem, define, define_const, prove
 import kdrag.smt as smt
 from kdrag.smt import (
     And,
@@ -325,10 +325,10 @@ def max_ge_self(l):
 
 
 @Theorem(
-    QForAll(
+    smt.ForAll(
         [a, n],
         n >= 0,
-        QForAll([i], i >= 0, i <= n, a[i] <= max(a)[n]),
+        smt.ForAll([i], i >= 0, i <= n, a[i] <= max(a)[n]),
     )
 )
 def max_prefix_bound(l):
@@ -354,16 +354,16 @@ def max_prefix_bound(l):
 
 
 max_bound = prove(
-    QForAll([a, n, i], n >= 0, i >= 0, i <= n, a[i] <= max(a)[n]),
+    smt.ForAll([a, n, i], n >= 0, i >= 0, i <= n, a[i] <= max(a)[n]),
     by=[max_prefix_bound],
 )
 
 
 @Theorem(
-    QForAll(
+    smt.ForAll(
         [a, n],
         n <= 0,
-        QForAll([i], n <= i, i <= 0, a[i] <= max(a)[n]),
+        smt.ForAll([i], n <= i, i <= 0, a[i] <= max(a)[n]),
     )
 )
 def max_suffix_bound(l):
@@ -383,7 +383,7 @@ def max_suffix_bound(l):
     l.have(i != n - 1, by=[])
     l.have(n <= i, by=[])
     j = Int("j")
-    l.have(QForAll([j], n <= j, j <= 0, a[j] <= max(a)[n]), by=[])
+    l.have(smt.ForAll([j], n <= j, j <= 0, a[j] <= max(a)[n]), by=[])
     l.specialize(-1, i)
     l.have(a[i] <= max(a)[n], by=[])
     l.unfold(max)
@@ -416,29 +416,29 @@ def finsum_smul(l):
 
 
 finsum_add = prove(
-    QForAll([a, b, n], finsum(a + b, n) == finsum(a, n) + finsum(b, n)),
+    smt.ForAll([a, b, n], finsum(a + b, n) == finsum(a, n) + finsum(b, n)),
     by=[finsum.defn, cumsum_add],
 )
 
 finsum_zero = prove(
-    QForAll([n], finsum(zero, n) == 0),
+    smt.ForAll([n], finsum(zero, n) == 0),
     by=[finsum.defn, cumsum_zero],
 )
 
 dot = define("rseq.dot", [n, a, b], finsum(a * b, n))
 
 dot_comm = prove(
-    QForAll([a, b, n], dot(n, a, b) == dot(n, b, a)),
+    smt.ForAll([a, b, n], dot(n, a, b) == dot(n, b, a)),
     by=[dot.defn, mul_comm],
 )
 
 dot_smul = prove(
-    QForAll([x, a, b, n], dot(n, smul(x, a), b) == x * dot(n, a, b)),
+    smt.ForAll([x, a, b, n], dot(n, smul(x, a), b) == x * dot(n, a, b)),
     by=[dot.defn, finsum_smul, smul_mul],
 )
 
 
-@Theorem(QForAll([a, b, c, n], dot(n, a + b, c) == dot(n, a, c) + dot(n, b, c)))
+@Theorem(smt.ForAll([a, b, c, n], dot(n, a + b, c) == dot(n, a, c) + dot(n, b, c)))
 def dot_add(l):
     a, b, c, n = l.fixes()
     l.unfold(dot)
@@ -448,7 +448,7 @@ def dot_add(l):
 
 
 @Theorem(
-    QForAll([a, n], dot(n, zero, a) == 0),
+    smt.ForAll([a, n], dot(n, zero, a) == 0),
 )
 def dot_zero(l):
     a, n = l.fixes()
@@ -483,7 +483,7 @@ cos = define("rseq.cos", [a], Map(real.cos, a))
 abs = define("rseq.abs", [a], Map(real.abs, a))
 abs_ext = prove(ForAll([a, n], abs(a)[n] == real.abs(a[n])), by=[abs.defn])
 abs_ge_0 = prove(
-    QForAll([a, n], abs(a)[n] >= 0),
+    smt.ForAll([a, n], abs(a)[n] >= 0),
     by=[abs_ext, real.abs_pos],
 )
 
@@ -499,8 +499,8 @@ def finsum_nonneg(l):
 
 
 @Theorem(
-    QForAll([a, N], N >= 0,
-            QForAll([n], n >= 0, n < N, abs(a)[n] <= finsum(abs(a), N)))
+    smt.ForAll([a, N], N >= 0,
+            smt.ForAll([n], n >= 0, n < N, abs(a)[n] <= finsum(abs(a), N)))
 )
 def abs_le_finsum_abs(l):
     a, N = l.fixes()
@@ -523,11 +523,11 @@ def abs_le_finsum_abs(l):
     l.auto()
 
 
-has_bound = define("has_bound", [a, M], QForAll([n], real.abs(a[n]) <= M))
+has_bound = define("has_bound", [a, M], smt.ForAll([n], real.abs(a[n]) <= M))
 is_bounded = define("is_bounded", [a], Exists([M], has_bound(a, M)))
 
-is_monotone = define("is_monotone", [a], QForAll([n, m], n <= m, a[n] <= a[m]))
-is_nonneg = define("is_nonneg", [a], QForAll([n], a[n] >= 0))
+is_monotone = define("is_monotone", [a], smt.ForAll([n, m], n <= m, a[n] <= a[m]))
+is_nonneg = define("is_nonneg", [a], smt.ForAll([n], a[n] >= 0))
 
 # The range relevant to convergence as n tends to positive infinity.
 range_nonneg = define(
@@ -541,30 +541,30 @@ mod = Const("mod", ArraySort(RealSort(), IntSort()))
 is_cauchy = define(
     "is_cauchy",
     [a],
-    QForAll(
+    smt.ForAll(
         [eps],
         eps > 0,
-        Exists([N], QForAll([m, k], m > N, k > N, real.abs(a[m] - a[k]) < eps)),
+        Exists([N], smt.ForAll([m, k], m > N, k > N, real.abs(a[m] - a[k]) < eps)),
     ),
 )
 cauchy_mod = define(
     "cauchy_mod",
     [a, mod],
-    QForAll(
+    smt.ForAll(
         [eps],
         eps > 0,
-        QForAll([m, k], m > mod[eps], k > mod[eps], real.abs(a[m] - a[k]) < eps),
+        smt.ForAll([m, k], m > mod[eps], k > mod[eps], real.abs(a[m] - a[k]) < eps),
     ),
 )
 """
 is_convergent = kd.define(
     "is_convergent",
     [a],
-    kd.QForAll(
+    smt.ForAll(
         [eps],
         eps > 0,
         smt.Exists(
-            [N], kd.QForAll([m], m > N, smt.Exists([x], real.abs(a[m] - x) < eps))
+            [N], smt.ForAll([m], m > N, smt.Exists([x], real.abs(a[m] - x) < eps))
         ),
     ),
 )
@@ -573,10 +573,10 @@ is_convergent = kd.define(
 has_lim = define(
     "has_lim",
     [a, y],
-    QForAll(
+    smt.ForAll(
         [eps],
         eps > 0,
-        Exists([N], QForAll([n], n > N, real.abs(a[n] - y) < eps)),
+        Exists([N], smt.ForAll([n], n > N, real.abs(a[n] - y) < eps)),
     ),
 )
 
@@ -701,21 +701,21 @@ def lim_unique(l):
     n1 = Int("N")  # "N1" is problem for alpha rename
     n2 = Int("N")  # "N2" is problem for alpha rename
     n = Int("n")
-    exists_x = QExists(
+    exists_x = smt.Exists(
         [n1],
-        QForAll([n], n > n1, real.abs(a[n] - x) < eps),
+        smt.ForAll([n], n > n1, real.abs(a[n] - x) < eps),
     )
-    exists_y = QExists(
+    exists_y = smt.Exists(
         [n2],
-        QForAll([n], n > n2, real.abs(a[n] - y) < eps),
+        smt.ForAll([n], n > n2, real.abs(a[n] - y) < eps),
     )
     l.have(exists_x, by=[])  # unstable due to alpha rename?
     N1, _ = l.obtain(exists_x)
     l.have(exists_y, by=[])
     N2, _ = l.obtain(exists_y)
     N = If(N1 > N2, N1, N2) + 1
-    forall_x = QForAll([n], n > N1, real.abs(a[n] - x) < eps)
-    forall_y = QForAll([n], n > N2, real.abs(a[n] - y) < eps)
+    forall_x = smt.ForAll([n], n > N1, real.abs(a[n] - x) < eps)
+    forall_y = smt.ForAll([n], n > N2, real.abs(a[n] - y) < eps)
     l.specialize(forall_x, N)
     l.specialize(forall_y, N)
     l.have(N > N1, by=[])
@@ -1145,11 +1145,11 @@ class Series:
 # sum_converges_zero = kd.axiom(sum_converges(zero))
 # sum_converges_delta = kd.axiom(smt.ForAll([n, x], sum_converges(deltaseq(n, x))))
 # sum_converges_add = kd.axiom(
-#    kd.QForAll([a, b], sum_converges(a), sum_converges(b), sum_converges(a + b))
+#    smt.ForAll([a, b], sum_converges(a), sum_converges(b), sum_converges(a + b))
 # )
 
 # seqsum_add = kd.axiom(
-#    kd.QForAll(
+#    smt.ForAll(
 #        [a, b],
 #        sum_converges(a),
 #        sum_converges(b),

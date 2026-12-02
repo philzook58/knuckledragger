@@ -1,4 +1,4 @@
-from kdrag import QExists, QForAll, define, define_const, prove  # noqa: F401
+from kdrag import define, define_const, prove  # noqa: F401
 import kdrag.theories.set as set_
 import kdrag.smt as smt
 from kdrag.smt import (  # noqa: F401
@@ -97,12 +97,14 @@ class Sep:
         """
         h = FreshConst(self.AllocSort, prefix="h")
         k = FreshConst(self.AllocSort, prefix="k")
-        return Lambda([h], QExists([k], k <= h, a[h - k] & b[k]))
+        return Lambda([h], smt.Exists([k], k <= h, a[h - k] & b[k]))
 
     def Wand(self, a, b):
         h = FreshConst(self.AllocSort, prefix="h")
         k = FreshConst(self.AllocSort, prefix="k")
-        return Lambda([h], QForAll([k], k & h == self.AllocSort.empty, a[k], b[k | h]))
+        return Lambda(
+            [h], smt.ForAll([k], k & h == self.AllocSort.empty, a[k], b[k | h])
+        )
 
     def And(self, *args):
         """

@@ -1,5 +1,5 @@
 import kdrag as kd
-from kdrag import NewType, QForAll, axiom, define, prove
+from kdrag import NewType, axiom, define, prove
 import kdrag.smt as smt
 from kdrag.smt import (
     ArraySort,
@@ -27,7 +27,7 @@ Implies = smt.Function("Implies", Prop, Prop, Prop)
 And = smt.Function("And", Prop, Prop, Prop)
 Or = smt.Function("Or", Prop, Prop, Prop)
 Not = smt.Function("Not", Prop, Prop)
-modus = kd.axiom(kd.QForAll([A, B], Implies(A, Implies(A, B), B)))
+modus = kd.axiom(smt.ForAll([A, B], Implies(A, Implies(A, B), B)))
 
 Another approach might be to make a datatype of intuitionistic syntax trees.
 
@@ -40,12 +40,12 @@ acc = Function("acc", World, World, BoolSort())
 # accplus = smt.TransitiveClosure(acc0)
 # acc = smt.Lambda([w,u], smt.Or(w == u, accplus(w,u)))
 acc_refl = axiom(ForAll([w], acc(w, w)))
-acc_trans = axiom(QForAll([w, u, v], acc(w, u), acc(u, v), acc(w, v)))
+acc_trans = axiom(smt.ForAll([w, u, v], acc(w, u), acc(u, v), acc(w, v)))
 
 Prop = NewType(
     "Prop",
     ArraySort(World, BoolSort()),
-    pred=lambda p: QForAll([w, u], acc(w, u), p.val[w], p.val[u]),
+    pred=lambda p: smt.ForAll([w, u], acc(w, u), p.val[w], p.val[u]),
 )
 """
 A proposition is a world valuation function. Propositions become monotonically more true as we move to more accessible worlds.
@@ -76,7 +76,9 @@ def Or(*ps: smt.DatatypeRef) -> smt.DatatypeRef:
 
 
 def Implies(p: smt.DatatypeRef, q: smt.DatatypeRef) -> smt.DatatypeRef:
-    return Prop(Lambda([w], QForAll([u], acc(w, u), smt.Implies(p.val[u], q.val[u]))))
+    return Prop(
+        Lambda([w], smt.ForAll([u], acc(w, u), smt.Implies(p.val[u], q.val[u])))
+    )
 
 
 TRUE = Prop(K(World, BoolVal(True)))
@@ -96,7 +98,7 @@ def Sort(sort: smt.SortRef):
     return NewType(
         f"I_{sort}",
         ArraySort(World, set_.Set(sort)),
-        pred=lambda x: QForAll([w, u], acc(w, u), x.val[w] <= x.val[u]),
+        pred=lambda x: smt.ForAll([w, u], acc(w, u), x.val[w] <= x.val[u]),
     )
 
 
@@ -118,26 +120,26 @@ kd.notation.or_.register(Prop, or_)
 kd.notation.invert.register(Prop, not_)
 
 impl_aba = prove(
-    QForAll([a, b], valid(impl_(a, impl_(b, a)))),
+    smt.ForAll([a, b], valid(impl_(a, impl_(b, a)))),
     # unfold=1,
     by=[impl_.defn, valid.defn],
 )
 
 
-impl_aba = prove(QForAll([a, b], Valid(Implies(a, Implies(b, a)))))
-and_elim1 = prove(QForAll([a, b], Valid(Implies(And(a, b), a))))
-and_elim2 = prove(QForAll([a, b], Valid(Implies(And(a, b), b))))
-or_intro1 = prove(QForAll([a, b], Valid(Implies(a, Or(a, b)))))
-or_intro2 = prove(QForAll([a, b], Valid(Implies(b, Or(a, b)))))
-# fails dne = kd.prove(kd.QForAll([a], Valid(Implies(Not(Not(a)), a))))
+impl_aba = prove(smt.ForAll([a, b], Valid(Implies(a, Implies(b, a)))))
+and_elim1 = prove(smt.ForAll([a, b], Valid(Implies(And(a, b), a))))
+and_elim2 = prove(smt.ForAll([a, b], Valid(Implies(And(a, b), b))))
+or_intro1 = prove(smt.ForAll([a, b], Valid(Implies(a, Or(a, b)))))
+or_intro2 = prove(smt.ForAll([a, b], Valid(Implies(b, Or(a, b)))))
+# fails dne = kd.prove(smt.ForAll([a], Valid(Implies(Not(Not(a)), a))))
 
 # Non theorems. Raise errors. See Tests
 
 # Mmm. Maybe this isn't enough to show a non provability?
 # excluded_middle = kd.prove(
-#    smt.Not(kd.QForAll([a], Valid(Or(a, Not(a))))), by=[acc_refl, acc_trans]
+#    smt.Not(smt.ForAll([a], Valid(Or(a, Not(a))))), by=[acc_refl, acc_trans]
 # )
-# dne = kd.prove(kd.QForAll([a], Valid(Implies(Not(Not(a)), a))))
+# dne = kd.prove(smt.ForAll([a], Valid(Implies(Not(Not(a)), a))))
 
 """
 Finite model property + 

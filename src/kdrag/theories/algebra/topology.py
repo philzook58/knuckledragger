@@ -1,5 +1,5 @@
 import kdrag as kd
-from kdrag import Inductive, QForAll, define, prove
+from kdrag import Inductive, define, prove
 import kdrag.smt as smt
 from kdrag.smt import Const, Consts, Or, Store
 import kdrag.theories.set as set_
@@ -26,11 +26,11 @@ class Topology(generic.TypeClass):
         self.assert_eq(self.open_UNIV.thm, open(self.Set.full))
         self.assert_eq(
             self.open_Int.thm,
-            QForAll([A, B], open(A), open(B), open(A & B)),
+            smt.ForAll([A, B], open(A), open(B), open(A & B)),
         )
         self.assert_eq(
             self.open_Union.thm,
-            QForAll([K], QForAll([A], K[A], open(A)), open(set_.BigUnion(K))),
+            smt.ForAll([K], smt.ForAll([A], K[A], open(A)), open(set_.BigUnion(K))),
         )
         self.closed = define("closed", [A], open(~A))
 
@@ -53,10 +53,10 @@ Sierp.open = open.define(
 )
 Sierp.open_UNIV = prove(open(SierpSet.full), by=[Sierp.open.defn])
 Sierp.open_Int = prove(
-    QForAll([A, B], open(A), open(B), open(A & B)), by=[Sierp.open.defn]
+    smt.ForAll([A, B], open(A), open(B), open(A & B)), by=[Sierp.open.defn]
 )
 Sierp.open_Union = prove(
-    QForAll([K], QForAll([A], K[A], open(A)), open(set_.BigUnion(K))),
+    smt.ForAll([K], smt.ForAll([A], K[A], open(A)), open(set_.BigUnion(K))),
     by=[Sierp.open.defn],
 )
 Topology.register(

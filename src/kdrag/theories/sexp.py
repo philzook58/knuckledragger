@@ -1,5 +1,5 @@
 import kdrag as kd
-from kdrag import Inductive, NewType, QForAll, axiom, prove  # noqa: F401
+from kdrag import Inductive, NewType, axiom, prove  # noqa: F401
 import kdrag.smt as smt
 from kdrag.smt import (  # noqa: F401
     Bool,
@@ -48,7 +48,7 @@ interp = Function("interp", Sexp, BoolSort())
 
 q = Const("q", Sexp)
 p = Bool("p")
-tarski_def = axiom(QForAll([q, p], has_interp(q, p), truth(q), p))
+tarski_def = axiom(smt.ForAll([q, p], has_interp(q, p), truth(q), p))
 
 
 def Truth(pf: kd.Proof) -> tuple[smt.ExprRef, kd.Proof, kd.Proof, kd.Proof]:

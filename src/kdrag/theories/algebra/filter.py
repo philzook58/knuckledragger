@@ -2,7 +2,7 @@ import functools
 import kdrag.smt as smt
 from kdrag.smt import And, Const, Consts, ForAll, FullSet, RealSort, SetSort  # noqa: F401
 import kdrag as kd
-from kdrag import QForAll, Struct, prove
+from kdrag import Struct, prove
 import kdrag.theories.set as set_
 
 
@@ -43,12 +43,12 @@ class FilterMod:
         F = Const("F", self.S)
         set_.Set(T)
         A, B = Consts("A B", SetSort(T))
-        self.filter_full = prove(QForAll([F], F(FullSet(T))), unfold=1)
+        self.filter_full = prove(smt.ForAll([F], F(FullSet(T))), unfold=1)
         self.filter_mono = prove(
-            QForAll([F], ForAll([A, B], F(A), A <= B, F(B))), unfold=1
+            smt.ForAll([F], ForAll([A, B], F(A), A <= B, F(B))), unfold=1
         )
         self.filter_inter = prove(
-            QForAll([F], ForAll([A, B], F(A), F(B), F(A & B))), unfold=1
+            smt.ForAll([F], ForAll([A, B], F(A), F(B), F(A & B))), unfold=1
         )
 
     # @functools,cached_property

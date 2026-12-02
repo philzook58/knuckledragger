@@ -5,7 +5,8 @@ The `SortDispatch` system enables z3 sort based dispatch akin to ` functools.sin
 This is the mechanism for operator overloading in knuckledragger.
 
 A special overloadable operation is the "well-formed" predicate `wf`.
-Using the QForAll and QExists quantifiers will automatically insert `wf` calls for the appropriate sorts.
+Registering `wf` for a sort also registers it with `smt.register_well_formed`, so constants of that sort
+created afterwards carry it in `.assumes`, and `ForAll` and `Exists` insert it automatically.
 In this way, we can achieve an effect similar to refinement types.
 
 Importing this module will add some syntactic sugar to smt.
@@ -383,9 +384,7 @@ le.register(smt.IntSort(), lambda x, y: x <= y)
 le.register(smt.RealSort(), lambda x, y: x <= y)
 # le.register(smt.BoolSort(), lambda x, y: smt.Implies(x, y))
 
-ge = SortDispatch(
-    name="ge", set_default=lambda x, y: smt.IsSubset(y, x)
-)
+ge = SortDispatch(name="ge", set_default=lambda x, y: smt.IsSubset(y, x))
 """Sort based dispatch for `>=` syntax"""
 smt.ExprRef.__ge__ = lambda x, y: ge(x, y)  # type: ignore[ty:invalid-assignment]
 ge.register(smt.IntSort(), lambda x, y: x >= y)
@@ -414,8 +413,15 @@ ne = SortDispatch(name="ne", default=smt.NEq)
 """Sort based dispatch for `!=` syntax"""
 smt.ExprRef.__ne__ = lambda x, y: ne(x, y)  # type: ignore[ty:invalid-assignment]
 
-wf = SortDispatch(name="wf")
-"""`wf` is a special predicate for well-formedness. It is auto inserted by QForAll and QExists."""
+
+class _WellFormed(SortDispatch):
+    def register(self, sort, func):
+        super().register(sort, func)
+        smt.register_well_formed(sort, func)
+
+
+wf = _WellFormed(name="wf")
+"""`wf` is a special predicate for well-formedness. Registering it sets `.assumes` on new constants of the sort, which `ForAll` and `Exists` insert."""
 smt.ExprRef.wf = lambda x: wf(x)
 
 measure = SortDispatch(name="measure")
@@ -486,8 +492,8 @@ def induct_seq(a: smt.SeqRef, P) -> kd.kernel.Proof:
         smt.Implies(
             smt.And(
                 P(smt.Empty(sort)),
-                QForAll([z], P(smt.Unit(z))),
-                QForAll([x, y], P(x), P(y), P(smt.Concat(x, y))),
+                smt.ForAll([z], P(smt.Unit(z))),
+                smt.ForAll([x, y], P(x), P(y), P(smt.Concat(x, y))),
             ),
             # -------------------------------------------------
             P(a),
@@ -513,7 +519,7 @@ def induct_seq_list(x: smt.SeqRef, P) -> kd.kernel.Proof:
         smt.Implies(
             smt.And(
                 P(smt.Empty(x.sort())),
-                QForAll([hd, tl], P(tl), P(smt.Unit(hd) + tl)),
+                smt.ForAll([hd, tl], P(tl), P(smt.Unit(hd) + tl)),
             ),
             P(x),
         )
@@ -582,42 +588,6 @@ def QImplies(*hyp_conc) -> smt.BoolRef:
         return smt.Implies(hyp, conc)
 
 
-def QForAll(vs: list[smt.ExprRef], *hyp_conc) -> smt.BoolRef:
-    """Quantified ForAll
-
-    Shorthand for `ForAll(vars, Implies(hyp[0], Implies(hyp[1], ..., conc)))`.
-    Use an explicit `And` to group premises.
-
-    If variables have a property `wf` attached, this is added as a hypothesis.
-
-    There is no downside to always using this compared to `smt.ForAll` and it can avoid some errors.
-
-    >>> x,y = smt.Ints("x y")
-    >>> QForAll([x,y], x > 0, y > 0, x + y > 0)
-    ForAll([x, y], Implies(x > 0, Implies(y > 0, x + y > 0)))
-
-    """
-    assert hyp_conc
-    hyps = [v.wf() for v in vs if v.sort() in wf.methods]
-    return smt.ForAll(vs, *hyps, *hyp_conc)
-
-
-def QExists(vs: list[smt.ExprRef], *concs0) -> smt.BoolRef:
-    """Quantified Exists
-
-    Shorthand for `ForAll(vars, And(conc[0], conc[1], ...))`
-
-    If variables have a property `wf` attached, this is anded into the properties.
-    """
-    concs = [v.assumes for v in vs if v.assumes is not None]
-    concs.extend([v.wf() for v in vs if v.sort() in wf.methods])
-    concs.extend(concs0)
-    if len(concs) == 1:
-        return smt.RawExists(vs, concs[0])
-    else:
-        return smt.RawExists(vs, smt.And(concs))
-
-
 def QLambda(xs: list[smt.ExprRef], *args):
     """
     Conditional Lambda. If conjunction of conditions are not met, returns unconstrained value.
@@ -641,10 +611,12 @@ def QLambda(xs: list[smt.ExprRef], *args):
 def ExistsUnique(v: smt.ExprRef, *concs) -> smt.BoolRef:
     """Unique Existence"""
     y: smt.ExprRef = smt.FreshConst(v.sort(), prefix="y")
+    if v.assumes is not None:
+        y.assumes = smt.substitute(v.assumes, (v, y))
     concs_y = [smt.substitute(conc, (v, y)) for conc in concs]
     return smt.And(
-        QExists([v], *concs),
-        QForAll([v, y], *concs, *concs_y, v == y),
+        smt.Exists([v], *concs),
+        smt.ForAll([v, y], *concs, *concs_y, v == y),
     )
 
 

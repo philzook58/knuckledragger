@@ -1,5 +1,5 @@
 import kdrag as kd
-from kdrag import QForAll, Theorem, axiom, define, prove
+from kdrag import Theorem, axiom, define, prove
 from kdrag.smt import (
     And,
     ArraySort,
@@ -28,8 +28,8 @@ le_refl = axiom(ForAll([x], x <= x))
 le_trans = axiom(ForAll([x, y, z], Implies(And(x <= y, y <= z), x <= z)))
 le_antisym = axiom(ForAll([x, y], Implies(And(x <= y, y <= x), x == y)))
 
-is_ub = define("is_ub", [A, y], QForAll([x], A[x], x <= y))
-is_lb = define("is_lb", [A, y], QForAll([x], A[x], y <= x))
+is_ub = define("is_ub", [A, y], ForAll([x], A[x], x <= y))
+is_lb = define("is_lb", [A, y], ForAll([x], A[x], y <= x))
 
 sup = Function("sup", SetL, L)
 inf = Function("inf", SetL, L)
@@ -223,8 +223,8 @@ def gfp_greatest(l):
             And(
                 f[lfp(f)] == lfp(f),
                 f[gfp(f)] == gfp(f),
-                QForAll([x], f[x] == x, lfp(f) <= x),
-                QForAll([x], f[x] == x, x <= gfp(f)),
+                ForAll([x], f[x] == x, lfp(f) <= x),
+                ForAll([x], f[x] == x, x <= gfp(f)),
             ),
         ),
     )
@@ -235,11 +235,11 @@ def knaster_tarski(l):
     l.have(f[lfp(f)] == lfp(f), by=[lfp_fixed(f)])
     l.have(f[gfp(f)] == gfp(f), by=[gfp_fixed(f)])
     l.have(
-        QForAll([x], f[x] == x, lfp(f) <= x),
+        ForAll([x], f[x] == x, lfp(f) <= x),
         by=[lfp_least],
     )
     l.have(
-        QForAll([x], f[x] == x, x <= gfp(f)),
+        ForAll([x], f[x] == x, x <= gfp(f)),
         by=[gfp_greatest],
     )
     l.auto()

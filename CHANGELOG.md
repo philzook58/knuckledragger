@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Remove `ProofState.copy`, `abort`, and the `goals` attribute. With nested `with l:` scopes the goal stack is internal; use `l.top_goal()` or `l.is_done()`.
 - Remove TPTP4X support: `kdrag.solvers.tptp2smt`, its test, and the TPTP4X/JJParser build in `install.sh`.
+- Remove `kd.QForAll` and `kd.QExists`. Use `smt.ForAll` and `smt.Exists`, which already curry premises and insert `.assumes`. Registering `kd.notation.wf` for a sort now also registers it with `smt.register_well_formed`, so constants of that sort created afterwards carry it in `.assumes`.
 
 ## [0.4.0]
 

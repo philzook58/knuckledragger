@@ -149,8 +149,9 @@ List = List.create()
 
 ### Quantifier Helpers
 
-- `ForAll([x], h1, h2, body)` and `kd.QForAll([x], h1, h2, body)` curry premises as `∀ x, h1 → h2 → body`. Use an explicit `And(h1, h2)` for a grouped premise.
-- `kd.QExists([x], hyp, body)` → `Exists([x], And(hyp, body))`
+- `ForAll([x], h1, h2, body)` curries premises as `∀ x, h1 → h2 → body`. Use an explicit `And(h1, h2)` for a grouped premise.
+- `Exists([x], hyp, body)` → `Exists([x], And(hyp, body))`
+- Variables carrying `.assumes` (set by refinement sorts or a registered `kd.notation.wf`) get it inserted as the first premise/conjunct.
 - `kd.QImplies(hyp, conc)` → sugar for conditional implications
 
 ### Calc (Equational Reasoning)

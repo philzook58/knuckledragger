@@ -1,6 +1,6 @@
 from kdrag.smt import BoolSort, Consts, DeclareSort, ForAll, Function
 import kdrag as kd
-from kdrag import QForAll, axiom
+from kdrag import axiom
 
 Ob = DeclareSort("Ob")
 a, b, c, d = Consts("a b c d", Ob)
@@ -17,7 +17,7 @@ kd.notation.wf.register(Arr, wf)
 
 comp = Function("comp", Arr, Arr, Arr)
 kd.notation.matmul.register(Arr, comp)
-wf_comp = axiom(QForAll([f, g], cod(g) == dom(f), wf(f @ g)))
+wf_comp = axiom(ForAll([f, g], wf(f), wf(g), cod(g) == dom(f), wf(f @ g)))
 
 id = Function("id", Ob, Arr)
 wf_id = axiom(ForAll([a], wf(id(a))))

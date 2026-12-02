@@ -1,5 +1,5 @@
 import kdrag as kd
-from kdrag import QForAll, axiom, prove
+from kdrag import axiom, prove
 import kdrag.smt as smt
 from kdrag.smt import (
     And,
@@ -166,7 +166,7 @@ def sin_bnd(x: Arb) -> kd.kernel.Proof:
     smid, sr = z3_mid_rad_of_arb(arb.sin(x))
     z3x = Real("x")
     return axiom(
-        QForAll(
+        smt.ForAll(
             [z3x],
             xm - xr <= z3x,
             z3x <= xm + xr,
@@ -187,7 +187,7 @@ def arb_bnd(arbf, z3f):
         smid, sr = z3_mid_rad_of_arb(arbf(x))
         z3x = Real("x")
         return axiom(
-            QForAll(
+            smt.ForAll(
                 [z3x],
                 xm - xr <= z3x,
                 z3x <= xm + xr,
@@ -286,7 +286,7 @@ def flint_bnd(t: smt.ArithRef, env) -> kd.kernel.Proof:
     mid, rad = z3_mid_rad_of_arb(v)
     if len(env) > 0:
         return axiom(
-            QForAll(list(env.keys()), And(preconds), mid - rad <= t, t <= mid + rad),
+            smt.ForAll(list(env.keys()), And(preconds), mid - rad <= t, t <= mid + rad),
             by="flint_eval",
         )
     else:

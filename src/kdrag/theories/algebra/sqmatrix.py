@@ -1,5 +1,5 @@
 import kdrag as kd
-from kdrag import QForAll, axiom, define, prove
+from kdrag import axiom, define, prove
 from kdrag.smt import (
     BoolSort,
     Const,
@@ -59,8 +59,8 @@ is_inv = Function("is_inv", SqMat, BoolSort())
 
 inv_is_inv = axiom(ForAll([A], is_inv(A) == is_inv(inv(A))))
 
-inv_left = axiom(QForAll([A], is_inv(A), inv(A) @ A == I))
-inv_right = axiom(QForAll([A], is_inv(A), A @ inv(A) == I))
+inv_left = axiom(ForAll([A], is_inv(A), inv(A) @ A == I))
+inv_right = axiom(ForAll([A], is_inv(A), A @ inv(A) == I))
 
 # inv_unique
 
@@ -70,7 +70,7 @@ is_orth = define("is_orth", [A], A @ trans(A) == I)
 is_idem = define(
     "is_idem", [A], A @ A == A
 )  # projection matrices https://en.wikipedia.org/wiki/Projection_(linear_algebra)
-# orth_trans_inv = kd.prove(smt.QForAll([A], is_orth(A), inv(A) == trans(A)))
+# orth_trans_inv = kd.prove(ForAll([A], is_orth(A), inv(A) == trans(A)))
 
 
 is_diag = Function("is_diag", SqMat, BoolSort())

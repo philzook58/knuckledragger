@@ -118,7 +118,7 @@ def ReSort(S: smt.SortRef) -> smt.ReSortRef:
     T.le_refl = prove(ForAll([x], x <= x), by=[T.le.defn])
 
     # T.le_trans = kd.prove(
-    #    kd.QForAll([x, y, z], x <= y, y <= z, x <= z),
+    #    smt.ForAll([x, y, z], x <= y, y <= z, x <= z),
     #    by=[T.le.defn],
     # )
 

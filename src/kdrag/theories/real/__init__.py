@@ -37,7 +37,7 @@ from kdrag.smt import (
     is_var,
 )
 import kdrag as kd
-from kdrag import NewType, QExists, Theorem, axiom, cond, define, define_const, prove
+from kdrag import NewType, Theorem, axiom, cond, define, define_const, prove
 
 T = RealSort()
 
@@ -453,7 +453,7 @@ has_lim_at = define(
     ForAll(
         [eps],
         eps > RealVal(0),
-        QExists(
+        smt.Exists(
             [delta],
             delta > 0,
             ForAll(
@@ -477,7 +477,7 @@ cont_at = define(
     ForAll(
         [eps],
         eps > 0,
-        QExists(
+        smt.Exists(
             [delta],
             delta > 0,
             ForAll([y], abs(x - y) < delta, abs(f[x] - f[y]) < eps),

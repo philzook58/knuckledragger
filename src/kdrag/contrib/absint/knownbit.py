@@ -71,6 +71,9 @@ class KnownBits_:
         kd.prove(KnownBits.mk(0, 0)[0], unfold=1)
 
         self.wf = kd.notation.wf.define([x], (x.ones & x.unknowns) == 0)
+        # x, y, z predate the wf registration, so attach it for quantifiers
+        for v in (x, y, z):
+            v.assumes = self.wf(v)
 
         const = kd.define(Tname + "const", [a], KnownBits.mk(a, 0))
         self.const = const
@@ -80,8 +83,8 @@ class KnownBits_:
         self.set_const = kd.prove(smt.ForAll([a], const(a)[a]), unfold=1)
 
         self.is_const_unique = kd.prove(
-            kd.QForAll(
-                [x], is_const(x), smt.Exists([a], kd.QForAll([b], x[b], a == b))
+            smt.ForAll(
+                [x], is_const(x), smt.Exists([a], smt.ForAll([b], x[b], a == b))
             ),
             unfold=1,
         )
@@ -97,23 +100,23 @@ class KnownBits_:
 
         self.invert_const = kd.prove(smt.ForAll([a], ~const(a) == const(~a)), unfold=1)
         self.invert_top = kd.prove(~top == top, unfold=1)
-        self.invert_invol = kd.prove(kd.QForAll([x], invert(invert(x)) == x), unfold=1)
-        self.set_invert = kd.prove(kd.QForAll([x, a], x[a], (~x)[~a]), unfold=1)
+        self.invert_invol = kd.prove(smt.ForAll([x], invert(invert(x)) == x), unfold=1)
+        self.set_invert = kd.prove(smt.ForAll([x, a], x[a], (~x)[~a]), unfold=1)
 
         _ones = x.ones & y.ones
         _knowns = Zeros(x) | Zeros(y) | _ones
         self.and_ = kd.notation.and_.define([x, y], KnownBits.mk(_ones, ~_knowns))
 
         self.and_const = kd.prove(
-            kd.QForAll([a, b], const(a) & const(b) == const(a & b)), unfold=1
+            smt.ForAll([a, b], const(a) & const(b) == const(a & b)), unfold=1
         )
-        # and_top = kd.prove(kd.QForAll([x], x & top == ?), unfold=1)
-        self.and_comm = kd.prove(kd.QForAll([x, y], x & y == y & x), unfold=1)
+        # and_top = kd.prove(smt.ForAll([x], x & top == ?), unfold=1)
+        self.and_comm = kd.prove(smt.ForAll([x, y], x & y == y & x), unfold=1)
         self.and_assoc = kd.prove(
-            kd.QForAll([x, y, z], (x & y) & z == x & (y & z)), unfold=1
+            smt.ForAll([x, y, z], (x & y) & z == x & (y & z)), unfold=1
         )
         self.set_and = kd.prove(
-            kd.QForAll([x, y, a, b], x[a], y[b], (x & y)[a & b]), unfold=1
+            smt.ForAll([x, y, a, b], x[a], y[b], (x & y)[a & b]), unfold=1
         )
 
         _ones = x.ones | y.ones
@@ -122,15 +125,15 @@ class KnownBits_:
         self.or_ = kd.notation.or_.define([x, y], KnownBits.mk(_ones, ~_knowns))
 
         self.or_const = kd.prove(
-            kd.QForAll([a, b], const(a) | const(b) == const(a | b)), unfold=1
+            smt.ForAll([a, b], const(a) | const(b) == const(a | b)), unfold=1
         )
-        # or_top = kd.prove(kd.QForAll([x], x | top == ?), unfold=1)
-        self.or_comm = kd.prove(kd.QForAll([x, y], x | y == y | x), unfold=1)
+        # or_top = kd.prove(smt.ForAll([x], x | top == ?), unfold=1)
+        self.or_comm = kd.prove(smt.ForAll([x, y], x | y == y | x), unfold=1)
         self.or_assoc = kd.prove(
-            kd.QForAll([x, y, z], (x | y) | z == x | (y | z)), unfold=1
+            smt.ForAll([x, y, z], (x | y) | z == x | (y | z)), unfold=1
         )
         self.set_or = kd.prove(
-            kd.QForAll([x, y, a, b], x[a], y[b], (x | y)[a | b]), unfold=1
+            smt.ForAll([x, y, a, b], x[a], y[b], (x | y)[a | b]), unfold=1
         )
 
 

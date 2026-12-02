@@ -14,6 +14,6 @@ def test_logic():
 def test_intuit():
     a = smt.Const("a", intuit.Prop)
     with pytest.raises(kd.kernel.LemmaError):
-        excluded_middle = kd.prove(kd.QForAll([a], intuit.Valid(a | ~a)), by=[intuit.acc_refl, intuit.acc_trans])
+        excluded_middle = kd.prove(smt.ForAll([a], intuit.Valid(a | ~a)), by=[intuit.acc_refl, intuit.acc_trans])
     with pytest.raises(kd.kernel.LemmaError):    
-        dne = kd.prove(kd.QForAll([a], intuit.Valid(intuit.Implies(~~a, a))), by=[intuit.acc_refl, intuit.acc_trans])
+        dne = kd.prove(smt.ForAll([a], intuit.Valid(intuit.Implies(~~a, a))), by=[intuit.acc_refl, intuit.acc_trans])

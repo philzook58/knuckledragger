@@ -390,7 +390,7 @@ def Struct(
     x(Point(ToReal(1), ToReal(2)))
     >>> PosPoint = Struct("PosPoint", ("x", smt.RealSort()), ("y", smt.RealSort()), pred = lambda p: smt.And(p.x > 0, p.y > 0))
     >>> p = smt.Const("p", PosPoint)
-    >>> kd.QForAll([p], p.x > -42)
+    >>> smt.ForAll([p], p.x > -42)
     ForAll(p, Implies(And(x(p) > 0, y(p) > 0), x(p) > -42))
     """
     rec0 = Inductive(name)
@@ -424,7 +424,7 @@ def NewType(name: str, sort: smt.SortRef, pred=None) -> smt.DatatypeSortRef:
 
     >>> NatI = NewType("NatI654", smt.IntSort(), pred = lambda x: x.val >= 0)
     >>> x = smt.Const("x", NatI)
-    >>> kd.QForAll([x], x.val >= -7)
+    >>> smt.ForAll([x], x.val >= -7)
     ForAll(x, Implies(val(x) >= 0, val(x) >= -7))
     """
     return Struct(name, ("val", sort), pred=pred)
