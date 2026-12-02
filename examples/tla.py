@@ -1,7 +1,7 @@
 from kdrag.all import *
 from kdrag import Theorem
 from kdrag.smt import And, ArraySort, Const, ForAll, FreshInt, IntSort, Lambda
-import kdrag.modal as mod
+import kdrag.contrib.modal as mod
 
 
 TInt = ArraySort(IntSort(), IntSort())
