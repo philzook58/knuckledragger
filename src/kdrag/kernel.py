@@ -850,27 +850,28 @@ _indrels: set[smt.FuncDeclRef] = set()
 
 
 def define_indrel(
-    name: str, xs: list[smt.ExprRef], **cases: smt.BoolRef
-) -> tuple[smt.FuncDeclRef, dict[str, Proof], Proof]:
+    name: str, xs: list[smt.ExprRef], body: smt.BoolRef
+) -> tuple[smt.FuncDeclRef, Proof, Proof]:
     """
-    Define `name(xs)` as the least relation with `name(xs) == Or(*cases)`.
-    The cases may mention `name` only positively (see `positive`), so the least relation exists.
-    Returns the relation, an introduction axiom `∀ xs, case → name(xs)` for each case,
-    and the induction schema: a `P` closed under every case contains the relation.
+    Define `name(xs)` as the least relation with `name(xs) == body`.
+    `body` may mention `name` only positively (see `positive`), so the least relation exists.
+    Returns the relation, the introduction axiom `∀ xs, body → name(xs)`,
+    and the induction schema: any `P` closed under `body` contains the relation.
 
     >>> x, n = smt.Ints("x n")
     >>> ev = smt.Function("ev", smt.IntSort(), smt.BoolSort())
-    >>> ev, intros, induct = define_indrel("ev", [x], ev_Z=x == 0, ev_SS=smt.Exists([n], smt.And(x == n + 2, ev(n))))
-    >>> intros["ev_SS"]
-    |= ForAll(x, Implies(Exists(n, And(x == n + 2, ev(n))), ev(x)))
+    >>> ev, intro, induct = define_indrel("ev", [x], smt.Or(x == 0, smt.Exists([n], smt.And(x == n + 2, ev(n)))))
+    >>> intro
+    |= ForAll(x,
+           Implies(Or(x == 0, Exists(n, And(x == n + 2, ev(n)))),
+                   ev(x)))
     >>> induct
     |= ForAll(P!...,
-           Implies(And(ForAll(x, Implies(x == 0, P!...[x])),
-                       ForAll(x,
-                              Implies(Exists(n,
-                                        And(x == n + 2,
-                                        P!...[n])),
-                                      P!...[x]))),
+           Implies(ForAll(x,
+                          Implies(Or(x == 0,
+                                     Exists(n,
+                                        And(x == n + 2, P!...[n]))),
+                                  P!...[x])),
                    ForAll(x, Implies(ev(x), P!...[x]))))
     """
     if not all(smt.is_const(x) for x in xs) or len(set(xs)) != len(xs) or not xs:
@@ -878,31 +879,19 @@ def define_indrel(
     f = smt.Function(name, *[x.sort() for x in xs], smt.BoolSort())
     if f in defns or f in _indrels:
         raise ValueError(f"{f} is already defined")
-    if not cases:
-        raise ValueError("define_indrel needs at least one case")
-    for c in cases.values():
-        if not positive(f, c):
-            raise ValueError(f"{f} must occur only positively", c)
+    if not positive(f, body):
+        raise ValueError(f"{f} must occur only positively", body)
     _indrels.add(f)
-    intros = {
-        r: axiom(smt.ForAll(xs, smt.Implies(c, f(*xs))), by=["indrel intro", f])
-        for r, c in cases.items()
-    }
+    intro = axiom(smt.ForAll(xs, smt.Implies(body, f(*xs))), by=["indrel intro", f])
     P = smt.FreshConst(
         smt.ArraySort(*[x.sort() for x in xs], smt.BoolSort()), prefix="P"
     )
     P_xs = smt.Select(P, *[smt.Var(i, x.sort()) for i, x in enumerate(xs)])
-    hyps = [
-        smt.ForAll(
-            xs, smt.Implies(smt.substitute_funs(c, (f, P_xs)), smt.Select(P, *xs))
-        )
-        for c in cases.values()
-    ]
+    body_P = smt.substitute_funs(body, (f, P_xs))
+    closed = smt.ForAll(xs, smt.Implies(body_P, smt.Select(P, *xs)))
     concl = smt.ForAll(xs, smt.Implies(f(*xs), smt.Select(P, *xs)))
-    induct = axiom(
-        smt.ForAll([P], smt.Implies(smt.And(hyps), concl)), by=["indrel induct", f]
-    )
-    return f, intros, induct
+    induct = axiom(smt.ForAll([P], smt.Implies(closed, concl)), by=["indrel induct", f])
+    return f, intro, induct
 
 
 _datatypes: dict[str, smt.DatatypeSortRef] = {}

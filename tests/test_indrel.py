@@ -27,16 +27,15 @@ def instantiate(induct, P):
 def test_ev():
     ev = Function("test_ev", IntSort(), BoolSort())
     body = Or(x == 0, Exists([n], And(x == n + 2, ev(n))))
-    ev, intros, induct = kd.define_indrel(
-        "test_ev", [x], ev_Z=x == 0, ev_SS=Exists([n], And(x == n + 2, ev(n)))
-    )
+    ev, intro, induct = kd.define_indrel("test_ev", [x], body)
     # inversion, by induction with P := the body
     cases = kd.prove(
         ForAll([x], ev(x) == body),
-        by=[instantiate(induct, Lambda([x], body)), *intros.values()],
+        by=[instantiate(induct, Lambda([x], body)), intro],
     )
-    # the rule shape follows from the case
-    kd.prove(ForAll([n], ev(n), ev(n + 2)), by=[intros["ev_SS"]])
+    # the rule shapes follow from the introduction axiom
+    kd.prove(ev(0), by=[intro])
+    kd.prove(ForAll([n], ev(n), ev(n + 2)), by=[intro])
     parity = kd.prove(
         ForAll([x], ev(x), x % 2 == 0),
         by=[instantiate(induct, Lambda([x], x % 2 == 0))],
@@ -47,19 +46,16 @@ def test_ev():
 
 def test_le_argument_order():
     le = Function("test_le", IntSort(), IntSort(), BoolSort())
-    le, intros, induct = kd.define_indrel(
-        "test_le",
-        [x, y],
-        le_n=x == y,
-        le_S=Exists([m], And(y == m + 1, le(x, m))),
+    le, intro, induct = kd.define_indrel(
+        "test_le", [x, y], Or(x == y, Exists([m], And(y == m + 1, le(x, m))))
     )
     # argument order matters here: le(x, y) → x ≤ y but not y ≤ x
     kd.prove(
         ForAll([x, y], le(x, y), x <= y),
         by=[instantiate(induct, Lambda([x, y], x <= y))],
     )
-    le_n = kd.prove(ForAll([n], le(n, n)), by=[intros["le_n"]])
-    le_S = kd.prove(ForAll([n, m], le(n, m), le(n, m + 1)), by=[intros["le_S"]])
+    le_n = kd.prove(ForAll([n], le(n, n)), by=[intro])
+    le_S = kd.prove(ForAll([n, m], le(n, m), le(n, m + 1)), by=[intro])
     ind = instantiate(induct, Lambda([m, k], ForAll([n], le(n, m), le(n, k))))
     kd.prove(ForAll([n, m, k], le(n, m), le(m, k), le(n, k)), by=[ind, le_n, le_S])
 
@@ -81,14 +77,12 @@ def test_positive():
 def test_define_indrel_errors():
     f = Function("test_bad", IntSort(), BoolSort())
     with pytest.raises(ValueError, match="positively"):
-        kd.define_indrel("test_bad", [x], r=Not(f(x)))
-    with pytest.raises(ValueError, match="at least one case"):
-        kd.define_indrel("test_bad", [x])
+        kd.define_indrel("test_bad", [x], Not(f(x)))
     with pytest.raises(ValueError, match="distinct constants"):
-        kd.define_indrel("test_bad", [x, x], r=x == 0)
-    kd.define_indrel("test_bad", [x], r=x == 0)
+        kd.define_indrel("test_bad", [x, x], x == 0)
+    kd.define_indrel("test_bad", [x], x == 0)
     with pytest.raises(ValueError, match="already defined"):
-        kd.define_indrel("test_bad", [x], r=x == 1)
+        kd.define_indrel("test_bad", [x], x == 1)
     kd.define("test_bad_def", [x], x > 0)
     with pytest.raises(ValueError, match="already defined"):
-        kd.define_indrel("test_bad_def", [x], r=x == 1)
+        kd.define_indrel("test_bad_def", [x], x == 1)
