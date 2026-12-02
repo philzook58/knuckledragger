@@ -892,10 +892,13 @@ def define_indrel(
     )
     P_xs = smt.Select(P, *[smt.Var(i, x.sort()) for i, x in enumerate(xs)])
     body_P = smt.substitute_funs(body, (f, P_xs))
-    closed = smt.ForAll(xs, smt.Implies(body_P, smt.Select(P, *xs)))
-    concl = smt.ForAll(xs, smt.Implies(f(*xs), smt.Select(P, *xs)))
-    # among the fixed points, f is the least
-    induct = axiom(smt.ForAll([P], smt.Implies(closed, concl)), by=["indrel induct", f])
+    closed = smt.RawForAll(xs, smt.Implies(body_P, smt.Select(P, *xs)))
+    concl = smt.RawForAll(xs, smt.Implies(f(*xs), smt.Select(P, *xs)))
+    # among the fixed points, f is the least. RawForAll, as in define: ForAll would
+    # add x.assumes and relativize the schema, which is unsound.
+    induct = axiom(
+        smt.RawForAll([P], smt.Implies(closed, concl)), by=["indrel induct", f]
+    )
     return f, induct
 
 
