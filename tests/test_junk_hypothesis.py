@@ -2,7 +2,7 @@ from hypothesis  import strategies as st
 from hypothesis import given
 import kdrag as kd
 import kdrag.smt as smt
-import kdrag.hypothesis as hyp
+import kdrag.contrib.junk_drawer.hypothesis as hyp
 import pytest
 
 import kdrag.theories.nat as nat

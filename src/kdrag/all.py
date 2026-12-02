@@ -12,7 +12,6 @@ from kdrag import *  # noqa: F403
 import kdrag.solvers as solvers
 import kdrag.theories as thy
 import kdrag.rewrite as rw
-import kdrag.tele as tele
 import kdrag.config as config
 
 import kdrag.theories.option as option

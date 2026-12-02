@@ -14,7 +14,6 @@ from . import notation
 from . import utils
 from . import datatype
 from . import rewrite
-from . import contracts
 from . import tactics
 from . import reflect
 import functools
@@ -52,7 +51,6 @@ def define_const(name: str, body: smt.ExprRef) -> smt.ExprRef:
     return kernel.define(name, [], body)()
 
 
-contract = contracts.contract
 
 FreshVar = kernel.FreshVar
 
