@@ -129,6 +129,7 @@ Tactics are methods on `ProofState` (returned by `kd.Lemma` or passed to `@Theor
 ### Definitions and Axioms
 
 - `kd.define(name, vars, body)` - Define a function. Returns function with `.defn` attribute
+- `kd.define_indrel(name, xs, case_name=case, ...)` - Least relation with `name(xs) == Or(*cases)`; the relation may occur in cases only positively. Declare it with `smt.Function` first to mention it in cases. Returns `(f, intros, induct)`: `intros[case_name]` is `∀ xs, case → f(xs)` and `induct` is `∀ P, (each case with P for f implies P(xs)) → ∀ xs, f(xs) → P(xs)`.
 - `kd.define_const(name, body)` - Define a constant expression with `.defn`; `define(name, [], body)` returns a nullary function declaration.
 - `kd.axiom(thm)` - Assert axiom (use sparingly!)
 - `kd.FreshVar(name, sort)` or `kd.FreshVars("x y z", sort)` - Create schema variables
