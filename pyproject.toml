@@ -52,7 +52,6 @@ source-exclude = [
     "solvers/gappa*",
     "solvers/eprover",
     "solvers/kissat",
-    "solvers/TPTP4X",
     "solvers/nanoCoP-i20",
     "solvers/*.zip",
     "solvers/*.tar.gz",
