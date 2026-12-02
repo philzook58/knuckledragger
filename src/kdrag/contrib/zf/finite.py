@@ -31,7 +31,7 @@ from kdrag.contrib.zf.nat import (
     succ_inj,
     succ_ne_zero,
 )
-from kdrag.contrib.zf.order import comparable, elem_iff_le_ne, nat_comparable
+from kdrag.contrib.zf.order import comparable, elem_iff_le_and_ne, nat_comparable
 
 A, B, C, E, X, Y, a, b, k, m, n, x, y, z = Consts("A B C E X Y a b k m n x y z", ZFSet)
 F, G = Consts("F G", ArraySort(ZFSet, ZFSet))
@@ -266,7 +266,7 @@ def nat_eq_of_equivalent(l):
         by=[
             nat_comparable(m, n),
             comparable.defn(m, n),
-            elem_iff_le_ne,
+            elem_iff_le_and_ne,
             nat_eq_of_equivalent_le(n),
             nat_eq_of_equivalent_le(m),
         ]

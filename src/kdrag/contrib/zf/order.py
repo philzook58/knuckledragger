@@ -135,7 +135,7 @@ nat_elem_asymm = prove(
         elem(m, n) == And(m <= n, m != n),
     )
 )
-def elem_iff_le_ne(l):
+def elem_iff_le_and_ne(l):
     """Halmos: for natural numbers, m ∈ n iff m is a proper subset of n."""
     m, n = l.fixes()
     l.intros()
@@ -159,7 +159,7 @@ nat_le = define("nat_le", [m, n], Or(elem(m, n), m == n))
 
 nat_le_iff_le = prove(
     ForAll([m, n], elem(m, omega), elem(n, omega), nat_le(m, n) == (m <= n)),
-    by=[nat_le.defn, elem_iff_le_ne, le.defn],
+    by=[nat_le.defn, elem_iff_le_and_ne, le.defn],
 )
 nat_le_antisymm = prove(
     ForAll([m, n], elem(m, omega), elem(n, omega), nat_le(m, n), nat_le(n, m), m == n),
