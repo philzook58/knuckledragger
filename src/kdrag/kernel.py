@@ -818,6 +818,87 @@ def induct_inductive(x: smt.DatatypeRef, P: smt.QuantifierRef) -> Proof:
     return axiom(smt.Implies(smt.And(hyps), conc), by="induction_axiom_schema")
 
 
+def positive(f: smt.FuncDeclRef, e: smt.ExprRef) -> bool:
+    """
+    Check that `f` occurs in `e` only through `And`, `Or`, `∀`, `∃`, the right side of `→`
+    and the branches of `If`, and never inside its own arguments or any other function.
+    Then `e` is monotone in `f`, provided the other symbols in `e` do not depend on `f`.
+    That is not checked: a definition `g(x) := Not(f(x))` made before `f` hides a negation (#154).
+
+    >>> x = smt.Int("x")
+    >>> f = smt.Function("f", smt.IntSort(), smt.BoolSort())
+    >>> positive(f, smt.Or(x == 0, smt.Exists([x], f(x))))
+    True
+    >>> positive(f, smt.Not(f(x)))
+    False
+    """
+    if not decl_occurs(f, e):
+        return True
+    elif smt.is_app(e) and e.decl() == f:
+        return not any(decl_occurs(f, a) for a in e.children())
+    elif smt.is_and(e) or smt.is_or(e):
+        return all(positive(f, c) for c in e.children())
+    elif smt.is_implies(e):
+        return not decl_occurs(f, e.arg(0)) and positive(f, e.arg(1))
+    elif smt.is_if(e):
+        c, a, b = e.children()
+        return not decl_occurs(f, c) and positive(f, a) and positive(f, b)
+    elif isinstance(e, smt.QuantifierRef) and not e.is_lambda():
+        return positive(f, e.body())
+    else:
+        return False
+
+
+_indrels: set[smt.FuncDeclRef] = set()
+
+
+def define_indrel(
+    name: str, xs: list[smt.ExprRef], body: smt.BoolRef
+) -> tuple[smt.FuncDeclRef, Proof]:
+    """
+    Define `name(xs)` as the least relation with `name(xs) == body`.
+    `body` may mention `name` only positively (see `positive`), so the least fixed point exists.
+    The fixed point equation is registered as the definition `f.defn`, as by `define`.
+    Returns the relation and the induction schema: any `P` closed under `body` contains it.
+
+    >>> x, n = smt.Ints("x n")
+    >>> ev = smt.Function("ev", smt.IntSort(), smt.BoolSort())
+    >>> ev, induct = define_indrel("ev", [x], smt.Or(x == 0, smt.Exists([n], smt.And(x == n + 2, ev(n)))))
+    >>> ev.defn
+    |= ForAll(x, ev(x) == Or(x == 0, Exists(n, And(x == n + 2, ev(n)))))
+    >>> induct
+    |= ForAll(P!...,
+           Implies(ForAll(x,
+                          Implies(Or(x == 0,
+                                     Exists(n,
+                                        And(x == n + 2, P!...[n]))),
+                                  P!...[x])),
+                   ForAll(x, Implies(ev(x), P!...[x]))))
+    """
+    if not all(smt.is_const(x) for x in xs) or len(set(xs)) != len(xs) or not xs:
+        raise ValueError("Arguments must be distinct constants", xs)
+    f = smt.Function(name, *[x.sort() for x in xs], smt.BoolSort())
+    if f in defns or f in _indrels:
+        raise ValueError(f"{f} is already defined")
+    if not positive(f, body):
+        raise ValueError(f"{f} must occur only positively", body)
+    _indrels.add(f)
+    f = define(name, xs, body)  # a fixed point exists because body is monotone in f
+    P = smt.FreshConst(
+        smt.ArraySort(*[x.sort() for x in xs], smt.BoolSort()), prefix="P"
+    )
+    P_xs = smt.Select(P, *[smt.Var(i, x.sort()) for i, x in enumerate(xs)])
+    body_P = smt.substitute_funs(body, (f, P_xs))
+    closed = smt.RawForAll(xs, smt.Implies(body_P, smt.Select(P, *xs)))
+    concl = smt.RawForAll(xs, smt.Implies(f(*xs), smt.Select(P, *xs)))
+    # among the fixed points, f is the least. RawForAll, as in define: ForAll would
+    # add x.assumes and relativize the schema, which is unsound.
+    induct = axiom(
+        smt.RawForAll([P], smt.Implies(closed, concl)), by=["indrel induct", f]
+    )
+    return f, induct
+
+
 _datatypes: dict[str, smt.DatatypeSortRef] = {}
 """Registry of existing Inductives. Disallows duplicates"""
 
