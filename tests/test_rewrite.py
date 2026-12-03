@@ -59,7 +59,7 @@ def test_rewrite_under_quantifier():
     y, z = smt.Consts("y z", zf.ZFSet)
     t = zf.bigunion_ax(zf.sing(y), z).thm
     # The redex B ∈ {y} sits under the ∃B from bigunion_ax (#100)
-    trace = []
-    t2 = kd.rewrite.rewrite(t, [zf.elem_sing], trace=trace)
-    assert not t2.eq(t)
-    kd.kernel.prove(smt.Eq(t, t2), by=trace)
+    t2, pf = kd.rewrite.rewrite_pf(t, [zf.elem_sing])
+    assert pf.thm.eq(smt.Eq(t, t2))
+    B = smt.Const("B", zf.ZFSet)
+    assert t2.arg(1).eq(smt.Exists([B], smt.And(B == y, zf.elem(z, B))))

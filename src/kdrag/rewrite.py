@@ -428,54 +428,12 @@ def decl_index(rules: list[RewriteRule]) -> dict[smt.FuncDeclRef, RewriteRule]:
     return {rule.lhs.decl(): rule for rule in rules}
 
 
-def rewrite_slow(
-    t: smt.ExprRef,
-    rules: list[smt.BoolRef | smt.QuantifierRef | kd.kernel.Proof],
-    trace=None,
-) -> smt.ExprRef:
-    """
-    Repeat rewrite until no more rewrites are possible.
-
-    >>> x,y,z = smt.Reals("x y z")
-    >>> unit = kd.prove(smt.ForAll([x], x + 0 == x))
-    >>> x + 0 + 0 + 0 + 0
-    x + 0 + 0 + 0 + 0
-    >>> rewrite(x + 0 + 0 + 0 + 0, [unit])
-    x
-    """
-    rules1 = [
-        rule if isinstance(rule, RewriteRule) else rewrite_of_expr(rule)
-        for rule in rules
-    ]
-    while True:
-        t1 = rewrite_once(t, rules1, trace=trace)
-        if t1.eq(t):
-            return t1
-        t = t1
-
-
-def rewrite(
+def _rewrite(
     t: smt.ExprRef,
     rules: Sequence[smt.BoolRef | smt.QuantifierRef | kd.kernel.Proof | RewriteRule],
-    trace=None,
+    trace: Optional[list[kd.kernel.Proof]],
 ) -> smt.ExprRef:
-    """
-    Repeat rewrite until no more rewrites are possible.
-    Goes under ForAll/Exists but not Lambda. `trace` collects proofs for `t == result`.
-
-    >>> x,y,z = smt.Reals("x y z")
-    >>> unit = kd.prove(smt.ForAll([x], x + 0 == x))
-    >>> x + 0 + 0 + 0 + 0
-    x + 0 + 0 + 0 + 0
-    >>> rewrite(x + 0 + 0 + 0 + 0, [unit])
-    x
-    >>> trace = []
-    >>> t = smt.ForAll([y], y + 0 > x + 0)
-    >>> rewrite(t, [unit], trace=trace)
-    ForAll(y, y > x)
-    >>> kd.kernel.prove(smt.Eq(t, smt.ForAll([y], y > x)), by=trace)
-    |= ...
-    """
+    """Shared by `rewrite` and `rewrite_pf`. `trace` collects proofs for `t == result`."""
     rules1 = [
         rule if isinstance(rule, RewriteRule) else rewrite_of_expr(rule)
         for rule in rules
@@ -484,20 +442,27 @@ def rewrite(
     for rule in rules1:
         db[rule.lhs.decl()].append(rule)
 
-    def body_worker(trace, vs, body):
-        # The body gets its own trace, closed off under the binder
+    def rewrite_binder(q, trace):
+        # Rewrite the body in its own scope; only q == q2, with q's own names, leaves it
         inner = None if trace is None else []
-        body2 = worker(body, inner)
-        if inner:
-            pf = kd.kernel.prove(smt.Eq(body, body2), by=inner)
-            trace.append(pf.forall(list(vs)))
-        return body2
+        lemmas = []
 
-    # @functools.cache
+        def f(vs, body):
+            body2 = worker(body, inner)
+            if inner:
+                pf = kd.kernel.prove(smt.Eq(body, body2), by=inner)
+                lemmas.append(pf.forall(list(vs)))
+            return body2
+
+        q2 = utils.map_body(q, f)
+        if lemmas:
+            trace.append(kd.kernel.prove(smt.Eq(q, q2), by=lemmas))
+        return q2
+
     def worker(e, trace):
         while True:
             if isinstance(e, smt.QuantifierRef) and not e.is_lambda():
-                return utils.map_body(e, lambda vs, body: body_worker(trace, vs, body))
+                return rewrite_binder(e, trace)
             elif smt.is_app(e):
                 decl = e.decl()
                 children = [worker(c, trace) for c in e.children()]
@@ -516,6 +481,41 @@ def rewrite(
                 return e
 
     return worker(t, trace)
+
+
+def rewrite(
+    t: smt.ExprRef,
+    rules: Sequence[smt.BoolRef | smt.QuantifierRef | kd.kernel.Proof | RewriteRule],
+) -> smt.ExprRef:
+    """
+    Repeat rewrite until no more rewrites are possible.
+    Goes under ForAll/Exists but not Lambda.
+
+    >>> x,y,z = smt.Reals("x y z")
+    >>> unit = kd.prove(smt.ForAll([x], x + 0 == x))
+    >>> x + 0 + 0 + 0 + 0
+    x + 0 + 0 + 0 + 0
+    >>> rewrite(x + 0 + 0 + 0 + 0, [unit])
+    x
+    """
+    return _rewrite(t, rules, None)
+
+
+def rewrite_pf(
+    t: smt.ExprRef,
+    rules: Sequence[kd.kernel.Proof | RewriteRule],
+) -> tuple[smt.ExprRef, kd.kernel.Proof]:
+    """
+    Like `rewrite`, but also return a proof of `t == result`. Rules must be proved.
+
+    >>> x, y = smt.Reals("x y")
+    >>> unit = kd.prove(smt.ForAll([x], x + 0 == x))
+    >>> rewrite_pf(smt.ForAll([y], y + 0 > x + 0), [unit])
+    (ForAll(y, y > x), |= (ForAll(y, y + 0 > x + 0)) == (ForAll(y, y > x)))
+    """
+    trace = []
+    t2 = _rewrite(t, rules, trace)
+    return t2, kd.kernel.prove(smt.Eq(t, t2), by=trace)
 
 
 def all_narrow(
