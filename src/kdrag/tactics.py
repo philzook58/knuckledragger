@@ -666,7 +666,7 @@ class ProofState:
     def goal(self):
         return self.top_goal().goal
 
-    def fixes(self, prefixes=None) -> list[smt.ExprRef]:
+    def fixes(self, prefixes=None) -> Sequence[smt.ExprRef]:
         """fixes opens a forall quantifier. ?|= forall x, p(x) becomes x ?|= p(x)
 
         >>> x,y = smt.Ints("x y")
@@ -728,7 +728,7 @@ class ProofState:
         self.intro()
         return n
 
-    def qfixes(self, prefixes=None) -> list[smt.ExprRef]:
+    def qfixes(self, prefixes=None) -> Sequence[smt.ExprRef]:
         vs = self.fixes(prefixes=prefixes)
         self.intro()
         return vs
@@ -791,7 +791,7 @@ class ProofState:
         else:
             raise ValueError("Intro failed on goal", goal)
 
-    def intros(self) -> list[smt.BoolRef]:
+    def intros(self) -> Sequence[smt.BoolRef]:
         """Introduce all leading implications and return their premises in order.
 
         Stop at a universal quantifier or any non-implication. Conjunctions
