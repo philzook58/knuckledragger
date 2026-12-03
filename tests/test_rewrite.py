@@ -29,15 +29,15 @@ def has_redex(e):
     return any(kd.rewrite.is_beta_redex(t) for t in kd.utils.subterms(e, into_binder=True))
 
 
-def test_beta_norm_shifts_loose_vars_and_avoids_capture():
+def test_beta_keeps_outer_vars_and_avoids_capture():
     x, y, z = smt.Ints("x y z")
     f = smt.Function("f", smt.IntSort(), smt.IntSort(), smt.IntSort())
     # The lambda body mentions the outer binder y
     t = smt.Lambda([y], smt.Lambda([z], f(z, y))[3])
-    assert kd.rewrite.beta_norm(t).eq(smt.Lambda([y], f(3, y)))
+    assert kd.rewrite.beta(t).eq(smt.Lambda([y], f(3, y)))
     # The argument x + 1 goes under a binder also named x
     t = smt.Lambda([x], smt.Lambda([z], smt.Exists([x], f(x, z) > 0))[x + 1])
-    t2 = kd.rewrite.beta_norm(t)
+    t2 = kd.rewrite.beta(t)
     assert not has_redex(t2)
     kd.prove(t == t2)
     assert not t2.eq(smt.Lambda([x], smt.Exists([x], f(x, x + 1) > 0)))

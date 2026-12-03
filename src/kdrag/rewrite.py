@@ -70,46 +70,6 @@ def unfold(
     return e1
 
 
-def beta(e: smt.ExprRef) -> smt.ExprRef:
-    """
-    Do one pass of beta normalization.
-
-    >>> x = smt.Int("x")
-    >>> y = smt.String("y")
-    >>> f = smt.Function("f", smt.IntSort(), smt.IntSort())
-    >>> beta(f(x))
-    f(x)
-    >>> beta(f(smt.Lambda([x], f(x))[1]))
-    f(f(1))
-    >>> beta(f(smt.Select(smt.Lambda([x,y], x), 1, smt.StringVal("fred"))))
-    f(1)
-    """
-    if (
-        smt.is_select(e)
-        and isinstance(e.arg(0), smt.QuantifierRef)
-        and e.arg(0).is_lambda()
-    ):
-        args = [beta(c) for c in e.children()[1:]]
-        f = e.arg(0)
-        return smt.substitute_body(f, *args)
-    elif smt.is_app(e):
-        decl = e.decl()
-        children = [beta(c) for c in e.children()]
-        return decl(*children)
-    elif isinstance(e, smt.QuantifierRef):
-        vs, e1 = kd.utils.open_binder_unhygienic(e)
-        if e.is_forall():
-            return smt.ForAll(vs, beta(e1))
-        elif e.is_exists():
-            return smt.Exists(vs, beta(e1))
-        elif e.is_lambda():
-            return smt.Lambda(vs, beta(e1))
-        else:
-            raise Exception("Unexpected quantifier", e)
-    else:
-        raise Exception("Unexpected term", e)
-
-
 def is_beta_redex(t: smt.ExprRef) -> bool:
     return (
         smt.is_select(t)
@@ -118,15 +78,21 @@ def is_beta_redex(t: smt.ExprRef) -> bool:
     )
 
 
-def beta_norm(e: smt.ExprRef) -> smt.ExprRef:
+def beta(e: smt.ExprRef) -> smt.ExprRef:
     """
-    Beta normalize. Unlike `beta`, this also reduces redexes that substitution
-    creates, and goes under binders with `utils.map_body`, so same-named binders
-    can't capture and binder names are kept.
+    Beta normalize, including redexes that substitution creates. Goes under binders
+    with `utils.map_body`, so same-named binders can't capture and binder names are kept.
 
     >>> x, z = smt.Ints("x z")
+    >>> y = smt.String("y")
     >>> f = smt.Function("f", smt.IntSort(), smt.IntSort())
-    >>> beta_norm(smt.Lambda([x], smt.Lambda([z], f(z))[x])[3])
+    >>> beta(f(x))
+    f(x)
+    >>> beta(f(smt.Lambda([x], f(x))[1]))
+    f(f(1))
+    >>> beta(f(smt.Select(smt.Lambda([x,y], x), 1, smt.StringVal("fred"))))
+    f(1)
+    >>> beta(smt.Lambda([x], smt.Lambda([z], f(z))[x])[3])
     f(3)
     """
     # Keep the key term alive too: z3 reuses ids of freed terms, and opened bodies are temporary.

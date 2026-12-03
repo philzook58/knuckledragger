@@ -1392,11 +1392,11 @@ class ProofState:
                 # A lambda side applied to the new variables is a redex; reduce it
                 goalctx = self.top_goal()
                 if at is None:
-                    goal = self._beta_norm(goalctx.goal)
+                    goal = self._beta(goalctx.goal)
                     self.replace_goal(goalctx._replace(goal=goal))
                 else:
                     ctx = list(goalctx.ctx)
-                    ctx[at] = self._beta_norm(ctx[at])
+                    ctx[at] = self._beta(ctx[at])
                     self.replace_goal(goalctx._replace(ctx=ctx))
                 return self
             else:
@@ -1765,9 +1765,9 @@ class ProofState:
             )
         return self.top_goal()
 
-    def _beta_norm(self, e: smt.BoolRef) -> smt.BoolRef:
+    def _beta(self, e: smt.BoolRef) -> smt.BoolRef:
         """Beta normalize `e`, recording the step."""
-        e2 = kd.rewrite.beta_norm(e)
+        e2 = kd.rewrite.beta(e)
         assert isinstance(e2, smt.BoolRef)
         if not e2.eq(e):
             self.add_lemma(kd.kernel.prove(smt.Eq(e, e2)))
@@ -1811,7 +1811,7 @@ class ProofState:
             for lem in trace:
                 self.add_lemma(lem)
             if beta:
-                e2 = self._beta_norm(e2)
+                e2 = self._beta(e2)
             self.pop_goal()
             if keep:
                 self.push_goals(
@@ -1831,7 +1831,7 @@ class ProofState:
             for lem in trace:
                 self.add_lemma(lem)
             if beta:
-                e2 = self._beta_norm(e2)
+                e2 = self._beta(e2)
             # self.add_lemma(kd.prove(e == e2, by=trace))
             self.pop_goal()
             self.push_goals(
