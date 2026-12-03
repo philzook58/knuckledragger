@@ -110,32 +110,6 @@ def beta(e: smt.ExprRef) -> smt.ExprRef:
         raise Exception("Unexpected term", e)
 
 
-def _loose_vars(t: smt.ExprRef, depth: int, acc: dict[int, smt.SortRef]) -> None:
-    """Collect de Bruijn indices (relative to the outside of `t`) of variables free in `t`."""
-    if smt.is_var(t):
-        i = smt.get_var_index(t)
-        if i >= depth:
-            acc[i - depth] = t.sort()
-    elif isinstance(t, smt.QuantifierRef):
-        _loose_vars(t.body(), depth + t.num_vars(), acc)
-    else:
-        for c in t.children():
-            _loose_vars(c, depth, acc)
-
-
-def _contract(lam: smt.QuantifierRef, args: list[smt.ExprRef]) -> smt.ExprRef:
-    """`lam[args]` reduced, on raw de Bruijn terms (no binder opening, so no capture)."""
-    n = lam.num_vars()
-    loose: dict[int, smt.SortRef] = {}
-    _loose_vars(lam.body(), n, loose)
-    # Var 0 is the last binder. Loose variables of the body move down by n.
-    subst = list(reversed(args)) + [
-        smt.Var(i, loose[i]) if i in loose else smt.Var(i, smt.BoolSort())
-        for i in range(max(loose, default=-1) + 1)
-    ]
-    return smt.substitute_vars(lam.body(), *subst)
-
-
 def is_beta_redex(t: smt.ExprRef) -> bool:
     return (
         smt.is_select(t)
@@ -147,35 +121,36 @@ def is_beta_redex(t: smt.ExprRef) -> bool:
 def beta_norm(e: smt.ExprRef) -> smt.ExprRef:
     """
     Beta normalize. Unlike `beta`, this also reduces redexes that substitution
-    creates. Works on raw de Bruijn terms, so same-named binders can't capture.
+    creates, and goes under binders with `utils.map_body`, so same-named binders
+    can't capture and binder names are kept.
 
     >>> x, z = smt.Ints("x z")
     >>> f = smt.Function("f", smt.IntSort(), smt.IntSort())
     >>> beta_norm(smt.Lambda([x], smt.Lambda([z], f(z))[x])[3])
     f(3)
     """
-    cache: dict[int, smt.ExprRef] = {}
+    # Keep the key term alive too: z3 reuses ids of freed terms, and opened bodies are temporary.
+    cache: dict[int, tuple[smt.ExprRef, smt.ExprRef]] = {}
 
     def go(t: smt.ExprRef) -> smt.ExprRef:
         tid = t.get_id()
         if tid in cache:
-            return cache[tid]
+            return cache[tid][1]
         if isinstance(t, smt.QuantifierRef):
-            body = go(t.body())
-            res = t if body.eq(t.body()) else smt.update_body(t, body)
+            res = utils.map_body(t, go)
         elif smt.is_app(t) and t.num_args() > 0:
             children = [go(c) for c in t.children()]
             if is_beta_redex(t):
                 lam = children[0]
                 assert isinstance(lam, smt.QuantifierRef)
-                res = go(_contract(lam, children[1:]))
+                res = go(smt.substitute_body(lam, *children[1:]))
             elif all(c.eq(o) for c, o in zip(children, t.children())):
                 res = t
             else:
                 res = t.decl()(*children)
         else:
             res = t
-        cache[tid] = res
+        cache[tid] = (t, res)
         return res
 
     return go(e)
