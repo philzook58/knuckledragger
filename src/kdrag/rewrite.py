@@ -132,18 +132,18 @@ def beta_norm(e: smt.ExprRef) -> smt.ExprRef:
     # Keep the key term alive too: z3 reuses ids of freed terms, and opened bodies are temporary.
     cache: dict[int, tuple[smt.ExprRef, smt.ExprRef]] = {}
 
-    def go(t: smt.ExprRef) -> smt.ExprRef:
+    def worker(t: smt.ExprRef) -> smt.ExprRef:
         tid = t.get_id()
         if tid in cache:
             return cache[tid][1]
         if isinstance(t, smt.QuantifierRef):
-            res = utils.map_body(t, go)
+            res = utils.map_body(t, lambda _, body: worker(body))
         elif smt.is_app(t) and t.num_args() > 0:
-            children = [go(c) for c in t.children()]
+            children = [worker(c) for c in t.children()]
             if is_beta_redex(t):
                 lam = children[0]
                 assert isinstance(lam, smt.QuantifierRef)
-                res = go(smt.substitute_body(lam, *children[1:]))
+                res = worker(smt.substitute_body(lam, *children[1:]))
             elif all(c.eq(o) for c, o in zip(children, t.children())):
                 res = t
             else:
@@ -153,7 +153,7 @@ def beta_norm(e: smt.ExprRef) -> smt.ExprRef:
         cache[tid] = (t, res)
         return res
 
-    return go(e)
+    return worker(e)
 
 
 def full_simp(e: smt.ExprRef, trace=None) -> smt.ExprRef:

@@ -39,23 +39,23 @@ def open_binder(lam: smt.QuantifierRef) -> tuple[list[smt.ExprRef], smt.ExprRef]
 
 
 def map_body(
-    q: smt.QuantifierRef, f: Callable[[smt.ExprRef], smt.ExprRef]
+    q: smt.QuantifierRef,
+    f: Callable[[list[smt.ExprRef], smt.ExprRef], smt.ExprRef],
 ) -> smt.QuantifierRef:
     """
-    Apply `f` to the body of `q` opened with fresh constants, then close it again.
-    Unlike `open_binder` followed by `smt.ForAll`/`smt.Lambda`, the result keeps the
-    binder names of `q`, so traversing under binders does not rename them.
+    Open `q` with fresh constants `vs`, replace its body with `f(vs, body)`, and close
+    it again. Unlike `open_binder` followed by `smt.ForAll`/`smt.Lambda`, the result
+    keeps the binder names of `q`, and the fresh constants never escape.
 
     >>> x = smt.Int("x")
-    >>> map_body(smt.ForAll([x], x > 0), lambda b: smt.Not(b))
-    ForAll(x, Not(x > 0))
+    >>> map_body(smt.ForAll([x], x > 0), lambda vs, body: smt.And(body, vs[0] < 10))
+    ForAll(x, And(x > 0, x < 10))
     """
     vs = [
-        smt.FreshConst(q.var_sort(i), prefix=q.var_name(i))
-        for i in range(q.num_vars())
+        smt.FreshConst(q.var_sort(i), prefix=q.var_name(i)) for i in range(q.num_vars())
     ]
     # z3 abstracts the fresh constants at every depth; the raw body then goes back onto q.
-    closed = smt.Lambda(vs, f(smt.substitute_body(q, *vs)))
+    closed = smt.Lambda(vs, f(vs, smt.substitute_body(q, *vs)))
     return smt.update_body(q, closed.body())
 
 
