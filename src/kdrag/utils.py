@@ -62,8 +62,6 @@ def map_body(
     body2 = f(vs, body)
     if body2.eq(body):
         return q
-    if not q.is_lambda() and not isinstance(body2, smt.BoolRef):
-        raise TypeError(f"map_body: ForAll/Exists body must be Bool, got {body2}")
     # Only the abstracted body is used, so Lambda vs ForAll/Exists here doesn't matter.
     closed = smt.Lambda(list(vs), body2)
     return smt.update_body(q, closed.body())
