@@ -64,9 +64,7 @@ def map_body(
         return q
     if not q.is_lambda() and not isinstance(body2, smt.BoolRef):
         raise TypeError(f"map_body: ForAll/Exists body must be Bool, got {body2}")
-    # The Lambda is only a way to get z3 to abstract the fresh constants (at every depth)
-    # into a de Bruijn body. That body is the same for ForAll, Exists and Lambda, so only
-    # it is kept, and update_body puts it back onto q with q's binder kind and names.
+    # Only the abstracted body is used, so Lambda vs ForAll/Exists here doesn't matter.
     closed = smt.Lambda(list(vs), body2)
     return smt.update_body(q, closed.body())
 
