@@ -332,15 +332,18 @@ class RewriteRule(NamedTuple):
 def rewrite1_rule(
     t: smt.ExprRef,
     rule: RewriteRule,
-    trace: Optional[list[tuple[RewriteRule, dict[smt.ExprRef, smt.ExprRef]]]] = None,
+    trace: Optional[list[kd.kernel.Proof]] = None,
 ) -> Optional[smt.ExprRef]:
     """
-    Rewrite at root a single time.
+    Rewrite at root a single time. `trace` records the instantiated rule as a proof.
     """
     subst = utils.pmatch(rule.vs, rule.lhs, t)
     if subst is not None:
         if trace is not None:
-            trace.append((rule, subst))
+            if rule.pf is None:
+                raise ValueError(f"Cannot trace a rewrite by unproved rule {rule.to_expr()}")
+            ts = [subst[v] for v in rule.vs]
+            trace.append(rule.pf(*ts) if ts else rule.pf)
         return smt.substitute(rule.rhs, *subst.items())
     return None
 
@@ -458,6 +461,7 @@ def rewrite(
 ) -> smt.ExprRef:
     """
     Repeat rewrite until no more rewrites are possible.
+    Goes under ForAll/Exists but not Lambda. `trace` collects proofs for `t == result`.
 
     >>> x,y,z = smt.Reals("x y z")
     >>> unit = kd.prove(smt.ForAll([x], x + 0 == x))
@@ -465,6 +469,12 @@ def rewrite(
     x + 0 + 0 + 0 + 0
     >>> rewrite(x + 0 + 0 + 0 + 0, [unit])
     x
+    >>> trace = []
+    >>> t = smt.ForAll([y], y + 0 > x + 0)
+    >>> rewrite(t, [unit], trace=trace)
+    ForAll(y, y > x)
+    >>> kd.kernel.prove(smt.Eq(t, smt.ForAll([y], y > x)), by=trace)
+    |= ...
     """
     rules1 = [
         rule if isinstance(rule, RewriteRule) else rewrite_of_expr(rule)
@@ -474,12 +484,23 @@ def rewrite(
     for rule in rules1:
         db[rule.lhs.decl()].append(rule)
 
+    def body_worker(trace, vs, body):
+        # The body gets its own trace, closed off under the binder
+        inner = None if trace is None else []
+        body2 = worker(body, inner)
+        if inner:
+            pf = kd.kernel.prove(smt.Eq(body, body2), by=inner)
+            trace.append(pf.forall(list(vs)))
+        return body2
+
     # @functools.cache
-    def worker(e):
+    def worker(e, trace):
         while True:
-            if smt.is_app(e):
+            if isinstance(e, smt.QuantifierRef) and not e.is_lambda():
+                return utils.map_body(e, lambda vs, body: body_worker(trace, vs, body))
+            elif smt.is_app(e):
                 decl = e.decl()
-                children = [worker(c) for c in e.children()]
+                children = [worker(c, trace) for c in e.children()]
                 e = decl(*children)
                 rules = db.get(decl, ())
                 done = True
@@ -494,7 +515,7 @@ def rewrite(
             else:
                 return e
 
-    return worker(t)
+    return worker(t, trace)
 
 
 def all_narrow(

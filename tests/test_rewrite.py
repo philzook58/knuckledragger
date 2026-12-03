@@ -1,4 +1,5 @@
 import kdrag.theories.nat as nat
+import kdrag.theories.zf.zf as zf
 import kdrag as kd
 import kdrag.smt as smt
 import kdrag.rewrite as rw
@@ -52,3 +53,13 @@ def test_unfold_and_ext_beta_reduce():
     l.fix()
     l.auto()
     l.qed()
+
+
+def test_rewrite_under_quantifier():
+    y, z = smt.Consts("y z", zf.ZFSet)
+    t = zf.bigunion_ax(zf.sing(y), z).thm
+    # The redex B ∈ {y} sits under the ∃B from bigunion_ax (#100)
+    trace = []
+    t2 = kd.rewrite.rewrite(t, [zf.elem_sing], trace=trace)
+    assert not t2.eq(t)
+    kd.kernel.prove(smt.Eq(t, t2), by=trace)

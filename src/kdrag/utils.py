@@ -43,10 +43,11 @@ def map_body(
     f: Callable[[tuple[smt.ExprRef, ...], smt.ExprRef], smt.ExprRef],
 ) -> smt.QuantifierRef:
     """
-    Open `q` with fresh constants `vs`, replace its body with `f(vs, body)`, and close
+    Open `q` with fresh schema variables `vs`, replace its body with `f(vs, body)`, and close
     it again with the same binder (ForAll, Exists or Lambda), names and patterns.
-    Unlike `open_binder` followed by `smt.ForAll`/`smt.Lambda`, the fresh constants
+    Unlike `open_binder` followed by `smt.ForAll`/`smt.Lambda`, the fresh variables
     never escape. Returns `q` itself if the body is unchanged.
+    A proof about the opened body can be generalized inside `f` with `pf.forall(list(vs))`.
 
     >>> x = smt.Int("x")
     >>> map_body(smt.ForAll([x], x > 0), lambda vs, body: smt.And(body, vs[0] < 10))
@@ -55,7 +56,7 @@ def map_body(
     Exists(x, Not(x > 0))
     """
     vs = tuple(
-        smt.FreshConst(q.var_sort(i), prefix=q.var_name(i)) for i in range(q.num_vars())
+        kd.kernel.FreshVar(q.var_name(i), q.var_sort(i)) for i in range(q.num_vars())
     )
     body = smt.substitute_body(q, *vs)
     # f gets a tuple so it can't change which constants are abstracted below.
