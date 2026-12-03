@@ -160,9 +160,7 @@ def beta_norm(e: smt.ExprRef) -> smt.ExprRef:
         tid = t.get_id()
         if tid in cache:
             return cache[tid]
-        if smt.is_ground(t):  # no lambdas below
-            res = t
-        elif isinstance(t, smt.QuantifierRef):
+        if isinstance(t, smt.QuantifierRef):
             body = go(t.body())
             res = t if body.eq(t.body()) else smt.update_body(t, body)
         elif smt.is_app(t) and t.num_args() > 0:

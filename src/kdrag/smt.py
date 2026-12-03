@@ -251,16 +251,6 @@ def update_body(q: QuantifierRef, body: ExprRef) -> QuantifierRef:
     return QuantifierRef(ast, q.ctx)
 
 
-def is_ground(t: ExprRef) -> bool:
-    """No variables or binders anywhere in `t`. z3 caches this on each term, so it's cheap.
-
-    >>> x = Int("x")
-    >>> is_ground(x + 1), is_ground(Lambda([x], x)[1])
-    (True, False)
-    """
-    return Z3_is_ground(t.ctx_ref(), t.as_ast())
-
-
 NEq = ExprRef.__ne__
 
 # TODO: Overload them?
