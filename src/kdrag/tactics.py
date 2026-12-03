@@ -1388,9 +1388,13 @@ class ProofState:
         if smt.is_eq(target):
             lhs = target.arg(0)
             if smt.is_func(lhs):
-                return self.rw(
-                    kd.kernel.ext(smt.domains(lhs), smt.codomain(lhs)), at=at
-                )
+                self.rw(kd.kernel.ext(smt.domains(lhs), smt.codomain(lhs)), at=at)
+                # A lambda side applied to the new variables is a redex; reduce it
+                goalctx = self.top_goal()
+                e = goalctx.goal if at is None else goalctx.ctx[at]
+                if kd.rewrite.has_beta_redex(e):
+                    self.beta(at=at)
+                return self
             else:
                 raise ValueError("Ext failed. Target is not an array equality", target)
         else:
@@ -1758,10 +1762,12 @@ class ProofState:
         return self.top_goal()
 
     def unfold(
-        self, *decls: smt.FuncDeclRef | smt.ExprRef, at=None, keep=False
+        self, *decls: smt.FuncDeclRef | smt.ExprRef, at=None, keep=False, beta=True
     ) -> "ProofState":
         """
         Unfold all definitions once. If declarations are given, only those are unfolded.
+        With `beta`, beta normalize afterward, so lambda-valued definitions don't leave
+        `(λx. ...)[t]` behind.
 
         >>> import kdrag.theories.nat as nat
         >>> l = Lemma(nat.Z + nat.Z == nat.Z)
@@ -1815,7 +1821,8 @@ class ProofState:
             self.push_goals(
                 goalctx._replace(ctx=goalctx.ctx[:at] + [e2] + goalctx.ctx[at + 1 :])
             )
-
+        if beta and kd.rewrite.has_beta_redex(e2):
+            self.beta(at=at)
         return self
 
     def apply(self, pf: kd.kernel.Proof | int):

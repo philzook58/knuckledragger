@@ -97,7 +97,6 @@ def abs_sub_le_of_has_lim(l):
     a, x, center, radius, start = l.fixes()
     l.rw(has_lim_iff(a, x))
     l.unfold(eventually)
-    l.beta()
     limit, bound = l.intros()
     l.contra()
     gap = real.abs(x - center) - radius
@@ -131,7 +130,6 @@ def has_lim_smul(l):
     # Pointwise: |r a[m] - r x| = |r| |a[m] - x| < eps.
     l.have(ForAll([n], real.abs(a[n] - x) < eta, real.abs(smul(r, a)[n] - r * x) < eps))
     l.unfold(smul)
-    l.beta()
     m = l.fix()
     l.intros()
     l.have(real.abs(r) * eta < eps, by=[real.abs_pos(r)])
@@ -206,7 +204,6 @@ def has_lim_mul(l):
         )
     )
     l.unfold(mul)
-    l.beta()
     m = l.fix()
     l.intros()
     l.have(
@@ -271,7 +268,6 @@ def has_lim_div(l):
         )
     )
     l.unfold(div)
-    l.beta()
     m = l.fix()
     l.intros()
 

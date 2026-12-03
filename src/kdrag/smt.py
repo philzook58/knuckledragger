@@ -239,6 +239,27 @@ def substitute_body(q: QuantifierRef, *ts: ExprRef) -> ExprRef:
     return substitute_vars(q.body(), *reversed(ts))
 
 
+def update_body(q: QuantifierRef, body: ExprRef) -> QuantifierRef:
+    """`q` with its raw (de Bruijn) body replaced, keeping binder names and sorts.
+
+    >>> x = Int("x")
+    >>> q = ForAll([x], x > 0)
+    >>> update_body(q, q.body().arg(0) > 1)
+    ForAll(x, x > 1)
+    >>> update_body(q, IntVal(1))
+    Traceback (most recent call last):
+    ...
+    TypeError: update_body: ForAll/Exists body must be Bool, got 1
+    """
+    # Z3_update_term doesn't check the body's sort, so it would build an ill-sorted quantifier.
+    if not isinstance(q, QuantifierRef):
+        raise TypeError(f"update_body: expected a quantifier or lambda, got {q}")
+    if not q.is_lambda() and not isinstance(body, BoolRef):
+        raise TypeError(f"update_body: ForAll/Exists body must be Bool, got {body}")
+    ast = Z3_update_term(q.ctx_ref(), q.as_ast(), 1, (Ast * 1)(body.as_ast()))
+    return QuantifierRef(ast, q.ctx)
+
+
 NEq = ExprRef.__ne__
 
 # TODO: Overload them?
