@@ -780,7 +780,7 @@ def Const(name: str, sort: SortRef | FuncRef) -> ExprRef:
 RawConsts = Consts
 
 
-def Consts(names: str, sort: SortRef | FuncRef) -> list[ExprRef]:
+def Consts(names: str, sort: SortRef | FuncRef) -> Sequence[ExprRef]:
     """
     >>> n = Int("n")
     >>> xs = Consts("x y z", Lambda([n], n >= 0))
