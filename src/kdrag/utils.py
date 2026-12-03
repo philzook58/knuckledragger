@@ -751,9 +751,14 @@ def free_vars(t: smt.ExprRef) -> set[smt.ExprRef]:
     {y}
     """
     fvs = set()
+    seen = set()
     todo = [t]
     while todo:
         t = todo.pop()
+        # Shared subterms are visited once, so DAGs stay linear
+        if t.get_id() in seen:
+            continue
+        seen.add(t.get_id())
         if smt.is_var(t) or is_value(t) or smt.is_constructor(t):
             continue
         if smt.is_const(t) and t.decl() not in kd.kernel.defns:
