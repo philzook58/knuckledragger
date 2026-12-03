@@ -818,6 +818,95 @@ def induct_inductive(x: smt.DatatypeRef, P: smt.QuantifierRef) -> Proof:
     return axiom(smt.Implies(smt.And(hyps), conc), by="induction_axiom_schema")
 
 
+def open_rule(f: smt.FuncDeclRef, rule: smt.ExprRef):
+    """
+    Split a rule `∀ vs, p1 → ... → f(ts)` of an inductive relation `f` into
+    `(vs, side, rec, ts)`, where `rec` are the premises that apply `f` and `side` the others.
+    `f` may occur only as a whole premise, so the rules describe a monotone operator.
+
+    >>> x = smt.Int("x")
+    >>> f = smt.Function("f", smt.IntSort(), smt.BoolSort())
+    >>> open_rule(f, smt.ForAll([x], x > 0, f(x), f(x + 1)))
+    ([x!...], [x!... > 0], [f(x!...)], [x!... + 1])
+    """
+    vs = []
+    while isinstance(rule, smt.QuantifierRef) and rule.is_forall():
+        n = rule.num_vars()
+        ys = [
+            smt.FreshConst(rule.var_sort(i), prefix=rule.var_name(i)) for i in range(n)
+        ]
+        vs += ys
+        rule = smt.substitute_body(rule, *ys)
+    prems = []
+    while smt.is_implies(rule):
+        p, rule = rule.children()
+        prems += p.children() if smt.is_and(p) else [p]
+    if not (smt.is_app(rule) and rule.decl() == f):
+        raise ValueError(f"Rule conclusion must be an application of {f}", rule)
+    rec = [p for p in prems if smt.is_app(p) and p.decl() == f]
+    side = [p for p in prems if not (smt.is_app(p) and p.decl() == f)]
+    for t in side + [t for p in rec + [rule] for t in p.children()]:
+        if decl_occurs(f, t):
+            raise ValueError(f"{f} may only occur as a whole premise", t)
+    return vs, side, rec, rule.children()
+
+
+_inductive_rels: set[smt.FuncDeclRef] = set()
+
+
+def inductive_rel(
+    f: smt.FuncDeclRef, rules: Sequence[smt.BoolRef]
+) -> tuple[list[Proof], Proof]:
+    """
+    Axiomatize a fresh `f` as the least relation closed under `rules`.
+    Returns the rules as axioms and the induction schema
+    `∀ P, (each rule, with P(ss) for each premise f(ss), concluding P(ts)) → ∀ xs, f(xs) → P(xs)`.
+    The least relation exists because `open_rule` checks that `f` occurs only as a whole premise.
+    As with `axiom` and `define`, the rules must not mention schema variables (`FreshVar`).
+
+    >>> x = smt.Int("x")
+    >>> f = smt.Function("f", smt.IntSort(), smt.BoolSort())
+    >>> intros, schema = inductive_rel(f, [f(0), smt.ForAll([x], f(x), f(x + 2))])
+    >>> schema
+    |= ForAll(P!...,
+           Implies(And(P!...[0],
+                       ForAll(x!...,
+                              Implies(f(x!...),
+                                      Implies(P!...[x!...],
+                                        P!...[x!... + 2])))),
+                   ForAll(x!..., Implies(f(x!...), P!...[x!...]))))
+    """
+    if f in defns or f in _inductive_rels:
+        raise ValueError(f"{f} is already defined")
+    if f.arity() == 0:
+        raise ValueError(f"Inductive relation {f} needs at least one argument")
+    if len(rules) == 0:
+        raise ValueError("An inductive relation needs at least one rule")
+    parsed = [open_rule(f, rule) for rule in rules]
+    xs = [smt.FreshConst(f.domain(i), prefix="x") for i in range(f.arity())]
+    P = smt.FreshConst(
+        smt.ArraySort(*[x.sort() for x in xs], smt.BoolSort()), prefix="P"
+    )
+
+    def P_(ts):
+        return smt.Select(P, *ts)
+
+    hyps = []
+    for vs, side, rec, ts in parsed:
+        hyp = P_(ts)
+        for prem in reversed(side + rec + [P_(p.children()) for p in rec]):
+            hyp = smt.Implies(prem, hyp)
+        hyps.append(smt.ForAll(vs, hyp) if vs else hyp)
+    _inductive_rels.add(f)
+    intros = [axiom(rule, by=["inductive_rel", f]) for rule in rules]
+    induct = smt.ForAll(xs, smt.Implies(f(*xs), P_(xs)))
+    schema = axiom(
+        smt.ForAll([P], smt.Implies(smt.And(hyps), induct)),
+        by=["inductive_rel induction", f],
+    )
+    return intros, schema
+
+
 _datatypes: dict[str, smt.DatatypeSortRef] = {}
 """Registry of existing Inductives. Disallows duplicates"""
 

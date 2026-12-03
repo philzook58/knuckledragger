@@ -102,7 +102,9 @@ def suggest(thm: smt.BoolRef, k=10, cutoff=0.5, check=3, timeout=30, budget=0.1)
 
 
 lean = microlean.lean
-inductive = microlean.inductive
+inductive = datatype.inductive
+linductive = microlean.inductive
+IndRel = datatype.IndRel
 ldefine = microlean.define
 
 # TODO: Remove this
