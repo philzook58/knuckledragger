@@ -1509,11 +1509,13 @@ def suggest(thm: smt.BoolRef, k=10, cutoff=0.5, check=3, timeout=30, budget=0.1)
     """
     The top `k` lemmas from `rank_lemmas` scoring at least `cutoff` times the best, as
     text. The first `check` are tried with z3 within `budget` seconds; ✅ marks one
-    that proves `thm` on its own.
+    that proves `thm` on its own. If none does, `find_by` looks for a set of the top
+    `k` that does.
     """
     ranked = rank_lemmas(thm)[:k]
     start = time.perf_counter()
     lines = []
+    closed = False
     for i, (score, name, pf) in enumerate(ranked):
         if score < cutoff * ranked[0][0]:
             break
@@ -1522,14 +1524,64 @@ def suggest(thm: smt.BoolRef, k=10, cutoff=0.5, check=3, timeout=30, budget=0.1)
             try:
                 kd.kernel.prove(thm, by=[pf], timeout=timeout)
                 mark = "✅"
+                closed = True
             except Exception:
                 pass
         stmt = " ".join(kd.pretty_expr(pf.thm).split())
         if len(stmt) > 70:
             stmt = stmt[:67] + "..."
-        name = name.removeprefix("kdrag.theories.").removeprefix("__main__.")
-        lines.append(f"  {mark} {name}: {stmt}")
+        lines.append(f"  {mark} {_short_name(name)}: {stmt}")
+    if lines and not closed:
+        found = find_by(thm, [pf for _, _, pf in ranked], timeout=timeout)
+        if found:
+            names = [
+                _short_name(n) for _, n, pf in ranked if any(pf is f for f in found)
+            ]
+            lines.append(f"  ✅ together: by=[{', '.join(names)}]")
     return "Suggestions:\n" + "\n".join(lines) if lines else ""
+
+
+def _short_name(name: str) -> str:
+    return name.removeprefix("kdrag.theories.").removeprefix("__main__.")
+
+
+def find_by(
+    thm: smt.BoolRef, by: list[kd.kernel.Proof], timeout=30
+) -> list[kd.kernel.Proof] | None:
+    """
+    A small subset of `by` that proves `thm`, or None if all of `by` together doesn't.
+    One call with everything, then bisection (QuickXplain). Every answer is a real
+    `kernel.prove`, but a set slower than `timeout` counts as failing.
+
+    >>> f = smt.Function("f", smt.IntSort(), smt.IntSort())
+    >>> a, b, c = [kd.axiom(f(i) == i + 1) for i in range(3)]
+    >>> find_by(f(0) + f(2) == 4, [a, b, c]) == [a, c]
+    True
+    """
+
+    def proves(lemmas):
+        try:
+            kd.kernel.prove(thm, by=lemmas, timeout=timeout)
+            return True
+        except Exception:
+            return False
+
+    def shrink(needed, cands):
+        if len(cands) <= 1:
+            return cands
+        a, b = cands[: len(cands) // 2], cands[len(cands) // 2 :]
+        if proves(needed + a):
+            return shrink(needed, a)
+        if proves(needed + b):
+            return shrink(needed, b)
+        a = shrink(needed + b, a)  # both halves contribute
+        return a + shrink(needed + a, b)
+
+    if proves([]):
+        return []
+    if not proves(by):
+        return None
+    return shrink([], by)
 
 
 def prompt(prompt: str):
