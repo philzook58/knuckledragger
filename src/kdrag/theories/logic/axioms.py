@@ -75,22 +75,6 @@ def eqsym(eq: kd.Proof) -> kd.Proof:
     return axiom(Eq(eq.thm.arg(1), eq.thm.arg(0)), by=["eqsym", eq])
 
 
-def eqtrans(eq1: kd.Proof, eq2: kd.Proof) -> kd.Proof:
-    """
-    Prove transitivity of equality
-
-    >>> x, y, z = Ints("x y z")
-    >>> eq1 = axiom(x == y)
-    >>> eq2 = axiom(y == z)
-    >>> eqtrans(eq1, eq2)
-    |= x == z
-    """
-    assert isinstance(eq1, kd.Proof) and isinstance(eq2, kd.Proof)
-    assert is_eq(eq1.thm) and is_eq(eq2.thm)
-    assert eq1.thm.arg(1).eq(eq2.thm.arg(0))
-    return axiom(Eq(eq1.thm.arg(0), eq2.thm.arg(1)), by=["eqtrans", eq1, eq2])
-
-
 def cong(f: smt.FuncDeclRef, *args: kd.Proof) -> kd.Proof:
     """
     Congruence of function symbols. If f is a function symbol, then f(x) == f(y) if x == y.
