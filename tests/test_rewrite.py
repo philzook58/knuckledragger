@@ -63,3 +63,17 @@ def test_rewrite_under_quantifier():
     assert pf.thm.eq(smt.Eq(t, t2))
     B = smt.Const("B", zf.ZFSet)
     assert t2.arg(1).eq(smt.Exists([B], smt.And(B == y, zf.elem(z, B))))
+
+
+def test_rewrite_pf_nested_lambda():
+    # Nested guarded comprehensions, where z3 congruence on lambdas is unreliable (#129)
+    i, j, n = smt.Ints("i j n")
+    M = smt.Array("M", smt.IntSort(), smt.IntSort(), smt.RealSort())
+    x = smt.Real("x")
+    unit = kd.prove(smt.ForAll([x], x + 0 == x))
+    inner = smt.Lambda([j], smt.If(smt.And(0 <= j, j < 4), M[i, j] + 0, 0))
+    t = smt.Lambda([i], smt.If(smt.And(0 <= i, i < n), inner, smt.K(smt.IntSort(), smt.RealVal(0))))
+    t2, pf = kd.rewrite.rewrite_pf(t, [unit])
+    assert pf.thm.eq(smt.Eq(t, t2))
+    assert t2.eq(kd.rewrite.rewrite(t, [unit]))
+    assert "+ 0" not in str(t2)

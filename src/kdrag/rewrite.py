@@ -431,9 +431,9 @@ def decl_index(rules: list[RewriteRule]) -> dict[smt.FuncDeclRef, RewriteRule]:
 def _rewrite(
     t: smt.ExprRef,
     rules: Sequence[smt.BoolRef | smt.QuantifierRef | kd.kernel.Proof | RewriteRule],
-    trace: Optional[list[kd.kernel.Proof]],
-) -> smt.ExprRef:
-    """Shared by `rewrite` and `rewrite_pf`. `trace` collects proofs for `t == result`."""
+    prove: bool,
+) -> tuple[smt.ExprRef, Optional[kd.kernel.Proof]]:
+    """Shared by `rewrite` and `rewrite_pf`. With `prove`, also return `|= t == result`, or None if unchanged."""
     rules1 = [
         rule if isinstance(rule, RewriteRule) else rewrite_of_expr(rule)
         for rule in rules
@@ -442,45 +442,41 @@ def _rewrite(
     for rule in rules1:
         db[rule.lhs.decl()].append(rule)
 
-    def rewrite_binder(q, trace):
-        # Rewrite the body in its own scope; only q == q2, with q's own names, leaves it
-        inner = None if trace is None else []
-        lemmas = []
+    def chain(pf1, pf2):
+        if pf1 is None or pf2 is None:
+            return pf1 or pf2
+        return kd.kernel.trans(pf1, pf2)
 
-        def f(vs, body):
-            body2 = worker(body, inner)
-            if inner:
-                pf = kd.kernel.prove(smt.Eq(body, body2), by=inner)
-                lemmas.append(pf.forall(list(vs)))
-            return body2
+    def worker(e):
+        if isinstance(e, smt.QuantifierRef):
+            if not prove:
+                return utils.map_body(e, lambda _, body: worker(body)[0]), None
+            vs, body = utils.open_binder(e)
+            _, pf = worker(body)
+            if pf is None:
+                return e, None
+            pf = kd.kernel.cong_binder(e, pf.forall(vs))
+            return pf.thm.arg(1), pf
+        elif smt.is_app(e):
+            children = [worker(c) for c in e.children()]
+            e1 = e.decl()(*[c for c, _ in children])
+            pf = None
+            eqs = [eq for _, eq in children if eq is not None]
+            if eqs:
+                e2, pf = kd.kernel.subst(e, eqs)
+                assert e2.eq(e1)
+            for rule in db.get(e.decl(), ()):
+                trace = [] if prove else None
+                rhs = rewrite1_rule(e1, rule, trace=trace)
+                if rhs is not None:
+                    # Keep normalizing the result
+                    e2, pf2 = worker(rhs)
+                    return e2, chain(chain(pf, trace[0] if trace else None), pf2)
+            return e1, pf
+        else:
+            return e, None
 
-        q2 = utils.map_body(q, f)
-        if lemmas:
-            trace.append(kd.kernel.prove(smt.Eq(q, q2), by=lemmas))
-        return q2
-
-    def worker(e, trace):
-        while True:
-            if isinstance(e, smt.QuantifierRef) and not e.is_lambda():
-                return rewrite_binder(e, trace)
-            elif smt.is_app(e):
-                decl = e.decl()
-                children = [worker(c, trace) for c in e.children()]
-                e = decl(*children)
-                rules = db.get(decl, ())
-                done = True
-                for rule in rules:
-                    res = rewrite1_rule(e, rule, trace=trace)
-                    if res is not None:
-                        e = res
-                        done = False
-                        break
-                if done:
-                    return e
-            else:
-                return e
-
-    return worker(t, trace)
+    return worker(t)
 
 
 def rewrite(
@@ -488,8 +484,7 @@ def rewrite(
     rules: Sequence[smt.BoolRef | smt.QuantifierRef | kd.kernel.Proof | RewriteRule],
 ) -> smt.ExprRef:
     """
-    Repeat rewrite until no more rewrites are possible.
-    Goes under ForAll/Exists but not Lambda.
+    Repeat rewrite until no more rewrites are possible. Goes under binders, including Lambda.
 
     >>> x,y,z = smt.Reals("x y z")
     >>> unit = kd.prove(smt.ForAll([x], x + 0 == x))
@@ -498,7 +493,7 @@ def rewrite(
     >>> rewrite(x + 0 + 0 + 0 + 0, [unit])
     x
     """
-    return _rewrite(t, rules, None)
+    return _rewrite(t, rules, prove=False)[0]
 
 
 def rewrite_pf(
@@ -507,15 +502,19 @@ def rewrite_pf(
 ) -> tuple[smt.ExprRef, kd.kernel.Proof]:
     """
     Like `rewrite`, but also return a proof of `t == result`. Rules must be proved.
+    The proof is built from kernel rules, without calling a solver.
 
     >>> x, y = smt.Reals("x y")
     >>> unit = kd.prove(smt.ForAll([x], x + 0 == x))
     >>> rewrite_pf(smt.ForAll([y], y + 0 > x + 0), [unit])
     (ForAll(y, y > x), |= (ForAll(y, y + 0 > x + 0)) == (ForAll(y, y > x)))
+    >>> rewrite_pf(smt.Lambda([y], y + 0), [unit])
+    (Lambda(y, y), |= (Lambda(y, y + 0)) == (Lambda(y, y)))
     """
-    trace = []
-    t2 = _rewrite(t, rules, trace)
-    return t2, kd.kernel.prove(smt.Eq(t, t2), by=trace)
+    t2, pf = _rewrite(t, rules, prove=True)
+    if pf is None:
+        pf = kd.kernel.prove(smt.Eq(t, t))
+    return t2, pf
 
 
 def all_narrow(
