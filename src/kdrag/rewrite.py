@@ -6,6 +6,7 @@ import kdrag.smt as smt
 import kdrag as kd
 from enum import Enum
 from typing import NamedTuple, Optional, Sequence
+from collections.abc import Set as AbstractSet
 import kdrag.utils as utils
 from collections import defaultdict
 
@@ -108,6 +109,94 @@ def beta(e: smt.ExprRef) -> smt.ExprRef:
             raise Exception("Unexpected quantifier", e)
     else:
         raise Exception("Unexpected term", e)
+
+
+def _loose_vars(t: smt.ExprRef, depth: int, acc: dict[int, smt.SortRef]) -> None:
+    """Collect de Bruijn indices (relative to the outside of `t`) of variables free in `t`."""
+    if smt.is_var(t):
+        i = smt.get_var_index(t)
+        if i >= depth:
+            acc[i - depth] = t.sort()
+    elif isinstance(t, smt.QuantifierRef):
+        _loose_vars(t.body(), depth + t.num_vars(), acc)
+    else:
+        for c in t.children():
+            _loose_vars(c, depth, acc)
+
+
+def _contract(lam: smt.QuantifierRef, args: list[smt.ExprRef]) -> smt.ExprRef:
+    """`lam[args]` reduced, on raw de Bruijn terms (no binder opening, so no capture)."""
+    n = lam.num_vars()
+    loose: dict[int, smt.SortRef] = {}
+    _loose_vars(lam.body(), n, loose)
+    # Var 0 is the last binder. Loose variables of the body move down by n.
+    subst = list(reversed(args)) + [
+        smt.Var(i, loose[i]) if i in loose else smt.Var(i, smt.BoolSort())
+        for i in range(max(loose, default=-1) + 1)
+    ]
+    return smt.substitute_vars(lam.body(), *subst)
+
+
+def is_beta_redex(t: smt.ExprRef) -> bool:
+    return (
+        smt.is_select(t)
+        and isinstance(t.arg(0), smt.QuantifierRef)
+        and t.arg(0).is_lambda()
+    )
+
+
+def beta_redexes(e: smt.ExprRef) -> set[int]:
+    """Ids of the beta redexes in `e`, including under binders."""
+    seen, out, todo = set(), set(), [e]
+    while todo:
+        t = todo.pop()
+        if t.get_id() in seen:
+            continue
+        seen.add(t.get_id())
+        if is_beta_redex(t):
+            out.add(t.get_id())
+        todo.extend([t.body()] if isinstance(t, smt.QuantifierRef) else t.children())
+    return out
+
+
+def beta_norm(e: smt.ExprRef, keep: AbstractSet[int] = frozenset()) -> smt.ExprRef:
+    """
+    Beta normalize, leaving alone redexes whose ids are in `keep`.
+    Unlike `beta`, this reduces redexes that substitution creates.
+
+    >>> x, z = smt.Ints("x z")
+    >>> f = smt.Function("f", smt.IntSort(), smt.IntSort())
+    >>> beta_norm(smt.Lambda([x], smt.Lambda([z], f(z))[x])[3])
+    f(3)
+    >>> r = smt.Lambda([x], x)[1]
+    >>> beta_norm(f(r) + smt.Lambda([x], x)[2], keep=beta_redexes(f(r)))
+    f(Lambda(x, x)[1]) + 2
+    """
+    cache: dict[int, smt.ExprRef] = {}
+
+    def go(t: smt.ExprRef) -> smt.ExprRef:
+        tid = t.get_id()
+        if tid in cache:
+            return cache[tid]
+        if isinstance(t, smt.QuantifierRef):
+            body = go(t.body())
+            res = t if body.eq(t.body()) else smt.update_body(t, body)
+        elif smt.is_app(t) and t.num_args() > 0:
+            children = [go(c) for c in t.children()]
+            if is_beta_redex(t) and tid not in keep:
+                lam = children[0]
+                assert isinstance(lam, smt.QuantifierRef)
+                res = go(_contract(lam, children[1:]))
+            elif all(c.eq(o) for c, o in zip(children, t.children())):
+                res = t
+            else:
+                res = t.decl()(*children)
+        else:
+            res = t
+        cache[tid] = res
+        return res
+
+    return go(e)
 
 
 def full_simp(e: smt.ExprRef, trace=None) -> smt.ExprRef:

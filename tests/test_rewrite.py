@@ -24,3 +24,31 @@ def test_rewrite():
     assert rw.rewrite(((x + x) + x) + x, [smt.ForAll([x,y,z], (x + y) + z == x + (y + z))]).arg(0).eq(x)
 
     
+
+def test_beta_norm_shifts_loose_vars_and_avoids_capture():
+    x, y, z = smt.Ints("x y z")
+    f = smt.Function("f", smt.IntSort(), smt.IntSort(), smt.IntSort())
+    # The lambda body mentions the outer binder y
+    t = smt.Lambda([y], smt.Lambda([z], f(z, y))[3])
+    assert kd.rewrite.beta_norm(t).eq(smt.Lambda([y], f(3, y)))
+    # The argument x + 1 goes under a binder also named x
+    t = smt.Lambda([x], smt.Lambda([z], smt.Exists([x], f(x, z) > 0))[x + 1])
+    t2 = kd.rewrite.beta_norm(t)
+    assert not kd.rewrite.beta_redexes(t2)
+    kd.prove(t == t2)
+    assert not t2.eq(smt.Lambda([x], smt.Exists([x], f(x, x + 1) > 0)))
+
+
+def test_unfold_and_ext_reduce_redexes_they_create():
+    x, y = smt.Ints("x y")
+    F = smt.Array("F", smt.IntSort(), smt.IntSort())
+    add = kd.define("beta_test_add", [x], smt.Lambda([y], x + y))
+    shift = kd.define("beta_test_shift", [F], smt.Lambda([x], F[x + 1]))
+    l = kd.Lemma(shift(add(y)) == add(y + 1))
+    l.unfold(shift, add)
+    assert not kd.rewrite.beta_redexes(l.top_goal().goal)
+    l.ext()
+    assert not kd.rewrite.beta_redexes(l.top_goal().goal)
+    l.fix()
+    l.auto()
+    l.qed()

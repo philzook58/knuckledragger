@@ -1388,9 +1388,17 @@ class ProofState:
         if smt.is_eq(target):
             lhs = target.arg(0)
             if smt.is_func(lhs):
-                return self.rw(
-                    kd.kernel.ext(smt.domains(lhs), smt.codomain(lhs)), at=at
-                )
+                self.rw(kd.kernel.ext(smt.domains(lhs), smt.codomain(lhs)), at=at)
+                # Applying a lambda side to the new variables leaves a redex; reduce it
+                goalctx = self.top_goal()
+                if at is None:
+                    goal = self._beta_created(target, goalctx.goal)
+                    self.replace_goal(goalctx._replace(goal=goal))
+                else:
+                    ctx = list(goalctx.ctx)
+                    ctx[at] = self._beta_created(target, ctx[at])
+                    self.replace_goal(goalctx._replace(ctx=ctx))
+                return self
             else:
                 raise ValueError("Ext failed. Target is not an array equality", target)
         else:
@@ -1757,6 +1765,20 @@ class ProofState:
             )
         return self.top_goal()
 
+    def _beta_created(self, old: smt.BoolRef, new: smt.BoolRef) -> smt.BoolRef:
+        """Beta reduce the redexes in `new` that weren't in `old`, recording the step."""
+        created = kd.rewrite.beta_redexes(new)
+        if not created:
+            return new
+        keep = kd.rewrite.beta_redexes(old)
+        if created <= keep:
+            return new
+        new2 = kd.rewrite.beta_norm(new, keep=keep)
+        assert isinstance(new2, smt.BoolRef)
+        if not new2.eq(new):
+            self.add_lemma(kd.kernel.prove(smt.Eq(new, new2)))
+        return new2
+
     def unfold(
         self, *decls: smt.FuncDeclRef | smt.ExprRef, at=None, keep=False
     ) -> "ProofState":
@@ -1792,6 +1814,7 @@ class ProofState:
             ), "Unfolding should not change the type of the formula"
             for lem in trace:
                 self.add_lemma(lem)
+            e2 = self._beta_created(e, e2)
             self.pop_goal()
             if keep:
                 self.push_goals(
@@ -1810,6 +1833,7 @@ class ProofState:
             ), "Unfolding should not change the type of the formula"
             for lem in trace:
                 self.add_lemma(lem)
+            e2 = self._beta_created(e, e2)
             # self.add_lemma(kd.prove(e == e2, by=trace))
             self.pop_goal()
             self.push_goals(

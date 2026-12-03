@@ -299,7 +299,6 @@ def exists_between_seq(l):
     l.intro()
     l.unfold(is_ub)
     l.fix()
-    l.beta()
     member = l.intro()
     k, _ = l.obtain(member)
     l.specialize(cross_bounds, k, j)
