@@ -1,6 +1,6 @@
 """Finite 0/0 limits and the secant step of L'Hôpital's rule."""
 
-from kdrag import Theorem
+from kdrag import QImplies, Theorem, prove
 from kdrag.contrib.analysis.cont import exists_limit_radius, has_lim_at_div
 from kdrag.contrib.analysis.deriv import has_deriv_at, quot
 from kdrag.smt import Consts, Exists, ForAll, Lambda, RealVal, Reals
@@ -52,14 +52,14 @@ def lhopital_zero_of_has_deriv_at(l):
     l.specialize(near_g, z, away, close_g)
     l.split(at=near_q)
     _, near_q = near_q.children()
-    l.specialize(near_q, z, away, close_q)
+    close_ratio = l.specialize(near_q, z, away, close_q)
     l.have(z != p, by=[abs.defn(z - p)])
     l.have(qg[z] != 0, by=[abs.defn(qg[z] - b), abs.defn(b)])
     l.have(g[z] != 0, by=[])
     l.have(qf[z] == f[z] / (z - p), by=[])
     l.have(qg[z] == g[z] / (z - p), by=[])
-    l.have(qf[z] / qg[z] == f[z] / g[z], by=[])
-    l.auto()
+    ratio_eq = l.have(qf[z] / qg[z] == f[z] / g[z], by=[])
+    l.auto(by=[prove(QImplies(close_ratio, ratio_eq, l.goal))])
 
 
 @Theorem(
