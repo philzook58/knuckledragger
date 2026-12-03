@@ -1,0 +1,110 @@
+{
+  "theorem": "has_lim_at_id",
+  "module": "kdrag.contrib.analysis.cont",
+  "revision": "02cb0c88fabc5db06bd682d01789a64b83904187",
+  "initial": {
+    "locals": [],
+    "hypotheses": [],
+    "goal": [
+      "⊢ ∀p : ℝ, has_lim_at(λx : ℝ, x, p, p)"
+    ]
+  },
+  "steps": [
+    {
+      "source": "l.fix()",
+      "line": 104,
+      "after": {
+        "locals": [
+          "p₀ : ℝ"
+        ],
+        "hypotheses": [],
+        "goal": [
+          "⊢ has_lim_at(λx : ℝ, x, p₀, p₀)"
+        ]
+      }
+    },
+    {
+      "source": "l.unfold(has_lim_at)",
+      "line": 105,
+      "after": {
+        "locals": [
+          "p₀ : ℝ"
+        ],
+        "hypotheses": [],
+        "goal": [
+          "⊢ ∀ε : ℝ,",
+          "    0 < ε →",
+          "    ∃δ : ℝ,",
+          "      δ > 0 ∧",
+          "      (∀x : ℝ,",
+          "        0 < |x - p₀| →",
+          "        |x - p₀| < δ → |(λx′1 : ℝ, x′1)[x] - p₀| < ε)"
+        ]
+      }
+    },
+    {
+      "source": "eps = l.fix()",
+      "line": 106,
+      "after": {
+        "locals": [
+          "p₀ ε₀ : ℝ"
+        ],
+        "hypotheses": [],
+        "goal": [
+          "⊢ 0 < ε₀ →",
+          "  ∃δ : ℝ,",
+          "    δ > 0 ∧",
+          "    (∀x : ℝ,",
+          "      0 < |x - p₀| →",
+          "      |x - p₀| < δ → |(λx′1 : ℝ, x′1)[x] - p₀| < ε₀)"
+        ]
+      }
+    },
+    {
+      "source": "l.intro()",
+      "line": 107,
+      "after": {
+        "locals": [
+          "p₀ ε₀ : ℝ"
+        ],
+        "hypotheses": [
+          "0: 0 < ε₀"
+        ],
+        "goal": [
+          "⊢ ∃δ : ℝ,",
+          "    δ > 0 ∧",
+          "    (∀x : ℝ,",
+          "      0 < |x - p₀| →",
+          "      |x - p₀| < δ → |(λx′1 : ℝ, x′1)[x] - p₀| < ε₀)"
+        ]
+      }
+    },
+    {
+      "source": "l.exists(eps)",
+      "line": 108,
+      "after": {
+        "locals": [
+          "p₀ ε₀ : ℝ"
+        ],
+        "hypotheses": [
+          "0: 0 < ε₀"
+        ],
+        "goal": [
+          "⊢ ε₀ > 0 ∧",
+          "  (∀x : ℝ,",
+          "    0 < |x - p₀| →",
+          "    |x - p₀| < ε₀ → |(λx′1 : ℝ, x′1)[x] - p₀| < ε₀)"
+        ]
+      }
+    },
+    {
+      "source": "l.auto(by=[abs.defn])",
+      "line": 109,
+      "after": {
+        "locals": [],
+        "hypotheses": [],
+        "goal": []
+      }
+    }
+  ]
+}
