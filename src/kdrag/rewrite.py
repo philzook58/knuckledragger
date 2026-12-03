@@ -78,6 +78,29 @@ def is_beta_redex(t: smt.ExprRef) -> bool:
     )
 
 
+def has_beta_redex(e: smt.ExprRef) -> bool:
+    """
+    Does `e` contain a beta redex, also under binders? Looks at raw bodies, so no binders are opened.
+
+    >>> x = smt.Int("x")
+    >>> has_beta_redex(smt.ForAll([x], smt.Lambda([x], x)[x] > 0))
+    True
+    >>> has_beta_redex(smt.ForAll([x], x > 0))
+    False
+    """
+    seen = set()
+    todo = [e]
+    while todo:
+        t = todo.pop()
+        if t.get_id() in seen:
+            continue
+        seen.add(t.get_id())
+        if is_beta_redex(t):
+            return True
+        todo.extend([t.body()] if isinstance(t, smt.QuantifierRef) else t.children())
+    return False
+
+
 def beta(e: smt.ExprRef) -> smt.ExprRef:
     """
     Beta normalize, including redexes that substitution creates. Goes under binders

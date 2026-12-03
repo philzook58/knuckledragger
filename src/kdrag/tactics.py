@@ -1391,13 +1391,9 @@ class ProofState:
                 self.rw(kd.kernel.ext(smt.domains(lhs), smt.codomain(lhs)), at=at)
                 # A lambda side applied to the new variables is a redex; reduce it
                 goalctx = self.top_goal()
-                if at is None:
-                    goal = self._beta(goalctx.goal)
-                    self.replace_goal(goalctx._replace(goal=goal))
-                else:
-                    ctx = list(goalctx.ctx)
-                    ctx[at] = self._beta(ctx[at])
-                    self.replace_goal(goalctx._replace(ctx=ctx))
+                e = goalctx.goal if at is None else goalctx.ctx[at]
+                if kd.rewrite.has_beta_redex(e):
+                    self.beta(at=at)
                 return self
             else:
                 raise ValueError("Ext failed. Target is not an array equality", target)
@@ -1765,14 +1761,6 @@ class ProofState:
             )
         return self.top_goal()
 
-    def _beta(self, e: smt.BoolRef) -> smt.BoolRef:
-        """Beta normalize `e`, recording the step."""
-        e2 = kd.rewrite.beta(e)
-        assert isinstance(e2, smt.BoolRef)
-        if not e2.eq(e):
-            self.add_lemma(kd.kernel.prove(smt.Eq(e, e2)))
-        return e2
-
     def unfold(
         self, *decls: smt.FuncDeclRef | smt.ExprRef, at=None, keep=False, beta=True
     ) -> "ProofState":
@@ -1810,8 +1798,6 @@ class ProofState:
             ), "Unfolding should not change the type of the formula"
             for lem in trace:
                 self.add_lemma(lem)
-            if beta:
-                e2 = self._beta(e2)
             self.pop_goal()
             if keep:
                 self.push_goals(
@@ -1830,14 +1816,13 @@ class ProofState:
             ), "Unfolding should not change the type of the formula"
             for lem in trace:
                 self.add_lemma(lem)
-            if beta:
-                e2 = self._beta(e2)
             # self.add_lemma(kd.prove(e == e2, by=trace))
             self.pop_goal()
             self.push_goals(
                 goalctx._replace(ctx=goalctx.ctx[:at] + [e2] + goalctx.ctx[at + 1 :])
             )
-
+        if beta and kd.rewrite.has_beta_redex(e2):
+            self.beta(at=at)
         return self
 
     def apply(self, pf: kd.kernel.Proof | int):

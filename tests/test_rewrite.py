@@ -25,10 +25,6 @@ def test_rewrite():
 
     
 
-def has_redex(e):
-    return any(kd.rewrite.is_beta_redex(t) for t in kd.utils.subterms(e, into_binder=True))
-
-
 def test_beta_keeps_outer_vars_and_avoids_capture():
     x, y, z = smt.Ints("x y z")
     f = smt.Function("f", smt.IntSort(), smt.IntSort(), smt.IntSort())
@@ -38,7 +34,7 @@ def test_beta_keeps_outer_vars_and_avoids_capture():
     # The argument x + 1 goes under a binder also named x
     t = smt.Lambda([x], smt.Lambda([z], smt.Exists([x], f(x, z) > 0))[x + 1])
     t2 = kd.rewrite.beta(t)
-    assert not has_redex(t2)
+    assert not kd.rewrite.has_beta_redex(t2)
     kd.prove(t == t2)
     assert not t2.eq(smt.Lambda([x], smt.Exists([x], f(x, x + 1) > 0)))
 
@@ -50,9 +46,9 @@ def test_unfold_and_ext_beta_reduce():
     shift = kd.define("beta_test_shift", [F], smt.Lambda([x], F[x + 1]))
     l = kd.Lemma(shift(add(y)) == add(y + 1))
     l.unfold(shift, add)
-    assert not has_redex(l.top_goal().goal)
+    assert not kd.rewrite.has_beta_redex(l.top_goal().goal)
     l.ext()
-    assert not has_redex(l.top_goal().goal)
+    assert not kd.rewrite.has_beta_redex(l.top_goal().goal)
     l.fix()
     l.auto()
     l.qed()
