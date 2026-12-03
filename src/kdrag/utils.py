@@ -529,8 +529,8 @@ def lambda_lift(expr: smt.ExprRef) -> tuple[smt.ExprRef, list[smt.BoolRef]]:
         if isinstance(expr, smt.QuantifierRef):
             if expr.is_lambda():
                 # Only the env variables the lambda mentions become parameters
-                fvs = {v.get_id() for v in free_vars(expr)}
-                env = [v for v in env if v.get_id() in fvs]
+                used = {c.get_id() for c in consts(expr)}
+                env = [v for v in env if v.get_id() in used]
                 vs, body = open_binder(expr)
                 env1 = env + vs
                 f = smt.FreshFunction(*[v.sort() for v in env], expr.sort())
@@ -751,14 +751,9 @@ def free_vars(t: smt.ExprRef) -> set[smt.ExprRef]:
     {y}
     """
     fvs = set()
-    seen = set()
     todo = [t]
     while todo:
         t = todo.pop()
-        # Shared subterms are visited once, so DAGs stay linear
-        if t.get_id() in seen:
-            continue
-        seen.add(t.get_id())
         if smt.is_var(t) or is_value(t) or smt.is_constructor(t):
             continue
         if smt.is_const(t) and t.decl() not in kd.kernel.defns:
