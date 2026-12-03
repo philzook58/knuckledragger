@@ -25,6 +25,10 @@ def test_rewrite():
 
     
 
+def has_redex(e):
+    return any(kd.rewrite.is_beta_redex(t) for t in kd.utils.subterms(e, into_binder=True))
+
+
 def test_beta_norm_shifts_loose_vars_and_avoids_capture():
     x, y, z = smt.Ints("x y z")
     f = smt.Function("f", smt.IntSort(), smt.IntSort(), smt.IntSort())
@@ -34,21 +38,21 @@ def test_beta_norm_shifts_loose_vars_and_avoids_capture():
     # The argument x + 1 goes under a binder also named x
     t = smt.Lambda([x], smt.Lambda([z], smt.Exists([x], f(x, z) > 0))[x + 1])
     t2 = kd.rewrite.beta_norm(t)
-    assert not kd.rewrite.beta_redexes(t2)
+    assert not has_redex(t2)
     kd.prove(t == t2)
     assert not t2.eq(smt.Lambda([x], smt.Exists([x], f(x, x + 1) > 0)))
 
 
-def test_unfold_and_ext_reduce_redexes_they_create():
+def test_unfold_and_ext_beta_reduce():
     x, y = smt.Ints("x y")
     F = smt.Array("F", smt.IntSort(), smt.IntSort())
     add = kd.define("beta_test_add", [x], smt.Lambda([y], x + y))
     shift = kd.define("beta_test_shift", [F], smt.Lambda([x], F[x + 1]))
     l = kd.Lemma(shift(add(y)) == add(y + 1))
     l.unfold(shift, add)
-    assert not kd.rewrite.beta_redexes(l.top_goal().goal)
+    assert not has_redex(l.top_goal().goal)
     l.ext()
-    assert not kd.rewrite.beta_redexes(l.top_goal().goal)
+    assert not has_redex(l.top_goal().goal)
     l.fix()
     l.auto()
     l.qed()
