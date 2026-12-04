@@ -75,22 +75,6 @@ def eqsym(eq: kd.Proof) -> kd.Proof:
     return axiom(Eq(eq.thm.arg(1), eq.thm.arg(0)), by=["eqsym", eq])
 
 
-def eqtrans(eq1: kd.Proof, eq2: kd.Proof) -> kd.Proof:
-    """
-    Prove transitivity of equality
-
-    >>> x, y, z = Ints("x y z")
-    >>> eq1 = axiom(x == y)
-    >>> eq2 = axiom(y == z)
-    >>> eqtrans(eq1, eq2)
-    |= x == z
-    """
-    assert isinstance(eq1, kd.Proof) and isinstance(eq2, kd.Proof)
-    assert is_eq(eq1.thm) and is_eq(eq2.thm)
-    assert eq1.thm.arg(1).eq(eq2.thm.arg(0))
-    return axiom(Eq(eq1.thm.arg(0), eq2.thm.arg(1)), by=["eqtrans", eq1, eq2])
-
-
 def cong(f: smt.FuncDeclRef, *args: kd.Proof) -> kd.Proof:
     """
     Congruence of function symbols. If f is a function symbol, then f(x) == f(y) if x == y.
@@ -114,57 +98,6 @@ def cong(f: smt.FuncDeclRef, *args: kd.Proof) -> kd.Proof:
     lhs = [a.thm.arg(0) for a in args]
     rhs = [a.thm.arg(1) for a in args]
     return axiom(Eq(f(*lhs), f(*rhs)), by=["cong", f, *args])
-
-
-def forall_cong(vs: list[smt.ExprRef], pf: kd.Proof) -> kd.Proof:
-    """
-    Congruence for forall binders
-
-    >>> x = Bool("x")
-    >>> forall_cong([x], prove(x | x == x))
-    |= (ForAll(x, Or(x, x))) == (ForAll(x, x))
-    """
-    assert isinstance(pf, kd.Proof) and is_eq(pf.thm)
-    return axiom(
-        Eq(ForAll(vs, pf.thm.arg(0)), ForAll(vs, pf.thm.arg(1))),
-        by=["forall_cong", pf],
-    )
-
-
-def exists_cong(vs: list[smt.ExprRef], pf: kd.Proof) -> kd.Proof:
-    """
-    Congruence for exists binders
-
-    >>> x = Bool("x")
-    >>> exists_cong([x], prove(x | x == x))
-    |= (Exists(x, Or(x, x))) == (Exists(x, x))
-    """
-
-    assert isinstance(pf, kd.Proof) and is_eq(pf.thm)
-    return axiom(
-        Eq(
-            Exists(vs, pf.thm.arg(0)),
-            Exists(vs, pf.thm.arg(1)),
-        ),
-        by=["exists_cong", pf],
-    )
-
-
-def lambda_cong(vs: list[smt.ExprRef], pf: kd.Proof) -> kd.Proof:
-    """
-
-    >>> x = Int("x")
-    >>> lambda_cong([x], prove(x + 1 == 1 + x))
-    |= (Lambda(x, x + 1)) == (Lambda(x, 1 + x))
-    """
-    assert isinstance(pf, kd.Proof) and is_eq(pf.thm)
-    return axiom(
-        Eq(
-            Lambda(vs, pf.thm.arg(0)),
-            Lambda(vs, pf.thm.arg(1)),
-        ),
-        by=["lambda_cong", pf],
-    )
 
 
 def neg_ext(*sorts: smt.SortRef) -> kd.Proof:
