@@ -168,7 +168,6 @@ def dominated_pow(l):
     l.unfold(inj_on)
     x0, y0 = l.fixes()
     l.intros()
-    l.simp(at=-1)
     l.auto(by=[zf.elem_sing(x0, x0), zf.elem_sing(x0, y0)])
 
 
@@ -252,7 +251,6 @@ def pow_equivalent_funs_two(l):
     l.unfold(inj_on)
     A0, B0 = l.fixes()
     l.intros()
-    l.simp(at=-1)
     l.rw(zf.ext_ax)
     x0 = l.fix()
     l.cases(elem(x0, X), Not(elem(x0, X)))
@@ -379,7 +377,6 @@ def power_add_equivalent(l):
     l.unfold(inj_on)
     f0, g0 = l.fixes()
     l.intros()
-    l.simp(at=-1)
     l.have(is_func(f0, S, Y), by=[elem_funs])
     l.have(is_func(g0, S, Y), by=[elem_funs])
     l.have(maps_to(app_inl(f0), X, Y), by=[maps_to_app_inl_inr(f0, X, Z, Y)])
@@ -533,7 +530,6 @@ def mul_power_equivalent(l):
     l.unfold(inj_on)
     f0, g0 = l.fixes()
     l.intros()
-    l.simp(at=-1)
     l.have(is_func(f0, X, P), by=[elem_funs])
     l.have(is_func(g0, X, P), by=[elem_funs])
     l.have(
@@ -694,7 +690,6 @@ def power_mul_equivalent(l):
     l.unfold(inj_on)
     f0, g0 = l.fixes()
     l.intros()
-    l.simp(at=-1)
     l.have(is_func(f0, Z, FXY), by=[elem_funs])
     l.have(is_func(g0, Z, FXY), by=[elem_funs])
     l.have(maps_to(uncurry(f0), W, Y), by=[maps_to_uncurry(f0, X, Y, Z)])
