@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.tele.open\_binder
+============================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.tele
+
+.. autofunction:: open_binder

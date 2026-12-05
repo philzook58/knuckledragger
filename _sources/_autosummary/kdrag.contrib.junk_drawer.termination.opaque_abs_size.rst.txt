@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.termination.opaque\_abs\_size
+========================================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.termination
+
+.. autofunction:: opaque_abs_size

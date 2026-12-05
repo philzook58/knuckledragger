@@ -1,0 +1,6 @@
+kdrag.rewrite.has\_beta\_redex
+==============================
+
+.. currentmodule:: kdrag.rewrite
+
+.. autofunction:: has_beta_redex

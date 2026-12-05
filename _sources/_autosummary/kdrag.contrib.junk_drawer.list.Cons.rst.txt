@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.list.Cons
+====================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.list
+
+.. autofunction:: Cons

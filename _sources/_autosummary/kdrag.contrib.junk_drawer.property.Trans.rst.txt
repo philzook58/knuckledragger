@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.property.Trans
+=========================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.property
+
+.. autofunction:: Trans

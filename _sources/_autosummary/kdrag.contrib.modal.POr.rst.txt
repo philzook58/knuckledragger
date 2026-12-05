@@ -1,0 +1,6 @@
+kdrag.contrib.modal.POr
+=======================
+
+.. currentmodule:: kdrag.contrib.modal
+
+.. autofunction:: POr

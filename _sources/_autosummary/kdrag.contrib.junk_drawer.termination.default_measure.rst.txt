@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.termination.default\_measure
+=======================================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.termination
+
+.. autofunction:: default_measure

@@ -1,0 +1,6 @@
+kdrag.contrib.modal.MImplies
+============================
+
+.. currentmodule:: kdrag.contrib.modal
+
+.. autofunction:: MImplies

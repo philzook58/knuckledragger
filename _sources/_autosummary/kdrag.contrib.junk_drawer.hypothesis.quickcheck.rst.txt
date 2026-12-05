@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.hypothesis.quickcheck
+================================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.hypothesis
+
+.. autofunction:: quickcheck

@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.property.PreOrder
+============================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.property
+
+.. autofunction:: PreOrder

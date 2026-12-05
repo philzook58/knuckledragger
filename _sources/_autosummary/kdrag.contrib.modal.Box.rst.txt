@@ -1,0 +1,6 @@
+kdrag.contrib.modal.Box
+=======================
+
+.. currentmodule:: kdrag.contrib.modal
+
+.. autofunction:: Box

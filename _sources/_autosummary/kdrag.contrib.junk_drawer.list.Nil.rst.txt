@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.list.Nil
+===================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.list
+
+.. autofunction:: Nil

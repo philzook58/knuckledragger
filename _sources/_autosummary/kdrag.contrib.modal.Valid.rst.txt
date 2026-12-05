@@ -1,0 +1,6 @@
+kdrag.contrib.modal.Valid
+=========================
+
+.. currentmodule:: kdrag.contrib.modal
+
+.. autofunction:: Valid
