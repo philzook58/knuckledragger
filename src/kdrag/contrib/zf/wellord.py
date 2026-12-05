@@ -149,8 +149,7 @@ def exists_first(l):
         l.have(gA == A0, by=[le_nxt(f, P, X, A0), zf.ext_ax, le.defn])
         l.have(elem(A0, P), by=[is_tower.defn(T0, f, P, X), le.defn(T0, P)])
         l.have(A0 == X, by=[eq_of_nxt_eq_pow(f, X, A0)])
-        l.have(Exists(x, elem(x, E)), by=[zf.not_emp_exists_elem(E)])
-        x0, _ = l.obtain(-1)
+        x0, _ = l.obtain(Exists(x, elem(x, E)), by=[zf.not_emp_exists_elem(E)])
         l.auto(by=[le.defn(E, X)])
     with l.case(Exists(x, And(elem(x, E), elem(x, gA)))):
         l.auto()
@@ -196,7 +195,7 @@ def exists_least_wo_rel(l):
     l.intros()
     P = pow(X)
     T0 = tower0(f, P, X)
-    l.have(
+    A0, _ = l.obtain(
         Exists(
             A,
             And(
@@ -207,9 +206,7 @@ def exists_least_wo_rel(l):
         ),
         by=[exists_first(f, X, E)],
     )
-    A0, _ = l.obtain(-1)
-    l.have(Exists(x, And(elem(x, E), elem(x, nxt(f, P, X, A0)))), by=[])
-    x0, _ = l.obtain(-1)
+    x0, _ = l.obtain(Exists(x, And(elem(x, E), elem(x, nxt(f, P, X, A0)))), by=[])
     l.exists(x0)
     l.unfold(is_least)
     l.split()
@@ -246,7 +243,7 @@ def wo_rel_well_order(l):
     E0 = upair(x0, y0)
     l.have(E0 <= X, by=[le.defn, zf.elem_upair])
     l.have(E0 != emp, by=[zf.upair_not_emp])
-    l.have(
+    A0, _ = l.obtain(
         Exists(
             A,
             And(
@@ -257,7 +254,6 @@ def wo_rel_well_order(l):
         ),
         by=[exists_first(f, X, E0)],
     )
-    A0, _ = l.obtain(-1)
     gA = nxt(f, P, X, A0)
     l.have(elem(gA, T0), by=[tower0_tower(f, P, X), pow_tukey, is_tower.defn])
     # Both points are new in g(A).
@@ -274,7 +270,6 @@ def wo_rel_well_order(l):
 def exists_well_order(l):
     """Halmos §17, the well ordering theorem: every set can be well ordered."""
     X = l.fix()
-    l.have(Exists(f, is_choice_on(f, X)), by=[exists_choice_on(X)])
-    f0, _ = l.obtain(-1)
+    f0, _ = l.obtain(Exists(f, is_choice_on(f, X)), by=[exists_choice_on(X)])
     l.exists(wo_rel(f0, X))
     l.auto(by=[wo_rel_well_order(f0, X)])

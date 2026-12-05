@@ -170,8 +170,9 @@ def elem_opow_limit(l):
     l.auto(by=[elem_vals(t0, L, opow(A, y1))])
     l.intro()
     C1, _ = l.obtain(-1)
-    l.have(Exists(y, And(elem(y, L), app(t0, y) == C1)), by=[elem_vals(t0, L, C1)])
-    y2, _ = l.obtain(-1)
+    y2, _ = l.obtain(
+        Exists(y, And(elem(y, L), app(t0, y) == C1)), by=[elem_vals(t0, L, C1)]
+    )
     l.exists(y2)
     l.auto()
 
@@ -256,8 +257,9 @@ def one_opow(l):
                 == Exists(y, And(elem(y, a0), elem(x0, opow(one, y)))),
                 by=[elem_opow_limit(one, a0, x0)],
             )
-            l.have(Exists(y, elem(y, a0)), by=[zf.not_emp_exists_elem(a0), zero.defn])
-            y0, _ = l.obtain(-1)
+            y0, _ = l.obtain(
+                Exists(y, elem(y, a0)), by=[zf.not_emp_exists_elem(a0), zero.defn]
+            )
             l.auto()
     l.have(
         ForAll(a, elem(a, S), P[a]),

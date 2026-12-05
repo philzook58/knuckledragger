@@ -105,8 +105,9 @@ def inv_elem(l):
     F, A, B, y = l.fixes()
     l.intros()
     # y = F x for some x ∈ A, and inv(F, A) sends F x back to x.
-    l.have(Exists(x, And(elem(x, A), F[x] == y)), by=[bij_on.defn, surj_on.defn])
-    x0, _ = l.obtain(-1)
+    x0, _ = l.obtain(
+        Exists(x, And(elem(x, A), F[x] == y)), by=[bij_on.defn, surj_on.defn]
+    )
     l.auto(by=[inv_apply(F, A, x0), bij_on.defn])
 
 
@@ -308,8 +309,7 @@ def omega_infinite(l):
     l.unfold(finite)
     l.intro()
     n0, _ = l.obtain(-1)
-    l.have(Exists(F, bij_on(F, omega, n0)), by=[equivalent.defn])
-    F0, _ = l.obtain(-1)
+    F0, _ = l.obtain(Exists(F, bij_on(F, omega, n0)), by=[equivalent.defn])
     # F restricted to n⁺ ⊆ ω is one-to-one into n, so n⁺ ~ F[n⁺] ⊆ n ⊆ n⁺.
     img = image(F0, succ(n0), n0)
     l.have(
@@ -341,10 +341,10 @@ def eq_of_equivalent_le_of_finite(l):
     g, n ~ g[Y] ⊆ n, so g[Y] = n, and then every x ∈ X is in Y."""
     X, Y = l.fixes()
     l.intros()
-    l.have(Exists(n, And(elem(n, omega), equivalent(X, n))), by=[finite.defn(X)])
-    n0, _ = l.obtain(-1)
-    l.have(Exists(F, bij_on(F, X, n0)), by=[equivalent.defn])
-    g0, _ = l.obtain(-1)
+    n0, _ = l.obtain(
+        Exists(n, And(elem(n, omega), equivalent(X, n))), by=[finite.defn(X)]
+    )
+    g0, _ = l.obtain(Exists(F, bij_on(F, X, n0)), by=[equivalent.defn])
     img = image(g0, Y, n0)
     l.have(maps_to(g0, Y, n0), by=[maps_to.defn, bij_on.defn, le.defn])
     l.have(inj_on(g0, Y), by=[inj_on.defn, bij_on.defn, le.defn])
@@ -366,9 +366,8 @@ def eq_of_equivalent_le_of_finite(l):
         x0 = l.fix()
         l.intro()
         l.have(elem(g0[x0], img), by=[bij_on.defn, maps_to.defn])
-        l.have(
+        y0, _ = l.obtain(
             Exists(y, And(elem(y, Y), g0[y] == g0[x0])), by=[image.defn, zf.elem_sep]
         )
-        y0, _ = l.obtain(-1)
         l.auto(by=[bij_on.defn, inj_on.defn(g0, X), le.defn(Y, X)])
     l.auto(by=[zf.ext_ax, le.defn])

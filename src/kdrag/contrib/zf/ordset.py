@@ -100,11 +100,10 @@ def eq_of_similarity(l):
             l.intro()
             l.have(elem(f[a0], B), by=[maps_to.defn(f, A, B)])
             l.have(elem(y0, B), by=[ordinal_le_of_elem(B, f[a0]), le.defn])
-            l.have(
+            z0, _ = l.obtain(
                 Exists(x, And(elem(x, A), f[x] == y0)),
                 by=[bij_on.defn(f, A, B), surj_on.defn(f, A, B)],
             )
-            z0, _ = l.obtain(-1)
             l.auto(
                 by=[
                     nat_le.defn,
@@ -213,11 +212,10 @@ def elem_of_transitive_ssubset(l):
     D = A - B
     l.have(D <= A, by=[le.defn, elem_sub])
     l.have(D != zf.emp, by=[zf.ext_ax(B, A), le.defn, elem_sub, zf.elem_emp])
-    l.have(
+    c0, _ = l.obtain(
         Exists(a, is_least(nat_le_rel, D, a)),
         by=[exists_least(nat_le_rel, A, D), ordinal_well_order(A)],
     )
-    c0, _ = l.obtain(-1)
     l.have(
         And(elem(c0, A), Not(elem(c0, B))),
         by=[is_least.defn(nat_le_rel, D, c0), elem_sub],
@@ -295,8 +293,7 @@ def exists_least_of_ordinals(l):
     element of e ∩ E in the ordinal e."""
     A, E = l.fixes()
     l.intros()
-    l.have(Exists(e, elem(e, E)), by=[zf.not_emp_exists_elem(E)])
-    e0, _ = l.obtain(-1)
+    e0, _ = l.obtain(Exists(e, elem(e, E)), by=[zf.not_emp_exists_elem(E)])
     l.have(is_ordinal(e0), by=[le.defn])
     D = e0 & E
     l.cases(D == zf.emp, D != zf.emp)
@@ -321,11 +318,10 @@ def exists_least_of_ordinals(l):
     with l.case(D != zf.emp):
         # Otherwise take the least m of e ∩ E in e; anything in E below m lies in e ∩ E.
         l.have(D <= e0, by=[le.defn, zf.elem_inter])
-        l.have(
+        m0, _ = l.obtain(
             Exists(m, is_least(nat_le_rel, D, m)),
             by=[exists_least(nat_le_rel, e0, D), ordinal_well_order(e0)],
         )
-        m0, _ = l.obtain(-1)
         l.have(
             And(elem(m0, e0), elem(m0, E)),
             by=[is_least.defn(nat_le_rel, D, m0), zf.elem_inter],
@@ -414,8 +410,9 @@ def is_ordinal_bigunion(l):
         l.unfold(is_transitive)
         x0 = l.fix()
         l.intro()
-        l.have(Exists(B, And(elem(B, C), elem(x0, B))), by=[zf.bigunion_ax(C, x0)])
-        B0, _ = l.obtain(-1)
+        B0, _ = l.obtain(
+            Exists(B, And(elem(B, C), elem(x0, B))), by=[zf.bigunion_ax(C, x0)]
+        )
         l.unfold(le)
         z0 = l.fix()
         l.intro()
@@ -424,8 +421,9 @@ def is_ordinal_bigunion(l):
     with l:
         x1 = l.fix()
         l.intro()
-        l.have(Exists(B, And(elem(B, C), elem(x1, B))), by=[zf.bigunion_ax(C, x1)])
-        B1, _ = l.obtain(-1)
+        B1, _ = l.obtain(
+            Exists(B, And(elem(B, C), elem(x1, B))), by=[zf.bigunion_ax(C, x1)]
+        )
         l.auto(by=[is_ordinal_of_elem(B1, x1)])
     l.auto(by=[is_ordinal_of_transitive(U)])
 

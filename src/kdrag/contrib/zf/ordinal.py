@@ -67,7 +67,6 @@ def image_eq_repl(l):
     l.rw(zf.ext_ax)
     y0 = l.fix()
     l.rw(zf.elem_sep)
-    l.simp()
     # Values F x with x ∈ A already lie in B.
     l.auto(by=[elem_repl(F, A, y0), maps_to.defn(F, A, B)])
 
@@ -274,11 +273,10 @@ def is_ordinal_succ(l):
     l.cases(E0 & A != zf.emp, E0 & A == zf.emp)
     with l.case(E0 & A != zf.emp):
         l.have(E0 & A <= A, by=[le.defn, zf.elem_inter])
-        l.have(
+        a0, _ = l.obtain(
             Exists(a, is_least(nat_le_rel, E0 & A, a)),
             by=[exists_least(nat_le_rel, A, E0 & A)],
         )
-        a0, _ = l.obtain(-1)
         l.exists(a0)
         l.auto(by=[is_least.defn, zf.elem_inter, le.defn, elem_succ, nat_le.defn])
     with l.case(E0 & A == zf.emp):

@@ -142,8 +142,7 @@ def app_eq_of_pair_elem(l):
 def pair_app_elem(l):
     f, X, Y, x = l.fixes()
     l.intros()
-    l.have(Exists(y, elem(pair(x, y), f)), by=[is_func.defn(f, X, Y)])
-    v, _ = l.obtain(-1)
+    v, _ = l.obtain(Exists(y, elem(pair(x, y), f)), by=[is_func.defn(f, X, Y)])
     l.auto(by=[app_eq_of_pair_elem(f, X, Y, x, v)])
 
 
@@ -241,7 +240,6 @@ def psnd_pair(l):
         l.rw(zf.ext_ax)
         z0 = l.fix()
         l.rw(zf.elem_sep)
-        l.simp()
         l.have(pfst(p) == x, by=[pfst_pair])
         l.have(
             elem(y, bigunion(p)),
@@ -269,7 +267,6 @@ def pair_elem_graph(l):
     F, A, B, x, y = l.fixes()
     l.unfold(graph)
     l.rw(zf.elem_sep)
-    l.simp()
     l.auto(by=[pair_elem_prod, pfst_pair, psnd_pair])
 
 
@@ -317,19 +314,17 @@ def eq_graph(l):
     # z ∈ f is (x, y) in X × Y with y = f(x).
     l.intro()
     l.have(elem(z0, prod(X, Y)), by=[is_func.defn(f, X, Y), le.defn(f, prod(X, Y))])
-    l.have(
+    (x0, y0), _ = l.obtain(
         Exists([x, y], And(z0 == pair(x, y), elem(x, X), elem(y, Y))),
         by=[zf.elem_prod_def],
     )
-    (x0, y0), _ = l.obtain(-1)
     l.auto(by=[app_eq_of_pair_elem(f, X, Y, x0, y0), pair_elem_graph(F, X, Y, x0, y0)])
     l.intro()
     l.have(elem(z0, prod(X, Y)), by=[graph.defn, zf.elem_sep])
-    l.have(
+    (x0, y0), _ = l.obtain(
         Exists([x, y], And(z0 == pair(x, y), elem(x, X), elem(y, Y))),
         by=[zf.elem_prod_def],
     )
-    (x0, y0), _ = l.obtain(-1)
     l.auto(by=[pair_app_elem(f, X, Y, x0), pair_elem_graph(F, X, Y, x0, y0)])
 
 
