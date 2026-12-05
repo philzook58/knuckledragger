@@ -2408,3 +2408,79 @@ def PTheorem(
             print(pretty_goal(l.top_goal()))
 
     return res
+
+
+def define_indrel(
+    name: str,
+    xs: list[smt.ExprRef],
+    body: smt.BoolRef,
+    by: Sequence[kd.kernel.Proof] = (),
+) -> tuple[smt.FuncDeclRef, kd.kernel.Proof]:
+    """
+    Define `name(xs)` as the least relation with `name(xs) == body`, without new axioms.
+    It is defined by `define` as the intersection of all `P` closed under `body`.
+    Monotonicity of `body` in the relation is proved by z3 (`by` gives hints),
+    and then the fixed point equation, which is registered as `f.defn`.
+    Returns the relation and its induction principle: any `P` closed under `body` contains it.
+
+    >>> x, n = smt.Ints("x n")
+    >>> ev = smt.Function("ev", smt.IntSort(), smt.BoolSort())
+    >>> ev, induct = define_indrel("ev", [x], smt.Or(x == 0, smt.Exists([n], smt.And(x == n + 2, ev(n)))))
+    >>> ev.defn
+    |= ForAll(x, ev(x) == Or(x == 0, Exists(n, And(x == n + 2, ev(n)))))
+    >>> induct
+    |= ForAll(P!...,
+           Implies(ForAll(x,
+                          Implies(Or(x == 0,
+                                     Exists(n,
+                                        And(x == n + 2, P!...[n]))),
+                                  P!...[x])),
+                   ForAll(x, Implies(ev(x), P!...[x]))))
+    """
+    if not all(smt.is_const(x) for x in xs) or len(set(xs)) != len(xs) or not xs:
+        raise ValueError("Arguments must be distinct constants", xs)
+    sorts = [x.sort() for x in xs]
+    f = smt.Function(name, *sorts, smt.BoolSort())
+    rel = smt.ArraySort(*sorts, smt.BoolSort())
+    P, Q = smt.FreshConst(rel, prefix="P"), smt.FreshConst(rel, prefix="Q")
+    vs = [smt.Var(i, s) for i, s in enumerate(sorts)]
+
+    def F(R):  # body with R in place of f
+        return smt.substitute_funs(body, (f, smt.Select(R, *vs)))
+
+    # RawForAll, as in define: ForAll would add x.assumes and relativize the statements
+    def le(a, b):
+        return smt.RawForAll(xs, smt.Implies(a, b))
+
+    def closed(R):
+        return le(F(R), R(*xs))
+
+    try:
+        mono = prove(
+            smt.RawForAll(
+                [P], smt.RawForAll([Q], smt.Implies(le(P(*xs), Q(*xs)), le(F(P), F(Q))))
+            ),
+            by=by,
+        )
+    except (kd.kernel.LemmaError, TimeoutError) as e:
+        raise ValueError(f"Could not prove that {f} occurs monotonically", body) from e
+    f = kd.define(name, xs, smt.RawForAll([P], smt.Implies(closed(P), P(*xs))))
+    induct = prove(
+        smt.RawForAll([P], smt.Implies(closed(P), le(f(*xs), P(*xs)))), by=[f.defn]
+    )
+    # Knaster–Tarski. body <= f, because body <= F(P) <= P for every closed P
+    fa = smt.Lambda(xs, f(*xs))
+    l = Lemma(le(body, f(*xs)))
+    l.fixes()
+    l.intro()
+    l.unfold(f)
+    P0 = l.fix()
+    l.intro()
+    l.auto(by=[induct(P0), mono(fa)(P0)])
+    intro = l.qed()
+    # f <= body, because body is closed: F(body) <= F(f) == body by mono and intro
+    fb = smt.Lambda(xs, body)
+    elim = prove(le(f(*xs), body), by=[induct(fb), mono(fb)(fa), intro])
+    fix_eq = prove(smt.RawForAll(xs, smt.Eq(f(*xs), body)), by=[intro, elim])
+    kd.kernel.register_definition(kd.kernel.make_unfolding(fix_eq))
+    return f, induct

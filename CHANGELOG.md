@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Add `kd.define_indrel(name, xs, body)`: the least relation with `name(xs) == body`, with no new axioms. It is defined with `define` as the intersection of all predicates closed under `body`. z3 proves `body` monotone, and then the fixed point equation, which is registered as `f.defn`. An induction principle is returned.
 - `ProofState.obtain(formula, by=...)` proves an existential, as `have` does, then opens it. Without keyword arguments the formula must be in the context, as before.
 - Add `contrib.analysis` proofs of real function limit uniqueness and derivative rules for constants, identity, addition, scalar multiplication, continuity, and composition.
 - Add `contrib.analysis.rseq.lim_lemma` to compose sequence-limit rules, including arithmetic expressions in an index and the known limit of `1/n`.
