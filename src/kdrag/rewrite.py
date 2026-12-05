@@ -721,7 +721,10 @@ def trig_rule(pf: kd.kernel.Proof) -> TrigRule:
         for i in range(thm.num_patterns()):
             p = thm.pattern(i)
             pats.append(
-                [smt.substitute_vars(p.arg(j), *reversed(vs)) for j in range(p.num_args())]
+                [
+                    smt.substitute_vars(p.arg(j), *reversed(vs))
+                    for j in range(p.num_args())
+                ]
             )
     else:
         vs, body, pats = [], thm, []
@@ -845,9 +848,7 @@ def saturate(
     insts = []
     for _ in range(rounds):
         fidx = _index(known.values())
-        tidx = _index(
-            t for e in [*known.values(), *terms] for t in utils.subterms(e)
-        )
+        tidx = _index(t for e in [*known.values(), *terms] for t in utils.subterms(e))
         new = []
         for r in trs:
             for pats in r.pats or [[]]:

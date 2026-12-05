@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Add `ProofState.saturate` and `ProofState.rewrite`, with `kdrag.rewrite.saturate` and `rewrite_cond`: pattern-driven instantiation done visibly. `saturate` adds what proved Horn clauses derive, fired by their z3 patterns, to the context; `rewrite` normalizes the goal with conditional equations whose hypotheses are in the context.
 - Add `contrib.analysis` proofs of real function limit uniqueness and derivative rules for constants, identity, addition, scalar multiplication, continuity, and composition.
 - Add `contrib.analysis.rseq.lim_lemma` to compose sequence-limit rules, including arithmetic expressions in an index and the known limit of `1/n`.
 - Add `kdrag.contrib.analysis.integral`: the gauge (Henstock-Kurzweil) integral, Cousin's lemma, uniqueness of integrals, and the fundamental theorem of calculus in `kdrag.contrib.analysis.ftc`.
