@@ -937,6 +937,62 @@ class ProofState:
         self.replace_goal(goalctx._replace(ctx=newctx, goal=newgoal))
         return self
 
+    def saturate(self, *rules: kd.kernel.Proof, rounds: int = 5) -> list[smt.BoolRef]:
+        """
+        Forward chain with proved Horn clauses and add what they derive to the context.
+
+        A rule fires on its z3 patterns (`ForAll(..., patterns=[...])`) matched
+        against the terms of the context and goal, when its hypotheses match
+        facts in the context; see `kdrag.rewrite.saturate`. Returns the new facts.
+
+        >>> a, b, c, x, y, z = smt.Ints("a b c x y z")
+        >>> lt_trans = kd.prove(smt.ForAll([a, b, c], a < b, b < c, a < c))
+        >>> l = Lemma(smt.Implies(smt.And(x < y, y < z), x < z + 1))
+        >>> _ = l.intro()
+        >>> l.saturate(lt_trans)
+        [x < z]
+        >>> l
+        [And(x < y, y < z), x < z] ?|= x < z + 1
+        """
+        goalctx = self.top_goal()
+        insts = kd.rewrite.saturate(goalctx.ctx, [goalctx.goal], rules, rounds=rounds)
+        new = [kd.rewrite.horn_head(inst) for inst in insts]
+        # One solver call for all of them: each is an instance whose hypotheses are in the context.
+        if len(new) == 1:
+            self.have(new[0], by=insts)
+        elif new:
+            self.have(smt.And(new), by=insts)
+            self.split(at=-1)
+        return new
+
+    def rewrite(self, *rules: kd.kernel.Proof, max_steps: int = 1000) -> "ProofState":
+        """
+        Rewrite the goal to normal form with proved conditional equations
+        `∀ vs. hyps → lhs == rhs`. A rule fires only where its hypotheses are in
+        the context (`saturate` can put them there); see
+        `kdrag.rewrite.rewrite_cond`.
+
+        >>> x, y = smt.Reals("x y")
+        >>> sqrt_sq = kd.prove(smt.ForAll([x], x >= 0, smt.Sqrt(x) ** 2 == x))
+        >>> l = Lemma(smt.Implies(y >= 0, smt.Sqrt(y) ** 2 + 1 == y + 1))
+        >>> _ = l.intro()
+        >>> l.rewrite(sqrt_sq)
+        [y >= 0] ?|= y + 1 == y + 1
+        """
+        goalctx = self.top_goal()
+        ctx, goal = goalctx.ctx, goalctx.goal
+        newgoal, insts = kd.rewrite.rewrite_cond(goal, rules, ctx, max_steps=max_steps)
+        if newgoal.eq(goal):
+            raise ValueError(
+                "rewrite made no progress: no rule matched with its hypotheses in the context",
+                goal,
+            )
+        self.add_lemma(
+            kd.kernel.prove(smt.Implies(smt.And(ctx), smt.Eq(goal, newgoal)), by=insts)
+        )
+        self.replace_goal(goalctx._replace(goal=newgoal))
+        return self
+
     def emt(self):
         """
         Use egraph based equality modulo theories to simplify the goal.

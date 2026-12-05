@@ -105,6 +105,8 @@ Tactics are methods on `ProofState` (returned by `kd.Lemma` or passed to `@Theor
 
 - `l.have(thm, by=[...])` - add lemma to context (must be implied by context)
 - `l.rw(rule, at=None, rev=False)` - rewrite using equality `rule` (at goal or hyp index)
+- `l.saturate(*rules)` - forward chain with proved Horn clauses, each fired by its z3 `patterns=` matched against the context and goal, and add the derived facts to the context
+- `l.rewrite(*rules)` - rewrite the goal to normal form with conditional equations whose hypotheses are in the context (often after `saturate`)
 - `l.unfold(*decls, at=None)` - unfold definitions
 - `l.split()` - split `∧` in goal or `∨` in hypotheses
 - `l.apply(n)` - apply implication from hypothesis `n`
