@@ -269,7 +269,6 @@ def countable_bigunion(l):
         l.unfold(inj_on)
         x1, x2 = l.fixes()
         l.intros()
-        l.simp(at=-1)
         l.have(s(x1) == s(x2), by=[zf.pair_inj, inj_on.defn(c0, C)])
         l.auto(by=[zf.pair_inj, elem_injs(s(x1), omega, h(s(x1)))])
     l.unfold(countable)
@@ -576,7 +575,6 @@ def exists_equivalent_ssubset_of_infinite(l):
     l.unfold(inj_on)
     x1, x2 = l.fixes()
     l.intros()
-    l.simp(at=-1)
     k1, k2 = I[x1], I[x2]
     l.have(Implies(elem(x1, Img), elem(e0[succ(k1)], Img)), by=[omega_succ(k1)])
     l.have(Implies(elem(x2, Img), elem(e0[succ(k2)], Img)), by=[omega_succ(k2)])

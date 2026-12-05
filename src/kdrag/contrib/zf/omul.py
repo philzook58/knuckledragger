@@ -1109,7 +1109,6 @@ def two_omul_omega(l):
         l.unfold(inj_on)
         p3, q3 = l.fixes()
         l.intros()
-        l.simp(at=-1)
         n3, m3 = psnd(p3), psnd(q3)
         a3, b3 = pfst(p3), pfst(q3)
         l.auto(
@@ -1204,7 +1203,6 @@ def similarity_seg_inr_zero(l):
     l.unfold(inj_on)
     l.fixes()
     l.intros()
-    l.simp(at=-1)
     l.auto(by=[zf.pair_inj])
     # An element (x, 1) before (0, 1) would have x < 0.
     l.unfold(surj_on)

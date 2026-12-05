@@ -395,7 +395,6 @@ def similarity_ord_segs(l):
     l.unfold(inj_on)
     x4, y4 = l.fixes()
     l.intros()
-    l.simp(at=-1)
     l.auto(by=[nat_le.defn, partial_order_antisymm(R, X, x4, y4)])
     l.unfold(surj_on)
     b0 = l.fix()

@@ -157,7 +157,6 @@ def osub_spec(l):
         l.unfold(inj_on)
         p2, q2 = l.fixes()
         l.intros()
-        l.simp(at=-1)
         l.auto()
         l.unfold(surj_on)
         b0 = l.fix()

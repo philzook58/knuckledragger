@@ -218,7 +218,6 @@ def prod_omega_equivalent(l):
         l.unfold(inj_on)
         p0, q0 = l.fixes()
         l.intros()
-        l.simp(at=-1)
         l.auto(
             by=[
                 elem_prod_iff(omega, omega, p0),
