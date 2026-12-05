@@ -1,6 +1,6 @@
 """Finite 0/0 limits and the secant step of L'Hôpital's rule."""
 
-from kdrag import Theorem
+from kdrag import Theorem, prove
 from kdrag.contrib.analysis.cont import exists_limit_radius, has_lim_at_div
 from kdrag.contrib.analysis.deriv import has_deriv_at, quot
 from kdrag.smt import Consts, Exists, ForAll, Lambda, RealVal, Reals
@@ -8,6 +8,9 @@ from kdrag.theories.real import RFun, abs, abs_pos_iff, has_lim_at, min
 
 f, g, df, dg = Consts("f g df dg", RFun)
 p, x, z, a, b, limit, radius = Reals("p x z a b limit radius")
+
+# (u / w) / (v / w) = u / v, stated alone so the quotient step is one instance (#118).
+div_div_cancel = prove(ForAll([a, b, z], z != 0, b != 0, (a / z) / (b / z) == a / b))
 
 
 @Theorem(
@@ -58,7 +61,9 @@ def lhopital_zero_of_has_deriv_at(l):
     l.have(g[z] != 0, by=[])
     l.have(qf[z] == f[z] / (z - p), by=[])
     l.have(qg[z] == g[z] / (z - p), by=[])
-    l.have(qf[z] / qg[z] == f[z] / g[z], by=[])
+    l.have(qf[z] / qg[z] == f[z] / g[z], by=[div_div_cancel(f[z], g[z], z - p)])
+    # Name the beta step, so the last step is congruence (avoids the timeout in #118).
+    l.have(divided[z] == f[z] / g[z], by=[])
     l.auto()
 
 
