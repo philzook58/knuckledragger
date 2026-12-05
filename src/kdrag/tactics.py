@@ -957,8 +957,12 @@ class ProofState:
         goalctx = self.top_goal()
         insts = kd.rewrite.saturate(goalctx.ctx, [goalctx.goal], rules, rounds=rounds)
         new = [kd.rewrite.horn_head(inst) for inst in insts]
-        for fact, inst in zip(new, insts):
-            self.have(fact, by=[inst])
+        # One solver call for all of them: each is an instance whose hypotheses are in the context.
+        if len(new) == 1:
+            self.have(new[0], by=insts)
+        elif new:
+            self.have(smt.And(new), by=insts)
+            self.split(at=-1)
         return new
 
     def rewrite(self, *rules: kd.kernel.Proof, max_steps: int = 1000) -> "ProofState":

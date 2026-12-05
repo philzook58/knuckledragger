@@ -740,10 +740,45 @@ def _index(ts) -> dict:
     return idx
 
 
-def _match_all(vs, pats, idx, known, subst):
+def _pmatch(vids: set[int], pat, t, subst: dict[int, smt.ExprRef]):
+    """First order matching, with the substitution keyed by variable id. Keying by
+    `ExprRef` makes every lookup build and evaluate a z3 equality."""
+    subst = dict(subst)
+    todo = [(pat, t)]
+    while todo:
+        p, u = todo.pop()
+        pid = p.get_id()
+        if pid in vids:
+            b = subst.get(pid)
+            if b is None:
+                if p.sort() != u.sort():
+                    return None
+                subst[pid] = u
+            elif not b.eq(u):
+                return None
+        elif p.eq(u):
+            continue
+        elif (
+            smt.is_app(p)
+            and smt.is_app(u)
+            and p.num_args() == u.num_args()
+            and p.decl().eq(u.decl())
+        ):
+            todo.extend(zip(p.children(), u.children()))
+        else:
+            return None
+    return subst
+
+
+def _subst(r: "TrigRule", s: dict[int, smt.ExprRef], t: smt.ExprRef) -> smt.ExprRef:
+    return smt.substitute(t, *[(v, s[v.get_id()]) for v in r.vs if v.get_id() in s])
+
+
+def _match_all(r: "TrigRule", pats, idx, known, subst):
     """Every extension of `subst` matching each of `pats` against a term of `idx`.
-    A pattern that is not an application (a quantified hypothesis) must be in `known`
-    once substituted."""
+    A pattern that is not an application (a quantified hypothesis) must be in
+    `known` once substituted."""
+    vids = {v.get_id() for v in r.vs}
     substs = [subst]
     for p in pats:
         if smt.is_app(p):
@@ -752,21 +787,19 @@ def _match_all(vs, pats, idx, known, subst):
                 s1
                 for s in substs
                 for t in cands
-                if (s1 := utils.pmatch_fo(vs, p, t, dict(s))) is not None
+                if (s1 := _pmatch(vids, p, t, s)) is not None
             ]
         else:
-            substs = [
-                s
-                for s in substs
-                if smt.substitute(p, *s.items()).get_id() in known
-            ]
+            substs = [s for s in substs if _subst(r, s, p).get_id() in known]
     return substs
 
 
-def _instance(r: TrigRule, s: dict) -> Optional[kd.kernel.Proof]:
-    if not all(v in s for v in r.vs):
-        return None
-    return r.pf(*[s[v] for v in r.vs]) if r.vs else r.pf
+def _instance(r: "TrigRule", s: dict[int, smt.ExprRef]) -> kd.kernel.Proof:
+    return r.pf(*[s[v.get_id()] for v in r.vs]) if r.vs else r.pf
+
+
+def _bound(r: "TrigRule", s: dict[int, smt.ExprRef]) -> bool:
+    return all(v.get_id() in s for v in r.vs)
 
 
 def horn_head(inst: kd.kernel.Proof) -> smt.BoolRef:
@@ -818,16 +851,15 @@ def saturate(
         new = []
         for r in trs:
             for pats in r.pats or [[]]:
-                for s in _match_all(r.vs, pats, tidx, known, {}):
-                    for s1 in _match_all(r.vs, r.hyps, fidx, known, s):
-                        inst = _instance(r, s1)
-                        if inst is None:
+                for s in _match_all(r, pats, tidx, known, {}):
+                    for s1 in _match_all(r, r.hyps, fidx, known, s):
+                        if not _bound(r, s1):
                             continue
-                        c = horn_head(inst)
+                        c = _subst(r, s1, r.conc)
                         if c.get_id() not in known:
                             known[c.get_id()] = c
                             new.append(c)
-                            insts.append(inst)
+                            insts.append(_instance(r, s1))
                             if len(insts) > max_facts:
                                 raise ValueError(
                                     f"saturate derived more than {max_facts} facts; are the patterns too loose?"
@@ -877,13 +909,13 @@ def rewrite_cond(
         if any(not a.eq(c) for a, c in zip(args, e.children())):
             e = e.decl()(*args)
         for r in idx.get(e.decl(), ()):
-            s = utils.pmatch_fo(r.vs, r.conc.arg(0), e)
+            s = _pmatch({v.get_id() for v in r.vs}, r.conc.arg(0), e, {})
             if s is None:
                 continue
-            for s1 in _match_all(r.vs, r.hyps, fidx, known, s):
-                inst = _instance(r, s1)
-                if inst is None:
+            for s1 in _match_all(r, r.hyps, fidx, known, s):
+                if not _bound(r, s1):
                     continue
+                inst = _instance(r, s1)
                 insts.append(inst)
                 if len(insts) > max_steps:
                     raise ValueError(
