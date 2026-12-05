@@ -121,8 +121,7 @@ def omega_dominated_of_infinite(l):
     """Halmos: every infinite set has a subset equivalent to ω. Well order it."""
     X = l.fix()
     l.intro()
-    l.have(Exists(R, is_well_order(R, X)), by=[exists_well_order(X)])
-    R0, _ = l.obtain(-1)
+    R0, _ = l.obtain(Exists(R, is_well_order(R, X)), by=[exists_well_order(X)])
     l.auto(by=[omega_dominated_of_well_order(R0, X)])
 
 
@@ -157,7 +156,6 @@ def elem_injs(l):
     A, B, g0 = l.fixes()
     l.unfold(injs)
     l.rw(zf.elem_sep)
-    l.simp()
     l.auto(by=[zf.elem_pow, is_func.defn])
 
 
@@ -199,10 +197,8 @@ def countable_bigunion(l):
     l.unfold(countable, at=0)
     l.unfold(dominated, at=0)
     c0, _ = l.obtain(0)
-    l.have(Exists(g, is_choice_on(g, P)), by=[exists_choice_on(P)])
-    f1, _ = l.obtain(-1)
-    l.have(Exists(g, is_choice_on(g, C)), by=[exists_choice_on(C)])
-    f2, _ = l.obtain(-1)
+    f1, _ = l.obtain(Exists(g, is_choice_on(g, P)), by=[exists_choice_on(P)])
+    f2, _ = l.obtain(Exists(g, is_choice_on(g, C)), by=[exists_choice_on(C)])
 
     def h(A):
         return app(f1, injs(A, omega))
@@ -241,8 +237,9 @@ def countable_bigunion(l):
         x0 = l.fix()
         l.intro()
         Hx = holders(C, x0)
-        l.have(Exists(A, elem(A, Hx)), by=[zf.bigunion_ax(C, x0), elem_holders])
-        A1, _ = l.obtain(-1)
+        A1, _ = l.obtain(
+            Exists(A, elem(A, Hx)), by=[zf.bigunion_ax(C, x0), elem_holders]
+        )
         l.have(Hx != zf.emp, by=[zf.elem_emp(A1)])
         l.have(Hx <= C, by=[le.defn, elem_holders])
         l.have(elem(s(x0), Hx), by=[is_choice_on.defn(f2, C)])
@@ -303,15 +300,15 @@ def exists_card_of(l):
     """Halmos: well order X; it is equivalent to an ordinal α, and the least
     ordinal in α⁺ equivalent to X is a cardinal number of X."""
     X = l.fix()
-    l.have(Exists(R, is_well_order(R, X)), by=[exists_well_order(X)])
-    R0, _ = l.obtain(-1)
+    R0, _ = l.obtain(Exists(R, is_well_order(R, X)), by=[exists_well_order(X)])
     a0 = ord_of(R0, X)
     l.have(
         And(is_ordinal(a0), similar(R0, X, nat_le_rel, a0)),
         by=[counting_theorem(R0, X)],
     )
-    l.have(Exists(F, is_similarity(F, R0, X, nat_le_rel, a0)), by=[similar.defn])
-    g0, _ = l.obtain(-1)
+    g0, _ = l.obtain(
+        Exists(F, is_similarity(F, R0, X, nat_le_rel, a0)), by=[similar.defn]
+    )
     l.have(equivalent(X, a0), by=[equivalent.defn, is_similarity.defn])
     S = succ(a0)
     E = equivs_in(S, X)
@@ -319,8 +316,9 @@ def exists_card_of(l):
     l.have(ForAll(x, elem(x, S), is_ordinal(x)), by=[is_ordinal_of_elem])
     l.have(E <= S, by=[le.defn, elem_equivs_in])
     l.have(E != zf.emp, by=[elem_equivs_in(S, X, a0), elem_succ_self, zf.elem_emp])
-    l.have(Exists(K, is_least(nat_le_rel, E, K)), by=[exists_least_of_ordinals(S, E)])
-    k0, _ = l.obtain(-1)
+    k0, _ = l.obtain(
+        Exists(K, is_least(nat_le_rel, E, K)), by=[exists_least_of_ordinals(S, E)]
+    )
     l.have(elem(k0, E), by=[is_least.defn])
     l.exists(k0)
     l.unfold(is_card_of)
@@ -371,8 +369,7 @@ def card_eq_of(l):
 @Theorem(ForAll(X, is_card_of(card(X), X)))
 def card_spec(l):
     X = l.fix()
-    l.have(Exists(K, is_card_of(K, X)), by=[exists_card_of(X)])
-    k0, _ = l.obtain(-1)
+    k0, _ = l.obtain(Exists(K, is_card_of(K, X)), by=[exists_card_of(X)])
     l.auto(by=[card_eq_of(X, k0)])
 
 
@@ -518,8 +515,9 @@ def exists_equivalent_ssubset_of_infinite(l):
     X = l.fix()
     l.intro()
     l.have(dominated(omega, X), by=[omega_dominated_of_infinite(X)])
-    l.have(Exists(F, And(maps_to(F, omega, X), inj_on(F, omega))), by=[dominated.defn])
-    e0, _ = l.obtain(-1)
+    e0, _ = l.obtain(
+        Exists(F, And(maps_to(F, omega, X), inj_on(F, omega))), by=[dominated.defn]
+    )
     I = inv(e0, omega)
     Img = image(e0, omega, X)
     # The image of e is the e(n), and I recovers n.
@@ -534,8 +532,7 @@ def exists_equivalent_ssubset_of_infinite(l):
     with l:
         x0 = l.fix()
         l.intro()
-        l.have(Exists(n, And(elem(n, omega), e0[n] == x0)), by=[])
-        n0, _ = l.obtain(-1)
+        n0, _ = l.obtain(Exists(n, And(elem(n, omega), e0[n] == x0)), by=[])
         l.auto(by=[inv_apply(e0, omega, n0)])
     l.have(ForAll(n, elem(n, omega), elem(e0[n], Img)), by=[maps_to.defn])
     e_0 = e0[zero]
@@ -594,11 +591,10 @@ def exists_equivalent_ssubset_of_infinite(l):
     with l.case(elem(y0, Img)):
         k0 = I[y0]
         l.have(k0 != zero, by=[elem_sub, zf.elem_sing])
-        l.have(
+        j0, _ = l.obtain(
             Exists(n, And(elem(n, omega), k0 == succ(n))),
             by=[exists_eq_succ_of_ne_zero(k0)],
         )
-        j0, _ = l.obtain(-1)
         l.exists(e0[j0])
         l.simp()
         l.auto(

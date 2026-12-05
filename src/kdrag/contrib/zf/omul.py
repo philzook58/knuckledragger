@@ -219,8 +219,7 @@ def oprod_well_order(l):
     )
     E0 = l.fix()
     l.intros()
-    l.have(Exists(p, elem(p, E0)), by=[zf.not_emp_exists_elem(E0)])
-    e0, _ = l.obtain(-1)
+    e0, _ = l.obtain(Exists(p, elem(p, E0)), by=[zf.not_emp_exists_elem(E0)])
     l.have(elem(e0, X), by=[le.defn(E0, X)])
     # The least second coordinate b0.
     Bs = snds(E0, B)
@@ -230,11 +229,9 @@ def oprod_well_order(l):
         by=[elem_snds(E0, B, psnd(e0)), elem_prod_iff(A, B, e0)],
     )
     l.have(Bs != zf.emp, by=[zf.elem_emp(psnd(e0))])
-    l.have(Exists(b, is_least(S, Bs, b)), by=[exists_least(S, B, Bs)])
-    b0, _ = l.obtain(-1)
+    b0, _ = l.obtain(Exists(b, is_least(S, Bs, b)), by=[exists_least(S, B, Bs)])
     l.have(elem(b0, Bs), by=[is_least.defn(S, Bs, b0)])
-    l.have(Exists(a, elem(pair(a, b0), E0)), by=[elem_snds(E0, B, b0)])
-    a1, _ = l.obtain(-1)
+    a1, _ = l.obtain(Exists(a, elem(pair(a, b0), E0)), by=[elem_snds(E0, B, b0)])
     # The least first coordinate a0 paired with b0.
     As = fiber(E0, A, b0)
     l.have(As <= A, by=[le.defn, elem_fiber])
@@ -247,8 +244,7 @@ def oprod_well_order(l):
         ],
     )
     l.have(As != zf.emp, by=[zf.elem_emp(a1)])
-    l.have(Exists(a, is_least(R, As, a)), by=[exists_least(R, A, As)])
-    a0, _ = l.obtain(-1)
+    a0, _ = l.obtain(Exists(a, is_least(R, As, a)), by=[exists_least(R, A, As)])
     l.exists(pair(a0, b0))
     l.unfold(is_least)
     l.split()
@@ -593,16 +589,14 @@ def similarity_oprod(l):
         And(elem(pfst(y0), A2), elem(psnd(y0), B2), y0 == pair(pfst(y0), psnd(y0))),
         by=[elem_prod_iff(A2, B2, y0)],
     )
-    l.have(
+    x0, _ = l.obtain(
         Exists(x, And(elem(x, A), f[x] == pfst(y0))),
         by=[bij_on.defn(f, A, A2), surj_on.defn(f, A, A2)],
     )
-    x0, _ = l.obtain(-1)
-    l.have(
+    w0, _ = l.obtain(
         Exists(x, And(elem(x, B), g[x] == psnd(y0))),
         by=[bij_on.defn(g, B, B2), surj_on.defn(g, B, B2)],
     )
-    w0, _ = l.obtain(-1)
     l.exists(pair(x0, w0))
     l.auto(by=[pair_elem_prod(x0, w0, A, B), pfst_pair, psnd_pair])
 
@@ -1125,11 +1119,10 @@ def two_omul_omega(l):
         l.unfold(surj_on)
         k0 = l.fix()
         l.intro()
-        l.have(
+        n4, _ = l.obtain(
             Exists(n, And(elem(n, omega), Or(k0 == bit(zero, n), k0 == bit(one, n)))),
             by=[exists_bit(k0)],
         )
-        n4, _ = l.obtain(-1)
         l.cases(k0 == bit(zero, n4), k0 == bit(one, n4))
         with l.case(k0 == bit(zero, n4)):
             l.exists(pair(zero, n4))

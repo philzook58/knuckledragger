@@ -81,8 +81,9 @@ def is_func_of_fn_on(l):
     l.rw(le.defn)
     p0 = l.fix()
     l.intro()
-    l.have(Exists([x, y], And(elem(x, D), p0 == pair(x, y))), by=[fn_on.defn(g, D)])
-    (x0, y0), _ = l.obtain(-1)
+    (x0, y0), _ = l.obtain(
+        Exists([x, y], And(elem(x, D), p0 == pair(x, y))), by=[fn_on.defn(g, D)]
+    )
     l.auto(by=[pair_elem_prod(x0, y0, D, ran(g)), elem_ran_of_pair_elem(x0, y0, g)])
     l.auto(by=[fn_on.defn(g, D)])
     l.auto(by=[fn_on.defn(g, D)])
@@ -114,11 +115,10 @@ fn_on_single = prove(
 def elem_of_pair_elem_fn_on(l):
     g, D, x0, y0 = l.fixes()
     l.intros()
-    l.have(
+    (x1, y1), _ = l.obtain(
         Exists([x, y], And(elem(x, D), pair(x0, y0) == pair(x, y))),
         by=[fn_on.defn(g, D)],
     )
-    (x1, y1), _ = l.obtain(-1)
     l.auto(by=[zf.pair_inj])
 
 
@@ -503,11 +503,10 @@ def elem_orec_union(l):
     l.auto(by=[elem_repl_orec_ext(G, D, orec_ext(G, x1))])
     l.intro()
     B0, _ = l.obtain(-1)
-    l.have(
+    x0, _ = l.obtain(
         Exists(x, And(elem(x, D), B0 == orec_ext(G, x))),
         by=[elem_repl_orec_ext(G, D, B0)],
     )
-    x0, _ = l.obtain(-1)
     l.exists(x0)
     l.auto()
 
@@ -532,7 +531,6 @@ def restrict_eq_of_le(l):
     l.rw(restrict.defn(h, x0))
     l.rw(zf.elem_sep)
     l.rw(zf.elem_sep)
-    l.simp()
     l.split()
     l.intro()
     l.split(at=-1)
@@ -655,15 +653,13 @@ def orec_union_rec_on(l):
         l.split()
         p0 = l.fix()
         l.intro()
-        l.have(
+        x2, _ = l.obtain(
             Exists(x, And(elem(x, D), elem(p0, Ex(x)))), by=[elem_orec_union(G, D, p0)]
         )
-        x2, _ = l.obtain(-1)
-        l.have(
+        (a2, b2), _ = l.obtain(
             Exists([x, y], And(elem(x, succ(x2)), p0 == pair(x, y))),
             by=[fn_on.defn(Ex(x2), succ(x2))],
         )
-        (a2, b2), _ = l.obtain(-1)
         l.exists(a2, b2)
         l.auto(by=[le.defn(succ(x2), D)])
         a3 = l.fix()
@@ -678,14 +674,12 @@ def orec_union_rec_on(l):
         )
         a4, b4, c4 = l.fixes()
         l.intros()
-        l.have(
+        x4, _ = l.obtain(
             Exists(x, And(elem(x, D), elem(pair(a4, b4), Ex(x)))), by=[elem_orec_union]
         )
-        x4, _ = l.obtain(-1)
-        l.have(
+        y4, _ = l.obtain(
             Exists(x, And(elem(x, D), elem(pair(a4, c4), Ex(x)))), by=[elem_orec_union]
         )
-        y4, _ = l.obtain(-1)
         # Both pairs lie in the larger extension, a function.
         l.auto(
             by=[

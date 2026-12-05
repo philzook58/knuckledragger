@@ -102,18 +102,15 @@ def le_apply_of_order_embedding(l):
     l.have(elem(a0, E))
     with l:
         l.rw(zf.elem_sep)
-        l.simp()
         l.auto()
     l.have(E != zf.emp, by=[zf.elem_emp(a0)])
-    l.have(Exists(b, is_least(R, E, b)), by=[exists_least(R, X, E)])
-    b0, _ = l.obtain(-1)
+    b0, _ = l.obtain(Exists(b, is_least(R, E, b)), by=[exists_least(R, X, E)])
     l.have(elem(b0, E), by=[is_least.defn(R, E, b0)])
     l.have(And(elem(b0, X), Not(R[b0, f[b0]])))
     with l:
         l.have(elem(b0, E) == And(Not(R[b0, f[b0]]), elem(b0, X)))
         with l:
             l.rw(zf.elem_sep)
-            l.simp()
             l.auto()
         l.auto()
     fb = f[b0]
@@ -133,7 +130,6 @@ def le_apply_of_order_embedding(l):
     l.have(elem(fb, E))
     with l:
         l.rw(zf.elem_sep)
-        l.simp()
         l.auto()
     l.auto(by=[is_least.defn(R, E, b0), partial_order_antisymm(R, X, fb, b0)])
 
@@ -390,11 +386,10 @@ def similarity_seg(l):
     z0 = l.fix()
     l.intro()
     l.have(elem(z0, Y), by=[elem_seg_iff(S, Y, g[a0], z0)])
-    l.have(
+    x0, _ = l.obtain(
         Exists(x, And(elem(x, X), g[x] == z0)),
         by=[bij_on.defn(g, X, Y), surj_on.defn(g, X, Y)],
     )
-    x0, _ = l.obtain(-1)
     l.exists(x0)
     l.auto(by=[elem_seg_iff(R, X, a0, x0), elem_seg_iff(S, Y, g[a0], z0)])
 

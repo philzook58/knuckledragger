@@ -183,8 +183,9 @@ def tower_self(l):
     """K itself is a tower, so towers exist."""
     f, K, X = l.fixes()
     l.intros()
-    l.have(Exists(A, elem(A, K)), by=[is_tukey.defn(K, X), zf.not_emp_exists_elem(K)])
-    A0, _ = l.obtain(-1)
+    A0, _ = l.obtain(
+        Exists(A, elem(A, K)), by=[is_tukey.defn(K, X), zf.not_emp_exists_elem(K)]
+    )
     l.have(emp <= A0, by=[le.defn, zf.elem_emp])
     l.unfold(is_tower)
     l.auto(by=[is_tukey.defn(K, X), le.defn(K, K), nxt_elem])
@@ -276,12 +277,10 @@ def nxt_le_of_ssubset(l):
     l.have(Or(gA <= C, C <= gA), by=[comparable_t0.defn(f, K, X, C)])
     l.contra()
     # x ∈ g(A) − C and y ∈ C − A are both new points of g(A).
-    l.have(Exists(x, And(elem(x, gA), Not(elem(x, C)))), by=[le.defn(gA, C)])
-    x0, _ = l.obtain(-1)
-    l.have(
+    x0, _ = l.obtain(Exists(x, And(elem(x, gA), Not(elem(x, C)))), by=[le.defn(gA, C)])
+    y0, _ = l.obtain(
         Exists(y, And(elem(y, C), Not(elem(y, A)))), by=[zf.ext_ax(A, C), le.defn(A, C)]
     )
-    y0, _ = l.obtain(-1)
     l.auto(
         by=[
             le.defn(A, C),
@@ -485,8 +484,7 @@ def exists_maximal_of_tukey(l):
     for which g(A) ⊆ A."""
     K, X = l.fixes()
     l.intro()
-    l.have(Exists(f, is_choice_on(f, X)), by=[exists_choice_on(X)])
-    f0, _ = l.obtain(-1)
+    f0, _ = l.obtain(Exists(f, is_choice_on(f, X)), by=[exists_choice_on(X)])
     T0 = tower0(f0, K, X)
     A0 = bigunion(T0)
     l.have(is_tower(T0, f0, K, X), by=[tower0_tower(f0, K, X)])
@@ -525,7 +523,6 @@ def elem_chains(l):
     l.fixes()
     l.unfold(chains)
     l.rw(zf.elem_sep)
-    l.simp()
     l.auto(by=[zf.elem_pow])
 
 
@@ -564,10 +561,12 @@ def chains_tukey(l):
         l.unfold(is_chain_of)
         x0, y0 = l.fixes()
         l.intros()
-        l.have(Exists(A, And(elem(A, C0), elem(x0, A))), by=[zf.bigunion_ax(C0, x0)])
-        A1, _ = l.obtain(-1)
-        l.have(Exists(A, And(elem(A, C0), elem(y0, A))), by=[zf.bigunion_ax(C0, y0)])
-        A2, _ = l.obtain(-1)
+        A1, _ = l.obtain(
+            Exists(A, And(elem(A, C0), elem(x0, A))), by=[zf.bigunion_ax(C0, x0)]
+        )
+        A2, _ = l.obtain(
+            Exists(A, And(elem(A, C0), elem(y0, A))), by=[zf.bigunion_ax(C0, y0)]
+        )
         l.auto(
             by=[
                 is_chain.defn(C0),
@@ -604,14 +603,12 @@ def zorn(l):
     R, X = l.fixes()
     l.intros()
     Ch = chains(R, X)
-    l.have(
+    M, _ = l.obtain(
         Exists(A, And(elem(A, Ch), ForAll(B, elem(B, Ch), A <= B, B == A))),
         by=[exists_maximal_of_tukey(Ch, X), chains_tukey(R, X)],
     )
-    M, _ = l.obtain(-1)
     l.have(And(M <= X, is_chain_of(R, M)), by=[elem_chains(R, X, M)])
-    l.have(Exists(u, And(elem(u, X), ForAll(x, elem(x, M), R[x, u]))), by=[])
-    u0, _ = l.obtain(-1)
+    u0, _ = l.obtain(Exists(u, And(elem(u, X), ForAll(x, elem(x, M), R[x, u]))), by=[])
     l.exists(u0)
     l.split()
     l.auto()

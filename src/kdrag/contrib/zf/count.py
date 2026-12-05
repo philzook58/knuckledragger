@@ -168,11 +168,10 @@ segs_similar_ordinal = define(
 def ord_seg_spec(l):
     R, X, x0 = l.fixes()
     l.intros()
-    l.have(
+    a0, _ = l.obtain(
         Exists(a, And(is_ordinal(a), similar(R, seg(R, X, x0), nat_le_rel, a))),
         by=[segs_similar_ordinal.defn(R, X)],
     )
-    a0, _ = l.obtain(-1)
     l.auto(by=[ord_seg.defn(R, X, x0), ord_of_eq(R, seg(R, X, x0), a0)])
 
 
@@ -234,11 +233,10 @@ def ord_seg_elem(l):
     l.intros()
     sy, Fy = seg(R, X, y0), ord_seg(R, X, y0)
     l.have(similar(R, sy, nat_le_rel, Fy), by=[ord_seg_spec(R, X, y0)])
-    l.have(
+    g0, _ = l.obtain(
         Exists(g, is_similarity(g, R, sy, nat_le_rel, Fy)),
         by=[similar.defn(R, sy, nat_le_rel, Fy)],
     )
-    g0, _ = l.obtain(-1)
     l.have(elem(x0, sy), by=[elem_seg_iff(R, X, y0, x0)])
     l.have(ord_seg(R, X, x0) == g0[x0], by=[ord_seg_eq_apply(g0, R, X, x0, y0)])
     l.auto(by=[is_similarity.defn, is_order_embedding.defn, maps_to.defn(g0, sy, Fy)])
@@ -258,7 +256,6 @@ def elem_ord_segs(l):
     R, X, y0 = l.fixes()
     l.unfold(ord_segs)
     l.rw(elem_repl)
-    l.simp()
     l.auto()
 
 
@@ -279,11 +276,10 @@ def is_ordinal_ord_segs(l):
     with l:
         a0 = l.fix()
         l.intro()
-        l.have(
+        x0, _ = l.obtain(
             Exists(x, And(elem(x, X), ord_seg(R, X, x) == a0)),
             by=[elem_ord_segs(R, X, a0)],
         )
-        x0, _ = l.obtain(-1)
         l.auto(by=[ord_seg_spec(R, X, x0)])
     # ζ ∈ ord(s(y)) is g(η) for a similarity g of s(y), and g(η) = ord(s(η)) ∈ B.
     l.have(is_transitive(B))
@@ -294,19 +290,17 @@ def is_ordinal_ord_segs(l):
         l.unfold(le)
         z0 = l.fix()
         l.intro()
-        l.have(
+        y0, _ = l.obtain(
             Exists(y, And(elem(y, X), ord_seg(R, X, y) == b0)),
             by=[elem_ord_segs(R, X, b0)],
         )
-        y0, _ = l.obtain(-1)
         sy, Fy = seg(R, X, y0), ord_seg(R, X, y0)
         l.have(similar(R, sy, nat_le_rel, Fy), by=[ord_seg_spec(R, X, y0)])
-        l.have(
+        g0, _ = l.obtain(
             Exists(g, is_similarity(g, R, sy, nat_le_rel, Fy)),
             by=[similar.defn(R, sy, nat_le_rel, Fy)],
         )
-        g0, _ = l.obtain(-1)
-        l.have(
+        e0, _ = l.obtain(
             Exists(x, And(elem(x, sy), g0[x] == z0)),
             by=[
                 is_similarity.defn(g0, R, sy, nat_le_rel, Fy),
@@ -314,7 +308,6 @@ def is_ordinal_ord_segs(l):
                 surj_on.defn(g0, sy, Fy),
             ],
         )
-        e0, _ = l.obtain(-1)
         l.have(ord_seg(R, X, e0) == g0[e0], by=[ord_seg_eq_apply(g0, R, X, e0, y0)])
         l.auto(by=[elem_ord_segs(R, X, z0), elem_seg_iff(R, X, y0, e0)])
     l.auto(by=[is_ordinal_of_transitive(B)])
@@ -467,9 +460,8 @@ def counting_theorem(l):
         l.have(P[x1], by=[])
         l.simp(at=-1)
         l.auto()
-    l.have(
+    a1, _ = l.obtain(
         Exists(a, And(is_ordinal(a), similar(R, X, nat_le_rel, a))),
         by=[exists_ordinal_similar_of_segs(R, X)],
     )
-    a1, _ = l.obtain(-1)
     l.auto(by=[ord_of_eq(R, X, a1)])

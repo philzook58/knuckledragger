@@ -18,6 +18,5 @@ def define_sep(name: str, args: list[ExprRef], A: ExprRef, x: ExprRef, P):
     l.fixes()
     l.unfold(S)
     l.rw(zf.elem_sep)
-    l.simp()
     l.auto()
     return S, l.qed()

@@ -166,8 +166,7 @@ def total_order_of_well_order(l):
     l.intros()
     l.have(zf.upair(x, y) <= X, by=[le.defn, zf.elem_upair])
     l.have(zf.upair(x, y) != zf.emp, by=[zf.upair_not_emp])
-    l.have(Exists(a, is_least(R, zf.upair(x, y), a)), by=[is_well_order.defn])
-    a0, _ = l.obtain(-1)
+    a0, _ = l.obtain(Exists(a, is_least(R, zf.upair(x, y), a)), by=[is_well_order.defn])
     l.auto(by=[is_least.defn(R, zf.upair(x, y), a0), zf.elem_upair])
 
 
@@ -187,11 +186,10 @@ def omega_well_order(l):
     # Every nonempty set of naturals has a least element.
     E = l.fix()
     l.intros()
-    l.have(
+    k, _ = l.obtain(
         Exists(a, And(elem(a, E), ForAll(x, elem(x, E), nat_le(a, x)))),
         by=[exists_least_of_nonempty(E)],
     )
-    k, _ = l.obtain(-1)
     l.exists(k)
     l.auto(by=[is_least.defn(nat_le_rel, E, k)])
 
@@ -205,7 +203,6 @@ def seg_nat(l):
     l.rw(zf.ext_ax)
     z = l.fix()
     l.rw(zf.elem_sep)
-    l.simp()
     # z < n in ω means z ∈ n, and elements of n are natural numbers.
     l.auto(by=[nat_le.defn(z, n), nat_of_elem(z, n), nat_not_elem_self(n)])
 
@@ -238,8 +235,7 @@ def well_order_induction(l):
     Bad = without(X, P)
     l.have(Bad <= X, by=[le.defn, elem_without])
     l.have(Bad != zf.emp, by=[elem_without(X, P, a0), zf.elem_emp(a0)])
-    l.have(Exists(a, is_least(R, Bad, a)), by=[exists_least(R, X, Bad)])
-    a1, _ = l.obtain(-1)
+    a1, _ = l.obtain(Exists(a, is_least(R, Bad, a)), by=[exists_least(R, X, Bad)])
     l.have(
         And(elem(a1, X), Not(P[a1])),
         by=[is_least.defn(R, Bad, a1), elem_without(X, P, a1)],

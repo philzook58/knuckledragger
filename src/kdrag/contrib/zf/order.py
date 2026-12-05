@@ -328,8 +328,7 @@ def exists_least_of_nonempty(l):
         l.auto(by=[elem_succ])
         l.auto()  # the side goal n ∈ ω left by induct
     # But E has an element e, and e ∈ e⁺.
-    l.have(Exists(e, elem(e, E)), by=[zf.not_emp_exists_elem(E)])
-    e0, _ = l.obtain(-1)
+    e0, _ = l.obtain(Exists(e, elem(e, E)), by=[zf.not_emp_exists_elem(E)])
     l.have(elem(e0, omega), by=[le.defn(E, omega)])
     l.auto(by=[elem_succ_self(e0), omega_succ(e0)])
 

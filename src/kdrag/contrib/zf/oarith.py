@@ -205,8 +205,7 @@ def osum_well_order(l):
     with l.case(L != zf.emp):
         # Some element of E comes from A: the least such one is least in E.
         l.have(L <= A, by=[le.defn, elem_left_part])
-        l.have(Exists(a, is_least(R, L, a)), by=[exists_least(R, A, L)])
-        a0, _ = l.obtain(-1)
+        a0, _ = l.obtain(Exists(a, is_least(R, L, a)), by=[exists_least(R, A, L)])
         l.exists(pair(a0, zero))
         l.unfold(is_least)
         l.split()
@@ -238,8 +237,7 @@ def osum_well_order(l):
                     zf.elem_emp(pfst(q1)),
                 ]
             )
-        l.have(Exists(q, elem(q, E0)), by=[zf.not_emp_exists_elem(E0)])
-        e0, _ = l.obtain(-1)
+        e0, _ = l.obtain(Exists(q, elem(q, E0)), by=[zf.not_emp_exists_elem(E0)])
         l.have(
             elem(pfst(e0), Rt),
             by=[
@@ -252,8 +250,7 @@ def osum_well_order(l):
         )
         l.have(Rt <= B, by=[le.defn, elem_right_part])
         l.have(Rt != zf.emp, by=[zf.elem_emp(pfst(e0))])
-        l.have(Exists(b, is_least(S, Rt, b)), by=[exists_least(S, B, Rt)])
-        b0, _ = l.obtain(-1)
+        b0, _ = l.obtain(Exists(b, is_least(S, Rt, b)), by=[exists_least(S, B, Rt)])
         l.exists(pair(b0, one))
         l.unfold(is_least)
         l.split()
@@ -410,19 +407,17 @@ def similarity_osum(l):
         And(elem(pfst(y0), B2), y0 == inr(pfst(y0))),
     )
     with l.case(And(elem(pfst(y0), A2), y0 == inl(pfst(y0)))):
-        l.have(
+        x0, _ = l.obtain(
             Exists(x, And(elem(x, A), f[x] == pfst(y0))),
             by=[bij_on.defn(f, A, A2), surj_on.defn(f, A, A2)],
         )
-        x0, _ = l.obtain(-1)
         l.exists(inl(x0))
         l.auto(by=[osum_map_apply(f, g, x0), elem_osum_set(A, B, inl(x0)), pfst_pair])
     with l.case(And(elem(pfst(y0), B2), y0 == inr(pfst(y0)))):
-        l.have(
+        x1, _ = l.obtain(
             Exists(x, And(elem(x, B), g[x] == pfst(y0))),
             by=[bij_on.defn(g, B, B2), surj_on.defn(g, B, B2)],
         )
-        x1, _ = l.obtain(-1)
         l.exists(inr(x1))
         l.auto(by=[osum_map_apply(f, g, x1), elem_osum_set(A, B, inr(x1)), pfst_pair])
 
@@ -669,11 +664,10 @@ def one_oadd_omega(l):
             l.simp()
             l.auto(by=[elem_osum_set(one, omega, bot), pfst_pair, elem_one])
         with l.case(k0 != zero):
-            l.have(
+            m0, _ = l.obtain(
                 Exists(x, And(elem(x, omega), k0 == succ(x))),
                 by=[exists_eq_succ_of_ne_zero(k0)],
             )
-            m0, _ = l.obtain(-1)
             l.exists(pair(m0, one))
             l.simp()
             l.auto(by=[elem_osum_set(one, omega, pair(m0, one)), pfst_pair])

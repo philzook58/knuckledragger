@@ -146,11 +146,10 @@ def bit_eq_code(l):
     with l.case(m1 == zero):
         l.auto(by=[code_zero(n1), bit_inj(a, zero, n, n1), zero_ne_one])
     with l.case(m1 != zero):
-        l.have(
+        k0, _ = l.obtain(
             Exists(k, And(elem(k, omega), m1 == succ(k))),
             by=[exists_eq_succ_of_ne_zero(m1)],
         )
-        k0, _ = l.obtain(-1)
         c = code(k0, n1)
         l.have(code(m1, n1) == bit(one, c), by=[code_succ(k0, n1)])
         l.have(elem(c, omega), by=[code_elem_omega(k0, n1)])
@@ -191,11 +190,10 @@ def code_inj(l):
         And(code(succ(k1), n) == bit(one, c), elem(c, omega)),
         by=[code_succ(k1, n), code_elem_omega(k1, n)],
     )
-    l.have(
+    j0, _ = l.obtain(
         Exists(k, And(elem(k, omega), m1 == succ(k), c == code(k, n1))),
         by=[bit_eq_code(one, c, m1, n1), zero_ne_one],
     )
-    j0, _ = l.obtain(-1)
     l.specialize(ih, j0, n, n1)
     l.auto()
 
@@ -246,8 +244,9 @@ def omega_dominated_of_well_order(l):
     l.have(
         And(is_ordinal(a0), similar(R, X, nat_le_rel, a0)), by=[counting_theorem(R, X)]
     )
-    l.have(Exists(G, is_similarity(G, R, X, nat_le_rel, a0)), by=[similar.defn])
-    g0, _ = l.obtain(-1)
+    g0, _ = l.obtain(
+        Exists(G, is_similarity(G, R, X, nat_le_rel, a0)), by=[similar.defn]
+    )
     l.have(bij_on(g0, X, a0), by=[is_similarity.defn])
     # α ∉ ω, as X ~ α is infinite; so ω ⊆ α.
     l.have(Not(elem(a0, omega)), by=[finite.defn(X), equivalent.defn(X, a0)])
@@ -299,8 +298,9 @@ def countable_iff(l):
     l.have(Or(finite(I), equivalent(I, omega)), by=[finite_or_equivalent_omega(I)])
     l.cases(finite(I), equivalent(I, omega))
     with l.case(finite(I)):
-        l.have(Exists(n, And(elem(n, omega), equivalent(I, n))), by=[finite.defn(I)])
-        n0, _ = l.obtain(-1)
+        n0, _ = l.obtain(
+            Exists(n, And(elem(n, omega), equivalent(I, n))), by=[finite.defn(I)]
+        )
         l.auto(by=[finite.defn(X), equivalent_trans(X, I, n0)])
     with l.case(equivalent(I, omega)):
         l.auto(by=[equivalent_trans(X, I, omega)])
@@ -309,8 +309,9 @@ def countable_iff(l):
     l.unfold(countable)
     l.cases(finite(X), equivalent(X, omega))
     with l.case(finite(X)):
-        l.have(Exists(n, And(elem(n, omega), equivalent(X, n))), by=[finite.defn(X)])
-        n0, _ = l.obtain(-1)
+        n0, _ = l.obtain(
+            Exists(n, And(elem(n, omega), equivalent(X, n))), by=[finite.defn(X)]
+        )
         l.have(n0 <= omega, by=[omega_is_transitive, is_transitive.defn(omega)])
         l.auto(
             by=[

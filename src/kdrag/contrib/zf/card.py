@@ -177,8 +177,9 @@ def schroeder_bernstein(l):
             elem(x0, image(G0, Y, X)),
             by=[desc_closed.defn(D, F0, G0, X, Y), le.defn, elem_sub],
         )
-        l.have(Exists(y, And(elem(y, Y), G0[y] == x0)), by=[image.defn, zf.elem_sep])
-        y0, _ = l.obtain(-1)
+        y0, _ = l.obtain(
+            Exists(y, And(elem(y, Y), G0[y] == x0)), by=[image.defn, zf.elem_sep]
+        )
         l.auto(by=[inv_apply(G0, Y, y0)])
 
     # Halmos: F on X_X, and G⁻¹ on the elements of X that originate in Y or nowhere.
@@ -211,11 +212,10 @@ def schroeder_bernstein(l):
             elem(G0[y1], image(G0, Y, X)),
             by=[image.defn, zf.elem_sep, maps_to.defn(G0, Y, X)],
         )
-        l.have(
+        x3, _ = l.obtain(
             Exists(x1, And(elem(x1, D), G0[F0[x1]] == G0[y1])),
             by=[exists_parent_origin_x(F0, G0, X, Y, G0[y1])],
         )
-        x3, _ = l.obtain(-1)
         l.exists(x3)
         l.auto(by=[inj_on.defn(G0, Y), maps_to.defn(F0, X, Y), le.defn])
     with l.case(Not(elem(G0[y1], D))):

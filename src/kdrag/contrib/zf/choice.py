@@ -45,7 +45,7 @@ def exists_choice_on(l):
     X = l.fix()
     Cx = pow(X) - sing(zf.emp)
     l.have(Not(elem(zf.emp, Cx)), by=[elem_sub, zf.elem_sing])
-    l.have(
+    f0, _ = l.obtain(
         Exists(
             f,
             And(
@@ -55,7 +55,6 @@ def exists_choice_on(l):
         ),
         by=[choice_ax(Cx)],
     )
-    f0, _ = l.obtain(-1)
     l.exists(f0)
     l.unfold(is_choice_on)
     A0 = l.fix()

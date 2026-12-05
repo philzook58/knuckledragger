@@ -203,7 +203,6 @@ def elem_funs(l):
     l.fixes()
     l.unfold(funs)
     l.rw(zf.elem_sep)
-    l.simp()
     l.auto(by=[zf.elem_pow, is_func.defn])
 
 
