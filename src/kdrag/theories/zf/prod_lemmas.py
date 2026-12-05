@@ -1,5 +1,5 @@
-from kdrag import QExists, Theorem
-from kdrag.smt import And, Const, Consts, Eq, ForAll, Implies
+from kdrag import Theorem
+from kdrag.smt import And, Const, Consts, Eq, ForAll, Implies, Exists
 import kdrag.theories.zf.zf as zf
 
 Set = zf.ZFSet
@@ -15,7 +15,7 @@ x, y = Consts("x y", Set)
         [A, B, p],
         Eq(
             zf.elem(p, zf.prod(A, B)),
-            QExists(
+            Exists(
                 [x, y],
                 And(zf.elem(x, A), zf.elem(y, B)),
                 p == zf.pair(x, y),

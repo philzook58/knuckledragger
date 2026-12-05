@@ -13,7 +13,7 @@
 # %%
 
 from kdrag.all import *
-from kdrag import QForAll, axiom
+from kdrag import axiom
 from kdrag.smt import Consts, DeclareSort, Function
 
 # typedecl V
@@ -35,9 +35,9 @@ X, Y, Z = Consts("X Y Z", set_.Set(V))
 #    and foundation:      "wf {(x,y). x \<in> elts y}"
 
 elts = Function("elts", V, set_.Set(V))
-ext = axiom(QForAll([x, y], elts(x) == elts(y), x == y))
-down_raw = axiom(QForAll([Y, x], Y <= elts(x), set_.member(Y, set_.Range(elts))))
-# Union_raw = kd.axiom(kd.QForAll([X], set_.member(X, set_.Range(elts)), set_.member(set_.Union(set_.image(elts, X)), set_.Range(elts)))
+ext = axiom(ForAll([x, y], elts(x) == elts(y), x == y))
+down_raw = axiom(ForAll([Y, x], Y <= elts(x), set_.member(Y, set_.Range(elts))))
+# Union_raw = kd.axiom(smt.ForAll([X], set_.member(X, set_.Range(elts)), set_.member(set_.Union(set_.image(elts, X)), set_.Range(elts)))
 # %%
 
 # lemma mem_not_refl [simp]: "i \<notin> elts i"

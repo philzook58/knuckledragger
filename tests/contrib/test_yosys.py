@@ -92,4 +92,4 @@ def test_yosys_rel():
     mod = yosys.VerilogModuleRel.from_file("test", ["y", "clk"], "/tmp/test.v")
     assert len(mod.wires) == 2
     s1,s2 = smt.Consts("s1 s2", mod.state_sort)
-    kd.prove(kd.QForAll([s1,s2], mod.trans(s1,s2), mod.wires["y"](s1) != 0, mod.wires["y"](s2) != 0), unfold=1)
+    kd.prove(smt.ForAll([s1,s2], mod.trans(s1,s2), mod.wires["y"](s1) != 0, mod.wires["y"](s2) != 0), unfold=1)

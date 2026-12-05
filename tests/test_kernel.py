@@ -167,19 +167,20 @@ def test_datatype():
     assert smt.simplify(x.baz).eq(smt.BoolVal(True))
 
 
-def test_qforall():
+def test_forall_curries_and_inserts_wf():
     x, y = smt.Reals("x y")
-    assert kd.QForAll([x], x > 0).eq(smt.ForAll([x], x > 0))
-    assert kd.QForAll([x], x == 10, x == 14, x > 0).eq(
-        smt.ForAll([x], smt.Implies(x == 10, smt.Implies(x == 14, x > 0)))
+    assert smt.ForAll([x], x > 0).eq(smt.RawForAll([x], x > 0))
+    assert smt.ForAll([x], x == 10, x == 14, x > 0).eq(
+        smt.RawForAll([x], smt.Implies(x == 10, smt.Implies(x == 14, x > 0)))
     )
-    assert kd.QForAll([x, y], x > 0, y > 0).eq(
-        smt.ForAll([x, y], smt.Implies(x > 0, y > 0))
+    assert smt.ForAll([x, y], x > 0, y > 0).eq(
+        smt.RawForAll([x, y], smt.Implies(x > 0, y > 0))
     )
     NatI = kd.theories.int.NatI
     x = smt.Const("x", NatI)
-    assert kd.QForAll([x], x == NatI.mk(14)).eq(
-        smt.ForAll([x], smt.Implies(x.wf(), x == NatI.mk(14)))
+    x.assumes = x.val >= 0
+    assert smt.ForAll([x], x == NatI.mk(14)).eq(
+        smt.RawForAll([x], smt.Implies(x.val >= 0, x == NatI.mk(14)))
     )
 
 
@@ -246,7 +247,7 @@ def test_Lemma():
     l = kd.tactics.Lemma(smt.Implies(p, p))
     l.qed()
 
-    l = kd.tactics.Lemma(kd.QForAll([p, q], p, q, p))
+    l = kd.tactics.Lemma(smt.ForAll([p, q], p, q, p))
     p1, q1 = l.fixes()
     l.intro()
     l.cases(p1)
@@ -263,7 +264,7 @@ def test_Lemma():
     x, y, z = smt.Ints("x y z")
     P = smt.Function("P", smt.IntSort(), smt.BoolSort())
     myax = kd.axiom(smt.ForAll([z], P(z)))
-    l = kd.tactics.Lemma(kd.QForAll([x], P(x)))
+    l = kd.tactics.Lemma(smt.ForAll([x], P(x)))
     x1 = l.fix()
     l.apply(myax)
     l.qed()
@@ -308,7 +309,7 @@ def test_Lemma():
     evdef2 = kd.kernel.prove(
         smt.ForAll([x], even(x) == smt.Exists([y], x == 2 * y)), by=[even.defn]
     )
-    l = kd.Lemma(kd.QForAll([x], even(x), even(x + 2)))
+    l = kd.Lemma(smt.ForAll([x], even(x), even(x + 2)))
     x1 = l.fix()
     l.intro()
     l.rw(even.defn)
@@ -317,11 +318,11 @@ def test_Lemma():
     l.exists(y1 + 1)
     l.auto()
     l.qed()
-    # kd.kernel.prove(kd.QForAll([x], even(x), even(x+2)), by=[even.defn])
+    # kd.kernel.prove(smt.ForAll([x], even(x), even(x+2)), by=[even.defn])
     # l.exists(y1 + 1)
     # evdef2.thm.body()
 
-    l = kd.Lemma(kd.QForAll([x], even(x), even(x + 2)))
+    l = kd.Lemma(smt.ForAll([x], even(x), even(x + 2)))
     [
         x1 := l.fix(),
         l.intro(),
@@ -367,14 +368,11 @@ def test_eq():
     assert smt.Eq((x >= 14), x >= 13).arg(0).eq(x >= 14)
 
 
-def test_pred():
-    Even = kd.Struct(
-        "Even4899",
-        ("val", kd.Z),
-        ("div2", kd.Z),
-        pred=lambda x: 2 * x.div2 == x.val,
-    )
-    kd.prove(Even(0, 0).wf())
+def test_struct_assumes():
+    Even = kd.Struct("Even4899", ("val", kd.Z), ("div2", kd.Z))
+    x = smt.Const("x", Even)
+    x.assumes = 2 * x.div2 == x.val
+    kd.prove(smt.ForAll([x], x.val % 2 == 0))
 
 
 def test_induct():
@@ -475,7 +473,7 @@ def test_smart_prove():
 def test_assumes():
     x = smt.Int("x")
     x.assumes = x >= 0
-    kd.QForAll([x], x > 1).eq(smt.ForAll([x], smt.Implies(x >= 0, x > 1)))
+    smt.ForAll([x], x > 1).eq(smt.ForAll([x], smt.Implies(x >= 0, x > 1)))
 
 
 

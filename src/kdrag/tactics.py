@@ -439,7 +439,7 @@ class Goal(NamedTuple):
                 return repr(self.sig) + " ; " + goalctx
 
     # def formula(self) -> smt.BoolRef:
-    #   return kd.QForAll(self.sig, *self.ctx, self.goal)
+    #   return smt.ForAll(self.sig, *self.ctx, self.goal)
 
     @classmethod
     def empty(cls) -> "Goal":
@@ -670,7 +670,7 @@ class ProofState:
         """fixes opens a forall quantifier. ?|= forall x, p(x) becomes x ?|= p(x)
 
         >>> x,y = smt.Ints("x y")
-        >>> l = Lemma(kd.QForAll([x,y], y >= 0, x + y >= x))
+        >>> l = Lemma(smt.ForAll([x,y], y >= 0, x + y >= x))
         >>> _x, _y = l.fixes()
         >>> l
         [x!..., y!...] ?|= Implies(y!... >= 0, x!... + y!... >= x!...)
@@ -678,7 +678,7 @@ class ProofState:
         (x!..., y!...)
         >>> _x.eq(x)
         False
-        >>> Lemma(kd.QForAll([x,y], x >= 0)).fixes("z w")
+        >>> Lemma(smt.ForAll([x,y], x >= 0)).fixes("z w")
         [z!..., w!...]
         """
         goalctx = self.top_goal()
@@ -1862,7 +1862,7 @@ class ProofState:
         >>> l.apply(0)
         [Implies(x == 7, y == 3)] ?|= x == 7
 
-        >>> mylemma = kd.prove(kd.QForAll([x], x > 1, x > 0))
+        >>> mylemma = kd.prove(smt.ForAll([x], x > 1, x > 0))
         >>> kd.Lemma(x > 0).apply(mylemma)
         [] ?|= x > 1
 

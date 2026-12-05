@@ -3,7 +3,7 @@ First class sets ArraySort(T, Bool)
 """
 
 import kdrag as kd
-from kdrag import Lemma, QExists, QForAll, define, prove  # noqa: F401
+from kdrag import Lemma, define, prove  # noqa: F401
 import kdrag.smt as smt
 from kdrag.smt import (  # noqa: F401
     And,
@@ -232,7 +232,7 @@ def Range(f: smt.FuncDeclRef) -> smt.ArrayRef:
     """
     xs = [Const("x" + str(i), f.domain(i)) for i in range(f.arity())]
     y = Const("y", f.range())
-    return Lambda([y], QExists(xs, f(*xs) == y))
+    return Lambda([y], Exists(xs, f(*xs) == y))
 
 
 def BigUnion(A: smt.ArrayRef) -> smt.ArrayRef:
@@ -248,7 +248,7 @@ def BigUnion(A: smt.ArrayRef) -> smt.ArrayRef:
     B = Const("B", sort)
     assert is_set(B)
     x = Const("x", sort.domain())
-    return Lambda([x], QExists([B], B[x], A[B]))
+    return Lambda([x], Exists([B], B[x], A[B]))
 
 
 @functools.cache
@@ -314,7 +314,7 @@ def Surjective(f: smt.FuncDeclRef) -> smt.BoolRef:
     # TODO: also support ArrayRef
     # TODO: I need to be consistent on whether I need FreshConst here or not.
     y = FreshConst(f.range(), prefix="y")
-    return QForAll([y], IsMember(y, Range(f)))
+    return ForAll([y], IsMember(y, Range(f)))
 
 
 def Injective(f: smt.FuncDeclRef) -> smt.BoolRef:
@@ -333,7 +333,7 @@ def Injective(f: smt.FuncDeclRef) -> smt.BoolRef:
         conc = xs1[0] == xs2[0]
     else:
         conc = And(*[x1 == x2 for x1, x2 in zip(xs1, xs2)])
-    return QForAll(xs1 + xs2, Implies(f(*xs1) == f(*xs2), conc))
+    return ForAll(xs1 + xs2, Implies(f(*xs1) == f(*xs2), conc))
 
 
 def Finite(A: smt.ArrayRef) -> smt.BoolRef:
@@ -354,7 +354,7 @@ def Finite(A: smt.ArrayRef) -> smt.BoolRef:
     dom = A.sort().domain()
     x = FreshConst(dom, prefix="x")
     finwit = FreshConst(SeqSort(A.domain()), prefix="finwit")
-    return QExists([finwit], QForAll([x], A[x] == Contains(finwit, Unit(x))))
+    return Exists([finwit], ForAll([x], A[x] == Contains(finwit, Unit(x))))
     # Lambda form?
     # return A == smt.Lambda([x], smt.Contains(finwit(A), smt.Unit(x))
 
@@ -455,4 +455,4 @@ def Closed(S: smt.ArrayRef, f: smt.FuncDeclRef) -> smt.BoolRef:
                    Implies(x1!... >= 0, x0!... + x1!... >= 0)))
     """
     xs = [FreshConst(f.domain(i), prefix="x" + str(i)) for i in range(f.arity())]
-    return QForAll(xs, *[S(x) for x in xs], S(f(*xs)))
+    return ForAll(xs, *[S(x) for x in xs], S(f(*xs)))

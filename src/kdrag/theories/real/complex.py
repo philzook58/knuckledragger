@@ -1,5 +1,5 @@
 import kdrag as kd
-from kdrag import ComplexSort, Inductive, QForAll, define, prove
+from kdrag import ComplexSort, Inductive, define, prove
 from kdrag.smt import Consts, ForAll, Reals
 import kdrag.theories.real as real
 
@@ -28,9 +28,9 @@ mul_assoc = prove(ForAll([z, w, u], (z * (w * u)) == ((z * w) * u)), by=[mul.def
 # unstable perfoamnce.
 # mul_div = kd.prove(ForAll([z,w], Implies(w != C0, z == z * w / w)), by=[div.defn, mul.defn], timeout=1000)
 ##mul_div = Calc()
-# div_one = kd.prove(smt.ForAll([z], z / C1 == z), by=[div.defn])
+# div_one = kd.prove(ForAll([z], z / C1 == z), by=[div.defn])
 # div_inv = kd.prove(
-#    smt.ForAll([z], smt.Implies(z != C0, z / z == C1)), by=[div.defn], admit=True
+#    ForAll([z], smt.Implies(z != C0, z / z == C1)), by=[div.defn], admit=True
 # )
 
 # inv = kd.define("inv", [z], )
@@ -43,7 +43,7 @@ t, s = Reals("t s")
 expi = define("expi", [t], C.C(real.cos(t), real.sin(t)))
 
 # expi_mul = kd.prove(
-#   smt.ForAll([t, s], expi(t) * expi(s) == expi(t + s)),
+#   ForAll([t, s], expi(t) * expi(s) == expi(t + s)),
 #    by=[expi.defn, mul.defn, real.sin_add, real.cos_add],
 # )
 
@@ -64,7 +64,7 @@ expi_mul = c.qed()
 _2 = c.qed()
 
 _3 = prove(
-    QForAll(
+    ForAll(
         [t, s],
         C.C(
             real.cos(t) * real.cos(s) - real.sin(t) * real.sin(s),
@@ -75,7 +75,7 @@ _3 = prove(
     by=[real.cos_add, real.sin_add],
 )
 expi_mul = prove(
-    QForAll([t, s], expi(t) * expi(s) == expi(t + s)), by=[_1, _2, _3], admit=True
+    ForAll([t, s], expi(t) * expi(s) == expi(t + s)), by=[_1, _2, _3], admit=True
 )
 
 RSphere = Inductive("RSphere")

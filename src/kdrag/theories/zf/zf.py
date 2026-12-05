@@ -13,7 +13,7 @@ sets from classes. This is not done here.
 """
 
 import kdrag as kd
-from kdrag import FreshVars, QExists, Theorem, axiom, define, define_const, prove
+from kdrag import FreshVars, Theorem, axiom, define, define_const, prove
 from kdrag.printers import pretty
 from kdrag.smt import (
     And,
@@ -249,7 +249,7 @@ zf_db.extend([elem_emp, elem_upair, ext_ax, elem_sep])
 
 bigunion = Function("bigunion", ZFSet, ZFSet)  # ⋃
 bigunion_ax = axiom(
-    ForAll([A, x], Eq(elem(x, bigunion(A)), QExists([B], elem(B, A), elem(x, B))))
+    ForAll([A, x], Eq(elem(x, bigunion(A)), Exists([B], elem(B, A), elem(x, B))))
 )
 
 
@@ -682,7 +682,7 @@ prod = define(
         pow(pow(A | B)),
         Lambda(
             [p],
-            QExists([x, y], And(elem(x, A), elem(y, B)), p == pair(x, y)),
+            Exists([x, y], And(elem(x, A), elem(y, B)), p == pair(x, y)),
         ),
     ),
 )
@@ -695,7 +695,7 @@ kd.notation.mul.register(Set, prod)
         [A, B, p],
         elem(p, prod(A, B))
         == And(
-            QExists([x, y], And(elem(x, A), elem(y, B)), p == pair(x, y)),
+            Exists([x, y], And(elem(x, A), elem(y, B)), p == pair(x, y)),
             elem(p, pow(pow(A | B))),
         ),
     )
@@ -791,7 +791,7 @@ dom = define(
     [R],
     sep(
         bigunion(bigunion(R)),
-        Lambda([x], QExists([y], elem(pair(x, y), R))),
+        Lambda([x], Exists([y], elem(pair(x, y), R))),
     ),
 )
 
@@ -800,7 +800,7 @@ ran = define(
     [R],
     sep(
         bigunion(bigunion(R)),
-        Lambda([y], QExists([x], elem(pair(x, y), R))),
+        Lambda([y], Exists([x], elem(pair(x, y), R))),
     ),
 )
 

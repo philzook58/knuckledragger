@@ -1,5 +1,5 @@
 import kdrag as kd
-from kdrag import QForAll, axiom
+from kdrag import axiom
 from kdrag.smt import Const, Consts, DeclareSort, Exists, ForAll, Function, Or
 
 """
@@ -24,7 +24,7 @@ kd.notation.add.register(N, add)
 kd.notation.mul.register(N, mul)
 
 succ_not_zero = axiom(ForAll([x], succ(x) != zero))
-succ_inj = axiom(QForAll([x, y], succ(x) == succ(y), x == y))
+succ_inj = axiom(ForAll([x, y], succ(x) == succ(y), x == y))
 
 # This axioms is a theorem in typical Peano arithmetic
 zero_or_succ = axiom(ForAll([y], Or(y == zero, Exists([x], succ(x) == y))))

@@ -6,13 +6,12 @@ from kdrag.smt import (
     Datatype,
     ForAll,
     Function,
-    Implies,
     Not,
     Or,
     RealSort,
 )
 import kdrag as kd
-from kdrag import QForAll, axiom, cond, define, prove
+from kdrag import axiom, cond, define, prove
 import kdrag.theories.set as set_
 
 # https://en.wikipedia.org/wiki/Extended_real_number_line
@@ -39,8 +38,8 @@ le = kd.notation.le.define(
     ),
 )
 
-le_refl = prove(QForAll([x], x <= x), by=[le.defn])
-le_trans = prove(QForAll([x, y, z], x <= y, y <= z, x <= z), by=[le.defn])
+le_refl = prove(ForAll([x], x <= x), by=[le.defn])
+le_trans = prove(ForAll([x, y, z], x <= y, y <= z, x <= z), by=[le.defn])
 le_total = prove(ForAll([x, y], Or(x <= y, y <= x)), by=[le.defn])
 
 add_undef = Function("add_undef", EReal, EReal, EReal)
@@ -68,24 +67,24 @@ add_defined = define(
 )
 
 defined_undef = prove(
-    QForAll([x, y], Not(add_defined(x, y)), x + y == add_undef(x, y)),
+    ForAll([x, y], Not(add_defined(x, y)), x + y == add_undef(x, y)),
     by=[add_defined.defn, add.defn],
 )
 
 add_comm = prove(
-    QForAll([x, y], add_defined(x, y), x + y == y + x),
+    ForAll([x, y], add_defined(x, y), x + y == y + x),
     by=[add.defn, add_defined.defn],
 )
 
 add_comm1 = prove(
-    QForAll([x, y], add_undef(x, y) == add_undef(y, x), x + y == y + x),
+    ForAll([x, y], add_undef(x, y) == add_undef(y, x), x + y == y + x),
     by=[add.defn],
 )
 
 ERSet = set_.Set(EReal)
 A = Const("A", ERSet)
-is_ub = define("upper_bound", [A, x], QForAll([y], A[y], y <= x))
-is_lub = define("is_lub", [A, x], is_ub(A, x) & QForAll([y], is_ub(A, y), x <= y))
+is_ub = define("upper_bound", [A, x], ForAll([y], A[y], y <= x))
+is_lub = define("is_lub", [A, x], is_ub(A, x) & ForAll([y], is_ub(A, y), x <= y))
 inf = Function("lub", ERSet, EReal)
 inf_ax = axiom(ForAll([A], is_lub(A, inf(A))))
 
@@ -95,4 +94,3 @@ EPosReal.declare("real", ("val", RealSort()))
 EPosReal.declare("inf")
 EPosReal = EPosReal.create()
 x_p = Const("x", EPosReal)
-kd.notation.wf.define([x_p], Implies(x_p.is_real, x_p.val >= 0))
