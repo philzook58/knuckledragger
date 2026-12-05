@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add `kdrag.contrib.analysis.integral`: the gauge (Henstock-Kurzweil) integral, Cousin's lemma, uniqueness of integrals, and the fundamental theorem of calculus in `kdrag.contrib.analysis.ftc`.
 - Add `ProofState.replace_goal`, `push_goals`, and `is_done`; tactics use them instead of mutating `goals` directly.
 - Add `finsum_sub`, `finsum_diff` (telescoping), and `abs_finsum_le` in `contrib.analysis.finsum`.
+- `@Theorem` functions may take parameters after the proof state: `def foo(l, x, hx):` opens one ∀ variable or hypothesis per parameter, replacing the usual `l.fixes()` and `l.intros()` opening.
 
 ### Changed
 
