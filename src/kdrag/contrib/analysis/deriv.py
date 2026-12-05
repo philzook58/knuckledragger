@@ -350,6 +350,5 @@ def has_deriv_at_sq(l):
     l.auto()
     y = l.fix()
     l.intro()
-    l.beta()
     l.have(y * y - x * x - 2 * x * (y - x) == (y - x) * (y - x), by=[])
     l.auto(by=[abs.defn(y - x), abs.defn((y - x) * (y - x)), abs_mul(y - x, y - x)])
