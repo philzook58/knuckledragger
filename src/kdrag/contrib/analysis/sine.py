@@ -166,7 +166,6 @@ def has_deriv_at_sin_series_zero(l):
 
     x = l.fix()
     l.intro()
-    l.beta()
     l.have(real.abs(x) < 1, by=[real.min.defn(1, epsilon)])
     l.have(real.abs(x) < epsilon, by=[real.min.defn(1, epsilon)])
     l.have(x * x / 5 <= epsilon, by=[real.abs.defn(x)])

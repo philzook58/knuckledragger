@@ -94,6 +94,7 @@ Tactics are methods on `ProofState` (returned by `kd.Lemma` or passed to `@Theor
 - `l.intro()` - move one implication hypothesis into context and return it.
 - `l.intros()` - introduce all leading implications and return their hypotheses as a list; stop before `ForAll` and leave conjunctions grouped.
 - `l.obtain(n)` - open ∃ in hypothesis `n`, returns `(witness, fact)` (a list of witnesses for multiple binders)
+- `l.obtain(Exists(...), by=[...])` - prove the existential first, then open it (keyword arguments as in `have`)
 
 **Proving subgoals:**
 
@@ -104,7 +105,7 @@ Tactics are methods on `ProofState` (returned by `kd.Lemma` or passed to `@Theor
 **Manipulating context/goal:**
 
 - `l.have(thm, by=[...])` - add lemma to context (must be implied by context)
-- `l.rw(rule, at=None, rev=False)` - rewrite using equality `rule` (at goal or hyp index)
+- `l.rw(rule, at=None, rev=False, beta=True)` - rewrite using equality `rule` (at goal or hyp index), then beta normalize
 - `l.unfold(*decls, at=None)` - unfold definitions
 - `l.split()` - split `∧` in goal or `∨` in hypotheses
 - `l.apply(n)` - apply implication from hypothesis `n`

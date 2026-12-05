@@ -1235,7 +1235,7 @@ class ProofState:
         )
 
     def obtain(
-        self, n: int | smt.BoolRef
+        self, n: int | smt.BoolRef, **kwargs
     ) -> tuple[smt.ExprRef | list[smt.ExprRef], smt.BoolRef]:
         """
         Open an existential hypothesis and return the witnesses and property of witness.
@@ -1257,7 +1257,21 @@ class ProofState:
         >>> l = Lemma(smt.Implies(smt.Exists([x], x * x == y), y >= 0))
         >>> _ = l.intro()
         >>> _x, _ = l.obtain(smt.Exists([x], x * x == y))
+
+        With keyword arguments (e.g. ``by=[]``), first prove the existential,
+        as ``have`` does, then open it. Without them, it must be in the context.
+
+        >>> l = Lemma(smt.Implies(y > 0, smt.Exists([x], x > y)))
+        >>> _ = l.intro()
+        >>> _x, fact = l.obtain(smt.Exists([x], x == y + 1), by=[])
+        >>> fact.eq(_x == y + 1)
+        True
         """
+        if kwargs:
+            if not isinstance(n, smt.BoolRef):
+                raise ValueError("obtain with by= needs a formula to prove", n)
+            self.have(n, **kwargs)
+            n = -1
         goalctx = self.top_goal()
         ctx, goal = goalctx.ctx, goalctx.goal
         n, formula = goalctx.ctx_find(n)
@@ -1581,10 +1595,16 @@ class ProofState:
         return self
 
     def rw(
-        self, rule: kd.kernel.Proof | int | smt.BoolRef, at=None, rev=False, **kwargs
+        self,
+        rule: kd.kernel.Proof | int | smt.BoolRef,
+        at=None,
+        rev=False,
+        beta=True,
+        **kwargs,
     ) -> "ProofState":
         """
         `rewrite` allows you to apply rewrite rule (which may either be a Proof or an index into the context) to the goal or to the context.
+        With `beta`, beta normalize the rewritten formula afterward, as `unfold` does.
 
         >>> x = kd.FreshVar("x", smt.RealSort())
         >>> pf = kd.prove(smt.Implies(x >= 0, smt.Sqrt(x) ** 2 == x)).forall([x])
@@ -1663,6 +1683,10 @@ class ProofState:
                 self.push_goals(
                     goalctx._replace(ctx=ctx[:at] + [rewritten] + ctx[at + 1 :])
                 )
+            # Rewriting with a rule about a lambda-valued argument, like
+            # `x ∈ sep(A, P) == (x ∈ A ∧ P[x])`, leaves `(λy. ...)[x]` behind.
+            if beta and kd.rewrite.has_beta_redex(rewritten):
+                self.beta(at=at)
             if cond is not None:
                 self.have(
                     smt.substitute(cond, *[(v, t) for v, t in subst.items()]), **kwargs
