@@ -694,6 +694,207 @@ def rw_trig(e: kd.kernel.Proof, rev=False) -> kd.kernel.Proof:
         raise Exception("No variables in rewrite", e)
 
 
+class TrigRule(NamedTuple):
+    """A proved Horn clause `∀ vs. hyps → conc`, opened, with the terms of each z3 pattern."""
+
+    vs: list[smt.ExprRef]
+    hyps: list[smt.BoolRef]
+    conc: smt.BoolRef
+    pats: list[list[smt.ExprRef]]
+    pf: kd.kernel.Proof
+
+
+def trig_rule(pf: kd.kernel.Proof) -> TrigRule:
+    """
+    Open a proved `∀ vs. h1 → ... → conc` (hypotheses curried or in an `And`), with
+    the terms of each of its z3 patterns written in the opened variables.
+
+    >>> x = smt.Int("x")
+    >>> pf = kd.prove(smt.ForAll([x], x > 0, x + 1 > 0, patterns=[x + 1]))
+    >>> trig_rule(pf)
+    TrigRule(vs=[X!...], hyps=[X!... > 0], conc=X!... + 1 > 0, pats=[[X!... + 1]], pf=...)
+    """
+    thm = pf.thm
+    if isinstance(thm, smt.QuantifierRef) and thm.is_forall():
+        vs, body = utils.open_binder(thm)
+        pats = []
+        for i in range(thm.num_patterns()):
+            p = thm.pattern(i)
+            pats.append(
+                [smt.substitute_vars(p.arg(j), *reversed(vs)) for j in range(p.num_args())]
+            )
+    else:
+        vs, body, pats = [], thm, []
+    hyps = []
+    while smt.is_implies(body):
+        h, body = body.children()
+        hyps.extend(h.children() if smt.is_and(h) else [h])
+    return TrigRule(vs, hyps, body, pats, pf)
+
+
+def _index(ts) -> dict:
+    idx = defaultdict(list)
+    for t in ts:
+        if smt.is_app(t):
+            idx[t.decl()].append(t)
+    return idx
+
+
+def _match_all(vs, pats, idx, known, subst):
+    """Every extension of `subst` matching each of `pats` against a term of `idx`.
+    A pattern that is not an application (a quantified hypothesis) must be in `known`
+    once substituted."""
+    substs = [subst]
+    for p in pats:
+        if smt.is_app(p):
+            cands = idx.get(p.decl(), ())
+            substs = [
+                s1
+                for s in substs
+                for t in cands
+                if (s1 := utils.pmatch_fo(vs, p, t, dict(s))) is not None
+            ]
+        else:
+            substs = [
+                s
+                for s in substs
+                if smt.substitute(p, *s.items()).get_id() in known
+            ]
+    return substs
+
+
+def _instance(r: TrigRule, s: dict) -> Optional[kd.kernel.Proof]:
+    if not all(v in s for v in r.vs):
+        return None
+    return r.pf(*[s[v] for v in r.vs]) if r.vs else r.pf
+
+
+def horn_head(inst: kd.kernel.Proof) -> smt.BoolRef:
+    """The conclusion of a proved `h1 → ... → head`."""
+    t = inst.thm
+    while smt.is_implies(t):
+        t = t.arg(1)
+    return t
+
+
+def saturate(
+    facts: Sequence[smt.BoolRef],
+    terms: Sequence[smt.ExprRef],
+    rules: Sequence[kd.kernel.Proof],
+    rounds: int = 5,
+    max_facts: int = 1000,
+) -> list[kd.kernel.Proof]:
+    """
+    Forward chain with proved Horn clauses, instantiating them the way z3 does by
+    patterns, but visibly.
+
+    Each round matches every rule's pattern terms against the subterms of `facts`
+    and `terms`, then matches its hypotheses against `facts`. Matching hypotheses
+    both checks them and binds variables that occur only there. A rule without
+    patterns is triggered by its hypotheses alone. Matching is syntactic: no
+    congruence closure and no beta reduction.
+
+    Returns the ground instances `|= hyps → conc` that derived new facts, in order.
+
+    >>> a, b, c, x, y, z = smt.Ints("a b c x y z")
+    >>> lt_trans = kd.prove(smt.ForAll([a, b, c], a < b, b < c, a < c))
+    >>> [horn_head(i) for i in saturate([x < y, y < z], [], [lt_trans])]
+    [x < z]
+    >>> pos_succ = kd.prove(smt.ForAll([x], x > 0, x + 1 > 0, patterns=[x + 1]))
+    >>> [horn_head(i) for i in saturate([y > 0], [y + 1 + 1 == 7], [pos_succ])]
+    [y + 1 > 0, y + 1 + 1 > 0]
+    """
+    trs = [trig_rule(pf) for pf in rules]
+    known = {}
+    for f in facts:
+        for f1 in f.children() if smt.is_and(f) else [f]:
+            known[f1.get_id()] = f1
+    insts = []
+    for _ in range(rounds):
+        fidx = _index(known.values())
+        tidx = _index(
+            t for e in [*known.values(), *terms] for t in utils.subterms(e)
+        )
+        new = []
+        for r in trs:
+            for pats in r.pats or [[]]:
+                for s in _match_all(r.vs, pats, tidx, known, {}):
+                    for s1 in _match_all(r.vs, r.hyps, fidx, known, s):
+                        inst = _instance(r, s1)
+                        if inst is None:
+                            continue
+                        c = horn_head(inst)
+                        if c.get_id() not in known:
+                            known[c.get_id()] = c
+                            new.append(c)
+                            insts.append(inst)
+                            if len(insts) > max_facts:
+                                raise ValueError(
+                                    f"saturate derived more than {max_facts} facts; are the patterns too loose?"
+                                )
+        if not new:
+            break
+    return insts
+
+
+def rewrite_cond(
+    t: smt.ExprRef,
+    rules: Sequence[kd.kernel.Proof],
+    facts: Sequence[smt.BoolRef],
+    max_steps: int = 1000,
+) -> tuple[smt.ExprRef, list[kd.kernel.Proof]]:
+    """
+    Rewrite `t` to normal form, innermost first, with proved conditional equations
+    `∀ vs. hyps → lhs == rhs`. A rule fires where its lhs matches and its
+    hypotheses, at that match, are among `facts`. Variables that occur only in the
+    hypotheses are bound by matching them against `facts`.
+
+    Returns the normal form and the ground instances used.
+
+    >>> x, y = smt.Reals("x y")
+    >>> sqrt_sq = kd.prove(smt.ForAll([x], x >= 0, smt.Sqrt(x) ** 2 == x))
+    >>> t, insts = rewrite_cond(smt.Sqrt(y) ** 2 + smt.Sqrt(x) ** 2, [sqrt_sq], [y >= 0])
+    >>> t
+    y + (x**(1/2))**2
+    """
+    trs = [trig_rule(pf) for pf in rules]
+    idx = defaultdict(list)
+    for r in trs:
+        if not smt.is_eq(r.conc):
+            raise ValueError("rewrite_cond rule is not an equation", r.pf)
+        idx[r.conc.arg(0).decl()].append(r)
+    known = {}
+    for f in facts:
+        for f1 in f.children() if smt.is_and(f) else [f]:
+            known[f1.get_id()] = f1
+    fidx = _index(known.values())
+    insts = []
+
+    def worker(e):
+        if not smt.is_app(e):
+            return e
+        args = [worker(c) for c in e.children()]
+        if any(not a.eq(c) for a, c in zip(args, e.children())):
+            e = e.decl()(*args)
+        for r in idx.get(e.decl(), ()):
+            s = utils.pmatch_fo(r.vs, r.conc.arg(0), e)
+            if s is None:
+                continue
+            for s1 in _match_all(r.vs, r.hyps, fidx, known, s):
+                inst = _instance(r, s1)
+                if inst is None:
+                    continue
+                insts.append(inst)
+                if len(insts) > max_steps:
+                    raise ValueError(
+                        f"rewrite_cond took more than {max_steps} steps; do the rules terminate?"
+                    )
+                return worker(horn_head(inst).arg(1))
+        return e
+
+    return worker(t), insts
+
+
 """
 def apply_horn(thm: smt.BoolRef, horn: smt.BoolRef) -> smt.BoolRef:
     pat = horn
