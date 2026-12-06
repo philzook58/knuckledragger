@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Add experimental `kdrag.contrib.indrel.define_indrel(name, xs, body)`: the least relation `f` with `f(xs) == body(f)`, with no new axioms. `body` is a Python function of the relation. `f` is defined with `define` as the intersection of all predicates closed under `body`. z3 proves `body` monotone, then the fixed point equation, which is registered as `f.defn`, and Rocq-style rule induction, which gives both `f` and `P` at recursive premises.
+- Add experimental `kdrag.contrib.recursion`: inductive relations (`define_indrel(name, xs, body)`) and recursive functions (`define_rec(name, xs, retsort, body, measure)`), each proved (`indrel`, `funrec`) and by axiom (`indrel_axiom`, `funrec_axiom`) with the same API. The proved versions add no axioms beyond `kernel.choose`: relations are least fixed points by Knaster–Tarski, with Rocq-style rule induction, and functions are built from approximations below a decreasing measure.
 - `ProofState.obtain(formula, by=...)` proves an existential, as `have` does, then opens it. Without keyword arguments the formula must be in the context, as before.
 - Add `contrib.analysis` proofs of real function limit uniqueness and derivative rules for constants, identity, addition, scalar multiplication, continuity, and composition.
 - Add `contrib.analysis.rseq.lim_lemma` to compose sequence-limit rules, including arithmetic expressions in an index and the known limit of `1/n`.

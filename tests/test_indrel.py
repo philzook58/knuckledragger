@@ -2,7 +2,7 @@ import pytest
 
 import kdrag as kd
 import kdrag.config
-from kdrag.contrib.indrel import define_indrel
+from kdrag.contrib.recursion import indrel, indrel_axiom
 from kdrag.smt import (
     And,
     ArraySort,
@@ -29,6 +29,22 @@ from kdrag.smt import (
 x, y, n, m, k = Ints("x y n m k")
 
 
+class Impl:
+    """One implementation, adding a suffix so that definitions do not clash"""
+
+    def __init__(self, tag, define):
+        self.tag, self.define = tag, define
+
+    def __call__(self, name, *args):
+        return self.define(f"{name}_{self.tag}", *args)
+
+
+@pytest.fixture(params=["proved", "axiom"])
+def define_indrel(request):
+    mod = indrel if request.param == "proved" else indrel_axiom
+    return Impl(request.param, mod.define_indrel)
+
+
 def instantiate(induct, P):
     pf = kd.kernel.instan([P], induct)
     thm = kd.rewrite.beta(pf.thm)
@@ -36,7 +52,7 @@ def instantiate(induct, P):
     return kd.prove(thm, by=[pf])
 
 
-def test_ev():
+def test_ev(define_indrel):
     def body(ev):
         return Or(x == 0, Exists([n], And(x == n + 2, ev(n))))
 
@@ -59,7 +75,7 @@ def test_ev():
     )
 
 
-def test_le_argument_order():
+def test_le_argument_order(define_indrel):
     le, induct = define_indrel(
         "test_le", [x, y], lambda le: Or(x == y, Exists([m], And(y == m + 1, le(x, m))))
     )
@@ -74,7 +90,7 @@ def test_le_argument_order():
     kd.prove(ForAll([n, m, k], le(n, m), le(m, k), le(n, k)), by=[ind, le_n, le_S])
 
 
-def test_arguments_of_different_sorts():
+def test_arguments_of_different_sorts(define_indrel):
     # parity(n, b): b says whether n is even. A swapped argument order in the
     # induction schema would be ill-sorted rather than subtly wrong.
     b, c = Bools("b c")
@@ -99,14 +115,14 @@ def test_arguments_of_different_sorts():
 # exists (Knaster–Tarski), with no well-foundedness condition on the recursion.
 
 
-def test_missing_guard_is_still_nat():
+def test_missing_guard_is_still_nat(define_indrel):
     # no x >= 0 guard needed: a negative x would need an ever more negative start
     nat, induct = define_indrel("test_nat", [x], lambda nat: Or(x == 0, nat(x - 1)))
     kd.prove(ForAll([x], nat(x), x >= 0), by=[instantiate(induct, Lambda([x], x >= 0))])
     kd.prove(nat(2), by=[nat.defn(2), nat.defn(1), nat.defn(0)])
 
 
-def test_no_base_case_is_empty():
+def test_no_base_case_is_empty(define_indrel):
     # nat(x) == nat(x - 1) also holds of everything; the least fixed point is empty
     nat, induct = define_indrel("test_nobase", [x], lambda nat: nat(x - 1))
     kd.prove(
@@ -114,7 +130,7 @@ def test_no_base_case_is_empty():
     )
 
 
-def test_accessibility_on_int_is_empty():
+def test_accessibility_on_int_is_empty(define_indrel):
     # an infinitary premise: x is accessible if everything below it is.
     # < on Int has infinite descending chains, so nothing is accessible.
     acc, induct = define_indrel("test_acc", [x], lambda acc: ForAll([y], y < x, acc(y)))
@@ -123,7 +139,7 @@ def test_accessibility_on_int_is_empty():
     )
 
 
-def test_assumes_do_not_relativize_induction():
+def test_assumes_do_not_relativize_induction(define_indrel):
     # xa.assumes == (xa >= 0). A ForAll that added it would make the induction
     # principle only about xa >= 0, and it could not show that f(-2) fails.
     x0 = Int("x0")
@@ -136,18 +152,20 @@ def test_assumes_do_not_relativize_induction():
 @pytest.mark.xfail(
     strict=True, reason="#154: definitions may mention undefined symbols"
 )
-def test_negation_hidden_in_earlier_definition():
-    ev = Function("test_hidden", IntSort(), BoolSort())
-    kd.define("test_not_hidden", [x], Not(ev(x)))
-    not_ev = Function("test_not_hidden", IntSort(), BoolSort())
+def test_negation_hidden_in_earlier_definition(define_indrel):
+    ev = Function(f"test_hidden_{define_indrel.tag}", IntSort(), BoolSort())
+    not_ev = kd.define(f"test_not_hidden_{define_indrel.tag}", [x], Not(ev(x)))
     with pytest.raises(ValueError):
         define_indrel("test_hidden", [x], lambda ev: not_ev(x))
 
 
-def test_monotonicity_is_semantic():
-    # z3 proves monotonicity, so monotone bodies need not be syntactically positive
+def test_monotone_bodies(define_indrel):
+    # The proved version only needs z3 to prove monotonicity. The axiom version
+    # accepts only syntactically positive bodies, so it rejects most of these.
+    define_indrel(
+        "test_pos", [x], lambda f: Implies(x > 0, And(f(x), ForAll([m], f(m))))
+    )
     monotone = [
-        lambda f: Implies(x > 0, And(f(x), ForAll([m], f(m)))),
         lambda f: Not(Not(f(x))),
         lambda f: Eq(f(x), BoolVal(True)),
         lambda f: If(f(x), BoolVal(True), BoolVal(False)),
@@ -155,7 +173,11 @@ def test_monotonicity_is_semantic():
         lambda f: f(If(f(0), x, 0)),  # when f(0) fails, this is f(0)
     ]
     for i, body in enumerate(monotone):
-        define_indrel(f"test_mono{i}", [x], body)
+        if define_indrel.tag == "axiom":
+            with pytest.raises(ValueError, match="positively"):
+                define_indrel(f"test_mono{i}", [x], body)
+        else:
+            define_indrel(f"test_mono{i}", [x], body)
     nonmonotone = [
         lambda f: Not(f(x)),
         lambda f: Implies(f(0), f(x)),
@@ -164,11 +186,11 @@ def test_monotonicity_is_semantic():
         lambda f: If(f(x), BoolVal(False), BoolVal(True)),  # the liar, through If
     ]
     for i, body in enumerate(nonmonotone):
-        with pytest.raises(ValueError, match="monotonically"):
+        with pytest.raises(ValueError, match="monotonically|positively"):
             define_indrel(f"test_nonmono{i}", [x], body)
 
 
-def test_graph_of_recursive_function():
+def test_graph_of_recursive_function(define_indrel):
     # The graph of f(x) = If(x <= 0, 0, f(x - 1) + 1), with the recursive call
     # through an array g that only matters at x - 1. x and y only occur under
     # binders, so z3 has no triggers for them. Rule induction used to rely on
@@ -200,8 +222,8 @@ def test_graph_of_recursive_function():
     )
 
 
-def test_big_step_semantics():
-    Expr = kd.Inductive("test_indrel_expr")
+def test_big_step_semantics(define_indrel):
+    Expr = kd.Inductive(f"test_indrel_expr_{define_indrel.tag}")
     Expr.declare("Lit", ("lit_val", IntSort()))
     Expr.declare("Add", ("add_l", Expr), ("add_r", Expr))
     Expr.declare("Neg", ("neg_e", Expr))
@@ -226,16 +248,16 @@ def test_big_step_semantics():
     )
 
 
-def test_define_indrel_errors(monkeypatch):
+def test_define_indrel_errors(define_indrel, monkeypatch):
     # redefinition is rejected by define, which kdrag.all relaxes
     monkeypatch.setattr(kd.config, "strict_define", True)
-    with pytest.raises(ValueError, match="monotonically"):
+    with pytest.raises(ValueError, match="monotonically|positively"):
         define_indrel("test_bad", [x], lambda f: Not(f(x)))
     with pytest.raises(ValueError, match="distinct constants"):
         define_indrel("test_bad", [x, x], lambda f: x == 0)
     define_indrel("test_bad", [x], lambda f: x == 0)
     with pytest.raises(ValueError, match="Redefining"):
         define_indrel("test_bad", [x], lambda f: x == 1)
-    kd.define("test_bad_def", [x], x > 0)
+    kd.define(f"test_bad_def_{define_indrel.tag}", [x], x > 0)
     with pytest.raises(ValueError, match="Redefining"):
         define_indrel("test_bad_def", [x], lambda f: x == 1)

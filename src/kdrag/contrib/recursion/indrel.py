@@ -65,10 +65,17 @@ def define_indrel(
     f = kd.define(
         name, xs, smt.RawForAll([P], smt.Implies(le(body(P), P(*xs)), P(*xs)))
     )
-    least = kd.prove(
-        smt.RawForAll([P], smt.Implies(le(body(P), P(*xs)), le(f(*xs), P(*xs)))),
-        by=[f.defn],
+    # f is below every closed P: instantiate the definition of f at P
+    l = kd.Lemma(
+        smt.RawForAll([P], smt.Implies(le(body(P), P(*xs)), le(f(*xs), P(*xs))))
     )
+    P0 = l.fix()
+    l.intro()
+    l.fixes()
+    l.unfold(f, at=l.intro())
+    l.specialize(l.top_goal().ctx[-1], P0)
+    l.auto()
+    least = l.qed()
     # Knaster–Tarski. body(f) <= f, because body(f) <= body(P) <= P for every closed P
     fa = smt.Lambda(xs, f(*xs))
     l = kd.Lemma(le(body(f), f(*xs)))
