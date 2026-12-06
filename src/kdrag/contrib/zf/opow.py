@@ -11,6 +11,7 @@ from kdrag import Theorem, define, prove
 from kdrag.smt import And, ArraySort, Consts, Exists, ForAll, If, Lambda
 import kdrag.theories.zf.zf as zf
 from kdrag.theories.zf.zf import ZFSet, bigunion, elem, le, succ, zero
+from kdrag.contrib.zf.axioms import elem_repl, repl
 from kdrag.contrib.zf.fun import app
 from kdrag.contrib.zf.nat import (
     elem_succ,
@@ -23,13 +24,11 @@ from kdrag.contrib.zf.nat import (
 )
 from kdrag.contrib.zf.omul import omul, one_omul
 from kdrag.contrib.zf.ordinal import (
-    elem_repl,
     is_ordinal,
     is_ordinal_of_elem,
     is_ordinal_succ,
     nat_is_ordinal,
     omega_is_ordinal,
-    repl,
 )
 from kdrag.contrib.zf.ordset import (
     ordinal_le_of_elem,

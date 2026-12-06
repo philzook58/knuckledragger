@@ -22,18 +22,11 @@ from kdrag.smt import (
 )
 import kdrag.theories.zf.zf as zf
 from kdrag.theories.zf.zf import ZFSet, elem, le
+from kdrag.contrib.zf.axioms import elem_repl, repl, the, the_eq
 from kdrag.contrib.zf.finite import inv as inverse
 from kdrag.contrib.zf.fun import bij_on, inj_on, maps_to, surj_on
 from kdrag.contrib.zf.nat import is_transitive
-from kdrag.contrib.zf.ordinal import (
-    elem_repl,
-    is_ordinal,
-    is_ordinal_of_elem,
-    repl,
-    the,
-    the_eq,
-    well_order_subset,
-)
+from kdrag.contrib.zf.ordinal import is_ordinal, is_ordinal_of_elem, well_order_subset
 from kdrag.contrib.zf.order import nat_le
 from kdrag.contrib.zf.ordset import (
     eq_of_similarity,

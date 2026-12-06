@@ -29,6 +29,7 @@ from kdrag.smt import (
 )
 import kdrag.theories.zf.zf as zf
 from kdrag.theories.zf.zf import ZFSet, elem, le, pair, ran, sing, succ
+from kdrag.contrib.zf.axioms import elem_repl, repl, the, the_eq
 from kdrag.contrib.zf.fun import (
     app,
     app_eq_of_pair_elem,
@@ -38,15 +39,7 @@ from kdrag.contrib.zf.fun import (
     pair_elem_prod,
 )
 from kdrag.contrib.zf.nat import elem_succ, elem_succ_self
-from kdrag.contrib.zf.ordinal import (
-    is_ordinal,
-    is_ordinal_of_elem,
-    is_ordinal_succ,
-    repl,
-    the,
-    the_eq,
-    elem_repl,
-)
+from kdrag.contrib.zf.ordinal import is_ordinal, is_ordinal_of_elem, is_ordinal_succ
 from kdrag.contrib.zf.ordset import (
     ordinal_comparable,
     ordinal_le_of_elem,

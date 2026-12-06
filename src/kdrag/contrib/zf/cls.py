@@ -41,8 +41,9 @@ from kdrag.theories.zf.zf import (
     sep,
     upair,
 )
-from kdrag.contrib.zf.nat import elem_omega, is_inductive, omega
-from kdrag.contrib.zf.ordinal import elem_repl, is_ordinal, repl
+from kdrag.contrib.zf.axioms import elem_repl, is_inductive, repl
+from kdrag.contrib.zf.nat import elem_omega, omega
+from kdrag.contrib.zf.ordinal import is_ordinal
 from kdrag.contrib.zf.ordset import burali_forti
 
 A, B, a, b, x, y = Consts("A B a b x y", ZFSet)

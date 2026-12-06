@@ -1,6 +1,8 @@
 """Exploratory ZF set theory awaiting manual review and promotion to theories.
 
-Builds on `kdrag.theories.zf.zf`, following Halmos' Naive Set Theory.
+Builds on `kdrag.theories.zf.zf`, following Halmos' Naive Set Theory. Every
+axiom it adds (infinity, Replacement, definite description, choice) is in
+`axioms`.
 
 Modules: `nat` for the von Neumann naturals, ω, and the Peano axioms (Halmos
 §11-12), with the small naturals 1 and 2; `dsum` for disjoint unions A × {0} ∪

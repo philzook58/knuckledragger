@@ -170,9 +170,7 @@ def test_zf_contrib_axioms(modules, extra):
     # and definite description, or Halmos' axiom of choice, only where noted, with
     # no Foundation and never the global-choice `pick`.
     import kdrag.theories.zf.zf as zf
-    from kdrag.contrib.zf.nat import infinity_ax
-    from kdrag.contrib.zf.choice import choice_ax
-    from kdrag.contrib.zf.ordinal import elem_repl, the_eq
+    from kdrag.contrib.zf.axioms import choice_ax, elem_repl, infinity_ax, the_eq
 
     allowed = [
         zf.ext_ax,
@@ -197,3 +195,18 @@ def test_zf_contrib_axioms(modules, extra):
     used, deps = _axioms_used(modules)
     assert used <= {id(ax) for ax in allowed}
     assert not any(p is zf.elem_pick0 for p in deps)
+
+
+def test_zf_contrib_axioms_in_one_file():
+    # Every axiom contrib.zf adds is stated in axioms.py, so the trust base is one file.
+    import pathlib
+
+    import kdrag.contrib.zf as zf_contrib
+
+    root = pathlib.Path(zf_contrib.__file__).parent
+    offenders = [
+        p.name
+        for p in root.glob("*.py")
+        if p.name != "axioms.py" and "axiom(" in p.read_text()
+    ]
+    assert offenders == []

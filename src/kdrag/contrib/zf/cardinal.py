@@ -34,6 +34,7 @@ from kdrag.theories.zf.zf import (
     succ,
     zero,
 )
+from kdrag.contrib.zf.axioms import the, the_eq
 from kdrag.contrib.zf.count import counting_theorem, ord_of
 from kdrag.contrib.zf.ordinal import (
     is_ordinal,
@@ -41,8 +42,6 @@ from kdrag.contrib.zf.ordinal import (
     is_ordinal_succ,
     nat_is_ordinal,
     omega_is_ordinal,
-    the,
-    the_eq,
 )
 from kdrag.contrib.zf.ordset import (
     exists_least_of_ordinals,

@@ -7,7 +7,7 @@ Halmos: an ordinal number is a well ordered set α such that s(ξ) = ξ for ever
 same relation `nat_le` that orders ω.
 """
 
-from kdrag import Theorem, axiom, define, prove
+from kdrag import Theorem, define, prove
 from kdrag.smt import (
     And,
     ArraySort,
@@ -15,12 +15,12 @@ from kdrag.smt import (
     Consts,
     Exists,
     ForAll,
-    Function,
     Not,
     Or,
 )
 import kdrag.theories.zf.zf as zf
 from kdrag.theories.zf.zf import ZFSet, elem, le, succ
+from kdrag.contrib.zf.axioms import elem_repl, repl
 from kdrag.contrib.zf.fun import maps_to
 from kdrag.contrib.zf.finite import image
 from kdrag.contrib.zf.nat import elem_succ, is_transitive, omega
@@ -43,19 +43,10 @@ from kdrag.contrib.zf.poset import (
 A, B, E, a, x, y = Consts("A B E a x y", ZFSet)
 F = Consts("F", ArraySort(ZFSet, ZFSet))[0]
 
-# Halmos' axiom of substitution, in HOL form: the image of a set under any
-# function is a set. This is the second axiom of contrib.zf, after infinity.
-repl = Function("repl", ArraySort(ZFSet, ZFSet), ZFSet, ZFSet)
-elem_repl = axiom(
-    ForAll([F, A, y], elem(y, repl(F, A)) == Exists(x, And(elem(x, A), F[x] == y)))
-)
-
-
-# Definite description, as Isabelle's THE: `the(P)` is the unique x with P x when
-# there is exactly one. It only picks unique things, so it adds no choice.
+# Halmos' axiom of substitution `elem_repl` (the image `repl(F, A)` of a set under
+# any HOL function is a set) and definite description `the_eq` (Isabelle's THE)
+# are stated in `contrib.zf.axioms`.
 P = Consts("P", ArraySort(ZFSet, BoolSort()))[0]
-the = Function("the", ArraySort(ZFSet, BoolSort()), ZFSet)
-the_eq = axiom(ForAll([P, x], P[x], ForAll(y, P[y], y == x), the(P) == x))
 
 
 # With Replacement the image no longer needs a known codomain.

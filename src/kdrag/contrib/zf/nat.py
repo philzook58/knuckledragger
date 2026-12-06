@@ -1,16 +1,17 @@
 """
 von Neumann natural numbers and the Peano axioms (Halmos §11-12).
 
-ω is the smallest successor ("inductive") set. The only new axiom is the
-axiom of infinity in Halmos' form. Foundation is not assumed; `n ∉ n` is
+ω is the smallest successor ("inductive") set. The only axiom used is the
+axiom of infinity in Halmos' form (`contrib.zf.axioms.infinity_ax`). Foundation is not assumed; `n ∉ n` is
 proven for natural numbers by induction, as in Halmos.
 """
 
 import kdrag as kd
-from kdrag import Theorem, axiom, define, define_const, prove
+from kdrag import Theorem, define, define_const, prove
 from kdrag.smt import And, Consts, Exists, ForAll, Implies, Lambda, Not, Or
 import kdrag.theories.zf.zf as zf
 from kdrag.theories.zf.zf import ZFSet, elem, le, sep, succ, zero
+from kdrag.contrib.zf.axioms import infinity_ax, is_inductive
 
 A, S, n, m, x, y = Consts("A S n m x y", ZFSet)
 P = zf.P
@@ -32,13 +33,7 @@ succ_ne_zero = prove(
 
 # ω, the smallest successor set
 
-is_inductive = define(
-    "is_inductive",
-    [A],
-    And(elem(zero, A), ForAll(x, elem(x, A), elem(succ(x), A))),
-)
-
-infinity_ax = axiom(Exists(A, is_inductive(A)))
+# `is_inductive` and the axiom of infinity are stated in `contrib.zf.axioms`.
 (inf_set,), inf_set_inductive = kd.tactics.skolem(infinity_ax)
 
 omega = define_const(
