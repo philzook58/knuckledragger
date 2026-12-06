@@ -106,7 +106,7 @@ transfer "some bound works" back to ℝ.
 | §7.3, limits of functions | `has_lim_at_iff_approx`, with `theories.real.has_lim_at` | `LIM_NSLIM_iff` (`HLim.thy`) | — |
 | §7.1, Theorem 7.1.1, continuity | `cont_at_iff_approx`, with `theories.real.cont_at` | `isNSCont_isCont_iff` | — |
 | §7.1, Theorem 7.1.3, (1) ⇒ (2), continuity within A | `ns_cont_within_of_cont_within_at`, with `contrib.analysis.cont.cont_within_at` | — | — |
-| §7.5, the intermediate value theorem | `hcont.intermediate_value_ns`: at index n take a grid point where `f < u` flips (`exists_flip`); the shadow of those points is the crossing. Standard: `contrib.analysis.connected.intermediate_value`. | `IVT` is proved standardly in HOL | — |
+| §7.5, the intermediate value theorem | `hcont.intermediate_value_ns`: at index n take a grid point where `f < u` flips (`exists_flip`); the shadow of those points is the crossing. Standard: `contrib.analysis.connected.intermediate_value`. | — | — |
 | §7.7, Theorem 7.7.1, uniform continuity | `uniform_cont_on_iff_approx`, with `contrib.analysis.cont.uniform_cont_on`: *g preserves ≈ on all of *A | `isNSUCont_isUCont`, `isUCont_isNSUCont` | — |
 | §8.1, Theorem 8.1.1, the derivative | `has_deriv_at_iff_approx`, with `contrib.analysis.deriv.has_deriv_at`: §7.3 applied to the difference quotient | `NSDERIV_DERIV_iff` (`HDeriv.thy`) | — |
 | §8.2, Theorem 8.2.1, differentiable implies continuous | `cont_at_of_has_deriv_at_ns`. Standard: `contrib.analysis.deriv.cont_at_of_has_deriv_at`. | `NSDERIV_isNSCont` | — |
