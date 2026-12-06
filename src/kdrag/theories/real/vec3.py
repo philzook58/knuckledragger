@@ -89,7 +89,7 @@ norm = define("Vec3.norm", [u], real.sqrt(norm2(u)))
 
 # unstable
 # cauchy_schwarz2 = kd.prove(
-#    kd.smt.ForAll([u, v], dot(u, v) * dot(u, v) <= norm2(u) * norm2(v)),
+#    kd.ForAll([u, v], dot(u, v) * dot(u, v) <= norm2(u) * norm2(v)),
 #    by=[dot.defn, norm2.defn, add.defn],
 # )
 
@@ -193,12 +193,12 @@ def cauchy_schwarz(l):
 
 
 # cauchy__schwarz = kd.prove(
-#    smt.ForAll([u, v], real.abs(dot(u, v)) <= norm(u) * norm(v)),
+#    ForAll([u, v], real.abs(dot(u, v)) <= norm(u) * norm(v)),
 #    by=[cauchy_schwarz2, real.sqrt_mul, real.sqrt_mono],
 # )
 
 """
-@kd.PTheorem(kd.smt.ForAll([u, v], norm(u + v) <= norm(u) + norm(v)))
+@kd.PTheorem(kd.ForAll([u, v], norm(u + v) <= norm(u) + norm(v)))
 def triangle(l):
     u, v = l.fixes()
     l.unfold(norm)
@@ -224,14 +224,14 @@ cross = kd.define(
 
 # TODO: instability with respect to the `by` ordering. That's bad
 cross_antisym = kd.prove(
-    kd.smt.ForAll([u, v], cross(u, v) == -cross(v, u)),
+    kd.ForAll([u, v], cross(u, v) == -cross(v, u)),
     by=[kd.notation.neg[Vec3].defn, cross.defn],
 )
 
 # https://en.wikipedia.org/wiki/Vector_algebra_relations
 
 # pythag = kd.prove(
-#    kd.smt.ForAll([u, v], norm2(cross(u, v)) + dot(u, v) ** 2 == norm2(u) * norm2(v)),
+#    kd.ForAll([u, v], norm2(cross(u, v)) + dot(u, v) ** 2 == norm2(u) * norm2(v)),
 #    by=[norm2[Vec3].defn, dot[Vec3].defn, cross.defn],
 # )
 ihat = Vec3(1, 0, 0)

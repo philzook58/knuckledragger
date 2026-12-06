@@ -1,5 +1,5 @@
 import kdrag as kd
-from kdrag import QForAll, prove
+from kdrag import prove
 from kdrag.smt import (
     Array,
     BoolSort,
@@ -41,7 +41,7 @@ imp_true = prove(ForAll([p], Implies(BoolVal(True), p) == p))
 imp_false = prove(ForAll([p], Implies(BoolVal(False), p) == BoolVal(True)))
 imp_idem = prove(ForAll([p], Implies(p, p) == BoolVal(True)))
 imp_refl = prove(ForAll([p], Implies(p, p)))
-imp_trans = prove(QForAll([p, q, r], Implies(p, q), Implies(q, r), Implies(p, r)))
+imp_trans = prove(ForAll([p, q, r], Implies(p, q), Implies(q, r), Implies(p, r)))
 
 
 not_true = prove(~BoolVal(True) == BoolVal(False))

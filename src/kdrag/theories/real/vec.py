@@ -178,9 +178,9 @@ smul_vadd = axiom(ForAll([a, u, v], smul(a, u + v) == smul(a, u) + smul(a, v)))
 
 
 # VSet = smt.ArraySort(V, smt.BoolSort())
-# closed = kd.define("closed", [S], smt.ForAll([u, v, a, b], S[u], S[v], S[smul(a, u) + smul(b, v)])) # is_linear ?
-# is_basis = kd.define("is_basis", [S], smt.ForAll([u], S[u], smt.Exists([a1, a2, a3], u == smul(a1, ihat) + smul(a2, jhat) + smul(a3, khat))))
+# closed = kd.define("closed", [S], ForAll([u, v, a, b], S[u], S[v], S[smul(a, u) + smul(b, v)])) # is_linear ?
+# is_basis = kd.define("is_basis", [S], ForAll([u], S[u], Exists([a1, a2, a3], u == smul(a1, ihat) + smul(a2, jhat) + smul(a3, khat))))
 # span = kd.define("span", [S], smt.Lambda([v], ))
 
 # f = smt.Array("f", V, V)
-# is_linear = kd.define("is_linear", [f], smt.ForAll([u, v, a, b], f[smul(a, u) + smul(b, v)] == smul(a, f[u]) + smul(b, f[v])))
+# is_linear = kd.define("is_linear", [f], ForAll([u, v, a, b], f[smul(a, u) + smul(b, v)] == smul(a, f[u]) + smul(b, f[v])))

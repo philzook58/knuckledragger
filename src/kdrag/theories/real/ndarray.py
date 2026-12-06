@@ -1,6 +1,7 @@
 import kdrag as kd
-from kdrag import QForAll, Struct, define, prove
+from kdrag import Struct, define, prove
 from kdrag.smt import (
+    ForAll,
     ArraySort,
     Consts,
     Function,
@@ -36,5 +37,5 @@ add = kd.notation.add.define(
     ),
 )
 add_comm = prove(
-    QForAll([u, v], u.shape == v.shape, add(u, v) == add(v, u)), by=[add.defn]
+    ForAll([u, v], u.shape == v.shape, add(u, v) == add(v, u)), by=[add.defn]
 )

@@ -1,22 +1,18 @@
-import pytest
-
 import kdrag as kd
 import kdrag.smt as smt
 
 
-@pytest.mark.parametrize("forall", [smt.ForAll, kd.QForAll])
-def test_implicit_premises_are_curried(forall):
+def test_implicit_premises_are_curried():
     x = smt.Int("curried_x")
     expected = smt.RawForAll(x, smt.Implies(x >= 0, smt.Implies(x <= 0, x == 0)))
-    assert forall([x], x >= 0, x <= 0, x == 0).eq(expected)
+    assert smt.ForAll([x], x >= 0, x <= 0, x == 0).eq(expected)
     grouped = smt.RawForAll(x, smt.Implies(smt.And(x >= 0, x <= 0), x == 0))
-    assert forall([x], smt.And(x >= 0, x <= 0), x == 0).eq(grouped)
+    assert smt.ForAll([x], smt.And(x >= 0, x <= 0), x == 0).eq(grouped)
 
 
-@pytest.mark.parametrize("forall", [smt.ForAll, kd.QForAll])
-def test_curried_proof_application_and_intros(forall):
+def test_curried_proof_application_and_intros():
     x = smt.Int("curried_application_x")
-    thm = forall([x], x >= 0, x <= 0, x == 0)
+    thm = smt.ForAll([x], x >= 0, x <= 0, x == 0)
     pf = kd.prove(thm)
     zero = smt.IntVal(0)
     assert pf(zero)(kd.prove(zero >= 0), kd.prove(zero <= 0)).thm.eq(zero == 0)
@@ -28,35 +24,35 @@ def test_curried_proof_application_and_intros(forall):
     l.qed()
 
 
-@pytest.mark.parametrize("forall", [smt.ForAll, kd.QForAll])
-def test_variable_assumptions_precede_explicit_premises(forall):
+def test_variable_assumptions_precede_explicit_premises():
     x, y = smt.Ints("curried_assume_x curried_assume_y")
     x.assumes, y.assumes = x >= 0, y >= 0
     expected = smt.RawForAll(
         [x, y],
         smt.Implies(x >= 0, smt.Implies(y >= 0, smt.Implies(x <= y, x + y >= 0))),
     )
-    assert forall([x, y], x <= y, x + y >= 0).eq(expected)
+    assert smt.ForAll([x, y], x <= y, x + y >= 0).eq(expected)
 
 
-def test_well_formedness_is_a_separate_premise():
+def test_assumes_is_inserted_by_quantifiers():
     from kdrag.theories.int import NatI
 
     x = smt.Const("curried_wf_x", NatI)
-    x.assumes = x != NatI.mk(0)
+    x.assumes = x.val >= 0
     premise, conclusion = x == NatI.mk(1), x == NatI.mk(2)
     expected = smt.RawForAll(
-        [x],
-        smt.Implies(x.assumes, smt.Implies(x.wf(), smt.Implies(premise, conclusion))),
+        [x], smt.Implies(x.assumes, smt.Implies(premise, conclusion))
     )
-    assert kd.QForAll([x], premise, conclusion).eq(expected)
+    assert smt.ForAll([x], premise, conclusion).eq(expected)
+    assert smt.Exists([x], premise).eq(
+        smt.RawExists([x], smt.And(x.assumes, premise))
+    )
 
 
-@pytest.mark.parametrize("exists", [smt.Exists, kd.QExists])
-def test_existential_premises_still_conjoin(exists):
+def test_existential_premises_still_conjoin():
     x = smt.Int("curried_exists_x")
     expected = smt.RawExists([x], smt.And(x >= 0, x <= 0))
-    assert exists([x], x >= 0, x <= 0).eq(expected)
+    assert smt.Exists([x], x >= 0, x <= 0).eq(expected)
 
 
 def test_curried_conditional_rewrite_keeps_all_obligations():

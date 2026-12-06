@@ -147,7 +147,7 @@ Group.register(
 )
 
 
-# c = kd.Calc([x], e, assume=[smt.ForAll([y], x * y == y)])
+# c = kd.Calc([x], e, assume=[ForAll([y], x * y == y)])
 # c.eq(x * e)
 # c.eq(x, by=[id_right])
 # id_unique2 = c.qed()

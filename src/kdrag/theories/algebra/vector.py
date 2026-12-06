@@ -109,7 +109,7 @@ V.smul = smt.Function("smul", V, smt.RealSort(), V)
 kd.notation.mul.register(V, smul)
 x, y = smt.Reals("x y")
 
-smul_one = kd.axiom(smt.ForAll([u], u * 1 == u))
+smul_one = kd.axiom(ForAll([u], u * 1 == u))
 
 
 # Possible design for theories.

@@ -1,5 +1,6 @@
-from kdrag import FreshVars, QExists, Theorem, define, prove
+from kdrag import FreshVars, Theorem, define, prove
 from kdrag.smt import (
+    Exists,
     Const,
     ForAll,
     FreshConst,
@@ -37,7 +38,7 @@ ball = define("ball", [x, r], Ball(x, r))
 is_open = define(
     "is_open",
     [S],
-    ForAll([x], S[x], QExists([r], r > RealVal(0), ball(x, r) <= S)),
+    ForAll([x], S[x], Exists([r], r > RealVal(0), ball(x, r) <= S)),
 )
 is_open_full = prove(is_open(RSet.full), unfold=1)
 is_open_empty = prove(is_open(RSet.empty), unfold=1)

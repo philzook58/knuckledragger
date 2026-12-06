@@ -1,5 +1,5 @@
 import kdrag as kd
-from kdrag import QForAll, Struct, define, define_const, prove
+from kdrag import Struct, define, define_const, prove
 import kdrag.theories.real as R
 from kdrag.smt import (
     And,
@@ -57,7 +57,7 @@ sub = kd.notation.sub.define([i, j], Interval.mk(i.lo - j.hi, i.hi - j.lo))
 
 
 sub_set = prove(
-    QForAll([x, y, i, j], i[x], j[y], (i - j)[x - y]),
+    ForAll([x, y, i, j], i[x], j[y], (i - j)[x - y]),
     by=[sub.defn, setof.defn],
 )
 
