@@ -160,13 +160,18 @@ gauge_controls = define(
 )
 def _exists_oscillation_gauge(l):
     f, A, lo, hi, m, alpha = l.fixes()
-    l.intro()
+    cover = l.intro()
     radii = Lambda([x, y], _good_radius(f, A, lo, hi, m, x, y, alpha))
     available = l.have(ForAll(x, Exists(y, radii[x, y])))
     with l:
         point = l.fix()
+        # Pick the radius before reducing the lambda application.
+        radius, _ = l.obtain(
+            l.specialize(_exists_good_radius, f, A, lo, hi, m, point, alpha, cover)
+        )
+        l.exists(radius)
         l.beta()
-        l.auto(by=[_exists_good_radius(f, A, lo, hi, m, point, alpha)])
+        l.assumption()
     gauge, witness = l.obtain(l.specialize(axiom_of_choice, radii, available))
     l.exists(gauge)
     l.unfold(gauge_controls)
