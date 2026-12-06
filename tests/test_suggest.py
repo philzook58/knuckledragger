@@ -48,3 +48,15 @@ def test_lemma_db_skips_non_module_entries(monkeypatch):
 
     monkeypatch.setitem(sys.modules, "fake_js_proxy", Proxy())
     assert utils.lemma_db()
+
+
+sugg_two = kd.define("sugg_test_two", [n], n + 2)
+
+
+def test_suggest_finds_lemmas_needed_together(capsys):
+    # Each definition alone fails; both together prove it.
+    kd.suggest(my_succ(n) + sugg_two(n) == 2 * n + 3)
+    report = capsys.readouterr().out
+    assert "✅ together: by=[" in report
+    assert "my_succ.defn" in report.splitlines()[-1]
+    assert "sugg_two.defn" in report.splitlines()[-1]
