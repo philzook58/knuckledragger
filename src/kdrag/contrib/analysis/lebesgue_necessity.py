@@ -86,6 +86,7 @@ def _exists_vertex_or_cell(l):
     with l.case(And(xs[cell] < p, p == xs[cell + 1])):
         l.exists(cell + 1)
         l.auto()
+    l.auto()
 
 
 @Theorem(
@@ -242,6 +243,7 @@ def _sum_cell_lengths(l):
             rseq.finsum_succ(lengths, cell),
         ]
     )
+    l.auto()
 
 
 @Theorem(

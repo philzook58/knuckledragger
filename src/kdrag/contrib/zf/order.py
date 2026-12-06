@@ -61,6 +61,7 @@ def comparable_zero(l):
     # m ∈ 0 is impossible; m = 0 or 0 ∈ m both give 0 ∈ m⁺.
     l.fix()
     l.auto(by=[comparable.defn, elem_succ, zero.defn, zf.elem_emp])
+    l.auto()
 
 
 @Theorem(
@@ -112,6 +113,8 @@ def nat_comparable(l):
     j1 = l.fix()
     l.intros()
     l.auto(by=[comparable_succ_succ(k, j1)])
+    l.auto()
+    l.auto()
     l.auto()
 
 
@@ -223,6 +226,7 @@ def add_elem_add_right(l):
             add_elem_omega,
         ]
     )
+    l.auto()
 
 
 @Theorem(
@@ -429,6 +433,7 @@ def exists_bit(l):
                 zero_ne_one,
             ]
         )
+    l.auto()
 
 
 @Theorem(

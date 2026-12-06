@@ -174,6 +174,7 @@ def weighted_sum_add(l):
             weighted_sum_succ(xs, hi, cell),
         ]
     )
+    l.auto()
 
 
 @Theorem(
@@ -192,6 +193,7 @@ def weighted_sum_smul(l):
     cell = l.fix()
     l.intros()
     l.auto(by=[weighted_sum_succ(xs, heights, cell), weighted_sum_succ(xs, lo, cell)])
+    l.auto()
 
 
 def _heights_add_statement(bounds):
@@ -693,6 +695,7 @@ def _weighted_gap_le(l):
     )
     l.specialize(bounded, cell)
     l.auto(by=[weighted_sum_succ(xs, h, cell) for h in (lo, hi, lg, hg)])
+    l.auto()
 
 
 @Theorem(

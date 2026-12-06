@@ -494,6 +494,7 @@ def _weighted_sum_gap(l):
             offset_samples.defn(f, ts, -tolerance),
         ]
     )
+    l.auto()
 
 
 @Theorem(

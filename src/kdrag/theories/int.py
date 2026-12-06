@@ -74,6 +74,9 @@ def induct_nat_ax(l):
     x = l.fix()
     l.intro()
     l.induct(x, using=induct_nat)
+    l.auto()
+    l.auto()
+    l.auto()
 
 
 def induct_nat_strong(x, P):

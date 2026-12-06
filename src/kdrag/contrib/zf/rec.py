@@ -300,6 +300,7 @@ def nat_rec_unique_value(l):
         by=[nat_rec_step_ne(X, a, F, k, x0, c), elem_sub],
     )
     l.auto(by=[not_elem_nat_rec_of_sub_sing(X, a, F, p1)])
+    l.auto()
 
 
 @Theorem(

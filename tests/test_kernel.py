@@ -244,6 +244,7 @@ def test_Lemma():
 
     p, q, r = smt.Bools("p q r")
     l = kd.tactics.Lemma(smt.Implies(p, p))
+    l.auto()
     l.qed()
 
     l = kd.tactics.Lemma(kd.QForAll([p, q], p, q, p))
@@ -284,6 +285,7 @@ def test_Lemma():
     l = kd.Lemma(smt.Implies(p, smt.Or(q, q, q, p)))
     l.intro()
     l.right()
+    l.auto()
     l.qed()
 
     x = smt.Int("x")

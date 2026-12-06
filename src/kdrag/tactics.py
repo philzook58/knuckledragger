@@ -1866,6 +1866,14 @@ class ProofState:
         >>> kd.Lemma(x > 0).apply(mylemma)
         [] ?|= x > 1
 
+        A hypothesis that is exactly the goal closes it.
+
+        >>> l = kd.Lemma(smt.Implies(x == y, x == y))
+        >>> _ = l.intro()
+        >>> _ = l.apply(0)
+        >>> l.is_done()
+        True
+
         >>> p,q = smt.Bools("p q")
         >>> l = kd.Lemma(smt.Implies(smt.Not(p), q))
         >>> l.intro()
@@ -1908,6 +1916,9 @@ class ProofState:
                 pf1 = kd.kernel.specialize([subst[v] for v in rule.vs], ctx[pf])
                 self.add_lemma(pf1)
             self.replace_goal(goalctx._replace(ctx=ctx, goal=newgoal))
+            if smt.is_true(newgoal):
+                # The rule had no premises, so it closes the goal.
+                self.auto()
             return self.top_goal()
 
     def induct(
@@ -2248,6 +2259,12 @@ class ProofState:
         return the actual final `Proof` of the lemma that was defined at the beginning.
         """
         scope = self._scopes[-1]
+        open_goals = [g for g in scope.goals if isinstance(g, Goal)]
+        if open_goals:
+            shown = "\n\n".join(repr(g) for g in reversed(open_goals))
+            raise ValueError(
+                f"qed: {len(open_goals)} goal(s) still open, current first:\n\n{shown}"
+            )
         for lam_cb in reversed(scope.goals):
             if isinstance(lam_cb, LemmaCallback):
                 try:

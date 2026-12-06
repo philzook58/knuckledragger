@@ -217,6 +217,7 @@ def eval_bernstein(l):
             _eval_polynomial_mix(p, q, u, x),
         ]
     )
+    l.auto()
 
 
 def _square(x):
@@ -301,6 +302,7 @@ def bernstein_blend_error_le(l):
             _error_budget_succ(c, scale, mean, t, j, k),
         ]
     )
+    l.auto()
 
 
 f = real.f

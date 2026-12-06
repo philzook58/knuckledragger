@@ -52,11 +52,13 @@ def _budget(eps):
 @Theorem(ForAll(n, n >= 0, rseq.geom(half)[n] > 0))
 def _half_power_pos(l):
     n = l.fix()
+    l.intro()  # n >= 0, so induct's side condition is a hypothesis
     l.induct(n, using=int_.induct_nat)
     l.auto(by=[rseq.geom.defn(half), real.pownat_zero(half)])
     k = l.fix()
     l.intros()
     l.auto(by=[rseq.geom.defn(half), real.pownat_succ(half, k)])
+    l.auto()
 
 
 @Theorem(ForAll([eps, n], eps > 0, n >= 0, _budget(eps)[n] > 0))

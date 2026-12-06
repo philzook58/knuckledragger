@@ -59,6 +59,7 @@ def int_recursion(sort: SortRef) -> Proof:
             by=[prefix.defn(step, x, j, partial)],
         )
         l.auto()
+        l.auto()
 
     @Theorem(
         ForAll(
@@ -85,6 +86,7 @@ def int_recursion(sort: SortRef) -> Proof:
         l.intros()
         l.specialize(first_step, j)
         l.specialize(second_step, j)
+        l.auto()
         l.auto()
 
     (selected,), selected_valid = kd.kernel.choose(exists_prefix)

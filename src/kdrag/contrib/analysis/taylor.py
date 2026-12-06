@@ -78,6 +78,7 @@ def factorial_pos(l):
     j = l.fix()
     l.intros()
     l.auto(by=[factorial_succ(j)])
+    l.auto()
 
 
 @Theorem(ForAll(n, n > 0, real.pownat(0, n) == 0))
@@ -105,6 +106,7 @@ def _power_series_partial_sum_at_zero(l):
     j = l.fix()
     l.intros()
     l.auto(by=[rseq.cumsum_succ(terms, j + 1), pownat_zero_base(j + 1)])
+    l.auto()
 
 
 @Theorem(ForAll(a, power_series_sum(a)[0] == a[0]))
@@ -163,6 +165,7 @@ def factorial_mul_iterated_coefficients(l):
     l.specialize(step, j, nonnegative)
     l.specialize(earlier, index + 1)
     l.auto(by=[factorial_succ(index), deriv_coefficients.defn(C[j])])
+    l.auto()
 
 
 taylor_coefficients = define(
@@ -491,6 +494,7 @@ def has_deriv_at_moving_taylor_polynomial(l):
             summed,
         )
         l.assumption()
+    l.auto()
 
 
 @Theorem(ForAll([D, c, n], n >= 0, taylor_polynomial(D, c, n, c) == D[0][c]))
@@ -508,6 +512,7 @@ def taylor_polynomial_at_center(l):
             factorial_pos(k + 1),
         ]
     )
+    l.auto()
 
 
 @Theorem(ForAll([x, n], x != 0, n >= 0, taylor_weight(n, x) != 0))
@@ -519,6 +524,7 @@ def _taylor_weight_ne_zero(l):
     k = l.fix()
     l.intros()
     l.auto(by=[real.pownat_succ(x, k), factorial_pos(k), factorial_pos(k + 1)])
+    l.auto()
 
 
 lo, hi = Reals("lo hi")

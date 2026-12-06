@@ -320,6 +320,7 @@ def has_deriv_at_pownat_succ(l):
                 real.pownat_succ(p, k),
             ]
         )
+    l.auto()
 
 
 @Theorem(
@@ -439,6 +440,7 @@ def has_deriv_at_power_series_partial_sum(l):
                 ),
             ]
         )
+    l.auto()
 
 
 def _delay_one(F):

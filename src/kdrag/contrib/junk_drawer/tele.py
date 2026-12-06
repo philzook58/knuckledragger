@@ -327,6 +327,7 @@ class ProgramState(kd.tactics.ProofState):
     >>> n = kd.kernel.FreshVar("n", smt.IntSort())
     >>> m = smt.Int("m")
     >>> l = Program("test_inc1", [(n,Nat)], Pos, n + 1)
+    >>> _ = l.auto()
     >>> l.define()
     test_inc1
     """

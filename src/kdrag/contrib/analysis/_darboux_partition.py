@@ -76,6 +76,7 @@ def _weighted_sum_eq_zero_of_constant_points(l):
     l.specialize(constant, k, keep=True)
     l.specialize(constant, k + 1)
     l.auto(by=[weighted_sum_succ(xs, lower, k)])
+    l.auto()
 
 
 N, M = Ints("N M")
@@ -177,6 +178,7 @@ def _weighted_sum_store_beyond_prefix(l):
             weighted_sum_succ(zs, low, j),
         ]
     )
+    l.auto()
 
 
 @Theorem(
