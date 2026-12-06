@@ -64,6 +64,7 @@ def geom_power_bound(l):
     l.intro()
     rho = real.abs(r)
     gap = 1 - rho
+    l.intro()  # n >= 0, so induct's side condition is a hypothesis
     l.induct(n, using=int_.induct_nat)
     l.auto(by=[real.pownat_zero(r), real.abs.defn(1)])
 
@@ -81,6 +82,7 @@ def geom_power_bound(l):
         by=[real.abs_pos(r)],
     )
     l.auto(by=[real.abs_pos(power)])
+    l.auto()
 
 
 @Theorem(ForAll(r, real.abs(r) < 1, has_lim(geom(r), 0)))
@@ -405,6 +407,7 @@ def geometric_tail_bound(l):
     l.intro()
     l.intro()
     decay = l.intro()
+    l.intro()  # n >= 0, so induct's side condition is a hypothesis
     l.induct(n, using=int_.induct_nat)
     l.auto(by=[real.abs.defn(0)])
     n = l.fix()
@@ -420,6 +423,7 @@ def geometric_tail_bound(l):
         real.abs(next_error) <= real.abs(error) + real.abs(a[index]),
         by=[real.abs_add(error, a[index])],
     )
+    l.auto()
     l.auto()
 
 

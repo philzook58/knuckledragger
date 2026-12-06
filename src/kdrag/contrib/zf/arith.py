@@ -49,6 +49,7 @@ def zero_add(l):
     # 0 + k⁺ = (0 + k)⁺ = k⁺
     k = l.fix()
     l.auto(by=[add_succ(zero, k), omega_zero])
+    l.auto()
 
 
 @Theorem(
@@ -62,6 +63,7 @@ def succ_add(l):
     # m⁺ + k⁺ = (m⁺ + k)⁺ = (m + k)⁺⁺ = (m + k⁺)⁺
     k = l.fix()
     l.auto(by=[add_succ(succ(m), k), add_succ(m, k), omega_succ])
+    l.auto()
 
 
 @Theorem(ForAll([m, n], elem(m, omega), elem(n, omega), add(m, n) == add(n, m)))
@@ -73,6 +75,7 @@ def add_comm(l):
     # m + k⁺ = (m + k)⁺ = (k + m)⁺ = k⁺ + m
     k = l.fix()
     l.auto(by=[add_succ(m, k), succ_add(k, m)])
+    l.auto()
 
 
 @Theorem(
@@ -99,6 +102,7 @@ def add_assoc(l):
             add_elem_omega,
         ]
     )
+    l.auto()
 
 
 # Multiplication
@@ -153,6 +157,7 @@ def mul_add(l):
             mul_elem_omega,
         ]
     )
+    l.auto()
 
 
 @Theorem(ForAll(n, elem(n, omega), mul(zero, n) == zero))
@@ -164,6 +169,7 @@ def zero_mul(l):
     # 0·k⁺ = 0·k + 0 = 0 + 0 = 0
     k = l.fix()
     l.auto(by=[mul_succ(zero, k), add_zero, omega_zero])
+    l.auto()
 
 
 @Theorem(
@@ -189,6 +195,7 @@ def succ_mul(l):
             omega_succ,
         ]
     )
+    l.auto()
 
 
 @Theorem(ForAll([m, n], elem(m, omega), elem(n, omega), mul(m, n) == mul(n, m)))
@@ -200,6 +207,7 @@ def mul_comm(l):
     # m·k⁺ = m·k + m = k·m + m = k⁺·m
     k = l.fix()
     l.auto(by=[mul_succ(m, k), succ_mul(k, m)])
+    l.auto()
 
 
 @Theorem(
@@ -226,3 +234,4 @@ def mul_assoc(l):
             mul_elem_omega,
         ]
     )
+    l.auto()

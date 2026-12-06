@@ -77,6 +77,7 @@ def pownat_nonneg(l):
     k = l.fix()
     l.intros()
     l.auto(by=[real.pownat_succ(x, k)])
+    l.auto()
 
 
 @Theorem(
@@ -108,6 +109,7 @@ def abs_pownat_eq_scaled(l):
             real.abs_mul(y, real.pownat(y, k)),
         ]
     )
+    l.auto()
 
 
 @Theorem(
@@ -219,6 +221,7 @@ def abs_pownat_le(l):
             real.abs_pos(yp),
         ]
     )
+    l.auto()
 
 
 @Theorem(
@@ -278,6 +281,7 @@ def pownat_one(l):
     k = l.fix()
     l.intros()
     l.auto(by=[real.pownat_succ(1, k)])
+    l.auto()
 
 
 @Theorem(
@@ -297,6 +301,7 @@ def pownat_mul(l):
     l.auto(
         by=[real.pownat_succ(x * y, k), real.pownat_succ(x, k), real.pownat_succ(y, k)]
     )
+    l.auto()
 
 
 @Theorem(
@@ -339,6 +344,7 @@ def _power_series_tail_scale(l):
             pownat_mul(c, x / c, j),
         ]
     )
+    l.auto()
 
 
 @Theorem(

@@ -198,6 +198,8 @@ def prod_union_left(l):
     l.auto()
     l.auto()
     l.auto()
+    # The prod(B, X) branch.
+    l.auto(by=[zf.elem_prod, zf.elem_union])
 
 
 @Theorem(

@@ -601,6 +601,6 @@ def theorem(tree: lark.Tree, env: Env) -> kd.kernel.Proof:
         case Tree("theorem", [_name, body]):
             body = expr(body, env)
             assert isinstance(body, smt.BoolRef)
-            return kd.Lemma(body).qed()
+            return kd.prove(body)
         case _:
             raise ValueError("Unexpected lark.Tree in theorem", tree)

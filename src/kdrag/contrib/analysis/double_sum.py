@@ -87,11 +87,13 @@ def _column(k):
 @Theorem(ForAll(k, k >= 0, And(_row(k) >= 0, _column(k) >= 0)))
 def _unpair_nonneg(l):
     k = l.fix()
+    l.intro()  # n >= 0, so induct's side condition is a hypothesis
     l.induct(k, using=int_.induct_nat)
     l.auto(by=[int_.natpair_to_tuple.defn(0)])
     j = l.fix()
     l.intros()
     l.auto(by=[int_.natpair_to_tuple.defn(j + 1)])
+    l.auto()
 
 
 @Theorem(
@@ -202,6 +204,7 @@ def _flat_prefix_le_masked_rectangle(l):
     A, n, k = l.fixes()
     l.intro()
     terms = diagonal_enum(A)
+    l.intro()  # n >= 0, so induct's side condition is a hypothesis
     l.induct(k, using=int_.induct_nat)
     l.intro()
     empty = _masked_sums(A, n, 0)
@@ -230,6 +233,7 @@ def _flat_prefix_le_masked_rectangle(l):
     l.intros()
     l.have(finsum(terms, k) <= finsum(_masked_sums(A, n, k), n), by=[])
     l.auto(by=[_masked_sums_step(A, k, n), rseq.finsum_succ(terms, k)])
+    l.auto()
 
 
 @Theorem(

@@ -211,6 +211,7 @@ def has_int_mul(l):
         l.have(i * (n + 1) == i * n + i, by=[])
         l.auto()
         l.auto()
+    l.auto()
 
 
 @Theorem(ForAll(i, i >= 0, ForAll(j, j >= 0, i < j, elem(from_int(i), from_int(j)))))

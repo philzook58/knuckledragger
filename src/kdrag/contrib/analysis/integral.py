@@ -94,12 +94,16 @@ has_integral = define(
 )
 def le_of_monotone_steps(l):
     xs, n = l.fixes()
+    # Vacuous for n < 0.
+    l.cases(n < 0, n >= 0)
+    l.auto()
     # Extend the bounds one point at a time.
     l.induct(n, using=int_.induct_nat)
     l.auto()
     n = l.fix()
     l.intros()
     l.have(xs[n] <= xs[n + 1], by=[])
+    l.auto()
     l.auto()
 
 

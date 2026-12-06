@@ -157,6 +157,7 @@ def id_unique2(l):
     l.intro()
     l.eq(x * e)
     l.eq(x, by=[id_right(x)])
+    l.auto()
 
 
 c = Calc([x, y], y, assume=[y * x == e])

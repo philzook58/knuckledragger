@@ -68,6 +68,7 @@ def _no_square_twice_square(l):
     decreases = l.have(half_n < n, by=[])
     l.specialize(l.specialize(smaller, half_n, nonnegative, decreases), half_p)
     l.auto()
+    l.auto()
 
 
 root_two = real.sqrt(RealVal(2))

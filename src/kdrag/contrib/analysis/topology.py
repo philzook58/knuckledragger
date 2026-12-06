@@ -126,6 +126,7 @@ def _exists_mem_near_of_not_interior_compl(l):
     l.split()
     l.auto()
     l.auto(by=[real.ball.defn(x, eps), real.abs.defn])
+    l.auto()
 
 
 @Theorem(
