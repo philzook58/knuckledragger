@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Require `z3-solver >= 5.5.0`. Z3 5.5 replaces the sequence solver with `theory_nseq`; `examples/sbv/tree.py` now instantiates `reverse.defn` by hand, and `theories.real.rset.exists_is_glb_of_bdd_below` builds `-A` once (#138).
 - `ProofState.rw` beta normalizes the rewritten formula, as `unfold` does (`beta=False` to opt out), so rules like `x ∈ sep(A, P) == (x ∈ A ∧ P[x])` leave no `(λy. ...)[x]`. Drop `l.beta()`/`l.simp()` calls that only did this; they now raise as no-ops.
 - `ProofState.obtain` now returns `(witness, fact)` or `(witnesses, fact)` for multiple binders. Use `witness, _ = l.obtain(h)` when the witness alone is needed.
 
