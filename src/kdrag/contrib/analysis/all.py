@@ -46,4 +46,5 @@ from .sine import *
 from .subsequence import *
 from .taylor import *
 from .topology import *
+from .trig import *
 from .weierstrass import *
