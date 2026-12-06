@@ -25,11 +25,11 @@ from kdrag.smt import (
     Reals,
     Store,
 )
-from kdrag.theories.real import R, RFun, RSeq, abs, min
-from kdrag.theories.real.rseq import (
+from kdrag.contrib.junk_drawer.real import R, RFun, RSeq, abs, min
+from kdrag.contrib.junk_drawer.real.rseq import (
     finsum,
 )
-from kdrag.theories.real.rset import (
+from kdrag.contrib.junk_drawer.real.rset import (
     bdd_above,
     exists_is_lub_of_bdd_above,
     is_lub,

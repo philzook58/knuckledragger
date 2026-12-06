@@ -1,6 +1,6 @@
 import kdrag as kd
 from kdrag import QForAll, Struct, define, define_const, prove
-import kdrag.theories.real as R
+import kdrag.contrib.junk_drawer.real as R
 from kdrag.smt import (
     And,
     Consts,

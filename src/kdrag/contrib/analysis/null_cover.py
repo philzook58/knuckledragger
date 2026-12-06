@@ -2,8 +2,8 @@
 
 from kdrag import Theorem, define
 from kdrag.smt import And, Consts, Exists, ForAll, If, Ints, BoolVal, Lambda, Reals
-import kdrag.theories.real as real
-from kdrag.theories.real import rseq
+import kdrag.contrib.junk_drawer.real as real
+from kdrag.contrib.junk_drawer.real import rseq
 
 from ._choice import exists_seq_of_forall_exists
 from .compact import exists_subseq_of_is_compact, is_compact

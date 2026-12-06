@@ -14,9 +14,9 @@ from kdrag.smt import (
     RealVal,
 )
 import kdrag.theories.int as int_
-import kdrag.theories.real as real
-from kdrag.theories.real import rseq
-from kdrag.theories.real.rseq import finsum
+import kdrag.contrib.junk_drawer.real as real
+from kdrag.contrib.junk_drawer.real import rseq
+from kdrag.contrib.junk_drawer.real.rseq import finsum
 from .finsum import finsum_add_at, finsum_le_finsum
 
 Matrix = ArraySort(IntSort(), real.RSeq)

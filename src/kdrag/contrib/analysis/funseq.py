@@ -14,8 +14,8 @@ from kdrag.smt import (
     Lambda,
     Reals,
 )
-import kdrag.theories.real as real
-from kdrag.theories.real import rseq
+import kdrag.contrib.junk_drawer.real as real
+from kdrag.contrib.junk_drawer.real import rseq
 
 from .cauchy import is_cauchy_iff_exists_has_lim
 from .cont import cont_on, cont_within_at

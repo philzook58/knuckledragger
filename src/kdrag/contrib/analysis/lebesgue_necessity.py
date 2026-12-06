@@ -15,8 +15,8 @@ from kdrag.smt import (
     ToReal,
 )
 import kdrag.theories.int as int_
-import kdrag.theories.real as real
-from kdrag.theories.real import rseq
+import kdrag.contrib.junk_drawer.real as real
+from kdrag.contrib.junk_drawer.real import rseq
 
 from .darboux_integral import (
     _partition_gap,

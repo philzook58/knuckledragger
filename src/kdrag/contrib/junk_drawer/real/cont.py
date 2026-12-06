@@ -15,7 +15,7 @@ from kdrag.smt import (
     Reals,
     Store,
 )
-from kdrag.theories.real import (
+from kdrag.contrib.junk_drawer.real import (
     RFun,
     abs,
     cont_at,

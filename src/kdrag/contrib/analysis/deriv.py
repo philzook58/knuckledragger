@@ -23,7 +23,7 @@ from kdrag.smt import (
     Store,
 )
 
-from kdrag.theories.real import (
+from kdrag.contrib.junk_drawer.real import (
     RFun,
     abs,
     abs_mul,
@@ -41,7 +41,7 @@ from kdrag.contrib.analysis.cont import (
     has_lim_at_id,
     has_lim_at_unique,
 )
-from kdrag.theories.real.cont import (
+from kdrag.contrib.junk_drawer.real.cont import (
     cont_at_update_of_has_lim_at,
     has_lim_at_of_cont_at,
     has_lim_at_add,

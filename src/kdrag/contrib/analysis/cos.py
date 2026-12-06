@@ -13,8 +13,8 @@ from kdrag.contrib.analysis.series import (
 )
 from kdrag.smt import Exists, ForAll, Int, IntVal, Lambda, Real, RealVal, ToInt, ToReal
 from kdrag.theories.int import fact, fact_ge_1
-import kdrag.theories.real as real
-from kdrag.theories.real.rseq import cumsum, cumsum_succ, has_sum
+import kdrag.contrib.junk_drawer.real as real
+from kdrag.contrib.junk_drawer.real.rseq import cumsum, cumsum_succ, has_sum
 
 x, S = Real("x"), Real("S")
 n = Int("n")

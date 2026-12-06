@@ -4,8 +4,8 @@ import kdrag as kd
 import kdrag.smt as smt
 from kdrag import FreshVar, Theorem
 from kdrag.smt import ArraySort, BoolSort, Const, Exists, ForAll, Lambda, Reals
-from kdrag.theories.real import R, RFun
-from kdrag.theories.real.rseq import a, n
+from kdrag.contrib.junk_drawer.real import R, RFun
+from kdrag.contrib.junk_drawer.real.rseq import a, n
 
 D = Const("D", RFun)
 x, y = Reals("x y")

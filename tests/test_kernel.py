@@ -4,9 +4,9 @@ import kdrag.smt as smt
 import kdrag as kd
 import kdrag.theories.nat
 import kdrag.theories.int
-import kdrag.theories.real as R
+import kdrag.contrib.junk_drawer.real as R
 import kdrag.theories.bitvec as bitvec
-import kdrag.theories.real.complex as complex
+import kdrag.contrib.junk_drawer.real.complex as complex
 import kdrag.theories.algebra.group as group
 import kdrag.theories as datatypes
 import kdrag.theories.logic.axioms as axioms
@@ -14,7 +14,7 @@ import re
 import gc
 
 if smt.solver != smt.VAMPIRESOLVER:
-    import kdrag.theories.real.interval
+    import kdrag.contrib.junk_drawer.real.interval
 
 import kdrag.theories.seq as seq
 

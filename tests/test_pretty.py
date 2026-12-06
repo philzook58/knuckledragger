@@ -72,7 +72,7 @@ def test_fresh_names_follow_numeric_order():
 
 def test_registered_notation():
     from kdrag.theories import nat
-    from kdrag.theories.real import rseq
+    from kdrag.contrib.junk_drawer.real import rseq
 
     x, y = smt.Consts("x y", nat.Nat)
     assert pretty_expr(nat.add(x, y)) == "x + y"

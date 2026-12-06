@@ -2,7 +2,7 @@
 
 from kdrag import Theorem
 from kdrag.smt import ForAll, Lambda, Real
-import kdrag.theories.real as real
+import kdrag.contrib.junk_drawer.real as real
 
 from .sine import *  # noqa: F403
 

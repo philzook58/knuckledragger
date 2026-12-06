@@ -3,8 +3,8 @@
 from kdrag import Theorem
 from kdrag.smt import And, ForAll, If, IntVal, RealVal, Reals
 import kdrag.theories.int as int_
-import kdrag.theories.real as real
-from kdrag.theories.real.rseq import (
+import kdrag.contrib.junk_drawer.real as real
+from kdrag.contrib.junk_drawer.real.rseq import (
     a,
     b,
     n,

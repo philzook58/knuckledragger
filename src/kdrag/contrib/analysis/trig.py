@@ -3,7 +3,7 @@
 from kdrag import Theorem, define
 from kdrag.smt import Exists, ForAll, If, Int, Lambda, Real, RealVal, ToInt, ToReal
 from kdrag.theories.int import fact, fact_ge_1, induct_nat
-from kdrag.theories.real import rseq
+from kdrag.contrib.junk_drawer.real import rseq
 
 from . import real
 from .deriv import cont_at_of_has_deriv_at, has_deriv_at

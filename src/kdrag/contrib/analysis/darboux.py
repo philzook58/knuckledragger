@@ -2,7 +2,7 @@
 
 from kdrag import Theorem
 from kdrag.smt import And, Consts, Exists, ForAll, Lambda, Or, Reals
-import kdrag.theories.real as real
+import kdrag.contrib.junk_drawer.real as real
 
 from .compact import extreme_value_theorem, is_compact, is_compact_icc
 from .cont import cont_on, cont_within_at_of_cont_at

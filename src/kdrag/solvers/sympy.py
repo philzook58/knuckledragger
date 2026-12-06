@@ -1,4 +1,4 @@
-# import kdrag.theories.real as real
+# import kdrag.contrib.junk_drawer.real as real
 import kdrag.reflect
 import kdrag.smt as smt
 

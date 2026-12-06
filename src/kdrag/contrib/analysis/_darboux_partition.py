@@ -3,8 +3,8 @@
 from kdrag import Theorem, define
 from kdrag.smt import And, Consts, ForAll, If, Ints, Lambda, RealVal, Reals, Store
 import kdrag.theories.int as int_
-import kdrag.theories.real as real
-from kdrag.theories.real import rseq
+import kdrag.contrib.junk_drawer.real as real
+from kdrag.contrib.junk_drawer.real import rseq
 
 from .integral import le_of_monotone_steps
 

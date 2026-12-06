@@ -18,5 +18,5 @@ Load the reviewed sequence and continuity foundations before exploratory proofs
 so their proof imports do not depend on the first exploratory module requested.
 """
 
-from kdrag.theories.real import rseq as _reviewed_rseq  # noqa: F401
-from kdrag.theories.real import cont as _reviewed_cont  # noqa: F401
+from kdrag.contrib.junk_drawer.real import rseq as _reviewed_rseq  # noqa: F401
+from kdrag.contrib.junk_drawer.real import cont as _reviewed_cont  # noqa: F401

@@ -13,7 +13,7 @@ from kdrag.solvers import (
 )
 import kdrag.solvers as solvers
 import kdrag.smt as smt
-import kdrag.theories.real as real
+import kdrag.contrib.junk_drawer.real as real
 import shutil
 from kdrag.solvers.egglog import EgglogSolver
 import kdrag.solvers.gappa as gappa

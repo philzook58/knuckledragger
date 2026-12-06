@@ -1,7 +1,7 @@
 import kdrag.smt as smt
 import subprocess
 import kdrag.solvers as solvers
-# import kdrag.theories.real as real
+# import kdrag.contrib.junk_drawer.real as real
 
 
 """

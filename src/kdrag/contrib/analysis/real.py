@@ -4,7 +4,7 @@ Re-export the existing definitions so analysis proofs and older clients use
 the same SMT symbols.
 """
 
-from kdrag.theories.real import (
+from kdrag.contrib.junk_drawer.real import (
     R as R,
     RFun as RFun,
     RSeq as RSeq,
