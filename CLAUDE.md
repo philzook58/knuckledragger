@@ -283,6 +283,8 @@ def sum_append(pf):
 - In `contrib.zf`, put the proof of a `have` with no `by=` in a `with l:` block, and each branch after `l.cases(p, q)` in `with l.case(p):`. A `have` closed by a lone `auto` becomes `have(X, by=...)`.
 - Keep a quantified induction hypothesis out of long case analyses: prove the cases as a separate lemma, then `l.specialize` the hypothesis at the end (see `countable.bit_eq_code`).
 
+- In `contrib.hyperreal`, z3 stalls on equivalences between formulas with nested quantifiers. The transfer tactic therefore does ∃/∀ steps explicitly (`obtain`, `exists`, `specialize`), chains equalities with `kernel.trans`, combines `A → B` and `B → A` with `kernel.modus` on a propositional lemma, and beta-reduces a proof `A` via `prove(Implies(A, beta(A)))` rather than `prove(beta(A), by=[A])`. Give a choice spec's ∃ binder the same name as the formula's, or the premise only matches up to alpha. `tests/test_hyperreal_contrib.py` varies seed and import order.
+- Keep star predicates (`hlt`, `heq`) folded until `transfer` unfolds them; inline `U[λn. …]` atoms give z3 no trigger. When transferring a statement that needs a standard fact from the proof context (`t * b == r`), make it a premise of the transferred sentence.
 
 ## Proof instability reports
 

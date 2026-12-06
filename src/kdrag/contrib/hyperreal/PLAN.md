@@ -1,10 +1,12 @@
 # contrib.hyperreal: plan
 
 Goal: hyperreals in knuckledragger that follow one textbook closely, stay
-short, and keep real arithmetic visible to z3. Status: planning. A working
-spike is in `scratch/star_spike.py` (git-excluded). It asserts U with a
-spike-only `kd.axiom`. [README.md](README.md) maps Goldblatt section by
-section to the planned kdrag names, Isabelle and Mathlib.
+short, and keep real arithmetic visible to z3. [README.md](README.md) maps
+Goldblatt section by section to the code, Isabelle and Mathlib.
+
+Status: M0–M3 are done, and M4 has Theorems 6.1.1, 7.1.1, 7.3 and 8.1.1.
+The design below was chosen: the ultrapower over ℤ, the setoid `heq` (Q1),
+and transfer as a tactic (T1).
 
 ## Sources
 

@@ -37,8 +37,10 @@ from kdrag.smt import (
     Or,
 )
 from kdrag.theories.real.rseq import eventually
+from kdrag.theories.set import IntSet
 
-IdxSet = ArraySort(IntSort(), BoolSort())
+# Index sets ℤ → Bool, with `&`, `|`, `~` and `<=` as ∩, ∪, complement and ⊆.
+IdxSet = IntSet
 n = Int("n")
 P, Q = Consts("P Q", IdxSet)
 b = smt.Bool("b")
@@ -48,8 +50,8 @@ is_free_ultrafilter = define(
     "is_free_ultrafilter",
     [F],
     And(
-        ForAll([P, Q], F[Lambda(n, And(P[n], Q[n]))] == And(F[P], F[Q])),
-        ForAll(P, F[Lambda(n, Not(P[n]))] == Not(F[P])),
+        ForAll([P, Q], F[P & Q] == And(F[P], F[Q])),
+        ForAll(P, F[~P] == Not(F[P])),
         ForAll(P, eventually(P), F[P]),
     ),
 )
@@ -65,10 +67,8 @@ is_free_ultrafilter_U = prove(
 )
 _U_facts = [is_free_ultrafilter_U, is_free_ultrafilter.defn]
 
-U_and = prove(
-    ForAll([P, Q], U[Lambda(n, And(P[n], Q[n]))] == And(U[P], U[Q])), by=_U_facts
-)
-U_not = prove(ForAll(P, U[Lambda(n, Not(P[n]))] == Not(U[P])), by=_U_facts)
+U_and = prove(ForAll([P, Q], U[P & Q] == And(U[P], U[Q])), by=_U_facts)
+U_not = prove(ForAll(P, U[~P] == Not(U[P])), by=_U_facts)
 U_of_eventually = prove(ForAll(P, eventually(P), U[P]), by=_U_facts)
 
 
@@ -82,49 +82,48 @@ def U_const(l):
     l.auto(by=[U_not(true)])
 
 
-@Theorem(ForAll([P, Q], U[P], ForAll(n, P[n], Q[n]), U[Q]))
+@Theorem(ForAll([P, Q], U[P], P <= Q, U[Q]))
 def U_mono(l):
     """Goldblatt's superset axiom (§2.3)."""
     P, Q = l.fixes()
     l.intros()
     # P ∩ Q = P, so U[P] = U[P ∩ Q] = U[P] ∧ U[Q].
-    l.have(Lambda(n, And(P[n], Q[n])) == P, by=[])
+    l.have((P & Q) == P, by=[])
     l.auto(by=[U_and(P, Q)])
 
 
-@Theorem(ForAll([P, Q], U[Lambda(n, Or(P[n], Q[n]))] == Or(U[P], U[Q])))
+@Theorem(ForAll([P, Q], U[P | Q] == Or(U[P], U[Q])))
 def U_or(l):
     """Fact 2.5(3) for unions, by De Morgan."""
     P, Q = l.fixes()
-    nP, nQ = Lambda(n, Not(P[n])), Lambda(n, Not(Q[n]))
-    nPQ = Lambda(n, And(nP[n], nQ[n]))
-    l.auto(by=[U_and(nP, nQ), U_not(P), U_not(Q), U_not(nPQ)])
+    l.have((P | Q) == ~(~P & ~Q), by=[])
+    l.auto(by=[U_and(~P, ~Q), U_not(~P & ~Q), U_not(P), U_not(Q)])
 
 
-@Theorem(ForAll([P, Q], U[Lambda(n, Implies(P[n], Q[n]))] == Implies(U[P], U[Q])))
+@Theorem(ForAll([P, Q], U[~P | Q] == Implies(U[P], U[Q])))
 def U_imp(l):
     P, Q = l.fixes()
-    l.auto(by=[U_or(Lambda(n, Not(P[n])), Q), U_not(P)])
+    l.auto(by=[U_or(~P, Q), U_not(P)])
 
 
 @Theorem(ForAll([P, Q], U[Lambda(n, P[n] == Q[n])] == (U[P] == U[Q])))
 def U_iff(l):
+    """Agreement sets: no set operator for ↔, so this one stays pointwise."""
     P, Q = l.fixes()
-    PQ = Lambda(n, Implies(P[n], Q[n]))
-    QP = Lambda(n, Implies(Q[n], P[n]))
-    l.auto(by=[U_and(PQ, QP), U_imp(P, Q), U_imp(Q, P)])
+    l.have(Lambda(n, P[n] == Q[n]) == ((~P | Q) & (~Q | P)), by=[])
+    l.auto(by=[U_and(~P | Q, ~Q | P), U_imp(P, Q), U_imp(Q, P)])
 
 
 @functools.cache
-def choice_seq(T: smt.SortRef):
+def choice_seq(T: smt.SortRef, name: str = "x"):
     """
     Pointwise choice for sequences of T, the step behind ∃ in Łoś's theorem.
 
     Returns `(pick, spec)`. For `Pn : ℤ → T → Bool`, `pick(Pn)` is a sequence
     with `spec : ∀Pn n. (∃x. Pn[n, x]) → Pn[n, pick(Pn)[n]]`, written with
-    `pick` unfolded.
+    `pick` unfolded. The ∃ binder is named `name`.
     """
-    x = Const("x", T)
+    x = Const(name, T)
     _Pn = kd.FreshVar("Pn", ArraySort(IntSort(), T, BoolSort()))
     _n = kd.FreshVar("n", IntSort())
     (_pick,), _spec = kd.kernel.obtain(Exists(x, _Pn[_n, x]))
