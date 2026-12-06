@@ -35,8 +35,8 @@ def test_choice_seq_picks_witness():
     X = pick(Pn)
     # Wherever a witness exists the chosen sequence is one, so it is a witness
     # almost everywhere.
-    exists_x = smt.Lambda([n], smt.Exists([x], x > smt.ToReal(n)))
-    picked = smt.Lambda([n], X[n] > smt.ToReal(n))
+    exists_x = smt.Lambda(n, smt.Exists(x, x > smt.ToReal(n)))
+    picked = smt.Lambda(n, X[n] > smt.ToReal(n))
     kd.prove(
         smt.Implies(U[exists_x], U[picked]),
         by=[spec, U_mono(exists_x, picked)],

@@ -48,14 +48,14 @@ is_free_ultrafilter = define(
     "is_free_ultrafilter",
     [F],
     And(
-        ForAll([P, Q], F[Lambda([n], And(P[n], Q[n]))] == And(F[P], F[Q])),
-        ForAll([P], F[Lambda([n], Not(P[n]))] == Not(F[P])),
-        ForAll([P], eventually(P), F[P]),
+        ForAll([P, Q], F[Lambda(n, And(P[n], Q[n]))] == And(F[P], F[Q])),
+        ForAll(P, F[Lambda(n, Not(P[n]))] == Not(F[P])),
+        ForAll(P, eventually(P), F[P]),
     ),
 )
 
 # The only axiom of contrib.hyperreal: Goldblatt Corollary 2.6.2.
-exists_free_ultrafilter = axiom(Exists([F], is_free_ultrafilter(F)))
+exists_free_ultrafilter = axiom(Exists(F, is_free_ultrafilter(F)))
 
 # U is chosen from the existence statement, so proving the existence later
 # (Zorn's lemma) removes the axiom without changing anything below.
@@ -66,52 +66,52 @@ is_free_ultrafilter_U = prove(
 _U_facts = [is_free_ultrafilter_U, is_free_ultrafilter.defn]
 
 U_and = prove(
-    ForAll([P, Q], U[Lambda([n], And(P[n], Q[n]))] == And(U[P], U[Q])), by=_U_facts
+    ForAll([P, Q], U[Lambda(n, And(P[n], Q[n]))] == And(U[P], U[Q])), by=_U_facts
 )
-U_not = prove(ForAll([P], U[Lambda([n], Not(P[n]))] == Not(U[P])), by=_U_facts)
-U_of_eventually = prove(ForAll([P], eventually(P), U[P]), by=_U_facts)
+U_not = prove(ForAll(P, U[Lambda(n, Not(P[n]))] == Not(U[P])), by=_U_facts)
+U_of_eventually = prove(ForAll(P, eventually(P), U[P]), by=_U_facts)
 
 
-@Theorem(ForAll([b], U[Lambda([n], b)] == b))
+@Theorem(ForAll(b, U[Lambda(n, b)] == b))
 def U_const(l):
     """A statement that does not depend on n is large iff it is true."""
     l.fix()
-    true = Lambda([n], smt.BoolVal(True))
+    true = Lambda(n, smt.BoolVal(True))
     # Everything is eventually true, and U[¬true] = ¬U[true].
     l.have(U[true], by=[U_of_eventually(true), eventually.defn])
     l.auto(by=[U_not(true)])
 
 
-@Theorem(ForAll([P, Q], U[P], ForAll([n], P[n], Q[n]), U[Q]))
+@Theorem(ForAll([P, Q], U[P], ForAll(n, P[n], Q[n]), U[Q]))
 def U_mono(l):
     """Goldblatt's superset axiom (§2.3)."""
     P, Q = l.fixes()
     l.intros()
     # P ∩ Q = P, so U[P] = U[P ∩ Q] = U[P] ∧ U[Q].
-    l.have(Lambda([n], And(P[n], Q[n])) == P, by=[])
+    l.have(Lambda(n, And(P[n], Q[n])) == P, by=[])
     l.auto(by=[U_and(P, Q)])
 
 
-@Theorem(ForAll([P, Q], U[Lambda([n], Or(P[n], Q[n]))] == Or(U[P], U[Q])))
+@Theorem(ForAll([P, Q], U[Lambda(n, Or(P[n], Q[n]))] == Or(U[P], U[Q])))
 def U_or(l):
     """Fact 2.5(3) for unions, by De Morgan."""
     P, Q = l.fixes()
-    nP, nQ = Lambda([n], Not(P[n])), Lambda([n], Not(Q[n]))
-    nPQ = Lambda([n], And(nP[n], nQ[n]))
+    nP, nQ = Lambda(n, Not(P[n])), Lambda(n, Not(Q[n]))
+    nPQ = Lambda(n, And(nP[n], nQ[n]))
     l.auto(by=[U_and(nP, nQ), U_not(P), U_not(Q), U_not(nPQ)])
 
 
-@Theorem(ForAll([P, Q], U[Lambda([n], Implies(P[n], Q[n]))] == Implies(U[P], U[Q])))
+@Theorem(ForAll([P, Q], U[Lambda(n, Implies(P[n], Q[n]))] == Implies(U[P], U[Q])))
 def U_imp(l):
     P, Q = l.fixes()
-    l.auto(by=[U_or(Lambda([n], Not(P[n])), Q), U_not(P)])
+    l.auto(by=[U_or(Lambda(n, Not(P[n])), Q), U_not(P)])
 
 
-@Theorem(ForAll([P, Q], U[Lambda([n], P[n] == Q[n])] == (U[P] == U[Q])))
+@Theorem(ForAll([P, Q], U[Lambda(n, P[n] == Q[n])] == (U[P] == U[Q])))
 def U_iff(l):
     P, Q = l.fixes()
-    PQ = Lambda([n], Implies(P[n], Q[n]))
-    QP = Lambda([n], Implies(Q[n], P[n]))
+    PQ = Lambda(n, Implies(P[n], Q[n]))
+    QP = Lambda(n, Implies(Q[n], P[n]))
     l.auto(by=[U_and(PQ, QP), U_imp(P, Q), U_imp(Q, P)])
 
 
@@ -127,10 +127,10 @@ def choice_seq(T: smt.SortRef):
     x = Const("x", T)
     _Pn = kd.FreshVar("Pn", ArraySort(IntSort(), T, BoolSort()))
     _n = kd.FreshVar("n", IntSort())
-    (_pick,), _spec = kd.kernel.obtain(Exists([x], _Pn[_n, x]))
+    (_pick,), _spec = kd.kernel.obtain(Exists(x, _Pn[_n, x]))
     spec = kd.kernel.generalize([_Pn, _n], _spec)
 
     def pick(Pn: smt.ArrayRef) -> smt.ArrayRef:
-        return Lambda([n], smt.substitute(_pick, (_Pn, Pn), (_n, n)))
+        return Lambda(n, smt.substitute(_pick, (_Pn, Pn), (_n, n)))
 
     return pick, spec
