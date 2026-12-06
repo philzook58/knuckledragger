@@ -5,7 +5,7 @@ The engine behind `cont.cont_lemma` and `deriv.deriv_lemma`, in the style of
 binders are the functions, then `p`, then the values of the function arguments.
 """
 
-from typing import Optional
+from typing import Optional, cast
 
 from kdrag import Proof, kernel, prove
 import kdrag.smt as smt
@@ -26,12 +26,14 @@ def _nat(t: ExprRef) -> Optional[int]:
 
 
 def _nonzero_numeral(t: ExprRef) -> bool:
-    return isinstance(t, (smt.IntNumRef, smt.RatNumRef)) and t.as_fraction() != 0
+    if isinstance(t, smt.IntNumRef):
+        return t.as_long() != 0
+    return isinstance(t, smt.RatNumRef) and t.as_fraction() != 0
 
 
 def _is_unary(L: ExprRef, h: FuncDeclRef) -> bool:
     """Whether `L` is `Lambda(s, h(s))` up to beta."""
-    if not (smt.is_quantifier(L) and L.is_lambda() and L.num_vars() == 1):
+    if not (isinstance(L, smt.QuantifierRef) and L.is_lambda() and L.num_vars() == 1):
         return False
     s = smt.FreshConst(L.var_sort(0))
     body = beta(L[s])
@@ -88,7 +90,9 @@ def lift_lemma(
             """Record an instantiated rule about `t`, returning `t`'s values."""
             prems, concl = _split(inst.thm)
             hyps.extend(
-                beta(q) for q in prems if not (smt.is_app(q) and q.decl() == pred)
+                cast(BoolRef, beta(q))
+                for q in prems
+                if not (smt.is_app(q) and q.decl() == pred)
             )
             lemmas.append(inst)
             return same(concl.arg(0), t, concl.children()[1:-1])
@@ -158,7 +162,10 @@ def lift_lemma(
             if smt.is_app(t) and t.num_args() == 1:
                 u = t.arg(0)
                 for fact in by:
-                    if not (smt.is_quantifier(fact.thm) and fact.thm.num_vars() == 1):
+                    if not (
+                        isinstance(fact.thm, smt.QuantifierRef)
+                        and fact.thm.num_vars() == 1
+                    ):
                         continue
                     inst = fact(smt.substitute(u, (x, p)))
                     prems, concl = _split(inst.thm)
@@ -170,7 +177,7 @@ def lift_lemma(
                         return use(inst, t)
                     # Chain rule through the outer function h.
                     lemmas.append(inst)
-                    hyps.extend(beta(q) for q in prems)
+                    hyps.extend(cast(BoolRef, beta(q)) for q in prems)
                     h, hvals = concl.arg(0), concl.children()[1:-1]
                     return use(rules["comp"](fn(u), h, p, *worker(u), *hvals), t)
                 if u.sort() == x.sort() and not u.eq(x):

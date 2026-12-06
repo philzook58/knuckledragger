@@ -1620,11 +1620,18 @@ class ProofState:
         >>> x,y = smt.Ints("x y")
         >>> Lemma(smt.Exists([x], x == y)).exists(y)
         [] ?|= y == y
+        >>> Lemma(smt.Exists([x], x >= 0)).exists(0)
+        [] ?|= 0 >= 0
         """
         goalctx = self.top_goal()
         ctx, goal = goalctx.ctx, goalctx.goal
         assert isinstance(goal, smt.QuantifierRef) and goal.is_exists()
-        # ts = []
+        # Python literals take the sort of their binder.
+        ts = tuple(
+            t if isinstance(t, smt.ExprRef) or i >= goal.num_vars()
+            else goal.var_sort(i).cast(t)
+            for i, t in enumerate(ts)
+        )
         lemma = kd.kernel.forget(ts, goal)
         self.add_lemma(lemma)
         self.replace_goal(goalctx._replace(ctx=ctx, goal=lemma.thm.arg(0)))

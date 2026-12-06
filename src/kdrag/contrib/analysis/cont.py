@@ -13,7 +13,6 @@ from kdrag.smt import (
     Not,
     ExprRef,
     ForAll,
-    Real,
     RealVal,
     Reals,
     Store,
@@ -140,7 +139,6 @@ def cont_lemma(e: ExprRef, x: ExprRef, by: list[Proof] = []) -> Proof:
     compositions. Facts in `by` such as `ForAll(q, cont_at(Lambda(s, cos(s)), q))`
     handle applications `cos(u)`. Every other atom becomes a premise.
 
-    >>> x = Real("x")
     >>> cont_lemma(x**3 + x - 1, x)
     |= ForAll(p!..., cont_at(Lambda(x, x**3 + x - 1), p!...))
     >>> cont_lemma(2 * g[x * x], x)
