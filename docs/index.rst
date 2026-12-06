@@ -8,8 +8,6 @@ Welcome to knuckledragger's documentation!
    :maxdepth: 2
    :caption: Contents:
 
-   zf
-
 .. autosummary::
    :toctree: _autosummary
    :recursive:
