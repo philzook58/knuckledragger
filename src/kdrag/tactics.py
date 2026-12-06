@@ -2248,13 +2248,25 @@ class ProofState:
         return the actual final `Proof` of the lemma that was defined at the beginning.
         """
         scope = self._scopes[-1]
-        for lam_cb in reversed(scope.goals):
-            if isinstance(lam_cb, LemmaCallback):
-                try:
-                    lam_cb.cb()
-                except Exception as e:
-                    raise ValueError("LemmaCallback failed", lam_cb.annot) from e
-        proof = scope.build_proof(**kwargs)
+        open_goals = [g for g in scope.goals if isinstance(g, Goal)]
+        try:
+            for lam_cb in reversed(scope.goals):
+                if isinstance(lam_cb, LemmaCallback):
+                    try:
+                        lam_cb.cb()
+                    except Exception as e:
+                        raise ValueError("LemmaCallback failed", lam_cb.annot) from e
+            proof = scope.build_proof(**kwargs)
+        except Exception as e:
+            # Goals left open are discharged implicitly when the context implies
+            # them. When that fails, the open goals are the likely cause; the
+            # replay error alone reads like a countermodel to the theorem.
+            if not open_goals:
+                raise
+            shown = "\n\n".join(repr(g) for g in reversed(open_goals))
+            raise ValueError(
+                f"qed: {len(open_goals)} goal(s) still open, current first:\n\n{shown}"
+            ) from e
         kdrag.config.perf_event(
             "ProofState", scope.target_goal, time.perf_counter() - scope.start_time
         )
