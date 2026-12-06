@@ -74,7 +74,6 @@ def exists_uniform_lim_cutoff(l):
     _, _, _, eps = l.fixes()
     l.unfold(has_uniform_lim_on)
     l.unfold(rseq.eventually)
-    l.beta()
     uniform, positive = l.intros()
     l.specialize(uniform, eps, positive)
     l.assumption()
@@ -89,7 +88,6 @@ def has_pointwise_lim_on_of_has_uniform_lim_on(l):
     point = l.fix()
     member = l.intro()
     l.unfold(rseq.has_lim)
-    l.beta()
     eps = l.fix()
     positive = l.intro()
     cutoff, close = l.obtain(
@@ -163,7 +161,6 @@ def has_uniform_lim_on_of_uniform_cauchy_on_of_has_pointwise_lim_on(l):
     cauchy, _ = l.intros()
     l.unfold(has_uniform_lim_on)
     l.unfold(rseq.eventually)
-    l.beta()
     eps = l.fix()
     l.intro()
     half = l.have(eps / 2 > 0, by=[])
@@ -219,7 +216,6 @@ def uniform_cauchy_on_iff_exists_has_uniform_lim_on(l):
             l.have(rseq.is_cauchy(values))
             with l:
                 l.unfold(rseq.is_cauchy)
-                l.beta()
                 eps = l.fix()
                 positive = l.intro()
                 cutoff, close = l.obtain(
@@ -233,7 +229,6 @@ def uniform_cauchy_on_iff_exists_has_uniform_lim_on(l):
                 at_point = l.specialize(close, left, right, late_n, late_m)
                 l.specialize(at_point, point, member)
                 l.assumption()
-            l.beta()
             l.auto(
                 by=[
                     is_cauchy_iff_exists_has_lim(values),

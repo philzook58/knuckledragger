@@ -236,3 +236,23 @@ def test_kbo():
     assert rewrite.kbo([x, y], f(i(x), i(y)), i(f(x, y))) == rewrite.Order.GR
     assert rewrite.kbo([x, y, z], f(f(x, y), z), f(x, f(y, z))) == rewrite.Order.GR
     assert rewrite.kbo([x, y, z], f(x, f(y, z)), f(f(x, y), z)) == rewrite.Order.NGE
+
+
+def test_curry_arrays_lambda_lift_shadowing():
+    x, z = smt.Ints("x z")
+    f = smt.Function("f", smt.IntSort(), smt.IntSort(), smt.IntSort())
+    # The inner Exists shadows x, which beta reduction produces routinely
+    t = kd.rewrite.beta(smt.ForAll([x], smt.Lambda([z], smt.Exists([x], f(x, z) > 0))[x + 1]))
+    r = kd.utils.curry_arrays(t)
+    assert r.eq(t)
+    r, defs = kd.utils.lambda_lift(t)
+    assert r.eq(t) and defs == []
+    # A bound multi-dimensional array is curried along with its uses
+    F = smt.Array("F", smt.IntSort(), smt.IntSort(), smt.IntSort())
+    r = kd.utils.curry_arrays(smt.ForAll([F], F[1, 2] > 0))
+    assert not kd.utils.free_vars(r)
+    # A lifted lambda takes the inner x, not the shadowed outer one
+    y = smt.Int("y")
+    t = smt.ForAll([x], smt.Exists([x], smt.Lambda([z], f(x, z))[y] > x))
+    r, defs = kd.utils.lambda_lift(t)
+    kd.prove(t == r, by=[kd.axiom(d) for d in defs])

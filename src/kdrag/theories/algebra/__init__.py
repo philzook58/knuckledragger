@@ -2,7 +2,7 @@ import kdrag as kd
 import kdrag.smt as smt
 from kdrag.smt import Consts, ForAll
 
-# import kdrag.property as prop
+# import kdrag.contrib.junk_drawer.property as prop
 from typing import Protocol, runtime_checkable
 
 

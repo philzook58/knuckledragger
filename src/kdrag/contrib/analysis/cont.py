@@ -231,7 +231,6 @@ def cont_within_at_sub(l):
     l.specialize(near_f, q, member)
     l.specialize(near_g, q, member)
     df, dg = f[p] - f[q], g[p] - g[q]
-    l.beta()
     l.auto(by=[min.defn(r1, r2), abs.defn(df), abs.defn(dg), abs.defn(df - dg)])
 
 

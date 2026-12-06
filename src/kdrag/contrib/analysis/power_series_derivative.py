@@ -121,7 +121,6 @@ def _abs_differentiated_term(l):
     a, x, n = l.fixes()
     l.intro()
     l.unfold(deriv_coefficients)
-    l.beta()
     count, coeff, power = ToReal(n + 1), a[n + 1], real.pownat(x, n)
     l.auto(
         by=[
@@ -304,7 +303,6 @@ def has_deriv_at_pownat_succ(l):
         l.have(Lambda(y, real.pownat(y, 0 + 1)) == Lambda(y, y))
         l.ext()
         z = l.fix()
-        l.beta()
         l.auto(by=[real.pownat_zero(z), real.pownat_succ(z, 0)])
         l.auto(by=[has_deriv_at_id(p), real.pownat_zero(p)])
     with l:
@@ -315,7 +313,6 @@ def has_deriv_at_pownat_succ(l):
         with l:
             l.ext()
             z = l.fix()
-            l.beta()
             l.auto(by=[real.pownat_succ(z, k + 1)])
         l.auto(
             by=[
@@ -388,7 +385,6 @@ def has_deriv_at_power_series_term_succ(l):
     l.intro()
     l.unfold(power_series_terms)
     l.unfold(deriv_coefficients)
-    l.beta()
     l.auto(
         by=[
             has_deriv_at_pownat_succ(n, p),
@@ -460,7 +456,6 @@ def _has_uniform_lim_on_delay_one(l):
     uniform = l.intro()
     l.unfold(has_uniform_lim_on)
     l.unfold(rseq.eventually)
-    l.beta()
     eps = l.fix()
     positive = l.intro()
     cutoff, near = l.obtain(
@@ -470,7 +465,6 @@ def _has_uniform_lim_on_delay_one(l):
     index = l.fix()
     l.intro()
     l.specialize(near, index - 1)
-    l.beta()
     l.auto()
 
 

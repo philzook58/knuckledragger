@@ -265,7 +265,6 @@ def has_darboux_integral_unique(l):
 def le_of_mem_lower_sum_values_of_mem_upper_sum_values(l):
     f, a, b, s, t = l.fixes()
     l.unfold(lower_sum_values, upper_sum_values)
-    l.beta()
     ls, us = l.intros()
     (xs, n, lower), _ = l.obtain(ls)
     (ys, m, upper), _ = l.obtain(us)
@@ -288,13 +287,11 @@ def _integral_between_rectangle_sums(l):
     l.have(lower[s])
     with l:
         l.unfold(lower_sum_values)
-        l.beta()
         l.exists(xs, n, lo)
         l.auto()
     l.have(upper[t])
     with l:
         l.unfold(upper_sum_values)
-        l.beta()
         l.exists(xs, n, hi)
         l.auto()
     l.unfold(has_darboux_integral, at=integrable)
@@ -543,7 +540,6 @@ def _heights_of_fine_partition(l):
     f, xs, ts, n, a, b, delta, tolerance = l.fixes()
     l.unfold(is_tagged_partition, is_fine)
     _, fine, near = l.intros()
-    l.beta(at=fine)
     # Use monotonicity to keep both the sample and the comparison point in [a,b].
     l.have(_monotone_prefix(xs, n), by=[])
     l.have(
@@ -639,12 +635,10 @@ def exists_darboux_integral_of_small_partition_gaps(l):
     l.split()
     with l:
         l.unfold(lower_sum_values)
-        l.beta()
         l.exists(xs, n, low)
         l.auto()
     with l:
         l.unfold(upper_sum_values)
-        l.beta()
         l.exists(xs, n, high)
         l.auto()
     l.auto()
@@ -796,7 +790,6 @@ def exists_lower_upper_darboux_integrals(l):
         heights = Lambda(i, -B)
         l.exists(weighted_sum(points, heights, one))
         l.unfold(lower_sum_values)
-        l.beta()
         l.exists(points, one, heights)
         l.split()
         l.assumption()
@@ -811,7 +804,6 @@ def exists_lower_upper_darboux_integrals(l):
         heights = Lambda(i, B)
         l.exists(weighted_sum(points, heights, one))
         l.unfold(upper_sum_values)
-        l.beta()
         l.exists(points, one, heights)
         l.split()
         l.assumption()

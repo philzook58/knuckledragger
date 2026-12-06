@@ -244,7 +244,6 @@ def _chosen_heights_bound_values(l):
         by=[gauge_controls.defn(f, A, lo, hi, m, alpha, D)],
     )
     l.unfold(lower_heights, upper_heights)
-    l.beta()
     l.split()
     for _ in range(2):
         with l:

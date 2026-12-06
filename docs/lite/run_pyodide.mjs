@@ -19,7 +19,9 @@ py.FS.mkdirTree("/wheels");
 py.FS.writeFile(whl, readFileSync(wheel));
 await py.runPythonAsync(`
 import micropip
-await micropip.install(["emfs:${whl}", "z3-solver==5.3.3.0"])
+# No deps, like the site cell: the only z3 wasm wheel is older than the
+# z3-solver pin, and sympy is skipped.
+await micropip.install(["emfs:${whl}", "z3-solver==5.3.3.0", "lark", "graphviz"], deps=False)
 `);
 py.FS.mkdirTree("/repo");
 py.FS.mount(py.FS.filesystems.NODEFS, { root: process.cwd() }, "/repo");

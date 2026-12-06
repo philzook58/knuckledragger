@@ -641,7 +641,6 @@ def has_uniform_sum_on_restrict(l):
     sums = partial_sums(F)
     l.unfold(has_uniform_lim_on)
     l.unfold(rseq.eventually)
-    l.beta()
     eps = l.fix()
     positive = l.intro()
     N, close = l.obtain(
@@ -666,7 +665,6 @@ def _has_uniform_sum_on_empty(l):
     l.unfold(has_uniform_sum_on)
     l.unfold(has_uniform_lim_on)
     l.unfold(rseq.eventually)
-    l.beta()
     l.fix()
     l.intro()
     l.exists(IntVal(0))
@@ -771,7 +769,6 @@ def has_pointwise_sum_on_of_summable_at(l):
     series = power_series_at(a, point)
     l.specialize(summable, point, member)
     l.unfold(power_series_sum)
-    l.beta()
     exists_sum = l.have(
         Exists(y, rseq.has_sum(series, y)), by=[rseq.is_summable.defn(series)]
     )

@@ -78,9 +78,9 @@ def contract(
     |= ForAll(x, Implies(x > 0, foo4392(x) > 0))
     >>> c.thm.pattern(0)
     foo4392(Var(0))
-    >>> kd.prove(foo(5) > 0, contracts=True)
+    >>> kd.prove(foo(5) > 0, by=lemmas(foo(5)))
     |= foo4392(5) > 0
-    >>> kd.prove(foo(5) > 5, contracts=True)
+    >>> kd.prove(foo(5) > 5, by=lemmas(foo(5)))
     Traceback (most recent call last):
         ...
     SolverFailure: ...

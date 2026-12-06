@@ -173,7 +173,6 @@ def has_deriv_at_sub_linear(l):
     point = l.fix()
     l.intro()
     l.specialize(estimate, point)
-    l.beta()
     l.auto()
 
 
@@ -251,7 +250,6 @@ def has_deriv_at_sub(l):
     l.specialize(near_g, point)
     ef = f[point] - f[p] - a * (point - p)
     eg = g[point] - g[p] - b * (point - p)
-    l.beta()
     l.auto(by=[min.defn(rf, rg), abs_triangle(ef, eg, 0), abs_neg(0 - eg)])
 
 
@@ -610,6 +608,5 @@ def has_deriv_at_sq(l):
     l.auto()
     y = l.fix()
     l.intro()
-    l.beta()
     l.have(y * y - x * x - 2 * x * (y - x) == (y - x) * (y - x), by=[])
     l.auto(by=[abs.defn(y - x), abs.defn((y - x) * (y - x)), abs_mul(y - x, y - x)])

@@ -150,7 +150,6 @@ def _exists_nested_bisection(l):
     l.exists(a, b)
     l.split()
     l.unfold(rset.nested)
-    l.beta()
     j = l.fix()
     l.intro()
     l.specialize(bounds, j)

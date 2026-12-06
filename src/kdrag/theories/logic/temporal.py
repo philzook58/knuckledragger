@@ -1,3 +1,5 @@
+from collections.abc import Sequence
+
 import kdrag as kd
 from kdrag import NewType, QExists, QForAll, define, prove
 import kdrag.smt as smt
@@ -141,7 +143,7 @@ def Bool(name: str) -> smt.DatatypeRef:
     return Const(name, TBool)
 
 
-def Bools(names: str) -> list[smt.DatatypeRef]:
+def Bools(names: str) -> Sequence[smt.DatatypeRef]:
     """
     Create a list of Boolean signals
 
@@ -161,7 +163,7 @@ def Int(name: str) -> smt.DatatypeRef:
     return Const(name, TInt)
 
 
-def Ints(names: str) -> list[smt.DatatypeRef]:
+def Ints(names: str) -> Sequence[smt.DatatypeRef]:
     """
     Create a list of Integer signals
 

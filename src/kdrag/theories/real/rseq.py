@@ -600,7 +600,6 @@ def has_lim_iff(l):
     l.fixes()
     l.unfold(has_lim)
     l.unfold(eventually)
-    l.beta()
     l.auto()
 
 
@@ -639,7 +638,6 @@ def eventually_and(l):
     N2, _ = l.obtain(hq)
     # Past both cutoffs.
     l.exists(If(N1 > N2, N1, N2))
-    l.beta()
     l.auto()
 
 
@@ -827,7 +825,6 @@ def has_lim_neg(l):
     # Pointwise: |-a[m] - -x| = |a[m] - x|.
     l.have(ForAll([n], real.abs(a[n] - x) < eps, real.abs((-a)[n] - -x) < eps))
     l.unfold(neg)
-    l.beta()
     m = l.fix()
     l.intro()
     l.auto(by=[real.abs_neg(a[m] - x)])
@@ -1033,7 +1030,6 @@ def has_lim_div(l):
         )
     )
     l.unfold(div)
-    l.beta()
     m = l.fix()
     l.intro()
 

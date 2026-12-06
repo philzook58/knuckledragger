@@ -1,7 +1,6 @@
 import pytest
 
 import kdrag as kd
-import kdrag.contracts
 import kdrag.smt as smt
 from kdrag.reflect import reflect
 

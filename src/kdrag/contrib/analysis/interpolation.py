@@ -262,7 +262,6 @@ def _cont_on_grid_interpolant(l):
         slopes,
     )
     l.unfold(grid_interpolant)
-    l.beta()
     l.auto()
 
 
@@ -344,7 +343,6 @@ def grid_interpolant_polygonal(l):
     )
     l.specialize(cells, cell_index)
     l.unfold(grid_interpolant)
-    l.beta()
     l.auto()
 
 

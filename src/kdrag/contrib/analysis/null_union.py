@@ -155,7 +155,6 @@ def _diagonal_cover(l):
     l.unfold(countable_interval_cover)
     point = l.fix()
     l.unfold(real.iunion)
-    l.beta()
     member = l.intro()
     row, fact = l.obtain(member)
     nonneg, _ = l.andE(fact)

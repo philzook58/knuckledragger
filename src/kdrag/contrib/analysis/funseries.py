@@ -112,7 +112,6 @@ def cont_on_const(l):
     eps = l.fix()
     l.intro()
     l.exists(eps)
-    l.beta()
     l.auto(by=[real.abs.defn(0)])
 
 
@@ -211,7 +210,6 @@ def has_deriv_at_partial_sum(l):
     with l:
         l.rw(partial_sum_zero(F))
         l.rw(partial_sum_zero(D))
-        l.beta()
         l.auto(by=[has_deriv_at_const(0, p)])
     with l:
         k = l.fix()

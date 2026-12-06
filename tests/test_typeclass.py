@@ -1,6 +1,6 @@
 
 import pytest
-import kdrag.property as prop
+import kdrag.contrib.junk_drawer.property as prop
 import kdrag.contrib.junk_drawer.generic as generic
 import kdrag as kd
 import kdrag.smt as smt

@@ -235,7 +235,6 @@ def prove(
     timeout=1000,
     dump=False,
     solver=None,
-    contracts=None,
     # defns=True,
     # induct=False,
     # simps=simps,
@@ -276,10 +275,6 @@ def prove(
     |= succ2(x) == x + 2
     >>> prove(succ(x) == x + 1, unfold=[succ])
     |= succ(x) == x + 1
-    >>> kd.contract(succ, [x], x >= 0 , succ(x) >= 0, by=[succ.defn])
-    |= ForAll(x, Implies(x >= 0, succ(x) >= 0))
-    >>> kd.prove(smt.Implies(x >=0, succ(x) >= 0), contracts=True)
-    |= Implies(x >= 0, succ(x) >= 0)
     """
     start_time = time.perf_counter()
 
@@ -292,18 +287,6 @@ def prove(
         by_list = [by]
     else:
         by_list = list(by)
-
-    if contracts is None:
-        pass
-    elif contracts is True:
-        by_list += kd.contracts.lemmas(thm)
-    elif isinstance(contracts, list):
-        by_list = list(by_list)
-        for decl in contracts:
-            if decl in kd.contracts.contracts:
-                by_list.append(kd.contracts.contracts[decl].proof)
-            else:
-                raise KeyError(f"No contract found for {decl}")
 
     if unfold is None:
         pass
@@ -683,7 +666,7 @@ class ProofState:
     def goal(self):
         return self.top_goal().goal
 
-    def fixes(self, prefixes=None) -> list[smt.ExprRef]:
+    def fixes(self, prefixes=None) -> Sequence[smt.ExprRef]:
         """fixes opens a forall quantifier. ?|= forall x, p(x) becomes x ?|= p(x)
 
         >>> x,y = smt.Ints("x y")
@@ -745,7 +728,7 @@ class ProofState:
         self.intro()
         return n
 
-    def qfixes(self, prefixes=None) -> list[smt.ExprRef]:
+    def qfixes(self, prefixes=None) -> Sequence[smt.ExprRef]:
         vs = self.fixes(prefixes=prefixes)
         self.intro()
         return vs
@@ -808,7 +791,7 @@ class ProofState:
         else:
             raise ValueError("Intro failed on goal", goal)
 
-    def intros(self) -> list[smt.BoolRef]:
+    def intros(self) -> Sequence[smt.BoolRef]:
         """Introduce all leading implications and return their premises in order.
 
         Stop at a universal quantifier or any non-implication. Conjunctions
@@ -1252,7 +1235,7 @@ class ProofState:
         )
 
     def obtain(
-        self, n: int | smt.BoolRef
+        self, n: int | smt.BoolRef, **kwargs
     ) -> tuple[smt.ExprRef | list[smt.ExprRef], smt.BoolRef]:
         """
         Open an existential hypothesis and return the witnesses and property of witness.
@@ -1274,7 +1257,21 @@ class ProofState:
         >>> l = Lemma(smt.Implies(smt.Exists([x], x * x == y), y >= 0))
         >>> _ = l.intro()
         >>> _x, _ = l.obtain(smt.Exists([x], x * x == y))
+
+        With keyword arguments (e.g. ``by=[]``), first prove the existential,
+        as ``have`` does, then open it. Without them, it must be in the context.
+
+        >>> l = Lemma(smt.Implies(y > 0, smt.Exists([x], x > y)))
+        >>> _ = l.intro()
+        >>> _x, fact = l.obtain(smt.Exists([x], x == y + 1), by=[])
+        >>> fact.eq(_x == y + 1)
+        True
         """
+        if kwargs:
+            if not isinstance(n, smt.BoolRef):
+                raise ValueError("obtain with by= needs a formula to prove", n)
+            self.have(n, **kwargs)
+            n = -1
         goalctx = self.top_goal()
         ctx, goal = goalctx.ctx, goalctx.goal
         n, formula = goalctx.ctx_find(n)
@@ -1301,34 +1298,6 @@ class ProofState:
             raise ValueError(
                 "obtain failed. Not an exists", formula, "Available exists:", exists_f
             )
-
-    def contract(self) -> "ProofState":
-        """
-        Add contract lemmas to the context
-
-        >>> x = smt.Int("x")
-        >>> succ = kd.define("mysucc72", [x], x + 1)
-        >>> kd.contract(succ, [x], x >= 0, succ(x) >= 0, by=[succ.defn])
-        |= ForAll(x, Implies(x >= 0, mysucc72(x) >= 0))
-        >>> l = Lemma(smt.Implies(smt.And(x >= 0, succ(x) >= 0), succ(succ(x)) >= 0))
-        >>> _ = l.intro()
-        >>> l.contract()
-        [And(x >= 0, mysucc72(x) >= 0),
-        Implies(mysucc72(x) >= 0, mysucc72(mysucc72(x)) >= 0),
-        Implies(x >= 0, mysucc72(x) >= 0)]
-        ?|= mysucc72(mysucc72(x)) >= 0
-
-        """
-        self.goalctx = self.top_goal()
-        ctx, goal = self.goalctx.ctx, self.goalctx.goal
-        clemmas = kd.contracts.lemmas(goal)
-        if not clemmas:
-            raise ValueError("No contract lemmas available for goal", goal)
-        for l in clemmas:
-            self.add_lemma(l)
-        newctx = ctx + [l.thm for l in clemmas]
-        self.replace_goal(self.goalctx._replace(ctx=newctx))
-        return self
 
     def specialize(
         self, n: int | smt.BoolRef | kd.kernel.Proof, *ts, keep=False
@@ -1433,9 +1402,13 @@ class ProofState:
         if smt.is_eq(target):
             lhs = target.arg(0)
             if smt.is_func(lhs):
-                return self.rw(
-                    kd.kernel.ext(smt.domains(lhs), smt.codomain(lhs)), at=at
-                )
+                self.rw(kd.kernel.ext(smt.domains(lhs), smt.codomain(lhs)), at=at)
+                # A lambda side applied to the new variables is a redex; reduce it
+                goalctx = self.top_goal()
+                e = goalctx.goal if at is None else goalctx.ctx[at]
+                if kd.rewrite.has_beta_redex(e):
+                    self.beta(at=at)
+                return self
             else:
                 raise ValueError("Ext failed. Target is not an array equality", target)
         else:
@@ -1622,10 +1595,16 @@ class ProofState:
         return self
 
     def rw(
-        self, rule: kd.kernel.Proof | int | smt.BoolRef, at=None, rev=False, **kwargs
+        self,
+        rule: kd.kernel.Proof | int | smt.BoolRef,
+        at=None,
+        rev=False,
+        beta=True,
+        **kwargs,
     ) -> "ProofState":
         """
         `rewrite` allows you to apply rewrite rule (which may either be a Proof or an index into the context) to the goal or to the context.
+        With `beta`, beta normalize the rewritten formula afterward, as `unfold` does.
 
         >>> x = kd.FreshVar("x", smt.RealSort())
         >>> pf = kd.prove(smt.Implies(x >= 0, smt.Sqrt(x) ** 2 == x)).forall([x])
@@ -1704,6 +1683,10 @@ class ProofState:
                 self.push_goals(
                     goalctx._replace(ctx=ctx[:at] + [rewritten] + ctx[at + 1 :])
                 )
+            # Rewriting with a rule about a lambda-valued argument, like
+            # `x ∈ sep(A, P) == (x ∈ A ∧ P[x])`, leaves `(λy. ...)[x]` behind.
+            if beta and kd.rewrite.has_beta_redex(rewritten):
+                self.beta(at=at)
             if cond is not None:
                 self.have(
                     smt.substitute(cond, *[(v, t) for v, t in subst.items()]), **kwargs
@@ -1803,10 +1786,12 @@ class ProofState:
         return self.top_goal()
 
     def unfold(
-        self, *decls: smt.FuncDeclRef | smt.ExprRef, at=None, keep=False
+        self, *decls: smt.FuncDeclRef | smt.ExprRef, at=None, keep=False, beta=True
     ) -> "ProofState":
         """
         Unfold all definitions once. If declarations are given, only those are unfolded.
+        With `beta`, beta normalize afterward, so lambda-valued definitions don't leave
+        `(λx. ...)[t]` behind.
 
         >>> import kdrag.theories.nat as nat
         >>> l = Lemma(nat.Z + nat.Z == nat.Z)
@@ -1860,7 +1845,8 @@ class ProofState:
             self.push_goals(
                 goalctx._replace(ctx=goalctx.ctx[:at] + [e2] + goalctx.ctx[at + 1 :])
             )
-
+        if beta and kd.rewrite.has_beta_redex(e2):
+            self.beta(at=at)
         return self
 
     def apply(self, pf: kd.kernel.Proof | int):

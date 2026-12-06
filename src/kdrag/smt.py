@@ -6,6 +6,7 @@ This is controlled by setting the environment variable KNUCKLE_SOLVER to "cvc5" 
 """
 
 import os
+import sys
 from . import config
 from typing import TypeAlias, Optional, Sequence, TypeGuard
 
@@ -176,6 +177,28 @@ else:
 
 config.solver = Solver
 
+
+def set_timeout(s, timeout: int) -> None:
+    """
+    Set a solver timeout in milliseconds.
+    For z3, also set an rlimit backstop of ``config.rlimit_per_ms`` units per ms,
+    because z3 can occasionally lose a timeout and run unbounded (knuckledragger#159).
+
+    >>> s = Solver()
+    >>> set_timeout(s, 100)
+    >>> s.add(BoolVal(True))
+    >>> s.check()
+    sat
+    """
+    import z3
+
+    s.set("timeout", timeout)
+    if isinstance(s, z3.Solver):
+        per_ms = 10_000 if sys.platform == "emscripten" else config.rlimit_per_ms
+        if per_ms:
+            # z3 reads rlimit as an unsigned 32-bit int and silently wraps larger values
+            s.set("rlimit", min(timeout * per_ms, 2**32 - 1))
+
 RawEq = ExprRef.__eq__
 
 
@@ -214,6 +237,27 @@ def substitute_body(q: QuantifierRef, *ts: ExprRef) -> ExprRef:
                 f"sort {q.var_sort(i)}, got {t!r} ({actual})"
             )
     return substitute_vars(q.body(), *reversed(ts))
+
+
+def update_body(q: QuantifierRef, body: ExprRef) -> QuantifierRef:
+    """`q` with its raw (de Bruijn) body replaced, keeping binder names and sorts.
+
+    >>> x = Int("x")
+    >>> q = ForAll([x], x > 0)
+    >>> update_body(q, q.body().arg(0) > 1)
+    ForAll(x, x > 1)
+    >>> update_body(q, IntVal(1))
+    Traceback (most recent call last):
+    ...
+    TypeError: update_body: ForAll/Exists body must be Bool, got 1
+    """
+    # Z3_update_term doesn't check the body's sort, so it would build an ill-sorted quantifier.
+    if not isinstance(q, QuantifierRef):
+        raise TypeError(f"update_body: expected a quantifier or lambda, got {q}")
+    if not q.is_lambda() and not isinstance(body, BoolRef):
+        raise TypeError(f"update_body: ForAll/Exists body must be Bool, got {body}")
+    ast = Z3_update_term(q.ctx_ref(), q.as_ast(), 1, (Ast * 1)(body.as_ast()))
+    return QuantifierRef(ast, q.ctx)
 
 
 NEq = ExprRef.__ne__
@@ -313,7 +357,6 @@ ExprRef.__sub__ = lambda x, y: None
 
 FuncDeclRef.defn = None
 
-FuncDeclRef.contract = None
 """
 Caching.
 The CFFI interface to z3 is very costly. Caching calls can help some of that pain.
@@ -758,7 +801,7 @@ def Const(name: str, sort: SortRef | FuncRef) -> ExprRef:
 RawConsts = Consts
 
 
-def Consts(names: str, sort: SortRef | FuncRef) -> list[ExprRef]:
+def Consts(names: str, sort: SortRef | FuncRef) -> Sequence[ExprRef]:
     """
     >>> n = Int("n")
     >>> xs = Consts("x y z", Lambda([n], n >= 0))

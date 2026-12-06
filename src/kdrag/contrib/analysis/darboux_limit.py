@@ -73,7 +73,6 @@ def weighted_sum_add_const(l):
 def _heights_of_uniform_approximation(l):
     f, g, xs, n, a, b, lo, hi, eta = l.fixes()
     l.unfold(is_partition, lower_heights, upper_heights)
-    l.beta()
     _, lower, upper, close = l.intros()
     vertices = l.have(
         ForAll(i, i >= 0, i <= n, And(a <= xs[i], xs[i] <= b)),

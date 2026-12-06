@@ -38,6 +38,35 @@ def open_binder(lam: smt.QuantifierRef) -> tuple[list[smt.ExprRef], smt.ExprRef]
     return vs, smt.substitute_body(lam, *vs)
 
 
+def map_body(
+    q: smt.QuantifierRef,
+    f: Callable[[tuple[smt.ExprRef, ...], smt.ExprRef], smt.ExprRef],
+) -> smt.QuantifierRef:
+    """
+    Open `q` with fresh constants `vs`, replace its body with `f(vs, body)`, and close
+    it again with the same binder (ForAll, Exists or Lambda), names and patterns.
+    Unlike `open_binder` followed by `smt.ForAll`/`smt.Lambda`, the fresh constants
+    never escape. Returns `q` itself if the body is unchanged.
+
+    >>> x = smt.Int("x")
+    >>> map_body(smt.ForAll([x], x > 0), lambda vs, body: smt.And(body, vs[0] < 10))
+    ForAll(x, And(x > 0, x < 10))
+    >>> map_body(smt.Exists([x], x > 0), lambda vs, body: smt.Not(body))
+    Exists(x, Not(x > 0))
+    """
+    vs = tuple(
+        smt.FreshConst(q.var_sort(i), prefix=q.var_name(i)) for i in range(q.num_vars())
+    )
+    body = smt.substitute_body(q, *vs)
+    # f gets a tuple so it can't change which constants are abstracted below.
+    body2 = f(vs, body)
+    if body2.eq(body):
+        return q
+    # Only the abstracted body is used, so Lambda vs ForAll/Exists here doesn't matter.
+    closed = smt.Lambda(list(vs), body2)
+    return smt.update_body(q, closed.body())
+
+
 def open_binder_unhygienic(
     lam: smt.QuantifierRef,
 ) -> tuple[list[smt.ExprRef], smt.ExprRef]:
@@ -492,25 +521,23 @@ def lambda_lift(expr: smt.ExprRef) -> tuple[smt.ExprRef, list[smt.BoolRef]]:
 
     >>> x,y,z = smt.Ints("x y z")
     >>> lambda_lift(smt.ForAll([x,y], smt.Exists([z], x + y + 1 == smt.Lambda([z], x)[z])))
-    (ForAll([x, y], Exists(z, x + y + 1 == f!...(x, y)[z])), [ForAll([x, y, z], f!...(x, y)[z] == x)])
+    (ForAll([x, y], Exists(z, x + y + 1 == f!...(x)[z])), [ForAll([x!..., Z!...], f!...(x!...)[Z!...] == x!...)])
     """
     lift_defs: list[smt.BoolRef] = []
 
     def worker(expr, env):
         if isinstance(expr, smt.QuantifierRef):
-            vs, body = kd.utils.open_binder_unhygienic(expr)
-            env = [v for v in env if not any(v.eq(v1) for v1 in vs)]  # shadowing
-            env1 = env + vs
             if expr.is_lambda():
+                # Only the env variables the lambda mentions become parameters
+                used = {c.get_id() for c in consts(expr)}
+                env = [v for v in env if v.get_id() in used]
+                vs, body = open_binder(expr)
+                env1 = env + vs
                 f = smt.FreshFunction(*[v.sort() for v in env], expr.sort())
                 lift_defs.append(smt.ForAll(env1, f(*env)(*vs) == worker(body, env1)))
                 return f(*env)
-            elif expr.is_forall():
-                return smt.ForAll(vs, worker(body, env1))
-            elif expr.is_exists():
-                return smt.Exists(vs, worker(body, env1))
             else:
-                raise NotImplementedError("Unknown quantifier type", expr)
+                return map_body(expr, lambda vs, body: worker(body, env + list(vs)))
         elif smt.is_const(expr):
             return expr
         elif smt.is_app(expr):
@@ -531,21 +558,25 @@ def curry_arrays(e: smt.ExprRef) -> smt.ExprRef:
     f[3][2]
     >>> x,y,z = smt.Ints("x y z")
     >>> curry_arrays(smt.Lambda([x,y], x + y)[2,3])
-    Lambda(x, Lambda(y, x + y))[2][3]
+    Lambda(X!..., Lambda(Y!..., X!... + Y!...))[2][3]
     """
     # TODO  Possibility of clashing names here.
     # If you have the same name for the curried version you're nuts though.
     if isinstance(e, smt.QuantifierRef):
-        vs, body = open_binder_unhygienic(e)
+        vs, body = open_binder(e)
+        vs1 = [curry_arrays(v) for v in vs]
+        if not e.is_lambda() and all(v.eq(v1) for v, v1 in zip(vs, vs1)):
+            # Binder sorts unchanged, so keep the names and patterns
+            return map_body(e, lambda _, body: curry_arrays(body))
         body = curry_arrays(body)
         if e.is_lambda():
-            for v in reversed(vs):
+            for v in reversed(vs1):
                 body = smt.Lambda([v], body)
             return body
         elif e.is_forall():
-            return smt.ForAll(vs, body)
+            return smt.ForAll(vs1, body)
         elif e.is_exists():
-            return smt.Exists(vs, body)
+            return smt.Exists(vs1, body)
         else:
             raise NotImplementedError("Unknown quantifier type", e)
     elif smt.is_const(e):
@@ -767,7 +798,7 @@ def sanity_check_consistency(thms: list[smt.ExprRef | kd.kernel.Proof], timeout=
     sat
     """
     s = smt.Solver()
-    s.set("timeout", timeout)
+    smt.set_timeout(s, timeout)
     for thm in thms:
         if isinstance(thm, kd.kernel.Proof):
             s.add(thm.thm)
@@ -839,7 +870,7 @@ def prune(
     [p, q]
     """
     s = smt.Solver()
-    s.set("timeout", timeout)
+    smt.set_timeout(s, timeout)
     for n, p in enumerate(by):
         if isinstance(p, smt.ExprRef):
             s.assert_and_track(p, "KNUCKLEBY_{}".format(n))

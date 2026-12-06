@@ -168,7 +168,6 @@ def _has_lim_of_error_lt_inv_succ(l):
 def exists_seq_of_mem_closure(l):
     A, x = l.fixes()
     l.unfold(real.closure)
-    l.beta()
     approximants = l.intro()
     close = Lambda([n, y], And(A[y], real.abs(y - x) < RealVal(1) / (n + 1)))
     l.have(ForAll(n, n >= 0, Exists(y, close[n, y])))
@@ -202,7 +201,6 @@ def exists_seq_of_mem_closure(l):
 def mem_closure_of_has_lim(l):
     A, a, x = l.fixes()
     l.unfold(real.closure)
-    l.beta()
     inside, _ = l.intros()
     radius = l.fix()
     l.intro()
@@ -237,7 +235,6 @@ def is_closed_of_seq_limits(l):
     # A point with no disjoint neighborhood belongs to the closure.
     in_closure = l.have(real.closure(A)[x])
     l.unfold(real.closure)
-    l.beta()
     radius = l.fix()
     l.intro()
     near = l.have(
@@ -273,7 +270,6 @@ def mem_of_mem_closure(l):
     """A closed set contains its closure."""
     A, x = l.fixes()
     l.unfold(real.closure)
-    l.beta()
     _, approximants = l.intros()
     l.contra()
     l.have(real.is_open(~A), by=[real.is_closed.defn(A)])
@@ -291,7 +287,6 @@ def mem_closure_of_is_lub(l):
     A, x = l.fixes()
     l.intro()
     l.unfold(real.closure)
-    l.beta()
     eps = l.fix()
     l.intro()
     # Lowering the supremum by eps gives a point within eps of it.
@@ -320,7 +315,6 @@ def mem_of_is_glb_of_is_closed(l):
     l.intros()
     l.have(real.closure(A)[x])
     l.unfold(real.closure)
-    l.beta()
     eps = l.fix()
     l.intro()
     # Raising the infimum by eps gives a point within eps of it.

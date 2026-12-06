@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `ProofState.obtain(formula, by=...)` proves an existential, as `have` does, then opens it. Without keyword arguments the formula must be in the context, as before.
 - Add `contrib.analysis` proofs of real function limit uniqueness and derivative rules for constants, identity, addition, scalar multiplication, continuity, and composition.
 - Add `contrib.analysis.rseq.lim_lemma` to compose sequence-limit rules, including arithmetic expressions in an index and the known limit of `1/n`.
 - Add `kdrag.contrib.analysis.integral`: the gauge (Henstock-Kurzweil) integral, Cousin's lemma, uniqueness of integrals, and the fundamental theorem of calculus in `kdrag.contrib.analysis.ftc`.
@@ -17,14 +18,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Require `z3-solver >= 5.5.0`. Z3 5.5 replaces the sequence solver with `theory_nseq`; `examples/sbv/tree.py` now instantiates `reverse.defn` by hand, and `theories.real.rset.exists_is_glb_of_bdd_below` builds `-A` once (#138).
+- `ProofState.rw` beta normalizes the rewritten formula, as `unfold` does (`beta=False` to opt out), so rules like `x ∈ sep(A, P) == (x ∈ A ∧ P[x])` leave no `(λy. ...)[x]`. Drop `l.beta()`/`l.simp()` calls that only did this; they now raise as no-ops.
 - `ProofState.obtain` now returns `(witness, fact)` or `(witnesses, fact)` for multiple binders. Use `witness, _ = l.obtain(h)` when the witness alone is needed.
 
 - Use one `contrib.analysis.deriv.has_deriv_at(f, a, p)` definition via the punctured difference-quotient limit. Prove the remainder estimate as `has_deriv_at_iff_remainder`; rename the former `has_diff_at` rules accordingly.
 - Order `contrib.analysis.rseq.has_lim_smul` binders as scalar, sequence, limit for composition by `lim_lemma`.
+- Move `kdrag.property` to `kdrag.contrib.junk_drawer.property`.
 
 ### Removed
 
 - Remove `ProofState.copy`, `abort`, and the `goals` attribute. With nested `with l:` scopes the goal stack is internal; use `l.top_goal()` or `l.is_done()`.
+- Remove TPTP4X support: `kdrag.solvers.tptp2smt`, its test, and the TPTP4X/JJParser build in `install.sh`.
 
 ## [0.4.0]
 

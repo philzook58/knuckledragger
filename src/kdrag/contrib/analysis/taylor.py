@@ -212,7 +212,6 @@ def taylor_formula(l):
     at_order = l.specialize(fact, j, nonnegative)
     l.specialize(at_order, 0)
     l.unfold(taylor_coefficients)
-    l.beta()
     l.auto(by=[factorial_zero, factorial_pos(j), power_series_sum_zero(C[j])])
 
 
@@ -339,7 +338,6 @@ def taylor_polynomial_zero(l):
     l.have(coeff[0] == D[0][c], by=[taylor_coefficients.defn(D, c), factorial_zero])
     l.unfold(taylor_polynomial)
     l.rw(rseq.cumsum_succ(terms, 0))
-    l.beta()
     l.auto(by=[real.pownat_zero(x - c)])
 
 

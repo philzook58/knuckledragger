@@ -248,7 +248,6 @@ def _touches_of_ordered_partition(l):
     l.split()
     l.auto()
     l.unfold(real.closure)
-    l.beta()
     radius = l.fix()
     l.intro()
     point = s + real.min(radius, hi - s) / 2
@@ -272,7 +271,6 @@ def _touches_of_ordered_partition(l):
     l.auto()
     l.have(real.closure(lower)[s], by=[mem_closure_of_is_lub(lower, s)])
     l.unfold(real.closure)
-    l.beta()
     radius = l.fix()
     positive = l.intro()
     approximants = l.have(

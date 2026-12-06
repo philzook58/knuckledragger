@@ -76,7 +76,9 @@ def eventually_from(l: ProofState, hp: BoolRef, hq: BoolRef) -> smt.ArithRef:
     goal becomes `R[j]`, with `P[j]` and `Q[j]` in the context.
     """
     goal = l.goal
-    if not all(smt.is_app(term) and term.decl() == eventually for term in (goal, hp, hq)):
+    if not all(
+        smt.is_app(term) and term.decl() == eventually for term in (goal, hp, hq)
+    ):
         raise ValueError("Expected an eventually goal and two eventually hypotheses")
     both = l.specialize(eventually_and, hp.arg(0), hq.arg(0), hp, hq)
     l.apply(eventually_mono(both.arg(0), goal.arg(0)))
@@ -138,7 +140,6 @@ def abs_sub_le_of_has_lim(l):
     a, x, center, radius, start = l.fixes()
     l.rw(has_lim_iff(a, x))
     l.unfold(eventually)
-    l.beta()
     limit, bound = l.intros()
     l.contra()
     gap = real.abs(x - center) - radius
@@ -172,7 +173,6 @@ def has_lim_smul(l):
     # Pointwise: |r a[m] - r x| = |r| |a[m] - x| < eps.
     l.have(ForAll([n], real.abs(a[n] - x) < eta, real.abs(smul(r, a)[n] - r * x) < eps))
     l.unfold(smul)
-    l.beta()
     m = l.fix()
     l.intros()
     l.have(real.abs(r) * eta < eps, by=[real.abs_pos(r)])
@@ -239,7 +239,6 @@ def has_lim_mul(l):
     # Pointwise: expand a[m] b[m] - x y and bound each term.
     m = eventually_from(l, left, right)
     l.unfold(mul)
-    l.beta()
     l.have(
         And(eta <= 1, 2 * eta * (real.abs(x) + real.abs(y) + 1) <= eps),
         by=[real.abs_pos(x), real.abs_pos(y), real.min.defn],
@@ -293,7 +292,6 @@ def has_lim_div(l):
     # Pointwise: split a[m]/b[m] - x/y into a numerator and a denominator error.
     m = eventually_from(l, left, right)
     l.unfold(div)
-    l.beta()
 
     am, bm = a[m], b[m]
     da, db, B = real.abs(am - x), real.abs(bm - y), real.abs(bm)

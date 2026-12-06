@@ -496,3 +496,26 @@ def test_instan_rejects_ill_sorted_terms():
         kd.kernel.specialize([smt.IntVal(0)], pf.thm)
     zero = smt.RealVal(0)
     assert pf(0).thm.eq(smt.Implies(smt.ForAll([x], x == x), zero <= zero))
+
+
+def test_trans_cong_binder():
+    x, y, z = smt.Ints("x y z")
+    with pytest.raises(AssertionError):
+        kd.kernel.trans(kd.axiom(x == y), kd.axiom(x == z))
+    # Two binders of different sorts keep their order and names
+    r = smt.Real("r")
+    g = smt.Function("g", smt.IntSort(), smt.RealSort(), smt.RealSort())
+    q = smt.ForAll([x, r], g(x, r) + 0 > r)
+    vs, body = kd.utils.open_binder(q)
+    pf = kd.prove(body == (g(*vs) > vs[1])).forall(vs)
+    assert kd.kernel.cong_binder(q, pf).thm.eq(smt.Eq(q, smt.ForAll([x, r], g(x, r) > r)))
+    # The lemma must be about q's own body
+    with pytest.raises(AssertionError):
+        kd.kernel.cong_binder(smt.ForAll([x, r], g(x, r) + 1 > r), pf)
+    with pytest.raises(AssertionError):
+        kd.kernel.cong_binder(q, pf.thm)
+    # Inner binders are untouched, including shadowing ones
+    q = smt.ForAll([x], smt.Exists([x], x + 0 > y))
+    vs, body = kd.utils.open_binder(q)
+    pf = kd.prove(body == smt.Exists([x], x > y)).forall(vs)
+    assert kd.kernel.cong_binder(q, pf).thm.arg(1).eq(smt.ForAll([x], smt.Exists([x], x > y)))

@@ -206,7 +206,6 @@ def _heights_add_statement(bounds):
 def _prove_heights_add(l, bounds):
     f, g, xs, n, lo, hi = l.fixes()
     l.unfold(bounds)
-    l.beta()
     left, right = l.intros()
     cell, value = l.fixes()
     l.intros()
@@ -402,7 +401,6 @@ def _smul_heights(r, lo, hi):
 def _heights_smul(l):
     f, xs, n, r, lo, hi = l.fixes()
     l.unfold(lower_heights, upper_heights)
-    l.beta()
     lower, upper = l.intros()
     l.split()
     for _ in range(2):
@@ -542,7 +540,6 @@ def darboux_integral_mono(l):
         with l:
             l.unfold(lower_sum_values, at=below)
             l.unfold(lower_sum_values)
-            l.beta()
             certificate = l.have(
                 Exists(
                     [xs, n, lo],
@@ -579,7 +576,6 @@ def has_darboux_integral_const(l):
     l.exists(points, IntVal(1), heights, heights)
     l.unfold(_rectangle_pair)
     l.unfold(is_partition, lower_heights, upper_heights)
-    l.beta()
     l.auto(
         by=[weighted_sum_succ(points, heights, 0), weighted_sum_zero(points, heights)]
     )
@@ -786,7 +782,6 @@ def _abs_partition_bounds(l):
     for bounds in (lower_heights, upper_heights):
         with l:
             l.unfold(bounds)
-            l.beta()
             cell, point = l.fixes()
             l.intros()
             l.specialize(ranges, cell, point)

@@ -263,7 +263,6 @@ def nonempty_iinter_of_nested_closed_of_is_compact_first(l):
     l.andE(witness)
     l.exists(limit)
     l.unfold(real.iinter)
-    l.beta()
     m = l.fix()
     l.intro()
     l.specialize(closed_sets, m)
@@ -361,7 +360,6 @@ def is_compact_image(l):
     )
 
     l.exists(idx, f[point])
-    l.beta()
     l.split()
     l.auto()
     l.auto()

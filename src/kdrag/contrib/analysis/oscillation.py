@@ -200,7 +200,6 @@ def oscillation_set_antitone(l):
     l.have(ForAll(x, large[x], small[x]))
     with l:
         l.unfold(oscillation_set)
-        l.beta()
         point = l.fix()
         l.intro()
         l.auto(by=[alpha_cont_within_at_mono(f, A, point, alpha, beta)])
@@ -232,7 +231,6 @@ def is_closed_oscillation_set(l):
     )
     l.have(A[point], by=[mem_of_has_lim_of_eventually_mem(A, sequence, point)])
     l.unfold(oscillation_set)
-    l.beta()
     l.split()
     l.assumption()
     l.contra()
@@ -335,7 +333,6 @@ def discontinuity_set_eq_iunion_oscillation_set(l):
     l.ext()
     point = l.fix()
     l.unfold(discontinuity_set, real.iunion)
-    l.beta()
     l.split()
     with l:
         bad = l.intro()
