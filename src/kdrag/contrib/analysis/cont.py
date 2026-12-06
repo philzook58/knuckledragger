@@ -1,6 +1,6 @@
 """Pointwise real limits, congruence, and continuity of compositions."""
 
-from kdrag import Theorem, define
+from kdrag import Proof, Theorem, define
 from kdrag.smt import (
     And,
     Const,
@@ -11,7 +11,9 @@ from kdrag.smt import (
     IntVal,
     Lambda,
     Not,
+    ExprRef,
     ForAll,
+    Real,
     RealVal,
     Reals,
     Store,
@@ -28,6 +30,7 @@ from kdrag.theories.real import (
     abs_pos_iff,
     abs_triangle,
     cont_at,
+    fmul,
     has_lim_at,
     icc,
     max,
@@ -40,9 +43,14 @@ from kdrag.theories.real import (
     sqrt_zero,
 )
 from kdrag.theories.real.cont import (
+    cont_at_add,
+    cont_at_mul,
     cont_at_update_of_has_lim_at,
+    continuous_at_const,
+    continuous_at_id,
     has_lim_at_of_cont_at_update,
 )
+from kdrag.contrib.analysis._lift import lift_lemma
 from kdrag.theories.real.rseq import a as seq_a, has_lim, n
 
 f, g = Consts("f g", RFun)
@@ -122,6 +130,32 @@ def cont_at_comp(l):
     d2, _ = l.obtain(w)
     l.exists(d2)
     l.auto()
+
+
+def cont_lemma(e: ExprRef, x: ExprRef, by: list[Proof] = []) -> Proof:
+    """
+    Prove `cont_at(Lambda(x, e), p)` at every point `p` from continuity of its parts.
+
+    Recurse through sums, differences, products, numeral powers and
+    compositions. Facts in `by` such as `ForAll(q, cont_at(Lambda(s, cos(s)), q))`
+    handle applications `cos(u)`. Every other atom becomes a premise.
+
+    >>> x = Real("x")
+    >>> cont_lemma(x**3 + x - 1, x)
+    |= ForAll(p!..., cont_at(Lambda(x, x**3 + x - 1), p!...))
+    >>> cont_lemma(2 * g[x * x], x)
+    |= ForAll(p!...,
+           Implies(cont_at(g, p!...*p!...),
+                   cont_at(Lambda(x, 2*g[x*x]), p!...)))
+    """
+    rules = {
+        "const": continuous_at_const,
+        "id": continuous_at_id,
+        "add": cont_at_add,
+        "mul": cont_at_mul,
+        "comp": cont_at_comp,
+    }
+    return lift_lemma(cont_at, rules, e, x, by=by, defns=[fmul.defn])
 
 
 @Theorem(ForAll([p], has_lim_at(Lambda(x, x), p, p)))

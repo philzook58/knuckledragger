@@ -30,6 +30,7 @@ from kdrag.smt import (
     is_select,
     is_sub,
 )
+from kdrag.rewrite import beta
 from kdrag.tactics import ProofState
 from kdrag.utils import alpha_eq, occurs
 import kdrag.theories.real as real
@@ -105,6 +106,27 @@ def has_lim_congr_nonneg(l):
     a, b, x = l.fixes()
     l.intros()
     l.auto(by=[has_lim_squeeze(a, b, a, x)])
+
+
+@Theorem(
+    ForAll(
+        [a, b, x],
+        eventually(Lambda(n, a[n] == b[n])),
+        has_lim(a, x),
+        has_lim(b, x),
+    )
+)
+def has_lim_congr_eventually(l):
+    """Sequences that agree past some index have the same limits."""
+    a, b, x = l.fixes()
+    same, tends = l.intros()
+    l.rw(has_lim_iff(b, x))
+    eps = l.fix()
+    l.intro()
+    close = l.have(eventually(near(a, x, eps)), by=[eventually_near(a, x, eps)])
+    # Past both cutoffs, b[j] = a[j] is close to x.
+    eventually_from(l, same, close)
+    l.auto()
 
 
 @Theorem(ForAll([a, x, k], has_lim(a, x), has_lim(shift(a, k), x)))
@@ -344,8 +366,8 @@ lim_facts = [has_lim_inv]
 _arith_ops = [(is_add, add), (is_sub, sub), (is_mul, mul), (is_div, div)]
 
 
-def _known_lim(t: ExprRef) -> Optional[Proof]:
-    return next((f for f in lim_facts if alpha_eq(f.thm.arg(0), t)), None)
+def _known_lim(t: ExprRef, facts: list[Proof]) -> Optional[Proof]:
+    return next((f for f in facts if alpha_eq(f.thm.arg(0), t)), None)
 
 
 def _nat_exponent(p: ExprRef) -> Optional[int]:
@@ -358,25 +380,25 @@ def _nat_exponent(p: ExprRef) -> Optional[int]:
     return k if k >= 1 else None
 
 
-def _to_seq(e: ExprRef, n: ExprRef) -> ExprRef:
+def _to_seq(e: ExprRef, n: ExprRef, facts: list[Proof]) -> ExprRef:
     """A sequence term equal to Lambda(n, e), built from the sequence operations."""
     if not occurs(n, e):
         return const(e)
-    if _known_lim(Lambda([n], e)) is not None:
+    if _known_lim(Lambda([n], e), facts) is not None:
         return Lambda([n], e)
     if is_select(e) and e.arg(1).eq(n) and not occurs(n, e.arg(0)):
         return e.arg(0)  # a[n] is the sequence a
     cs = e.children()
     for is_op, op in _arith_ops:
         if is_op(e):
-            acc = _to_seq(cs[0], n)
+            acc = _to_seq(cs[0], n, facts)
             for c in cs[1:]:
-                acc = op(acc, _to_seq(c, n))
+                acc = op(acc, _to_seq(c, n, facts))
             return acc
     if is_neg(e):
-        return neg(_to_seq(cs[0], n))
+        return neg(_to_seq(cs[0], n, facts))
     if is_power(e) and (p := _nat_exponent(cs[1])) is not None:
-        base = _to_seq(cs[0], n)
+        base = _to_seq(cs[0], n, facts)
         acc = base
         for _ in range(p - 1):
             acc = mul(acc, base)
@@ -384,12 +406,12 @@ def _to_seq(e: ExprRef, n: ExprRef) -> ExprRef:
     return Lambda([n], e)  # Anything else is an atom.
 
 
-def lim_lemma(e: ExprRef, n: Optional[ExprRef] = None) -> Proof:
+def lim_lemma(e: ExprRef, n: Optional[ExprRef] = None, by: list[Proof] = []) -> Proof:
     """
     Prove the limit of a sequence expression from limits of its atoms.
 
     Recurse through the sequence operations in `lim_rules`. Atoms with a
-    limit in `lim_facts` use it. Every other atom is assumed to converge to a
+    limit `has_lim(seq, y)` in `lim_facts` or `by` use it. Every other atom is assumed to converge to a
     fresh limit, in order of first occurrence. Side conditions of the rules,
     such as a nonzero denominator limit, become premises.
 
@@ -405,12 +427,17 @@ def lim_lemma(e: ExprRef, n: Optional[ExprRef] = None) -> Proof:
     |= ForAll(L!...,
            Implies(has_lim(a, L!...),
                    has_lim(Lambda(n, 2*a[n] + 1/ToReal(n)), 2*L!... + 0)))
+    >>> lim_lemma(RealVal(1) / 2 + RealVal(1) / n, n)
+    |= has_lim(Lambda(n, 1/2 + 1/ToReal(n)), 1/2 + 0)
     """
+    facts = lim_facts + by
     target, eqs = e, []
     if n is not None:
-        target, e = Lambda([n], e), _to_seq(e, n)
+        e = beta(e)  # e.g. `seq[n]` for a lambda `seq`
+        target, e = Lambda([n], e), _to_seq(e, n, facts)
         defns = [f.defn for f in (add, const, div, mul, neg, sub)]
         eqs = [prove(Eq(target, e), by=defns)]
+
     def build(new_leaf) -> tuple[list[ExprRef], list[Proof], BoolRef]:
         """Walk `e`, naming each unknown atom's limit by `new_leaf()`."""
         leaves: dict[ExprRef, ExprRef] = {}
@@ -420,7 +447,7 @@ def lim_lemma(e: ExprRef, n: Optional[ExprRef] = None) -> Proof:
         def worker(t: ExprRef) -> ExprRef:
             rule = lim_rules.get(t.decl()) if is_app(t) else None
             if rule is None:
-                known = _known_lim(t)
+                known = _known_lim(t, facts)
                 if known is not None:
                     lemmas.append(known)
                     return known.thm.arg(1)

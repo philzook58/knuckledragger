@@ -5,7 +5,7 @@ the value at p (the quotient is 0/0 there). The chain rule goes through
 Carathéodory's characterisation, which avoids dividing by f(x) - f(p).
 """
 
-from kdrag import Theorem, define, prove
+from kdrag import Proof, Theorem, define, prove
 import kdrag.smt as smt
 from kdrag.smt import (
     And,
@@ -13,6 +13,7 @@ from kdrag.smt import (
     Consts,
     Eq,
     Exists,
+    ExprRef,
     ForAll,
     If,
     Implies,
@@ -34,6 +35,7 @@ from kdrag.theories.real import (
     has_lim_at,
     min,
 )
+from kdrag.contrib.analysis._lift import lift_lemma
 from kdrag.contrib.analysis.cont import (
     cont_at_comp,
     has_lim_at_congr,
@@ -610,3 +612,33 @@ def has_deriv_at_sq(l):
     l.intro()
     l.have(y * y - x * x - 2 * x * (y - x) == (y - x) * (y - x), by=[])
     l.auto(by=[abs.defn(y - x), abs.defn((y - x) * (y - x)), abs_mul(y - x, y - x)])
+
+
+def deriv_lemma(e: ExprRef, x: ExprRef, by: list[Proof] = []) -> Proof:
+    """
+    Prove `has_deriv_at(Lambda(x, e), d, p)` at every point `p`, computing `d`.
+
+    Recurse through sums, differences, constant multiples, products, numeral
+    powers and compositions. Facts in `by` such as
+    `ForAll(q, has_deriv_at(Lambda(s, h(s)), d(q), q))` handle applications
+    `h(u)`; their premises become side conditions. Every other atom and every
+    function variable gets a premise with a fresh derivative.
+
+    >>> x = smt.Real("x")
+    >>> deriv_lemma(3 * x**2 + 5 * x - 7, x)
+    |= ForAll(p!..., has_deriv_at(Lambda(x, 3*x**2 + 5*x - 7), 5 + 6*p!..., p!...))
+    >>> deriv_lemma(g[x * x], x)
+    |= ForAll([p!..., D!...],
+           Implies(has_deriv_at(g, D!..., p!...*p!...),
+                   has_deriv_at(Lambda(x, g[x*x]), 2*D!...*p!..., p!...)))
+    """
+    rules = {
+        "const": has_deriv_at_const,
+        "id": has_deriv_at_id,
+        "add": has_deriv_at_add,
+        "sub": has_deriv_at_sub,
+        "smul": has_deriv_at_const_mul,
+        "mul": has_deriv_at_mul,
+        "comp": has_deriv_at_comp,
+    }
+    return lift_lemma(has_deriv_at, rules, e, x, by=by, defns=[fmul.defn])
