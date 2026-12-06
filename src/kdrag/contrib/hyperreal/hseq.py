@@ -95,9 +95,23 @@ def unlimited_int_of_gt(l):
     l.auto(by=[unlimited_int.defn(M), by_transfer(gt_trans)])
 
 
+# Binder names match `rseq.has_lim`.
+n_, N_ = Int("n"), Int("N")
+
+
 def _tail(a, L, r, z):
     """Past z, the terms of a are within r of L."""
-    return ForAll(k, k > z, real.abs(a[k] - L) < r)
+    return ForAll(n_, n_ > z, real.abs(a[n_] - L) < r)
+
+
+@Theorem(ForAll([a, L, r], has_lim(a, L), r > 0, Exists(N_, _tail(a, L, r, N_))))
+def _has_lim_cutoff(l):
+    """The cutoff of `has_lim` for a given tolerance."""
+    _, _, r = l.fixes()
+    l.intros()
+    l.unfold(has_lim, at=0)
+    l.specialize(0, r)
+    l.auto()
 
 
 def _star_tail(a, L, r, Z):
@@ -122,7 +136,7 @@ def approx_of_has_lim(l):
     l.unfold(infinitesimal)
     r = l.fix()
     l.intro()
-    z0, _ = l.obtain(Exists(z, _tail(a, L, r, z)), by=[has_lim.defn(a, L)])
+    z0, _ = l.obtain(Exists(N_, _tail(a, L, r, N_)), by=[_has_lim_cutoff(a, L, r)])
     # Transfer the standard tail to the extended one; N is past z0.
     tail = Implies(_tail(a, L, r, z0), _star_tail(a, L, r, star_of_int(z0)))
     l.auto(by=[unlimited_int.defn(N), by_transfer(tail, by=[real.abs.defn])])
@@ -183,7 +197,7 @@ Lm = Real("M")
 
 
 @Theorem(ForAll([a, b, L, Lm], has_lim(a, L), has_lim(b, Lm), has_lim(a + b, L + Lm)))
-def has_lim_add(l):
+def has_lim_add_ns(l):
     """Theorem 6.3.1(1)."""
     a, b, L, Lm = l.fixes()
     l.intros()
@@ -198,7 +212,7 @@ def has_lim_add(l):
 
 
 @Theorem(ForAll([a, b, L, Lm], has_lim(a, L), has_lim(b, Lm), has_lim(a * b, L * Lm)))
-def has_lim_mul(l):
+def has_lim_mul_ns(l):
     """Theorem 6.3.1(3)."""
     a, b, L, Lm = l.fixes()
     l.intros()
@@ -280,7 +294,7 @@ def cluster_of_approx(l):
 
 
 @Theorem(ForAll(a, is_bounded_nonneg(a), Exists(L, is_subseq_cluster(a, L))))
-def exists_cluster_of_is_bounded_nonneg(l):
+def exists_cluster_of_is_bounded_nonneg_ns(l):
     """Theorem 6.6.2 (Bolzano–Weierstrass): the shadow of a_ω is a cluster point."""
     a = l.fix()
     l.intro()
@@ -357,7 +371,7 @@ def approx_of_is_cauchy(l):
 
 
 @Theorem(ForAll(a, is_cauchy(a), Exists(L, has_lim(a, L))))
-def exists_has_lim_of_is_cauchy(l):
+def exists_has_lim_of_is_cauchy_ns(l):
     """Theorem 6.5.2 (Cauchy's criterion), ⇒: the limit is the shadow of a_ω.
     a_ω is limited because it lies within 1 of a standard term (as in the proof
     of Goldblatt's Theorem 5.8.1); every extended term is ≈ a_ω ≈ its shadow."""

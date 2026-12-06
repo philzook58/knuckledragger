@@ -17,6 +17,8 @@ mirrors Isabelle's `transfer` method (`transfer_principle.ML`), which also
 works by intro rules for each connective rather than by a single theorem.
 """
 
+import itertools
+
 import kdrag as kd
 import kdrag.smt as smt
 from kdrag import prove
@@ -43,7 +45,6 @@ from .star import (
     U_mono,
     U_not,
     U_or,
-    choice_seq,
     n,
 )
 
@@ -163,6 +164,28 @@ def _std_var(X: smt.ExprRef, T: smt.SortRef, avoid: smt.ExprRef) -> smt.ExprRef:
     return x if kd.utils.free_in([x], avoid) else smt.FreshConst(T, prefix=name)
 
 
+_picks = itertools.count()
+
+
+def _choice(x: smt.ExprRef, P: smt.BoolRef) -> tuple[smt.ArrayRef, kd.Proof, kd.Proof]:
+    """
+    A sequence Xp choosing, at each index n, an x with P(n, x) if one exists.
+
+    Returns `(Xp, spec, at)` with `spec : ∀n. (∃x. P(n, x)) → P(n, f(n))` and
+    `at : ∀n. Xp[n] == f(n)` for a Skolem function f. Xp is a defined constant
+    applied to P's parameters, not a lambda, so no beta redexes arise.
+    """
+    nv = kd.FreshVar("n", IntSort())
+    (f_nv,), spec = kd.kernel.obtain(Exists(x, smt.substitute(P, (n, nv))))
+    params = [c for c in f_nv.children() if not c.eq(nv)]
+    pick = kd.define(
+        f"star_pick{next(_picks)}", params, Lambda(n, smt.substitute(f_nv, (nv, n)))
+    )
+    Xp = _arr(pick(*params))
+    at = prove(smt.Eq(Xp[nv], f_nv), by=[pick.defn])
+    return Xp, kd.kernel.generalize([nv], spec), kd.kernel.generalize([nv], at)
+
+
 def _los_binder(G: smt.QuantifierRef) -> tuple[smt.BoolRef, kd.Proof]:
     """Łoś for ∃X or ∀X over one sequence variable."""
     T = G.var_sort(0)
@@ -178,16 +201,13 @@ def _los_binder(G: smt.QuantifierRef) -> tuple[smt.BoolRef, kd.Proof]:
     if not kd.utils.free_in([Xv], B1x):
         raise TransferError(f"{name} is used other than pointwise in {B1}")
     p1 = kd.kernel.generalize([Xv], p1)  # ∀X. body(X) == U[λn. B1(X[n])]
-    pick, spec = choice_seq(T, x.decl().name())
     if G.is_exists():
         B = Exists(x, B1x)
-        Pn = Lambda([n, x], B1x)  # pick a witness wherever one exists
     else:
         B = ForAll(x, B1x)
-        Pn = Lambda([n, x], Not(B1x))  # pick a counterexample wherever one exists
     rhs = U[Lambda(n, B)]
-    Xp = pick(Pn)
-    B1p = kd.rewrite.beta(smt.substitute(B1, (Xv, Xp)))
+    Xp, spec, pick_at = _choice(x, B1x if G.is_exists() else Not(B1x))
+    B1p = smt.substitute(B1, (Xv, Xp))
     # Pointwise, B1(X[n]) relates to B by ∃-intro or ∀-elim at X[n] ...
     lp = kd.Lemma(ForAll(n, Implies(B1, B) if G.is_exists() else Implies(B, B1)))
     m = lp.fix()
@@ -199,12 +219,14 @@ def _los_binder(G: smt.QuantifierRef) -> tuple[smt.BoolRef, kd.Proof]:
     lp.auto()
     lp = kd.kernel.generalize([Xv], lp.qed())
     # ... and to the chosen sequence by the choice spec: a witness where one
-    # exists, or a counterexample unless B holds.
+    # exists, or a counterexample unless B holds. `subst` moves between
+    # Xp[m] and the Skolem term it names, under any binders.
     lq = kd.Lemma(ForAll(n, Implies(B, B1p) if G.is_exists() else Implies(B1p, B)))
     m = lq.fix()
     lq.intro()
-    spec_m = spec(Pn, m)
-    spec_m = _beta(spec_m)
+    spec_m = kd.kernel.instan([m], spec)
+    eq_m = kd.kernel.instan([m], pick_at)
+    _, at_m = kd.kernel.subst(smt.substitute(B1p, (n, m)), [eq_m])
     if G.is_forall():
         x0 = lq.fix()
         lq.contra()
@@ -213,11 +235,11 @@ def _los_binder(G: smt.QuantifierRef) -> tuple[smt.BoolRef, kd.Proof]:
         with lq:
             lq.exists(x0)
             lq.auto()
-    lq.auto(by=[spec_m])
+    lq.auto(by=[spec_m, at_m])
     lq = lq.qed()
     # The two directions, with ∃/∀ steps explicit: z3's own search stalls on
     # equivalences between nested quantifiers.
-    p1_Xp = _beta(p1(Xp))
+    p1_Xp = p1(Xp)
     l1 = kd.Lemma(Implies(G, rhs))
     l2 = kd.Lemma(Implies(rhs, G))
     if G.is_exists():
@@ -241,12 +263,6 @@ def _los_binder(G: smt.QuantifierRef) -> tuple[smt.BoolRef, kd.Proof]:
 
 _a, _b = smt.Bools("a b")
 _iff_intro = prove(ForAll([_a, _b], Implies(_a, _b), Implies(_b, _a), smt.Eq(_a, _b)))
-
-
-def _beta(pf: kd.Proof) -> kd.Proof:
-    """pf with its beta redexes reduced. `A → beta(A)` simplifies to True in
-    z3's rewriter; asserting A as a fact instead invites instantiation."""
-    return kd.kernel.modus(prove(Implies(pf.thm, _bool(kd.rewrite.beta(pf.thm)))), pf)
 
 
 def _iff(fwd: kd.Proof, bwd: kd.Proof) -> kd.Proof:
@@ -369,3 +385,16 @@ def transfer(G: smt.BoolRef) -> kd.Proof:
 def by_transfer(thm: smt.BoolRef, by=()) -> kd.Proof:
     """Prove a star sentence from the standard sentence it transfers to."""
     return prove(thm, by=[transfer(thm), *by])
+
+
+_eq_mp = prove(ForAll([_a, _b], smt.Eq(_a, _b), _b, _a))
+
+
+def transfer_from(G: smt.BoolRef, std: kd.Proof) -> kd.Proof:
+    """Prove the star sentence G from a proof of its standard transfer, by
+    kernel steps only. Use it when the standard side needs its own proof."""
+    t = transfer(G)
+    if not std.thm.eq(t.thm.arg(1)):
+        raise TransferError(f"{std.thm} is not the transfer of {G}")
+    step = kd.kernel.instan([t.thm.arg(0), t.thm.arg(1)], _eq_mp)
+    return kd.kernel.modus(kd.kernel.modus(step, t), std)

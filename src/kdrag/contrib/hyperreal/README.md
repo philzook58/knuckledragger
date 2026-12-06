@@ -86,25 +86,30 @@ the standard quantifier by hand and transfer what remains.
 ## Part II. Bridges to `contrib.analysis` (`hseq`, `hlim`, `hderiv`)
 
 Each nonstandard notion is a characterization theorem about an existing
-predicate, never a second predicate (see `CLAUDE.md` on `has_deriv_at`). The ⇐
+predicate, never a second predicate (see `CLAUDE.md` on `has_deriv_at`).
+A theorem that `theories` or `contrib.analysis` already proves is re-proved
+here only as a comparison, with the suffix `_ns`; the row names the standard
+proof to read beside it. The ⇐
 directions use ε as a hyperreal δ or ω as a hyperinteger cutoff, then
 transfer "some bound works" back to ℝ.
 
 | Goldblatt | Knuckledragger | Isabelle | Mathlib |
 | --- | --- | --- | --- |
 | §6.1, Theorem 6.1.1, convergence | `has_lim_iff_approx`: `rseq.has_lim(a, L)` iff `a*(N) ≈ L` for every unlimited N | `LIMSEQ_NSLIMSEQ_iff` (`HSEQ.thy`) | `Hyperreal.isSt_of_tendsto` (one direction) |
-| §6.3, Theorem 6.3.1, limit laws | `has_lim_add`, `has_lim_mul`: the limit is the shadow of each extended term, and shadows add and multiply (Theorem 5.6.2) | `NSLIMSEQ_add`, `NSLIMSEQ_mult` | — |
+| §6.3, Theorem 6.3.1, limit laws | `has_lim_add_ns`, `has_lim_mul_ns`: the limit is the shadow of each extended term, and shadows add and multiply (Theorem 5.6.2). Standard: `theories.real.rseq.has_lim_add`, `has_lim_mul`. | `NSLIMSEQ_add`, `NSLIMSEQ_mult` | — |
 | §6.4, Theorem 6.4.1, ⇒ | `limited_of_is_bounded_nonneg`, with `contrib.analysis.subsequence.is_bounded_nonneg`; hypernaturals `is_hypernat`, `hypernat_omega_int`. ⇐ is *planned*. | `Bseq_NSBseq_iff` | — |
 | §6.5, Theorem 6.5.1, ⇒, Cauchy sequences | `approx_of_is_cauchy`, with `rseq.is_cauchy`. ⇐ is *planned*. | `NSCauchy_Cauchy_iff` | — |
-| §6.5, Theorem 6.5.2, Cauchy's criterion, ⇒ | `exists_has_lim_of_is_cauchy`: the limit is the shadow of a_ω | `NSCauchy_NSconvergent` | `cauchySeq_tendsto_of_complete` |
+| §6.5, Theorem 6.5.2, Cauchy's criterion, ⇒ | `exists_has_lim_of_is_cauchy_ns`: the limit is the shadow of a_ω. Standard: `contrib.analysis.cauchy.is_cauchy_iff_exists_has_lim`. | `NSCauchy_NSconvergent` | `cauchySeq_tendsto_of_complete` |
 | §6.6, Theorem 6.6.1, ⇐, cluster points | `cluster_of_approx`, with `contrib.analysis.subsequence`'s cluster predicate | — | — |
-| §6.6, Theorem 6.6.2, Bolzano–Weierstrass | `exists_cluster_of_is_bounded_nonneg`: the shadow of a_ω is a cluster point. Compare `contrib.analysis.subsequence.bolzano_weierstrass`. | — | `tendsto_subseq_of_bounded` |
+| §6.6, Theorem 6.6.2, Bolzano–Weierstrass | `exists_cluster_of_is_bounded_nonneg_ns`: the shadow of a_ω is a cluster point. Compare `contrib.analysis.subsequence.bolzano_weierstrass`. | — | `tendsto_subseq_of_bounded` |
 | §6.2, §6.8–6.10, monotone convergence, lim sup, series | *planned* | — | — |
 | §7.3, limits of functions | `has_lim_at_iff_approx`, with `theories.real.has_lim_at` | `LIM_NSLIM_iff` (`HLim.thy`) | — |
 | §7.1, Theorem 7.1.1, continuity | `cont_at_iff_approx`, with `theories.real.cont_at` | `isNSCont_isCont_iff` | — |
 | §7.7, Theorem 7.7.1, uniform continuity | `uniform_cont_on_iff_approx`, with `contrib.analysis.cont.uniform_cont_on`: *g preserves ≈ on all of *A | `isNSUCont_isUCont`, `isUCont_isNSUCont` | — |
 | §8.1, Theorem 8.1.1, the derivative | `has_deriv_at_iff_approx`, with `contrib.analysis.deriv.has_deriv_at`: §7.3 applied to the difference quotient | `NSDERIV_DERIV_iff` (`HDeriv.thy`) | — |
-| §8.3–8.4, product and chain rules | *planned*: nonstandard proofs to compare with `contrib.analysis.deriv` | `NSDERIV_mult`, `NSDERIV_chain` | — |
+| §8.2, Theorem 8.2.1, differentiable implies continuous | `cont_at_of_has_deriv_at_ns`. Standard: `contrib.analysis.deriv.cont_at_of_has_deriv_at`. | `NSDERIV_isNSCont` | — |
+| §8.3, the product rule | `has_deriv_at_mul_ns`: off p the quotient of fg is q_f·g + f(p)·q_g. Standard: `has_deriv_at_mul`. | `NSDERIV_mult` | — |
+| §8.4, the chain rule | `has_deriv_at_comp_ns`: the ultrafilter decides whether f(X) = f(p); in that case both quotients vanish, otherwise the quotient factors. Standard: `has_deriv_at_comp`. | `NSDERIV_chain` | — |
 
 ## Keisler's axioms as theorems
 

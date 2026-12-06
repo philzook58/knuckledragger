@@ -19,6 +19,7 @@ from .hyperreal import (
     W,
     epsilon,
     epsilon_pos_lt,
+    heq,
     hlt,
     lt_omega,
     omega,
@@ -402,3 +403,27 @@ def infinitesimal_of_within_star(l):
 
 # ε > 0, for use as a hyperreal δ.
 epsilon_pos = prove(hlt(star_of(RealVal(0)), epsilon), by=[epsilon_pos_lt(RealVal(1))])
+
+
+@Theorem(ForAll(r, is_st(star_of(r), r)))
+def is_st_star_of(l):
+    """A real is its own shadow."""
+    r = l.fix()
+    l.unfold(is_st)
+    l.auto(by=[approx_refl(star_of(r))])
+
+
+@Theorem(ForAll([X, Y, r], heq(X, Y), is_st(Y, r), is_st(X, r)))
+def is_st_of_heq(l):
+    """Shadows depend only on the hyperreal, not on the representative."""
+    X, Y, r = l.fixes()
+    l.intros()
+    l.have(approx(X, Y))
+    with l:
+        l.unfold(approx)
+        l.unfold(infinitesimal)
+        d0 = l.fix()
+        l.intro()
+        close = Implies(d0 > 0, ForAll([X, Y], Implies(heq(X, Y), within(X - Y, d0))))
+        l.auto(by=[by_transfer(close)])
+    l.auto(by=[is_st.defn(X, r), is_st.defn(Y, r), approx_trans(X, Y, star_of(r))])
