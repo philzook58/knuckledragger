@@ -130,6 +130,7 @@ Tactics are methods on `ProofState` (returned by `kd.Lemma` or passed to `@Theor
 ### Definitions and Axioms
 
 - `kd.define(name, vars, body)` - Define a function. Returns function with `.defn` attribute
+- `kdrag.contrib.recursion` (experimental) - `indrel.define_indrel(name, xs, body, by=[], axiom=False)`: least relation `f` with `f(xs) == body(f)`. `body` is a Python function of the relation that only calls it, e.g. `lambda ev: Or(x == 0, Exists([n], And(x == n + 2, ev(n))))`. z3 must prove `body` monotone. Registers `f.defn` and returns `(f, induct)`, with Rocq-style rule induction `∀ P, (∀ xs, body(f ∧ P) → P(xs)) → ∀ xs, f(xs) → P(xs)`. `funrec.define_rec(name, xs, retsort, body, measure, by=[], axiom=False)`: function `f` with `f(xs) == body(f)`, when z3 shows `body` only calls `f` where the integer `measure` is lower and nonnegative. Both prove their results by default; `axiom=True` asserts them after the same check.
 - `kd.define_const(name, body)` - Define a constant expression with `.defn`; `define(name, [], body)` returns a nullary function declaration.
 - `kd.axiom(thm)` - Assert axiom (use sparingly!)
 - `kd.FreshVar(name, sort)` or `kd.FreshVars("x y z", sort)` - Create schema variables
@@ -282,6 +283,7 @@ def sum_append(pf):
 - A `using=` induction hook should instantiate a pointwise induction lemma and return its `kd.rewrite.beta` reduction. Proving the reduced statement from an instance at a lambda made z3 match `P[k]` under binders; this was seed- and state-dependent (it even changed with `config.timing`).
 - In `contrib.zf`, put the proof of a `have` with no `by=` in a `with l:` block, and each branch after `l.cases(p, q)` in `with l.case(p):`. A `have` closed by a lone `auto` becomes `have(X, by=...)`.
 - Keep a quantified induction hypothesis out of long case analyses: prove the cases as a separate lemma, then `l.specialize` the hypothesis at the end (see `countable.bit_eq_code`).
+- z3 does not treat a quantified subformula as an atom: it normalizes and Skolemizes each occurrence separately. Even propositional glue over formulas with `∃`/`∀` inside (e.g. `a == b` from `a → b` and `b → a`, or a chain of `⊆` lemmas whose bound variables only occur under binders) can time out depending on the seed. In `contrib.recursion`, fix the arguments, open witnesses with `obtain`, and `specialize` hypotheses at the call arguments instead.
 
 
 ## Proof instability reports
