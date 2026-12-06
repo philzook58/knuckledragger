@@ -41,6 +41,30 @@ def test_limits_at_removable_discontinuities():
         ("ftc integral finsum rseq deriv cont", 1),
         ("rseq integral cont finsum deriv ftc", 7),
         ("sine", 0),
+        ("cauchy", 0),
+        ("contraction", 0),
+        ("compact", 0),
+        ("connected", 0),
+        ("ivt", 0),
+        ("darboux", 0),
+        ("mvt", 0),
+        ("funseq", 0),
+        ("diff_limit", 0),
+        ("funseries", 2),
+        ("powerseries", 2),
+        ("power_series_derivative", 2),
+        ("taylor", 2),
+        ("weierstrass interpolation", 2),
+        ("null_union lebesgue_criterion darboux_ftc darboux_limit", 2),
+        ("cauchy finsum rseq series contraction", 1),
+        (
+            "lhopital sine ftc cauchy contraction compact connected "
+            "ivt darboux mvt funseq diff_limit funseries powerseries power_series_derivative taylor "
+            "interpolation weierstrass darboux_interval darboux_discontinuity darboux_split "
+            "darboux_algebra darboux_limit darboux_ftc oscillation lebesgue_criterion "
+            "lebesgue_necessity",
+            7,
+        ),
         ("series lhopital", 0),
         ("lhopital sine", 7),
     ],

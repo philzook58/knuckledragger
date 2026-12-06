@@ -257,6 +257,7 @@ def sum_append(pf):
 ## Test Reliability Notes
 
 - Use `smt.substitute_body(q, *terms)` for binder substitution; it checks sorts and reverses binder-order arguments internally. Z3 can silently leave loose bound variables on sort mismatches. Convenience APIs should cast Python literals to the binder sort; kernel rules require already-sorted expressions.
+- Give nested binders distinct symbols across formula-building helpers. Passing `L[i]` to a helper that binds the same `i` captures the row index. Use a separate row symbol when building a lambda of interval lengths.
 
 - Automatic lifting creates lambdas with fresh binder names. Compare results semantically rather than with AST `.eq`, and instantiate lemmas at concrete arguments when quantifier matching through lambda arguments is unstable.
 - Sequence concatenation accepts Python lists (`[x] + xs`, `xs + [x]`), delegating typed literal conversion to `cast.cast`. Bare elements are rejected with a singleton hint; native scalar additions must defer sequence RHS operands so that diagnostic can run.
