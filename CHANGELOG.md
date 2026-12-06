@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Add `kdrag.contrib.hyperreal`, nonstandard analysis following Goldblatt's *Lectures on the Hyperreals*. `star` chooses a free ultrafilter U on ℤ from one axiom (Goldblatt Corollary 2.6.2) and proves the large-set lemmas and pointwise choice. `README.md` maps Goldblatt to Isabelle and Mathlib.
 - `ProofState.obtain(formula, by=...)` proves an existential, as `have` does, then opens it. Without keyword arguments the formula must be in the context, as before.
 - Add `contrib.analysis` proofs of real function limit uniqueness and derivative rules for constants, identity, addition, scalar multiplication, continuity, and composition.
 - Add `contrib.analysis.rseq.lim_lemma` to compose sequence-limit rules, including arithmetic expressions in an index and the known limit of `1/n`.
