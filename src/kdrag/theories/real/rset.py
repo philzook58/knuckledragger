@@ -145,9 +145,13 @@ def exists_is_glb_of_bdd_below(l):
     A = l.fix()
     l.intro()
     l.intro()
-    l.have(bdd_above(-A), by=[bdd_above_neg(A)])
-    l.have(Exists(x, (-A)[x]), by=[])
-    h = l.have(Exists(u, is_lub(-A, u)), by=[exists_is_lub_of_bdd_above(-A)])
+    # Each `-A` builds a lambda with fresh binder names, and Z3 treats those
+    # alpha-equivalent copies as distinct terms (#138). Build `-A` once so the
+    # least-upper-bound step stays propositional.
+    negA = -A
+    l.have(bdd_above(negA), by=[bdd_above_neg(A)])
+    l.have(Exists(x, negA[x]), by=[])
+    h = l.have(Exists(u, is_lub(negA, u)), by=[exists_is_lub_of_bdd_above(negA)])
     lub, _ = l.obtain(h)
     l.exists(-lub)
     l.auto(by=[is_glb_of_is_lub_neg(A, -lub)])
