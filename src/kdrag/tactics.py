@@ -635,28 +635,40 @@ class ProofState:
     def pop_lemmas(self):
         self.lemmas.pop()
 
-    def search(self, *args, at=None, db={}):
+    def search(self, *args, at=None, db={}, quiet=False):
         """
-        Search the lemma database for things that may match the current goal.
+        Print and return matching lemmas for the goal, a hypothesis, or explicit terms.
+
+        Pass a function symbol such as `real.sin` to find lemmas mentioning it.
+        Set `quiet=True` to use the returned dictionary without printing.
 
         >>> import kdrag.theories.nat as nat
         >>> n = smt.Const("n", nat.Nat)
         >>> l = Lemma(smt.ForAll([n], nat.Z + n == n))
         >>> db = kd.utils.lemma_db()
-        >>> res = l.search()
+        >>> res = l.search(db={"kdrag.theories.nat.add_Z": nat.add_Z})
+        Search results:
+          -  nat.add_Z: ...
         >>> ("kdrag.theories.nat.add_Z", nat.add_Z) in res
         True
         >>> ("kdrag.theories.nat.add_S", nat.add_S) in res
         False
-        >>> ("kdrag.theories.nat.add_S", nat.add_S) in l.search(nat.add,db=db)
+        >>> ("kdrag.theories.nat.add_S", nat.add_S) in l.search(nat.add, db=db, quiet=True)
         True
         """
         if at is not None:
-            return kd.utils.search(self.top_goal().ctx[at], db=db)
-        if len(args) == 0:
-            return kd.utils.search(self.top_goal().goal, db=db)
-        else:
-            return kd.utils.search(*args, db=db)
+            args = (self.top_goal().ctx[at],)
+        elif not args:
+            args = (self.top_goal().goal,)
+        matches = kd.utils.search(*args, db=db)
+        if not quiet:
+            if matches:
+                print("Search results:")
+                for name, proof in matches:
+                    print(kd.utils._format_lemma(name, proof))
+            else:
+                print("No matching lemmas.")
+        return matches
 
     @property
     def ctx(self):
