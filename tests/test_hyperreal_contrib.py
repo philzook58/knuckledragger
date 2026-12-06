@@ -6,7 +6,7 @@ import pytest
 import kdrag as kd
 import kdrag.smt as smt
 
-MODULES = "star transfer hyperreal nsa hseq hlim hderiv"
+MODULES = "star transfer hyperreal nsa hseq hlim hderiv hcont"
 
 
 @pytest.mark.parametrize(

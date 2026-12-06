@@ -9,7 +9,18 @@ internal statement that remains, as Goldblatt does.
 
 import kdrag as kd
 from kdrag import Theorem, define, prove
-from kdrag.smt import And, Exists, ForAll, If, Implies, Lambda, Not, Real, RealVal
+from kdrag.smt import (
+    And,
+    BoolVal,
+    Exists,
+    ForAll,
+    If,
+    Implies,
+    Lambda,
+    Not,
+    Real,
+    RealVal,
+)
 from kdrag.theories.real import rset
 from kdrag.theories.real.rseq import add, const, mul, neg, sub
 
@@ -20,6 +31,7 @@ from .hyperreal import (
     epsilon,
     epsilon_pos_lt,
     heq,
+    hle,
     hlt,
     lt_omega,
     omega,
@@ -427,3 +439,64 @@ def is_st_of_heq(l):
         close = Implies(d0 > 0, ForAll([X, Y], Implies(heq(X, Y), within(X - Y, d0))))
         l.auto(by=[by_transfer(close)])
     l.auto(by=[is_st.defn(X, r), is_st.defn(Y, r), approx_trans(X, Y, star_of(r))])
+
+
+hle_of_hlt = by_transfer(ForAll([X, Y], Implies(hlt(X, Y), hle(X, Y))))
+
+
+@Theorem(ForAll([X, r, s], hle(star_of(r), X), is_st(X, s), r <= s))
+def le_st_of_hle(l):
+    """A real below X is below its shadow (Goldblatt Exercise 5.5(2))."""
+    X, r, s = l.fixes()
+    l.intros()
+    # If s < r, then X within r - s of s is below r.
+    below = Implies(
+        s < r,
+        ForAll(
+            X,
+            Implies(
+                And(hle(star_of(r), X), within(X - star_of(s), r - s)), BoolVal(False)
+            ),
+        ),
+    )
+    l.auto(
+        by=[
+            is_st.defn(X, s),
+            approx.defn(X, star_of(s)),
+            within_of_infinitesimal(X - star_of(s), r - s),
+            by_transfer(below),
+        ]
+    )
+
+
+@Theorem(ForAll([X, r, s], hle(X, star_of(r)), is_st(X, s), s <= r))
+def st_le_of_hle(l):
+    """A real above X is above its shadow."""
+    X, r, s = l.fixes()
+    l.intros()
+    above = Implies(
+        r < s,
+        ForAll(
+            X,
+            Implies(
+                And(hle(X, star_of(r)), within(X - star_of(s), s - r)), BoolVal(False)
+            ),
+        ),
+    )
+    l.auto(
+        by=[
+            is_st.defn(X, s),
+            approx.defn(X, star_of(s)),
+            within_of_infinitesimal(X - star_of(s), s - r),
+            by_transfer(above),
+        ]
+    )
+
+
+@Theorem(is_st(epsilon, RealVal(0)))
+def is_st_epsilon(l):
+    """ε ≈ 0."""
+    l.unfold(is_st)
+    l.unfold(approx)
+    l.have(epsilon - star_of(RealVal(0)) == epsilon, by=_ring)
+    l.auto(by=[infinitesimal_epsilon])

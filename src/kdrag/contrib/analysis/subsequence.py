@@ -76,8 +76,15 @@ _is_late_level = define(
 )
 def _exists_upper_tail_of_not_is_late_level(l):
     """A level that is not exceeded arbitrarily late bounds the tail."""
-    l.fixes()
+    a, t = l.fixes()
     l.unfold(_is_late_level)
+    l.intro()
+    l.contra()
+    # With no bounding cutoff, every cutoff is exceeded: the level is late.
+    l.have(ForAll(m, Exists(k, k > m, t < a[k])))
+    with l:
+        l.fix()
+        l.auto()
     l.auto()
 
 

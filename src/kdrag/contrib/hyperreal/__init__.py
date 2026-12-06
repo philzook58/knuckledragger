@@ -7,6 +7,7 @@ Nonstandard analysis following Goldblatt's *Lectures on the Hyperreals*.
 - `nsa`: infinitesimal, limited, ≈ and the standard part (ch. 5).
 - `hseq`, `hlim`, `hderiv`: sequence limits, function limits, continuity and
   derivatives, as characterizations of the existing predicates (ch. 6–8).
+- `hcont`: the intermediate value theorem by shadows of grid points (ch. 7).
 
 `README.md` maps Goldblatt section by section to these modules, Isabelle's
 `HOL/Nonstandard_Analysis` and Mathlib. `PLAN.md` records the design choices.

@@ -13,7 +13,7 @@ from kdrag.smt import And, Const, Exists, ForAll, Implies, Not, Real, RealVal
 import kdrag.theories.real as real
 from kdrag.theories.real import RFun, cont_at, has_lim_at
 from kdrag.contrib.analysis.cont import _has_uniform_radius as has_uniform_radius
-from kdrag.contrib.analysis.cont import uniform_cont_on
+from kdrag.contrib.analysis.cont import cont_within_at, uniform_cont_on
 
 from .hyperreal import X, Y, epsilon, heq, hlt, star_of, starfun, starset
 from .nsa import (
@@ -386,3 +386,70 @@ def uniform_cont_on_iff_approx(l):
     iff *g preserves ≈ on all of *A, not just near standard points."""
     g, A = l.fixes()
     l.auto(by=[ns_unif_of_uniform_cont_on(g, A), uniform_cont_on_of_ns_unif(g, A)])
+
+
+# §7.1, Theorem 7.1.3: continuity within a set A, for
+# `contrib.analysis.cont.cont_within_at`. Binder names match its definition.
+def _within_delta(g, A, p, e, dl):
+    return ForAll(x, A[x], real.abs(p - x) < dl, real.abs(g[p] - g[x]) < e)
+
+
+def _ns_cont_within(g, A, p):
+    return ForAll(
+        X,
+        Implies(
+            And(starset(A, X), approx(X, star_of(p))),
+            approx(starfun(g, X), star_of(g[p])),
+        ),
+    )
+
+
+@Theorem(
+    ForAll(
+        [g, A, p, e],
+        cont_within_at(g, A, p),
+        e > 0,
+        Exists(dl, And(dl > 0, _within_delta(g, A, p, e, dl))),
+    )
+)
+def _cont_within_at_delta(l):
+    """The δ of `cont_within_at` for a given e."""
+    _, _, _, e = l.fixes()
+    l.intros()
+    l.unfold(cont_within_at, at=0)
+    l.specialize(0, e)
+    l.auto()
+
+
+@Theorem(ForAll([g, A, p], cont_within_at(g, A, p), _ns_cont_within(g, A, p)))
+def ns_cont_within_of_cont_within_at(l):
+    """Theorem 7.1.3, (1) ⇒ (2): points of *A near p map near g(p)."""
+    g, A, p = l.fixes()
+    l.intro()
+    X = l.fix()
+    l.intro()
+    l.unfold(approx)
+    l.unfold(infinitesimal)
+    e = l.fix()
+    l.intro()
+    dl0, _ = l.obtain(
+        Exists(dl, And(dl > 0, _within_delta(g, A, p, e, dl))),
+        by=[_cont_within_at_delta(g, A, p, e)],
+    )
+    step = Implies(
+        _within_delta(g, A, p, e, dl0),
+        ForAll(
+            X,
+            Implies(
+                And(starset(A, X), within(X - star_of(p), dl0)),
+                within(starfun(g, X) - star_of(g[p]), e),
+            ),
+        ),
+    )
+    l.auto(
+        by=[
+            approx.defn(X, star_of(p)),
+            within_of_infinitesimal(X - star_of(p), dl0),
+            by_transfer(step, by=[real.abs.defn]),
+        ]
+    )
