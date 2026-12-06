@@ -23,10 +23,10 @@ import kdrag.smt as smt
 from kdrag import Theorem, axiom, define, prove
 from kdrag.smt import (
     And,
+    Array,
     ArraySort,
     BoolSort,
     Const,
-    Consts,
     Exists,
     ForAll,
     Implies,
@@ -42,9 +42,9 @@ from kdrag.theories.set import IntSet
 # Index sets ℤ → Bool, with `&`, `|`, `~` and `<=` as ∩, ∪, complement and ⊆.
 IdxSet = IntSet
 n = Int("n")
-P, Q = Consts("P Q", IdxSet)
+P, Q = Array("P", IntSort(), BoolSort()), Array("Q", IntSort(), BoolSort())
 b = smt.Bool("b")
-F = Const("U", ArraySort(IdxSet, BoolSort()))
+F = Array("U", IdxSet, BoolSort())
 
 is_free_ultrafilter = define(
     "is_free_ultrafilter",
@@ -61,7 +61,11 @@ exists_free_ultrafilter = axiom(Exists(F, is_free_ultrafilter(F)))
 
 # U is chosen from the existence statement, so proving the existence later
 # (Zorn's lemma) removes the axiom without changing anything below.
-(U,), _U_spec = kd.kernel.obtain(exists_free_ultrafilter.thm)
+_exists_U = exists_free_ultrafilter.thm
+assert isinstance(_exists_U, smt.QuantifierRef)
+(_U,), _U_spec = kd.kernel.obtain(_exists_U)
+assert isinstance(_U, smt.ArrayRef)
+U: smt.ArrayRef = _U
 is_free_ultrafilter_U = prove(
     is_free_ultrafilter(U), by=[_U_spec, exists_free_ultrafilter]
 )
@@ -125,6 +129,7 @@ def choice_seq(T: smt.SortRef, name: str = "x"):
     """
     x = Const(name, T)
     _Pn = kd.FreshVar("Pn", ArraySort(IntSort(), T, BoolSort()))
+    assert isinstance(_Pn, smt.ArrayRef)
     _n = kd.FreshVar("n", IntSort())
     (_pick,), _spec = kd.kernel.obtain(Exists(x, _Pn[_n, x]))
     spec = kd.kernel.generalize([_Pn, _n], _spec)

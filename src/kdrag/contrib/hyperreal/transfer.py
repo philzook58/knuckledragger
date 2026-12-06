@@ -52,6 +52,16 @@ class TransferError(Exception):
     pass
 
 
+def _arr(e: smt.ExprRef) -> smt.ArrayRef:
+    assert isinstance(e, smt.ArrayRef)
+    return e
+
+
+def _bool(e: smt.ExprRef) -> smt.BoolRef:
+    assert isinstance(e, smt.BoolRef)
+    return e
+
+
 # The large-set facts restated pointwise. `los` instantiates them at lambdas
 # whose bodies hold quantifiers; matching `~(λn. B)` against `λn. ¬B` would
 # make z3 prove an extensional equality under those quantifiers.
@@ -60,28 +70,28 @@ def _pointwise(thm: smt.QuantifierRef, setlem: kd.Proof, eqs) -> kd.Proof:
     l = kd.Lemma(thm)
     P1, Q1 = l.fixes() if thm.num_vars() == 2 else (l.fix(), None)
     for lhs, rhs in eqs(P1, Q1):
-        l.have(lhs == rhs, by=[])
+        l.have(smt.Eq(lhs, rhs), by=[])
     l.auto(by=[setlem(P1, Q1) if Q1 is not None else setlem(P1)])
     return l.qed()
 
 
 _U_and = _pointwise(
-    ForAll([P, Q], U[Lambda(n, And(P[n], Q[n]))] == And(U[P], U[Q])),
+    ForAll([P, Q], smt.Eq(U[Lambda(n, And(P[n], Q[n]))], And(U[P], U[Q]))),
     U_and,
     lambda P, Q: [(Lambda(n, And(P[n], Q[n])), P & Q)],
 )
 _U_or = _pointwise(
-    ForAll([P, Q], U[Lambda(n, Or(P[n], Q[n]))] == Or(U[P], U[Q])),
+    ForAll([P, Q], smt.Eq(U[Lambda(n, Or(P[n], Q[n]))], Or(U[P], U[Q]))),
     U_or,
     lambda P, Q: [(Lambda(n, Or(P[n], Q[n])), P | Q)],
 )
 _U_not = _pointwise(
-    ForAll(P, U[Lambda(n, Not(P[n]))] == Not(U[P])),
+    ForAll(P, smt.Eq(U[Lambda(n, Not(P[n]))], Not(U[P]))),
     U_not,
     lambda P, Q: [(Lambda(n, Not(P[n])), ~P)],
 )
 _U_imp = _pointwise(
-    ForAll([P, Q], U[Lambda(n, Implies(P[n], Q[n]))] == Implies(U[P], U[Q])),
+    ForAll([P, Q], smt.Eq(U[Lambda(n, Implies(P[n], Q[n]))], Implies(U[P], U[Q]))),
     U_imp,
     lambda P, Q: [(Lambda(n, Implies(P[n], Q[n])), ~P | Q)],
 )
@@ -115,7 +125,7 @@ def _star_decls(e: smt.ExprRef) -> list[smt.FuncDeclRef]:
     todo = [e]
     while todo:
         t = todo.pop()
-        if smt.is_quantifier(t):
+        if isinstance(t, smt.QuantifierRef):
             todo.append(t.body())
         elif smt.is_app(t):
             d = t.decl()
@@ -128,16 +138,16 @@ def _star_decls(e: smt.ExprRef) -> list[smt.FuncDeclRef]:
 
 def _unfold_star(e: smt.ExprRef) -> tuple[smt.ExprRef, kd.Proof]:
     """Unfold star predicates and star-valued functions to a fixpoint."""
-    p = prove(e == e)
+    p = prove(smt.Eq(e, e))
     while decls := _star_decls(e):
         e1, p1 = kd.kernel.unfold(e, decls)
-        p = prove(p.thm.arg(0) == e1, by=[p, p1])
+        p = prove(smt.Eq(p.thm.arg(0), e1), by=[p, p1])
         e = e1
     return e, p
 
 
 def _mentions_star(e: smt.ExprRef) -> bool:
-    if smt.is_quantifier(e):
+    if isinstance(e, smt.QuantifierRef):
         return _mentions_star(e.body())
     if smt.is_app(e):
         if e.eq(U) or _is_star_pred(e.decl()):
@@ -160,8 +170,8 @@ def _los_binder(G: smt.QuantifierRef) -> tuple[smt.BoolRef, kd.Proof]:
         raise TransferError(f"bound variable of non-star sort {T} in {G}")
     T = T.range()
     name = G.var_name(0)
-    Xv = kd.FreshVar(name, smt.ArraySort(IntSort(), T))
-    body = smt.substitute_body(G, Xv)
+    Xv = _arr(kd.FreshVar(name, smt.ArraySort(IntSort(), T)))
+    body = _bool(smt.substitute_body(G, Xv))
     B1, p1 = los(body)
     x = _std_var(smt.Const(name, T), T, B1)
     B1x = smt.substitute(B1, (Xv[n], x))
@@ -212,6 +222,7 @@ def _los_binder(G: smt.QuantifierRef) -> tuple[smt.BoolRef, kd.Proof]:
     l2 = kd.Lemma(Implies(rhs, G))
     if G.is_exists():
         X1, _ = l1.obtain(l1.intro())
+        assert isinstance(X1, smt.ExprRef)
         B1_1 = smt.substitute(B1, (Xv, X1))
         l1.auto(by=[p1(X1), lp(X1), _U_mono(Lambda(n, B1_1), Lambda(n, B))])
         l2.intro()
@@ -229,13 +240,13 @@ def _los_binder(G: smt.QuantifierRef) -> tuple[smt.BoolRef, kd.Proof]:
 
 
 _a, _b = smt.Bools("a b")
-_iff_intro = prove(ForAll([_a, _b], Implies(_a, _b), Implies(_b, _a), _a == _b))
+_iff_intro = prove(ForAll([_a, _b], Implies(_a, _b), Implies(_b, _a), smt.Eq(_a, _b)))
 
 
 def _beta(pf: kd.Proof) -> kd.Proof:
     """pf with its beta redexes reduced. `A → beta(A)` simplifies to True in
     z3's rewriter; asserting A as a fact instead invites instantiation."""
-    return kd.kernel.modus(prove(Implies(pf.thm, kd.rewrite.beta(pf.thm))), pf)
+    return kd.kernel.modus(prove(Implies(pf.thm, _bool(kd.rewrite.beta(pf.thm)))), pf)
 
 
 def _iff(fwd: kd.Proof, bwd: kd.Proof) -> kd.Proof:
@@ -287,16 +298,16 @@ def los(G: smt.BoolRef) -> tuple[smt.BoolRef, kd.Proof]:
         return G, U_const(G)
     if smt.is_app(G) and _is_star_pred(G.decl()):
         e, p = _unfold_star(G)
-        B = kd.rewrite.beta(e.arg(1)[n])
-        return B, prove(G == U[Lambda(n, B)], by=[p])
+        B = _bool(kd.rewrite.beta(smt.Select(e.arg(1), n)))
+        return B, prove(smt.Eq(G, U[Lambda(n, B)]), by=[p])
     if smt.is_select(G) and G.arg(0).eq(U):
         e, p = _unfold_star(G)
-        B = kd.rewrite.beta(e.arg(1)[n])
-        return B, prove(G == U[Lambda(n, B)], by=[p])
+        B = _bool(kd.rewrite.beta(smt.Select(e.arg(1), n)))
+        return B, prove(smt.Eq(G, U[Lambda(n, B)]), by=[p])
     if smt.is_not(G):
         B1, p1 = los(G.arg(0))
         return Not(B1), prove(
-            G == U[Lambda(n, Not(B1))], by=[p1, _U_not(Lambda(n, B1))]
+            smt.Eq(G, U[Lambda(n, Not(B1))]), by=[p1, _U_not(Lambda(n, B1))]
         )
     if smt.is_and(G) or smt.is_or(G):
         op, lem = (And, _U_and) if smt.is_and(G) else (Or, _U_or)
@@ -308,28 +319,29 @@ def los(G: smt.BoolRef) -> tuple[smt.BoolRef, kd.Proof]:
             Bs.append(B2)
             acc = op(acc, G.arg(i))
             p = prove(
-                acc == U[Lambda(n, op(B, B2))],
+                smt.Eq(acc, U[Lambda(n, op(B, B2))]),
                 by=[p, p2, lem(Lambda(n, B), Lambda(n, B2))],
             )
             B = op(B, B2)
         # Flatten the nested binary op back to G's shape.
         flat = op(*Bs)
-        return flat, prove(G == U[Lambda(n, flat)], by=[p])
+        return flat, prove(smt.Eq(G, U[Lambda(n, flat)]), by=[p])
     if smt.is_implies(G):
         B1, p1 = los(G.arg(0))
         B2, p2 = los(G.arg(1))
         B = Implies(B1, B2)
         return B, prove(
-            G == U[Lambda(n, B)], by=[p1, p2, _U_imp(Lambda(n, B1), Lambda(n, B2))]
+            smt.Eq(G, U[Lambda(n, B)]),
+            by=[p1, p2, _U_imp(Lambda(n, B1), Lambda(n, B2))],
         )
     if smt.is_eq(G) and G.arg(0).sort() == smt.BoolSort():
         B1, p1 = los(G.arg(0))
         B2, p2 = los(G.arg(1))
-        B = B1 == B2
+        B = smt.Eq(B1, B2)
         return B, prove(
-            G == U[Lambda(n, B)], by=[p1, p2, U_iff(Lambda(n, B1), Lambda(n, B2))]
+            smt.Eq(G, U[Lambda(n, B)]), by=[p1, p2, U_iff(Lambda(n, B1), Lambda(n, B2))]
         )
-    if smt.is_quantifier(G) and not G.is_lambda():
+    if isinstance(G, smt.QuantifierRef) and not G.is_lambda():
         if G.num_vars() == 1:
             return _los_binder(G)
         # Peel one binder at a time.
