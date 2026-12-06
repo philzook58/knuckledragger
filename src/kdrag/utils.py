@@ -1536,6 +1536,14 @@ def rank_lemmas(
     return scored
 
 
+def _format_lemma(name: str, proof: kd.kernel.Proof, mark: str = "- ") -> str:
+    stmt = " ".join(kd.pretty_expr(proof.thm).split())
+    if len(stmt) > 70:
+        stmt = stmt[:67] + "..."
+    name = name.removeprefix("kdrag.theories.").removeprefix("__main__.")
+    return f"  {mark} {name}: {stmt}"
+
+
 def suggest(thm: smt.BoolRef, k=10, cutoff=0.5, check=3, timeout=30, budget=0.1) -> str:
     """
     The top `k` lemmas from `rank_lemmas` scoring at least `cutoff` times the best, as
@@ -1555,11 +1563,7 @@ def suggest(thm: smt.BoolRef, k=10, cutoff=0.5, check=3, timeout=30, budget=0.1)
                 mark = "✅"
             except Exception:
                 pass
-        stmt = " ".join(kd.pretty_expr(pf.thm).split())
-        if len(stmt) > 70:
-            stmt = stmt[:67] + "..."
-        name = name.removeprefix("kdrag.theories.").removeprefix("__main__.")
-        lines.append(f"  {mark} {name}: {stmt}")
+        lines.append(_format_lemma(name, pf, mark))
     return "Suggestions:\n" + "\n".join(lines) if lines else ""
 
 
