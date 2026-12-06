@@ -93,7 +93,13 @@ transfer "some bound works" back to ℝ.
 | Goldblatt | Knuckledragger | Isabelle | Mathlib |
 | --- | --- | --- | --- |
 | §6.1, Theorem 6.1.1, convergence | `has_lim_iff_approx`: `rseq.has_lim(a, L)` iff `a*(N) ≈ L` for every unlimited N | `LIMSEQ_NSLIMSEQ_iff` (`HSEQ.thy`) | `Hyperreal.isSt_of_tendsto` (one direction) |
-| §6.4–6.5, bounded and Cauchy sequences | *planned*, with `rseq.is_bounded`, `rseq.is_cauchy` | `Bseq_NSBseq_iff`, `NSCauchy_Cauchy_iff` | — |
+| §6.3, Theorem 6.3.1, limit laws | `has_lim_add`, `has_lim_mul`: the limit is the shadow of each extended term, and shadows add and multiply (Theorem 5.6.2) | `NSLIMSEQ_add`, `NSLIMSEQ_mult` | — |
+| §6.4, Theorem 6.4.1, ⇒ | `limited_of_is_bounded_nonneg`, with `contrib.analysis.subsequence.is_bounded_nonneg`; hypernaturals `is_hypernat`, `hypernat_omega_int`. ⇐ is *planned*. | `Bseq_NSBseq_iff` | — |
+| §6.5, Theorem 6.5.1, ⇒, Cauchy sequences | `approx_of_is_cauchy`, with `rseq.is_cauchy`. ⇐ is *planned*. | `NSCauchy_Cauchy_iff` | — |
+| §6.5, Theorem 6.5.2, Cauchy's criterion, ⇒ | `exists_has_lim_of_is_cauchy`: the limit is the shadow of a_ω | `NSCauchy_NSconvergent` | `cauchySeq_tendsto_of_complete` |
+| §6.6, Theorem 6.6.1, ⇐, cluster points | `cluster_of_approx`, with `contrib.analysis.subsequence`'s cluster predicate | — | — |
+| §6.6, Theorem 6.6.2, Bolzano–Weierstrass | `exists_cluster_of_is_bounded_nonneg`: the shadow of a_ω is a cluster point. Compare `contrib.analysis.subsequence.bolzano_weierstrass`. | — | `tendsto_subseq_of_bounded` |
+| §6.2, §6.8–6.10, monotone convergence, lim sup, series | *planned* | — | — |
 | §7.3, limits of functions | `has_lim_at_iff_approx`, with `theories.real.has_lim_at` | `LIM_NSLIM_iff` (`HLim.thy`) | — |
 | §7.1, Theorem 7.1.1, continuity | `cont_at_iff_approx`, with `theories.real.cont_at` | `isNSCont_isCont_iff` | — |
 | §7.7, uniform continuity | *planned* | `isNSUCont_isUCont` | — |

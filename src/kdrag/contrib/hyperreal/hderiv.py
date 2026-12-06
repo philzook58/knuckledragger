@@ -5,6 +5,7 @@ The derivative (Goldblatt §8.1).
 quotient, so its nonstandard form is §7.3 applied to that quotient.
 """
 
+import kdrag.smt as smt
 from kdrag import Theorem
 from kdrag.smt import And, Const, ForAll, Implies, Not, Real
 from kdrag.theories.real import RFun
@@ -21,12 +22,14 @@ a, p = Real("a"), Real("p")
 @Theorem(
     ForAll(
         [f, a, p],
-        has_deriv_at(f, a, p)
-        == ForAll(
-            X,
-            Implies(
-                And(approx(X, star_of(p)), Not(heq(X, star_of(p)))),
-                approx(starfun(quot(f, p), X), star_of(a)),
+        smt.Eq(
+            has_deriv_at(f, a, p),
+            ForAll(
+                X,
+                Implies(
+                    And(approx(X, star_of(p)), Not(heq(X, star_of(p)))),
+                    approx(starfun(quot(f, p), X), star_of(a)),
+                ),
             ),
         ),
     )

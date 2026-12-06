@@ -7,6 +7,7 @@ infinitesimal ε as a hyperreal δ and transfers "some δ works" back to ℝ,
 as Goldblatt's proofs do.
 """
 
+import kdrag.smt as smt
 from kdrag import Theorem
 from kdrag.smt import And, Const, Exists, ForAll, Implies, Not, Real, RealVal
 import kdrag.theories.real as real
@@ -156,7 +157,7 @@ def has_lim_at_of_ns_lim(l):
     _real_delta(l, star_delta)
 
 
-@Theorem(ForAll([g, p, L], has_lim_at(g, p, L) == _ns_lim(g, p, L)))
+@Theorem(ForAll([g, p, L], smt.Eq(has_lim_at(g, p, L), _ns_lim(g, p, L))))
 def has_lim_at_iff_approx(l):
     """§7.3 (Isabelle `LIM_NSLIM_iff`)."""
     g, p, L = l.fixes()
@@ -252,7 +253,7 @@ def cont_at_of_ns_cont(l):
     _real_delta(l, star_delta)
 
 
-@Theorem(ForAll([g, p], cont_at(g, p) == _ns_cont(g, p)))
+@Theorem(ForAll([g, p], smt.Eq(cont_at(g, p), _ns_cont(g, p))))
 def cont_at_iff_approx(l):
     """Theorem 7.1.1 (Isabelle `isNSCont_isCont_iff`): g is continuous at p
     iff it maps the halo of p into the halo of g(p)."""
