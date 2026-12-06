@@ -8,6 +8,7 @@ from .compact import *
 from .connected import *
 from .cont import *
 from .contraction import *
+from .cos import *
 from .cover_length import *
 from .darboux import *
 from .darboux_algebra import *
@@ -40,6 +41,7 @@ from .powerseries import *
 from .rational import *
 from .rseq import *
 from .series import *
+from .sin import *
 from .sine import *
 from .subsequence import *
 from .taylor import *
