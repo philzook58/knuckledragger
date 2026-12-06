@@ -56,7 +56,6 @@ def _abs_weighted_tail_sub_le(l):
         ],
     )
     l.auto(by=[real.abs_add(old, change)])
-    l.auto()
 
 
 @Theorem(

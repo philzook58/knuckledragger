@@ -55,7 +55,6 @@ def weighted_sum_add_const(l):
     cell = l.fix()
     l.intros()
     l.auto(by=[weighted_sum_succ(xs, shifted, cell), weighted_sum_succ(xs, h, cell)])
-    l.auto()
 
 
 @Theorem(

@@ -74,8 +74,7 @@ def induct_nat_ax(l):
     x = l.fix()
     l.intro()
     l.induct(x, using=induct_nat)
-    l.auto()
-    l.auto()
+    # The step case is the hypothesis up to binder form.
     l.auto()
 
 

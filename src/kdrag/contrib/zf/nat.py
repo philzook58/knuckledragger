@@ -147,7 +147,6 @@ def nat_is_transitive(l):
     l.auto(by=[is_transitive.defn(zero), zero.defn, zf.elem_emp])
     k = l.fix()
     l.auto(by=[is_transitive_succ(k)])
-    l.auto()
 
 
 @Theorem(ForAll(n, elem(n, omega), ForAll(x, elem(x, n), Not(n <= x))))
@@ -169,7 +168,6 @@ def nat_not_le_of_elem(l):
     l.have(elem(k, x), by=[elem_succ_self(k), le.defn])
     # So x ≠ k, as k ∉ k; and x ∉ k, as k ⊆ x. Neither is possible for x ∈ k⁺.
     l.auto(by=[elem_succ(x, k)])
-    l.auto()
 
 
 nat_not_elem_self = prove(
@@ -213,7 +211,6 @@ def exists_eq_succ_of_ne_zero(l):
     l.intros()
     l.exists(k)
     l.auto()
-    l.auto()
 
 
 @Theorem(is_transitive(omega))
@@ -226,7 +223,6 @@ def omega_is_transitive(l):
     # If k ⊆ ω and k ∈ ω then succ k = k ∪ {k} ⊆ ω.
     l.fix()
     l.auto(by=[elem_succ, le.defn])
-    l.auto()
 
 
 # Small naturals.

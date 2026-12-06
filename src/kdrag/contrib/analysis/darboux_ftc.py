@@ -106,7 +106,6 @@ def _sum_increment_bounds(l):
     l.have(ForAll(i, i >= 0, i < cell, _increment_bounds(F, xs, lo, hi, i)), by=[])
     l.specialize(bounded, cell)
     l.auto(by=[weighted_sum_succ(xs, lo, cell), weighted_sum_succ(xs, hi, cell)])
-    l.auto()
 
 
 @Theorem(

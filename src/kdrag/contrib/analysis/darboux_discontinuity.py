@@ -76,7 +76,6 @@ def _weighted_gap_ge_of_cell_gaps(l):
     )
     l.specialize(gaps, cell)
     l.auto(by=[weighted_sum_succ(xs, lo, cell), weighted_sum_succ(xs, hi, cell)])
-    l.auto()
 
 
 @Theorem(

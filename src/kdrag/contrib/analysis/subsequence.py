@@ -63,7 +63,6 @@ def le_subseq_index(l):
     l.intros()
     l.specialize(step, j)
     l.auto()
-    l.auto()
 
 
 # A level is exceeded arbitrarily late if no cutoff bounds all later terms by it.

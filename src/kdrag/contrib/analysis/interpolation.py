@@ -105,7 +105,6 @@ def _interpolate_at_or_above_last_node(l):
             real.max.defn(0, real.min(1, z)),
         ]
     )
-    l.auto()
 
 
 @Theorem(
@@ -154,7 +153,6 @@ def interpolate_on_cell(l):
                 real.max.defn(0, real.min(1, z)),
             ]
         )
-    l.auto()
 
 
 @Theorem(
@@ -197,7 +195,6 @@ def abs_interpolate_sub_le(l):
             by=[real.abs_mul(c, d), real.abs_pos(c), real.abs_pos(x - y)],
         )
         l.auto(by=[real.abs_add(previous, c * d)])
-    l.auto()
 
 
 def _node(lo, hi, n, k):

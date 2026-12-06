@@ -173,7 +173,6 @@ def cont_on_partial_sum(l):
         l.specialize(continuous, k, nonnegative)
         l.rw(partial_sum_succ(F, k))
         l.auto(by=[cont_on_add(partial_sums(F)[k], F[k], A)])
-    l.auto()
 
 
 @Theorem(
@@ -225,7 +224,6 @@ def has_deriv_at_partial_sum(l):
                 )
             ]
         )
-    l.auto()
 
 
 @Theorem(

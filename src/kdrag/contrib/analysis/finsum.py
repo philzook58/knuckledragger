@@ -78,7 +78,6 @@ def abs_cumsum_sub_le(l):
     l.auto(
         by=[cumsum_succ(a, index), cumsum_succ(b, index), real.abs_add(tail, a[index])]
     )
-    l.auto()
 
 
 @Theorem(
@@ -125,7 +124,6 @@ def finsum_geom(l):
     l.intros()
     l.have(terms[n] == real.pownat(r, n), by=[geom.defn(r)])
     l.auto(by=[finsum_succ(terms, n), real.pownat_succ(r, n)])
-    l.auto()
 
 
 @Theorem(
@@ -147,7 +145,6 @@ def finsum_le_finsum(l):
     l.have(finsum(a, k) <= finsum(b, k), by=[])
     l.have(a[k] <= b[k], by=[])
     l.auto(by=[finsum_succ(a, k), finsum_succ(b, k)])
-    l.auto()
 
 
 @Theorem(
@@ -171,4 +168,3 @@ def finsum_add_at(l):
     )
     l.have(b[k] == a[k] + If(k == m, value, RealVal(0)), by=[])
     l.auto(by=[finsum_succ(a, k), finsum_succ(b, k)])
-    l.auto()

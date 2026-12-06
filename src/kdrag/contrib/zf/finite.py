@@ -251,7 +251,6 @@ def nat_eq_of_equivalent_le(l):
         l.specialize(ih, E - sing(F0[k]), keep=True)
         l.have(E - sing(F0[k]) == k, by=[equivalent.defn(k, E - sing(F0[k]))])
         l.auto(by=[le.defn(E, k), elem_sub(F0[k], E, sing(F0[k])), zf.elem_sing])
-    l.auto()  # the side goal n ∈ ω left by induct
 
 
 finite = define("finite", [A], Exists(n, And(elem(n, omega), equivalent(A, n))))

@@ -320,7 +320,6 @@ def has_deriv_at_pownat_succ(l):
                 real.pownat_succ(p, k),
             ]
         )
-    l.auto()
 
 
 @Theorem(
@@ -440,7 +439,6 @@ def has_deriv_at_power_series_partial_sum(l):
                 ),
             ]
         )
-    l.auto()
 
 
 def _delay_one(F):
@@ -882,7 +880,6 @@ def power_series_iterated_derivatives(l):
         )
         l.specialize(previous, farther)
         l.auto(by=[differentiated_power_series_summable(coeffs[k], p, farther)])
-        l.assumption()
     l.exists(coeffs)
     l.split()
     l.auto()

@@ -120,7 +120,6 @@ def code_elem_omega(l):
     k0 = l.fix()
     l.intros()
     l.auto(by=[code_succ(k0, n), bit_elem_omega])
-    l.auto()
 
 
 @Theorem(
@@ -196,7 +195,6 @@ def code_inj(l):
         by=[bit_eq_code(one, c, m1, n1), zero_ne_one],
     )
     l.specialize(ih, j0, n, n1)
-    l.auto()
     l.auto()
 
 

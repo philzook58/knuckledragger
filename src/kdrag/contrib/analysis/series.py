@@ -82,7 +82,6 @@ def geom_power_bound(l):
         by=[real.abs_pos(r)],
     )
     l.auto(by=[real.abs_pos(power)])
-    l.auto()
 
 
 @Theorem(ForAll(r, real.abs(r) < 1, has_lim(geom(r), 0)))
@@ -338,7 +337,6 @@ def cumsum_monotone_of_nonneg(l):
     distance = l.fix()
     l.intros()
     l.auto(by=[cumsum_succ(a, m + distance)])
-    l.auto()
     l.intro()
     nonneg = l.have(n - m >= 0, by=[])
     l.specialize(bound, n - m, nonneg)
@@ -423,7 +421,6 @@ def geometric_tail_bound(l):
         real.abs(next_error) <= real.abs(error) + real.abs(a[index]),
         by=[real.abs_add(error, a[index])],
     )
-    l.auto()
     l.auto()
 
 

@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `induct` closes side goals that are already hypotheses, such as `n >= 0` for `int.induct_nat`, as `assumption` would. The explicit closers for them are removed. Popping a goal when none are left raises "No goals left" instead of an `IndexError`.
 - `ProofState.qed` fails when goals are still open and lists them, instead of discharging them with z3. `apply` with a premise-free fact (a hypothesis that is exactly the goal) now closes the goal instead of leaving `True`. Proofs that relied on the implicit discharge now close their goals explicitly; nine of them had an unprovable leftover goal and relied on a hidden case split, and now introduce `n >= 0` before `induct` or split explicitly.
 - Require `z3-solver >= 5.5.0`. Z3 5.5 replaces the sequence solver with `theory_nseq`; `examples/sbv/tree.py` now instantiates `reverse.defn` by hand, and `theories.real.rset.exists_is_glb_of_bdd_below` builds `-A` once (#138).
 - `ProofState.rw` beta normalizes the rewritten formula, as `unfold` does (`beta=False` to opt out), so rules like `x ∈ sep(A, P) == (x ∈ A ∧ P[x])` leave no `(λy. ...)[x]`. Drop `l.beta()`/`l.simp()` calls that only did this; they now raise as no-ops.

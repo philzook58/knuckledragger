@@ -63,7 +63,6 @@ def _weighted_sum_join_prefix(l):
             _join_cells.defn(lo, hi, n),
         ]
     )
-    l.auto()
 
 
 @Theorem(
@@ -95,7 +94,6 @@ def weighted_sum_join(l):
             _join_cells.defn(lo, hi, n),
         ]
     )
-    l.auto()
 
 
 @Theorem(

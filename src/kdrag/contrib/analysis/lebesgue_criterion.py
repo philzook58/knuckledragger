@@ -294,7 +294,6 @@ def _gap_le_of_cell_budgets(l):
     l.have(ForAll(i, i >= 0, i < cell, _cell_budget(H, xs, low, high, i)), by=[])
     l.specialize(budgets, cell)
     l.auto(by=[weighted_sum_succ(xs, low, cell), weighted_sum_succ(xs, high, cell)])
-    l.auto()
 
 
 def _budget_function(lo, hi, m, alpha, B):

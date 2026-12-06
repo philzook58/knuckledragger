@@ -284,7 +284,6 @@ def _exists_aligned_cells(l):
             l.auto(
                 by=[_refines_prefix_append(ys, points, y_cells, q, m, length, cut, x)]
             )
-    l.auto()
 
 
 partition_refinement = define(

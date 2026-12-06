@@ -73,7 +73,6 @@ def _le_finsum_of_nonnegative(l):
     l.intros()
     l.specialize(earlier, index)
     l.auto(by=[rseq.finsum_nonneg(h, k), rseq.finsum_succ(h, k)])
-    l.auto()
 
 
 @Theorem(
