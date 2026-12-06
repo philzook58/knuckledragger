@@ -102,7 +102,7 @@ transfer "some bound works" back to ℝ.
 | §6.2, §6.8–6.10, monotone convergence, lim sup, series | *planned* | — | — |
 | §7.3, limits of functions | `has_lim_at_iff_approx`, with `theories.real.has_lim_at` | `LIM_NSLIM_iff` (`HLim.thy`) | — |
 | §7.1, Theorem 7.1.1, continuity | `cont_at_iff_approx`, with `theories.real.cont_at` | `isNSCont_isCont_iff` | — |
-| §7.7, uniform continuity | *planned* | `isNSUCont_isUCont` | — |
+| §7.7, Theorem 7.7.1, uniform continuity | `uniform_cont_on_iff_approx`, with `contrib.analysis.cont.uniform_cont_on`: *g preserves ≈ on all of *A | `isNSUCont_isUCont`, `isUCont_isNSUCont` | — |
 | §8.1, Theorem 8.1.1, the derivative | `has_deriv_at_iff_approx`, with `contrib.analysis.deriv.has_deriv_at`: §7.3 applied to the difference quotient | `NSDERIV_DERIV_iff` (`HDeriv.thy`) | — |
 | §8.3–8.4, product and chain rules | *planned*: nonstandard proofs to compare with `contrib.analysis.deriv` | `NSDERIV_mult`, `NSDERIV_chain` | — |
 

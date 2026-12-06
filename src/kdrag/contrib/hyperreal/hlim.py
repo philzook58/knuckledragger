@@ -12,8 +12,10 @@ from kdrag import Theorem
 from kdrag.smt import And, Const, Exists, ForAll, Implies, Not, Real, RealVal
 import kdrag.theories.real as real
 from kdrag.theories.real import RFun, cont_at, has_lim_at
+from kdrag.contrib.analysis.cont import _has_uniform_radius as has_uniform_radius
+from kdrag.contrib.analysis.cont import uniform_cont_on
 
-from .hyperreal import X, epsilon, heq, hlt, star_of, starfun
+from .hyperreal import X, Y, epsilon, heq, hlt, star_of, starfun, starset
 from .nsa import (
     approx,
     epsilon_pos,
@@ -259,3 +261,128 @@ def cont_at_iff_approx(l):
     iff it maps the halo of p into the halo of g(p)."""
     g, p = l.fixes()
     l.auto(by=[ns_cont_of_cont_at(g, p), cont_at_of_ns_cont(g, p)])
+
+
+# §7.7: uniform continuity, for `contrib.analysis.cont.uniform_cont_on`.
+A = smt.Array("A", smt.RealSort(), smt.BoolSort())
+
+
+def _unif_delta(g, A, e, dl):
+    """On A, points within dl have values within e (binders as in cont.py)."""
+    return ForAll([x, y], A[x], A[y], real.abs(x - y) < dl, real.abs(g[x] - g[y]) < e)
+
+
+def _ns_unif(g, A):
+    return ForAll(
+        [X, Y],
+        Implies(
+            And(starset(A, X), starset(A, Y), approx(X, Y)),
+            approx(starfun(g, X), starfun(g, Y)),
+        ),
+    )
+
+
+def _star_unif(g, A, e, near):
+    return ForAll(
+        [X, Y],
+        Implies(
+            And(starset(A, X), starset(A, Y), near(X - Y)),
+            within(starfun(g, X) - starfun(g, Y), e),
+        ),
+    )
+
+
+@Theorem(
+    ForAll(
+        [g, A, e],
+        uniform_cont_on(g, A),
+        e > 0,
+        Exists(dl, And(dl > 0, _unif_delta(g, A, e, dl))),
+    )
+)
+def _uniform_cont_on_delta(l):
+    """The δ of `uniform_cont_on` for a given e."""
+    g, A, e = l.fixes()
+    l.intros()
+    l.unfold(uniform_cont_on, at=0)
+    l.specialize(0, e)
+    l.auto(by=[has_uniform_radius.defn(g, A, e)])
+
+
+@Theorem(ForAll([g, A], uniform_cont_on(g, A), _ns_unif(g, A)))
+def ns_unif_of_uniform_cont_on(l):
+    """Theorem 7.7.1, ⇒: transfer the real δ for each e."""
+    g, A = l.fixes()
+    l.intro()
+    X, Y = l.fixes()
+    l.intro()
+    l.unfold(approx)
+    l.unfold(infinitesimal)
+    e = l.fix()
+    l.intro()
+    dl0, _ = l.obtain(
+        Exists(dl, And(dl > 0, _unif_delta(g, A, e, dl))),
+        by=[_uniform_cont_on_delta(g, A, e)],
+    )
+    step = Implies(
+        _unif_delta(g, A, e, dl0), _star_unif(g, A, e, lambda Z: within(Z, dl0))
+    )
+    l.auto(
+        by=[
+            approx.defn(X, Y),
+            within_of_infinitesimal(X - Y, dl0),
+            by_transfer(step, by=[real.abs.defn]),
+        ]
+    )
+
+
+@Theorem(ForAll([g, A], _ns_unif(g, A), uniform_cont_on(g, A)))
+def uniform_cont_on_of_ns_unif(l):
+    """Theorem 7.7.1, ⇐: δ = ε works for hyperreals, so some real δ works."""
+    g, A = l.fixes()
+    h = l.intro()
+    l.unfold(uniform_cont_on)
+    e = l.fix()
+    l.intro()
+    l.unfold(has_uniform_radius)
+    star_delta = Exists(
+        D,
+        And(
+            hlt(star_of(RealVal(0)), D),
+            _star_unif(g, A, e, lambda Z: within_star(Z, D)),
+        ),
+    )
+    l.have(star_delta)
+    with l:
+        l.exists(epsilon)
+        l.split()
+        l.auto(by=[epsilon_pos])
+        X, Y = l.fixes()
+        l.intro()
+        l.specialize(h, X, Y)
+        l.auto(
+            by=[
+                infinitesimal_epsilon,
+                infinitesimal_of_within_star(X - Y, epsilon),
+                approx.defn(X, Y),
+                approx.defn(starfun(g, X), starfun(g, Y)),
+                within_of_infinitesimal(starfun(g, X) - starfun(g, Y), e),
+            ]
+        )
+    std = transfer(star_delta)
+    l.have(std.thm.arg(1), by=[std])
+    d0, _ = l.obtain(std.thm.arg(1))
+    l.exists(d0)
+    l.split()
+    l.auto()
+    l.fixes()
+    l.intros()
+    l.auto(by=[real.abs.defn])
+
+
+@Theorem(ForAll([g, A], smt.Eq(uniform_cont_on(g, A), _ns_unif(g, A))))
+def uniform_cont_on_iff_approx(l):
+    """Theorem 7.7.1 (Isabelle `isNSUCont_isUCont`): uniformly continuous on A
+    iff *g preserves ≈ on all of *A, not just near standard points."""
+    g, A = l.fixes()
+    l.auto(by=[ns_unif_of_uniform_cont_on(g, A), uniform_cont_on_of_ns_unif(g, A)])
