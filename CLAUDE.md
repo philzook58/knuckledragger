@@ -130,7 +130,7 @@ Tactics are methods on `ProofState` (returned by `kd.Lemma` or passed to `@Theor
 ### Definitions and Axioms
 
 - `kd.define(name, vars, body)` - Define a function. Returns function with `.defn` attribute
-- `kd.define_indrel(name, xs, body, by=[])` - Least relation `f` with `f(xs) == body(f)`, proved rather than axiomatized. `body` is a Python function of the relation that only calls it, e.g. `lambda ev: Or(x == 0, Exists([n], And(x == n + 2, ev(n))))`. z3 must prove `body` monotone (`by` gives hints). Registers the fixed point equation as `f.defn` and returns `(f, induct)`, where `induct` is Rocq-style rule induction `∀ P, (∀ xs, body(f ∧ P) → P(xs)) → ∀ xs, f(xs) → P(xs)`.
+- `kdrag.contrib.indrel.define_indrel(name, xs, body, by=[])` - Experimental. Least relation `f` with `f(xs) == body(f)`, proved rather than axiomatized. `body` is a Python function of the relation that only calls it, e.g. `lambda ev: Or(x == 0, Exists([n], And(x == n + 2, ev(n))))`. z3 must prove `body` monotone (`by` gives hints). Registers the fixed point equation as `f.defn` and returns `(f, induct)`, where `induct` is Rocq-style rule induction `∀ P, (∀ xs, body(f ∧ P) → P(xs)) → ∀ xs, f(xs) → P(xs)`.
 - `kd.define_const(name, body)` - Define a constant expression with `.defn`; `define(name, [], body)` returns a nullary function declaration.
 - `kd.axiom(thm)` - Assert axiom (use sparingly!)
 - `kd.FreshVar(name, sort)` or `kd.FreshVars("x y z", sort)` - Create schema variables

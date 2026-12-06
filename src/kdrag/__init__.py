@@ -33,7 +33,6 @@ axiom = kernel.axiom
 
 
 define = kernel.define
-define_indrel = tactics.define_indrel
 
 
 trigger = kernel.trigger
@@ -604,7 +603,6 @@ __all__ = [
     "exact",
     "axiom",
     "define",
-    "define_indrel",
     "Proof",
     "FreshVar",
     "FreshVars",
