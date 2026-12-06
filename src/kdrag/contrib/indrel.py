@@ -103,5 +103,12 @@ def define_indrel(
         return smt.And(f(*ys), P0(*ys))
 
     sub = kd.prove(le(body(fP0), body(f)), by=by)  # monotone at f ∧ P0 <= f
-    l.auto(by=[least(smt.Lambda(xs, fP0(*xs))), sub, intro])
+    # f ∧ P0 is closed, instantiated at fixed points: body may offer z3 no triggers
+    c = kd.Lemma(smt.Implies(le(body(fP0), P0(*xs)), le(body(fP0), fP0(*xs))))
+    hyp = c.intro()
+    ys = c.fixes()
+    c.intro()
+    c.specialize(hyp, *ys)
+    c.auto(by=[sub(*ys), intro(*ys)])
+    l.auto(by=[least(smt.Lambda(xs, fP0(*xs))), c.qed()])
     return f, l.qed()

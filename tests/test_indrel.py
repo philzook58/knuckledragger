@@ -5,6 +5,7 @@ import kdrag.config
 from kdrag.contrib.indrel import define_indrel
 from kdrag.smt import (
     And,
+    ArraySort,
     BoolRef,
     Bools,
     Const,
@@ -165,6 +166,38 @@ def test_monotonicity_is_semantic():
     for i, body in enumerate(nonmonotone):
         with pytest.raises(ValueError, match="monotonically"):
             define_indrel(f"test_nonmono{i}", [x], body)
+
+
+def test_graph_of_recursive_function():
+    # The graph of f(x) = If(x <= 0, 0, f(x - 1) + 1), with the recursive call
+    # through an array g that only matters at x - 1. x and y only occur under
+    # binders, so z3 has no triggers for them. Rule induction used to rely on
+    # finding some anyway, and timed out in some contexts (not reproduced here).
+    g, h = Consts("g h", ArraySort(IntSort(), IntSort()))
+
+    def body(g):
+        return If(x <= 0, 0, g[x - 1] + 1)
+
+    def calls(m):
+        return And(x > 0, m == x - 1)
+
+    respects = kd.prove(
+        ForAll([x, g, h], ForAll([m], calls(m), g[m] == h[m]), body(g) == body(h))
+    )
+    G, induct = define_indrel(
+        "test_graph",
+        [x, y],
+        lambda G: Exists([g], And(y == body(g), ForAll([m], calls(m), G(m, g[m])))),
+    )
+    # the graph is single-valued
+    kd.prove(
+        ForAll([x, y], G(x, y), ForAll([k], G(x, k), k == y)),
+        by=[
+            instantiate(induct, Lambda([x, y], ForAll([k], G(x, k), k == y))),
+            G.defn,
+            respects,
+        ],
+    )
 
 
 def test_big_step_semantics():
