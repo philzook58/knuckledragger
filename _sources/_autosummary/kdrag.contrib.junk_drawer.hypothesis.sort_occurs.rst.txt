@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.hypothesis.sort\_occurs
+==================================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.hypothesis
+
+.. autofunction:: sort_occurs

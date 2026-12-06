@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.hypothesis.val\_of\_sort
+===================================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.hypothesis
+
+.. autofunction:: val_of_sort

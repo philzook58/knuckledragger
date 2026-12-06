@@ -1,0 +1,28 @@
+kdrag.contrib.zf.omul
+=====================
+
+.. automodule:: kdrag.contrib.zf.omul
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+
+
+
+.. literalinclude:: ../../kdrag/contrib/zf/omul.py
+   :language: python

@@ -1,0 +1,6 @@
+kdrag.contrib.zf.rec.unique\_value
+==================================
+
+.. currentmodule:: kdrag.contrib.zf.rec
+
+.. autofunction:: unique_value

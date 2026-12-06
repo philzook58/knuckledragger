@@ -1,0 +1,28 @@
+kdrag.contrib.analysis.compact
+==============================
+
+.. automodule:: kdrag.contrib.analysis.compact
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+
+
+
+.. literalinclude:: ../../kdrag/contrib/analysis/compact.py
+   :language: python

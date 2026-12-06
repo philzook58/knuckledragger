@@ -1,0 +1,28 @@
+kdrag.contrib.zf.count
+======================
+
+.. automodule:: kdrag.contrib.zf.count
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+
+
+
+.. literalinclude:: ../../kdrag/contrib/zf/count.py
+   :language: python

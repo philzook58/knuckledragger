@@ -1,0 +1,28 @@
+kdrag.contrib.zf.poset
+======================
+
+.. automodule:: kdrag.contrib.zf.poset
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+
+
+
+.. literalinclude:: ../../kdrag/contrib/zf/poset.py
+   :language: python

@@ -1,0 +1,6 @@
+kdrag.utils.map\_body
+=====================
+
+.. currentmodule:: kdrag.utils
+
+.. autofunction:: map_body

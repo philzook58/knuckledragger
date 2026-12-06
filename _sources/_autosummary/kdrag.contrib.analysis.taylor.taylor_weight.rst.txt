@@ -1,0 +1,6 @@
+kdrag.contrib.analysis.taylor.taylor\_weight
+============================================
+
+.. currentmodule:: kdrag.contrib.analysis.taylor
+
+.. autofunction:: taylor_weight

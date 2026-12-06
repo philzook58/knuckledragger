@@ -1,0 +1,6 @@
+kdrag.contrib.modal.coerce
+==========================
+
+.. currentmodule:: kdrag.contrib.modal
+
+.. autofunction:: coerce

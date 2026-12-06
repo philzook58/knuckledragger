@@ -1,0 +1,28 @@
+kdrag.contrib.zf.orec
+=====================
+
+.. automodule:: kdrag.contrib.zf.orec
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+
+
+
+.. literalinclude:: ../../kdrag/contrib/zf/orec.py
+   :language: python

@@ -1,0 +1,28 @@
+kdrag.contrib.analysis.power\_series\_derivative
+================================================
+
+.. automodule:: kdrag.contrib.analysis.power_series_derivative
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+
+
+
+.. literalinclude:: ../../kdrag/contrib/analysis/power_series_derivative.py
+   :language: python

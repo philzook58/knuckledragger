@@ -1,0 +1,36 @@
+kdrag.contrib.zf.dsum
+=====================
+
+.. automodule:: kdrag.contrib.zf.dsum
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+      :toctree:
+   
+      inl
+      inr
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+
+
+
+.. literalinclude:: ../../kdrag/contrib/zf/dsum.py
+   :language: python

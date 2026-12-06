@@ -1,0 +1,6 @@
+kdrag.contrib.modal.PointIf
+===========================
+
+.. currentmodule:: kdrag.contrib.modal
+
+.. autofunction:: PointIf

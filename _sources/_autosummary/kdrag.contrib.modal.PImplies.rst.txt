@@ -1,0 +1,6 @@
+kdrag.contrib.modal.PImplies
+============================
+
+.. currentmodule:: kdrag.contrib.modal
+
+.. autofunction:: PImplies

@@ -1,0 +1,28 @@
+kdrag.contrib.zf.ordinal
+========================
+
+.. automodule:: kdrag.contrib.zf.ordinal
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+
+
+
+.. literalinclude:: ../../kdrag/contrib/zf/ordinal.py
+   :language: python

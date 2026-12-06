@@ -1,0 +1,6 @@
+kdrag.contrib.modal.PIf
+=======================
+
+.. currentmodule:: kdrag.contrib.modal
+
+.. autofunction:: PIf

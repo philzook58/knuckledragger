@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.tele.DeclareFunction
+===============================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.tele
+
+.. autofunction:: DeclareFunction

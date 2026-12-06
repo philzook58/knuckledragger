@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.tele.Pi
+==================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.tele
+
+.. autofunction:: Pi

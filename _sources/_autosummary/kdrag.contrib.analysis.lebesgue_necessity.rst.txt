@@ -1,0 +1,28 @@
+kdrag.contrib.analysis.lebesgue\_necessity
+==========================================
+
+.. automodule:: kdrag.contrib.analysis.lebesgue_necessity
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+
+
+
+.. literalinclude:: ../../kdrag/contrib/analysis/lebesgue_necessity.py
+   :language: python

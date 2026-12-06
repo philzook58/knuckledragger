@@ -1,0 +1,6 @@
+kdrag.contrib.modal.PAnd
+========================
+
+.. currentmodule:: kdrag.contrib.modal
+
+.. autofunction:: PAnd

@@ -1,0 +1,6 @@
+kdrag.contrib.zf.nat\_int.induct\_int
+=====================================
+
+.. currentmodule:: kdrag.contrib.zf.nat_int
+
+.. autofunction:: induct_int

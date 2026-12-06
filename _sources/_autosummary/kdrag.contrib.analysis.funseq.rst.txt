@@ -1,0 +1,28 @@
+kdrag.contrib.analysis.funseq
+=============================
+
+.. automodule:: kdrag.contrib.analysis.funseq
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+
+
+
+.. literalinclude:: ../../kdrag/contrib/analysis/funseq.py
+   :language: python

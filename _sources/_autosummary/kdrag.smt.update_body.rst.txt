@@ -1,0 +1,6 @@
+kdrag.smt.update\_body
+======================
+
+.. currentmodule:: kdrag.smt
+
+.. autofunction:: update_body

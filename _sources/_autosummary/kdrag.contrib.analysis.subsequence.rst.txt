@@ -1,0 +1,28 @@
+kdrag.contrib.analysis.subsequence
+==================================
+
+.. automodule:: kdrag.contrib.analysis.subsequence
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+
+
+
+.. literalinclude:: ../../kdrag/contrib/analysis/subsequence.py
+   :language: python

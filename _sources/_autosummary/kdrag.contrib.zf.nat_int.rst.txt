@@ -1,0 +1,35 @@
+kdrag.contrib.zf.nat\_int
+=========================
+
+.. automodule:: kdrag.contrib.zf.nat_int
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+      :toctree:
+   
+      induct_int
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+
+
+
+.. literalinclude:: ../../kdrag/contrib/zf/nat_int.py
+   :language: python

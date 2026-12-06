@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.generic.assoc\_norm
+==============================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.generic
+
+.. autofunction:: assoc_norm

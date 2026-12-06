@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.termination.search\_wf
+=================================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.termination
+
+.. autofunction:: search_wf

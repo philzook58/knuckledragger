@@ -1,0 +1,6 @@
+kdrag.contrib.modal.In
+======================
+
+.. currentmodule:: kdrag.contrib.modal
+
+.. autofunction:: In

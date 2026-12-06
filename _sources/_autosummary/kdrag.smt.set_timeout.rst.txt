@@ -1,0 +1,6 @@
+kdrag.smt.set\_timeout
+======================
+
+.. currentmodule:: kdrag.smt
+
+.. autofunction:: set_timeout

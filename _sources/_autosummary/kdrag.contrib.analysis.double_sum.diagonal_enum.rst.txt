@@ -1,0 +1,6 @@
+kdrag.contrib.analysis.double\_sum.diagonal\_enum
+=================================================
+
+.. currentmodule:: kdrag.contrib.analysis.double_sum
+
+.. autofunction:: diagonal_enum

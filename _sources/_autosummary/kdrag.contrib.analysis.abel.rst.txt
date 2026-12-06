@@ -1,0 +1,35 @@
+kdrag.contrib.analysis.abel
+===========================
+
+.. automodule:: kdrag.contrib.analysis.abel
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+      :toctree:
+   
+      tail
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+
+
+
+.. literalinclude:: ../../kdrag/contrib/analysis/abel.py
+   :language: python

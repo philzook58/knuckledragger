@@ -1,0 +1,6 @@
+kdrag.contrib.zf.nat.induct\_omega
+==================================
+
+.. currentmodule:: kdrag.contrib.zf.nat
+
+.. autofunction:: induct_omega
