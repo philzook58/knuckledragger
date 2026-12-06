@@ -1,7 +1,11 @@
 """Sine constructed from its power series."""
 
 from kdrag import Theorem, define, kernel, prove
-from kdrag.contrib.analysis.deriv import has_deriv_at, has_deriv_at_iff_remainder
+from kdrag.contrib.analysis.deriv import (
+    cont_at_of_has_deriv_at,
+    has_deriv_at,
+    has_deriv_at_iff_remainder,
+)
 from kdrag.contrib.analysis.series import (
     exists_has_sum_of_geometric_decay,
     has_sum_error_of_geometric_decay,
@@ -181,3 +185,9 @@ def has_lim_at_sin_series_div_zero(l):
             sin_series_zero,
         ]
     )
+
+
+@Theorem(real.cont_at(Lambda(x, sin_series(x)), 0))
+def cont_at_sin_series_zero(l):
+    f = Lambda(x, sin_series(x))
+    l.auto(by=[has_deriv_at_sin_series_zero, cont_at_of_has_deriv_at(f, 0, 1)])
