@@ -500,3 +500,33 @@ def is_st_epsilon(l):
     l.unfold(approx)
     l.have(epsilon - star_of(RealVal(0)) == epsilon, by=_ring)
     l.auto(by=[infinitesimal_epsilon])
+
+
+@Theorem(ForAll([X, Y, r, s], hle(X, Y), is_st(X, r), is_st(Y, s), r <= s))
+def st_le_st_of_hle(l):
+    """Shadows preserve ≤ (Goldblatt Theorem 5.6.2(7))."""
+    X, Y, r, s = l.fixes()
+    l.intros()
+    # If s < r, X near r and Y near s would put Y below X.
+    d = (r - s) / 2
+    apart = Implies(
+        s < r,
+        ForAll(
+            [X, Y],
+            Implies(
+                And(hle(X, Y), within(X - star_of(r), d), within(Y - star_of(s), d)),
+                BoolVal(False),
+            ),
+        ),
+    )
+    l.auto(
+        by=[
+            is_st.defn(X, r),
+            is_st.defn(Y, s),
+            approx.defn(X, star_of(r)),
+            approx.defn(Y, star_of(s)),
+            within_of_infinitesimal(X - star_of(r), d),
+            within_of_infinitesimal(Y - star_of(s), d),
+            by_transfer(apart),
+        ]
+    )

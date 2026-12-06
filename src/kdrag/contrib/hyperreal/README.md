@@ -107,6 +107,7 @@ transfer "some bound works" back to ℝ.
 | §7.1, Theorem 7.1.1, continuity | `cont_at_iff_approx`, with `theories.real.cont_at` | `isNSCont_isCont_iff` | — |
 | §7.1, Theorem 7.1.3, (1) ⇒ (2), continuity within A | `ns_cont_within_of_cont_within_at`, with `contrib.analysis.cont.cont_within_at` | — | — |
 | §7.5, the intermediate value theorem | `hcont.intermediate_value_ns`: at index n take a grid point where `f < u` flips (`exists_flip`); the shadow of those points is the crossing. Standard: `contrib.analysis.connected.intermediate_value`. | — | — |
+| §7.6, the extreme value theorem on [a, b] | `hcont.extreme_value_icc_ns`, from `exists_max_on_icc_ns` and `exists_min_on_icc_ns`: the shadow of the grid argmax (`exists_argmax`) beats every point, as each point is the shadow of the grid points just below it (`_grid_below`). Standard, for any compact set: `contrib.analysis.compact.extreme_value_theorem`. | — | — |
 | §7.7, Theorem 7.7.1, uniform continuity | `uniform_cont_on_iff_approx`, with `contrib.analysis.cont.uniform_cont_on`: *g preserves ≈ on all of *A | `isNSUCont_isUCont`, `isUCont_isNSUCont` | — |
 | §8.1, Theorem 8.1.1, the derivative | `has_deriv_at_iff_approx`, with `contrib.analysis.deriv.has_deriv_at`: §7.3 applied to the difference quotient | `NSDERIV_DERIV_iff` (`HDeriv.thy`) | — |
 | §8.2, Theorem 8.2.1, differentiable implies continuous | `cont_at_of_has_deriv_at_ns`. Standard: `contrib.analysis.deriv.cont_at_of_has_deriv_at`. | `NSDERIV_isNSCont` | — |
