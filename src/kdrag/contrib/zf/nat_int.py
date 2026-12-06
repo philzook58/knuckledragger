@@ -83,7 +83,6 @@ def from_int_elem_omega(l):
     n = l.fix()
     l.intros()
     l.auto(by=[from_int_succ(n), omega_succ])
-    l.auto()
 
 
 @Theorem(ForAll(i, i >= 0, ForAll(j, j >= 0, from_int(i) == from_int(j), i == j)))
@@ -113,7 +112,6 @@ def from_int_inj_at(l):
         ],
     )
     l.auto()
-    l.auto()
 
 
 from_int_inj = kd.prove(
@@ -135,7 +133,6 @@ def exists_has_int(l):
     i0 = l.obtain(-1)[0]
     l.exists(i0 + 1)
     l.auto(by=[has_int.defn, from_int_succ(i0)])
-    l.auto()
 
 
 has_int_unique = kd.prove(
@@ -179,7 +176,6 @@ def has_int_add(l):
                 has_int_succ(add(x, from_int(n)), i + n),
             ]
         )
-        l.auto()
     l.auto()
 
 
@@ -210,7 +206,6 @@ def has_int_mul(l):
         )
         l.have(i * (n + 1) == i * n + i, by=[])
         l.auto()
-        l.auto()
     l.auto()
 
 
@@ -226,7 +221,6 @@ def from_int_elem_of_lt(l):
     n = l.fix()
     l.intros()
     l.auto(by=[from_int_succ(n), elem_succ])
-    l.auto()
 
 
 @Theorem(ForAll([x, y, i, j], has_int(x, i), has_int(y, j), elem(x, y) == (i < j)))

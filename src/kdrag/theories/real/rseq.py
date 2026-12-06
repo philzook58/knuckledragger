@@ -520,7 +520,6 @@ def abs_le_finsum_abs(l):
     l.auto()
     l.have(finsum(abs(a), N) >= 0, by=[finsum_nonneg(abs(a), N), abs_ge_0])
     l.auto()
-    l.auto()
 
 
 has_bound = define("has_bound", [a, M], QForAll([n], real.abs(a[n]) <= M))

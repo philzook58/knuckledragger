@@ -93,7 +93,6 @@ def _unpair_nonneg(l):
     j = l.fix()
     l.intros()
     l.auto(by=[int_.natpair_to_tuple.defn(j + 1)])
-    l.auto()
 
 
 @Theorem(
@@ -233,7 +232,6 @@ def _flat_prefix_le_masked_rectangle(l):
     l.intros()
     l.have(finsum(terms, k) <= finsum(_masked_sums(A, n, k), n), by=[])
     l.auto(by=[_masked_sums_step(A, k, n), rseq.finsum_succ(terms, k)])
-    l.auto()
 
 
 @Theorem(

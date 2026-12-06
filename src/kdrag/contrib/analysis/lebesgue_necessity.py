@@ -86,7 +86,6 @@ def _exists_vertex_or_cell(l):
     with l.case(And(xs[cell] < p, p == xs[cell + 1])):
         l.exists(cell + 1)
         l.auto()
-    l.auto()
 
 
 @Theorem(
@@ -243,7 +242,6 @@ def _sum_cell_lengths(l):
             rseq.finsum_succ(lengths, cell),
         ]
     )
-    l.auto()
 
 
 @Theorem(
@@ -372,7 +370,6 @@ def has_sum_finsum_of_zero_tail(l):
         l.intros()
         l.specialize(zero, n + step)
         l.auto(by=[rseq.finsum_succ(h, n + step)])
-        l.assumption()
     l.unfold(rseq.has_sum)
     l.unfold(rseq.has_lim)
     l.fix()

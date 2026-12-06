@@ -61,7 +61,6 @@ def comparable_zero(l):
     # m ∈ 0 is impossible; m = 0 or 0 ∈ m both give 0 ∈ m⁺.
     l.fix()
     l.auto(by=[comparable.defn, elem_succ, zero.defn, zf.elem_emp])
-    l.auto()
 
 
 @Theorem(
@@ -113,8 +112,6 @@ def nat_comparable(l):
     j1 = l.fix()
     l.intros()
     l.auto(by=[comparable_succ_succ(k, j1)])
-    l.auto()
-    l.auto()
     l.auto()
 
 
@@ -226,7 +223,6 @@ def add_elem_add_right(l):
             add_elem_omega,
         ]
     )
-    l.auto()
 
 
 @Theorem(
@@ -286,7 +282,6 @@ def mul_elem_mul_right(l):
                 omega_succ,
             ]
         )
-        l.auto()  # the side goal j ∈ ω left by induct
     l.auto(by=[exists_eq_succ_of_ne_zero(k)])
 
 
@@ -330,7 +325,6 @@ def exists_least_of_nonempty(l):
                 )
             l.auto()
         l.auto(by=[elem_succ])
-        l.auto()  # the side goal n ∈ ω left by induct
     # But E has an element e, and e ∈ e⁺.
     e0, _ = l.obtain(Exists(e, elem(e, E)), by=[zf.not_emp_exists_elem(E)])
     l.have(elem(e0, omega), by=[le.defn(E, omega)])
@@ -433,7 +427,6 @@ def exists_bit(l):
                 zero_ne_one,
             ]
         )
-    l.auto()
 
 
 @Theorem(

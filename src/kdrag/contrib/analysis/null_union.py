@@ -58,7 +58,6 @@ def _half_power_pos(l):
     k = l.fix()
     l.intros()
     l.auto(by=[rseq.geom.defn(half), real.pownat_succ(half, k)])
-    l.auto()
 
 
 @Theorem(ForAll([eps, n], eps > 0, n >= 0, _budget(eps)[n] > 0))

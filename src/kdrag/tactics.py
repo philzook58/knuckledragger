@@ -1941,12 +1941,14 @@ class ProofState:
             indlem = using(x, smt.Lambda([x], goal))
         self.add_lemma(indlem)
         self.apply(indlem)
-        if smt.is_and(self.top_goal().goal):
-            # self.split()
-            goalctx = self.pop_goal()
-            self.push_goals(
-                *[goalctx._replace(goal=c) for c in reversed(goalctx.goal.children())]
-            )
+        if self.is_done():
+            return self.top_goal()
+        goalctx = self.pop_goal()
+        cases = goalctx.goal.children() if smt.is_and(goalctx.goal) else [goalctx.goal]
+        # Side conditions such as `n >= 0` that are already hypotheses are closed
+        # here, as `assumption` would.
+        cases = [c for c in cases if not any(c.eq(h) for h in goalctx.ctx)]
+        self.push_goals(*[goalctx._replace(goal=c) for c in reversed(cases)])
         return self.top_goal()
 
     def contra(self) -> smt.BoolRef:
@@ -2231,6 +2233,8 @@ class ProofState:
 
     def pop_goal(self) -> Goal:
         goal = self.top_goal()  # to clear possible LemmaCallback
+        if not self._scopes[-1].goals:
+            raise ValueError("No goals left: the proof is already complete")
         self._scopes[-1].goals.pop()
         return goal
 

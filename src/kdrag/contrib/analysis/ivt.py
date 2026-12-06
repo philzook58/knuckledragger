@@ -109,7 +109,6 @@ def _bisection_invariant(l):
     l.specialize(recurrence, j)
     # Halving the width gives a reciprocal bound without introducing powers.
     l.auto(by=[_bisect_step(f, level, brackets[j])])
-    l.auto()
 
 
 def _intervals(a, b):

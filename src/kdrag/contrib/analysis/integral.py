@@ -104,7 +104,6 @@ def le_of_monotone_steps(l):
     l.intros()
     l.have(xs[n] <= xs[n + 1], by=[])
     l.auto()
-    l.auto()
 
 
 @Theorem(

@@ -151,7 +151,6 @@ def _weighted_sum_le_on_partition(l):
         l.auto(
             by=[weighted_sum_succ(xs, lower, cell), weighted_sum_succ(xs, upper, cell)]
         )
-        l.assumption()
     l.auto()
 
 
@@ -494,7 +493,6 @@ def _weighted_sum_gap(l):
             offset_samples.defn(f, ts, -tolerance),
         ]
     )
-    l.auto()
 
 
 @Theorem(

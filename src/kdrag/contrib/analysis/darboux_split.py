@@ -173,7 +173,6 @@ def weighted_sum_split(l):
             weighted_sum_succ(xs, h, cell),
         ]
     )
-    l.auto()
 
 
 def _clipped_pair(f, xs, n, u, v, lo, hi, c, side):
