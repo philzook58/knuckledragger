@@ -7,7 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-06
+
 ### Added
+
+- Add `kdrag.suggest` for lemma suggestions, improve proof-search output, and explain failed proof attempts with the goal and candidate lemmas.
+- Add an in-browser JupyterLite session for replaying documented proofs.
+- Add real Cauchy criteria, the Banach fixed-point theorem, and `kdrag.contrib.analysis.all` for convenience imports.
 
 - `ProofState.obtain(formula, by=...)` proves an existential, as `have` does, then opens it. Without keyword arguments the formula must be in the context, as before.
 - Add `contrib.analysis` proofs of real function limit uniqueness and derivative rules for constants, identity, addition, scalar multiplication, continuity, and composition.
@@ -21,18 +27,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `define` returns a function declaration, including for zero-argument definitions. Use `define_const` for a constant expression.
+- Use `intro` for one premise and `intros` for an implication chain.
 - Require `z3-solver >= 5.5.0`. Z3 5.5 replaces the sequence solver with `theory_nseq`; `examples/sbv/tree.py` now instantiates `reverse.defn` by hand, and `theories.real.rset.exists_is_glb_of_bdd_below` builds `-A` once (#138).
 - `ProofState.rw` beta normalizes the rewritten formula, as `unfold` does (`beta=False` to opt out), so rules like `x ∈ sep(A, P) == (x ∈ A ∧ P[x])` leave no `(λy. ...)[x]`. Drop `l.beta()`/`l.simp()` calls that only did this; they now raise as no-ops.
 - `ProofState.obtain` now returns `(witness, fact)` or `(witnesses, fact)` for multiple binders. Use `witness, _ = l.obtain(h)` when the witness alone is needed.
-
 - Use one `contrib.analysis.deriv.has_deriv_at(f, a, p)` definition via the punctured difference-quotient limit. Prove the remainder estimate as `has_deriv_at_iff_remainder`; rename the former `has_diff_at` rules accordingly.
 - Order `contrib.analysis.rseq.has_lim_smul` binders as scalar, sequence, limit for composition by `lim_lemma`.
-- Move `kdrag.property` to `kdrag.contrib.junk_drawer.property`.
+- Move `contracts`, `hypothesis`, `property`, `tele`, and `termination` from `kdrag` to `kdrag.contrib.junk_drawer`. Move `modal` and `refine` to `kdrag.contrib`.
 
 ### Removed
 
 - Remove `ProofState.copy`, `abort`, and the `goals` attribute. With nested `with l:` scopes the goal stack is internal; use `l.top_goal()` or `l.is_done()`.
 - Remove TPTP4X support: `kdrag.solvers.tptp2smt`, its test, and the TPTP4X/JJParser build in `install.sh`.
+
+### Known issues
+
+- Function declarations hidden in operator parameters can evade the self-reference check in `define_simple` ([#162](https://github.com/philzook58/knuckledragger/issues/162)).
+- Name capture and collisions in SMT-LIB output can affect proof soundness with external solvers ([#116](https://github.com/philzook58/knuckledragger/issues/116)).
 
 ## [0.4.0]
 
@@ -67,7 +79,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Initial release. Project has been developed since 2024-01-01
 
-[Unreleased]: https://github.com/philzook58/knuckledragger/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/philzook58/knuckledragger/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/philzook58/knuckledragger/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/philzook58/knuckledragger/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/philzook58/knuckledragger/releases/tag/v0.3.0
 [0.1.3]: https://github.com/philzook58/knuckledragger/releases/tag/v0.1.3
