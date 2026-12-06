@@ -2,7 +2,7 @@ import pytest
 
 import kdrag as kd
 import kdrag.config
-from kdrag.contrib.recursion import indrel, indrel_axiom
+from kdrag.contrib.recursion import indrel
 from kdrag.smt import (
     And,
     ArraySort,
@@ -30,19 +30,18 @@ x, y, n, m, k = Ints("x y n m k")
 
 
 class Impl:
-    """One implementation, adding a suffix so that definitions do not clash"""
+    """One mode, adding a suffix so that definitions do not clash"""
 
     def __init__(self, tag, define):
         self.tag, self.define = tag, define
 
     def __call__(self, name, *args):
-        return self.define(f"{name}_{self.tag}", *args)
+        return self.define(f"{name}_{self.tag}", *args, axiom=self.tag == "axiom")
 
 
 @pytest.fixture(params=["proved", "axiom"])
 def define_indrel(request):
-    mod = indrel if request.param == "proved" else indrel_axiom
-    return Impl(request.param, mod.define_indrel)
+    return Impl(request.param, indrel.define_indrel)
 
 
 def instantiate(induct, P):
@@ -160,12 +159,9 @@ def test_negation_hidden_in_earlier_definition(define_indrel):
 
 
 def test_monotone_bodies(define_indrel):
-    # The proved version only needs z3 to prove monotonicity. The axiom version
-    # accepts only syntactically positive bodies, so it rejects most of these.
-    define_indrel(
-        "test_pos", [x], lambda f: Implies(x > 0, And(f(x), ForAll([m], f(m))))
-    )
+    # z3 proves monotonicity, so monotone bodies need not be syntactically positive
     monotone = [
+        lambda f: Implies(x > 0, And(f(x), ForAll([m], f(m)))),
         lambda f: Not(Not(f(x))),
         lambda f: Eq(f(x), BoolVal(True)),
         lambda f: If(f(x), BoolVal(True), BoolVal(False)),
@@ -173,11 +169,7 @@ def test_monotone_bodies(define_indrel):
         lambda f: f(If(f(0), x, 0)),  # when f(0) fails, this is f(0)
     ]
     for i, body in enumerate(monotone):
-        if define_indrel.tag == "axiom":
-            with pytest.raises(ValueError, match="positively"):
-                define_indrel(f"test_mono{i}", [x], body)
-        else:
-            define_indrel(f"test_mono{i}", [x], body)
+        define_indrel(f"test_mono{i}", [x], body)
     nonmonotone = [
         lambda f: Not(f(x)),
         lambda f: Implies(f(0), f(x)),
@@ -186,7 +178,7 @@ def test_monotone_bodies(define_indrel):
         lambda f: If(f(x), BoolVal(False), BoolVal(True)),  # the liar, through If
     ]
     for i, body in enumerate(nonmonotone):
-        with pytest.raises(ValueError, match="monotonically|positively"):
+        with pytest.raises(ValueError, match="monotonically"):
             define_indrel(f"test_nonmono{i}", [x], body)
 
 
@@ -251,7 +243,7 @@ def test_big_step_semantics(define_indrel):
 def test_define_indrel_errors(define_indrel, monkeypatch):
     # redefinition is rejected by define, which kdrag.all relaxes
     monkeypatch.setattr(kd.config, "strict_define", True)
-    with pytest.raises(ValueError, match="monotonically|positively"):
+    with pytest.raises(ValueError, match="monotonically"):
         define_indrel("test_bad", [x], lambda f: Not(f(x)))
     with pytest.raises(ValueError, match="distinct constants"):
         define_indrel("test_bad", [x, x], lambda f: x == 0)

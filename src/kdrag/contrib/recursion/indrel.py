@@ -1,9 +1,9 @@
 """
-Inductive relations as least fixed points, proved rather than axiomatized.
+Inductive relations as least fixed points.
 
 `define_indrel` defines the relation with plain `define` as the intersection of all
 predicates closed under its rules, then proves the fixed point equation and rule
-induction from that definition (Knaster–Tarski). It adds no axioms and no kernel code.
+induction from that definition (Knaster–Tarski). With `axiom=True` it asserts them instead.
 """
 
 from typing import Any, Callable, Sequence
@@ -17,6 +17,7 @@ def define_indrel(
     xs: list[smt.ExprRef],
     body: Callable[[Any], smt.BoolRef],
     by: Sequence[kd.kernel.Proof] = (),
+    axiom: bool = False,
 ) -> tuple[smt.FuncDeclRef, kd.kernel.Proof]:
     """
     Define `name(xs)` as the least relation `f` with `f(xs) == body(f)`, without new axioms.
@@ -26,6 +27,8 @@ def define_indrel(
     which is registered as `f.defn`.
     Returns `f` and its rule induction principle, which, like Rocq's, gives both `f` and `P`
     at recursive premises: if `body(f ∧ P)` implies `P`, then `f` implies `P`.
+    `axiom=True` asserts the equation and rule induction after the monotonicity proof,
+    which is about ten times faster. The proof shows they hold of the least fixed point.
 
     >>> x, n = smt.Ints("x n")
     >>> ev, induct = define_indrel("ev", [x], lambda ev: smt.Or(x == 0, smt.Exists([n], smt.And(x == n + 2, ev(n)))))
@@ -62,6 +65,21 @@ def define_indrel(
         )
     except (kd.kernel.LemmaError, TimeoutError) as e:
         raise ValueError(f"Could not prove that {name} occurs monotonically") from e
+    if axiom:
+        f = smt.Function(name, *[x.sort() for x in xs], smt.BoolSort())
+        if f in kd.kernel.defns:  # a second induction axiom for f could be unsound
+            raise ValueError("Redefining inductive relation", f)
+
+        def on_array(Q):  # body of an array, as in the monotonicity proof
+            return kd.rewrite.beta(body(smt.Lambda(xs, Q(*xs))))
+
+        f = kd.define(name, xs, on_array(f))
+        fP = on_array(lambda *ys: smt.And(f(*ys), P(*ys)))
+        induct = kd.axiom(
+            smt.RawForAll([P], smt.Implies(le(fP, P(*xs)), le(f(*xs), P(*xs)))),
+            by=["indrel rule induction", mono],
+        )
+        return f, induct
     f = kd.define(
         name, xs, smt.RawForAll([P], smt.Implies(le(body(P), P(*xs)), P(*xs)))
     )

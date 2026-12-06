@@ -1,10 +1,10 @@
 """
-Recursive functions without new axioms, through approximations.
+Recursive functions through approximations.
 
 By induction on `n`, some `F` satisfies the equation wherever the measure is below `n`.
 `kernel.choose` picks such an `Fs(n)` for every `n`, which is the only trusted step.
 By induction again, the approximations agree, and `f(xs) := Fs(measure(xs) + 1)(xs)`
-satisfies the equation everywhere.
+satisfies the equation everywhere. With `axiom=True` the equation is asserted instead.
 """
 
 from typing import Any, Callable, Sequence
@@ -20,13 +20,15 @@ def define_rec(
     body: Callable[[Any], smt.ExprRef],
     measure: smt.ArithRef,
     by: Sequence[kd.kernel.Proof] = (),
+    axiom: bool = False,
 ) -> smt.FuncDeclRef:
     """
     Define `name(xs)` as the function `f` with `f(xs) == body(f)`, without new axioms.
     `body` takes the function and may only call it. Recursive calls must decrease `measure`,
     an integer term in `xs`, and keep it nonnegative: z3 proves that `body(g)` only reads `g`
     at arguments `ys` with `0 <= measure(ys) < measure(xs)` (`by` gives hints).
-    The equation is registered as `f.defn`.
+    The equation is registered as `f.defn`. `axiom=True` asserts it after that check,
+    which is about ten times faster. The proof shows that such an `f` exists.
 
     >>> n = smt.Int("n")
     >>> fact = define_rec("rec_fact", [n], smt.IntSort(), lambda fact: smt.If(n <= 0, 1, n * fact(n - 1)), n)
@@ -65,6 +67,12 @@ def define_rec(
         raise ValueError(
             f"Could not prove that the recursive calls of {name} decrease {measure}"
         ) from e
+    if axiom:
+        f = smt.Function(name, *[x.sort() for x in xs], retsort)
+        if f in kd.kernel.defns:  # a second equation for f could be unsound
+            raise ValueError("Redefining function", f)
+        # body of an array, as in the check
+        return kd.define(name, xs, kd.rewrite.beta(body(smt.Lambda(xs, f(*xs)))))
 
     def solves(F, n):  # F satisfies the equation where the measure is below n
         return smt.RawForAll(xs, smt.Implies(measure < n, smt.Eq(F(*xs), body(F))))

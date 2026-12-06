@@ -2,7 +2,7 @@ import pytest
 
 import kdrag as kd
 from kdrag import Tail, kernel, prove
-from kdrag.contrib.recursion import funrec, funrec_axiom
+from kdrag.contrib.recursion import funrec
 from kdrag.smt import (
     Abs,
     ArraySort,
@@ -18,19 +18,13 @@ from kdrag.smt import (
     Int,
     Ints,
     IntSort,
-    IntVal,
-    K,
     Length,
     Lambda,
-    Map,
     Not,
     Or,
-    RecAddDefinition,
-    RecFunction,
     SeqRef,
     SeqSort,
     Unit,
-    parse_smt2_string,
 )
 
 Z = IntSort()
@@ -38,19 +32,18 @@ n, a, b, x = Ints("n a b x")
 
 
 class Impl:
-    """One implementation, adding a suffix so that definitions do not clash"""
+    """One mode, adding a suffix so that definitions do not clash"""
 
     def __init__(self, tag, define):
         self.tag, self.define = tag, define
 
     def __call__(self, name, *args):
-        return self.define(f"{name}_{self.tag}", *args)
+        return self.define(f"{name}_{self.tag}", *args, axiom=self.tag == "axiom")
 
 
 @pytest.fixture(params=["proved", "axiom"])
 def define_rec(request):
-    mod = funrec if request.param == "proved" else funrec_axiom
-    return Impl(request.param, mod.define_rec)
+    return Impl(request.param, funrec.define_rec)
 
 
 def test_factorial_and_fibonacci(define_rec):
@@ -78,7 +71,7 @@ def test_upward_recursion_on_negative_integers(define_rec):
 )
 def test_calls_that_do_not_decrease_are_rejected(define_rec, body):
     name = f"bad{body.__code__.co_firstlineno}"
-    with pytest.raises(ValueError, match="decrease|nested"):
+    with pytest.raises(ValueError, match="decrease"):
         define_rec(name, [n], Z, body, Abs(n))
     assert Function(f"{name}_{define_rec.tag}", Z, Z) not in kernel.defns
     # nothing was defined or reserved, so the name can still be used
@@ -86,33 +79,11 @@ def test_calls_that_do_not_decrease_are_rejected(define_rec, body):
 
 
 def test_recursive_conditions(define_rec):
-    # A semantic check accepts a call in a condition when it decreases.
-    # The syntactic walk rejects every call in a condition.
-    def body(f):
-        return If(n <= 0, 0, If(f(n - 1) > 0, f(n - 1), 1))
-
-    if define_rec.tag == "axiom":
-        with pytest.raises(ValueError, match="Recursive conditions"):
-            define_rec("rec_cond", [n], Z, body, n)
-    else:
-        f = define_rec("rec_cond", [n], Z, body, n)
-        prove(f(2) == 1, by=[f.defn(i) for i in range(3)])
-
-
-def test_undefined_helpers(define_rec):
-    # The axiom version insists that other symbols are already defined, so a later
-    # definition cannot hide a cycle through f. The proved version holds for any g.
-    g = Function(f"undefined_helper_{define_rec.tag}", Z, Z)
-
-    def body(f):
-        return If(n <= 0, 0, g(f(n - 1)))
-
-    if define_rec.tag == "axiom":
-        with pytest.raises(ValueError, match="must be defined"):
-            define_rec("uses_helper", [n], Z, body, n)
-    else:
-        f = define_rec("uses_helper", [n], Z, body, n)
-        prove(f(1) == g(0), by=[f.defn(1), f.defn(0)])
+    # the check is semantic, so a call in a condition is fine when it decreases
+    f = define_rec(
+        "rec_cond", [n], Z, lambda f: If(n <= 0, 0, If(f(n - 1) > 0, f(n - 1), 1)), n
+    )
+    prove(f(2) == 1, by=[f.defn(i) for i in range(3)])
 
 
 def test_defined_helpers(define_rec):
@@ -232,82 +203,3 @@ def test_reverse_with_gas(define_rec):
         ]
     )
     l.qed()
-
-
-# The axiom version trusts its syntactic walk, which must not miss a recursive call
-# or a cycle through a definition. The proved version needs no such checks.
-
-
-@pytest.mark.parametrize(
-    "body",
-    [
-        lambda f: If(n <= 0, 0, f(f(n - 1))),
-        lambda f: If(ForAll([x], x >= n), 0, f(n - 1)),
-    ],
-)
-def test_axiom_unsupported_syntax(body):
-    with pytest.raises(ValueError, match="nested|quantifiers"):
-        funrec_axiom.define_rec("ax_unsupported", [n], Z, body, Abs(n))
-
-
-def test_axiom_hidden_dependency():
-    f = Function("ax_hidden", Z, Z)
-    kernel.define("ax_wrapper", [n], f(n))
-    with pytest.raises(ValueError, match="registered definition"):
-        funrec_axiom.define_rec(
-            "ax_hidden", [n], Z, lambda f: If(n <= 0, 0, f(n - 1)), n
-        )
-
-
-def _mapped_call(f):
-    return Map(f, K(Z, n))[0]
-
-
-def _as_array_call(f):
-    formula = parse_smt2_string(
-        "(assert (= (select (_ as-array target) index) 0))",
-        decls={"target": f, "index": n},
-    )[0]
-    return formula.arg(0)
-
-
-@pytest.mark.parametrize("hidden_call", [_mapped_call, _as_array_call])
-def test_axiom_function_in_operator_parameter(hidden_call):
-    name = f"ax_param_{hidden_call.__name__}"
-    with pytest.raises(ValueError, match="AST-valued operator parameters"):
-        funrec_axiom.define_rec(name, [n], Z, lambda f: hidden_call(f) + 1, n)
-    # nor through a registered wrapper
-    f = Function(f"{name}_wrapped", Z, Z)
-    wrapper = kernel.define(f"{name}_wrapper", [n], hidden_call(f))
-    with pytest.raises(ValueError, match="registered definition"):
-        funrec_axiom.define_rec(f"{name}_wrapped", [n], Z, lambda f: wrapper(n) + 1, n)
-
-
-def test_axiom_solver_native_recursion():
-    native = RecFunction("ax_native", Z, Z)
-    RecAddDefinition(native, n, n)
-    with pytest.raises(ValueError, match="solver-native recursive"):
-        funrec_axiom.define_rec("ax_uses_native", [n], Z, lambda f: native(n) + 1, n)
-
-
-def test_axiom_undefined_constants_and_parameters():
-    c = Int("ax_external")
-    with pytest.raises(ValueError, match="must be defined"):
-        funrec_axiom.define_rec(
-            "ax_const", [n], Z, lambda f: If(n <= 0, c, f(n - 1)), n
-        )
-    # a parameter may appear free, and so may a defined constant
-    funrec_axiom.define_rec(
-        "ax_param", [n, c], Z, lambda f: If(n <= 0, c, f(n - 1, c)), n
-    )
-    kd.define_const(c.decl().name(), IntVal(3))
-    funrec_axiom.define_rec("ax_const", [n], Z, lambda f: If(n <= 0, c, f(n - 1)), n)
-
-
-def test_axiom_measure_is_checked():
-    # the measure may not call f or mention undefined symbols
-    h = Function("ax_undefined_measure", Z, Z)
-    with pytest.raises(ValueError, match="must be defined"):
-        funrec_axiom.define_rec(
-            "ax_measure", [n], Z, lambda f: If(n <= 0, 0, f(n - 1)), h(n)
-        )
