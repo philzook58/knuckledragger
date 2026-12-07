@@ -273,6 +273,9 @@ class _Printer:
                     or smt.is_accessor(expr)
                 ):
                     decls.setdefault(expr.decl(), str(expr.decl().name()))
+                elif expr.decl().kind() == smt.Z3_OP_DT_UPDATE_FIELD:
+                    (field,) = expr.decl().params()
+                    decls.setdefault(field, str(field.name()))
                 pending.extend((arg, depth + 1) for arg in reversed(expr.children()))
         raw = set(decls.values())
         # Counter suffixes (x!12) number by value, hashed ones (x!herb3fa29c01) by first appearance
@@ -286,7 +289,10 @@ class _Printer:
             (base, suffix): str(i).translate(_SUBSCRIPT)
             for base, found in suffixes.items()
             for i, suffix in enumerate(
-                sorted(found, key=lambda s: (0, int(s)) if s.isdigit() else (1, found.index(s)))
+                sorted(
+                    found,
+                    key=lambda s: (0, int(s)) if s.isdigit() else (1, found.index(s)),
+                )
             )
         }
         self.names: dict[smt.FuncDeclRef, str] = {}
@@ -384,6 +390,17 @@ class _Printer:
             return wrap((child(args[0], 9), _POSTFIX[kind]), 9)
         if smt.is_accessor(decl):
             return (child(args[0], 9), ".", self.names[decl])
+        if kind == smt.Z3_OP_DT_UPDATE_FIELD:
+            (field,) = decl.params()
+            return _Group(
+                (
+                    "{ ",
+                    child(args[0], 1),
+                    " with",
+                    _Nest((_Break(), self.names[field], " := ", child(args[1]))),
+                    " }",
+                )
+            )
         if smt.is_select(expr):
             return (
                 child(args[0], 9),

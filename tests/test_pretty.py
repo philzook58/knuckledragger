@@ -62,6 +62,21 @@ def test_datatype_cases():
     ]
 
 
+def test_datatype_field_updates():
+    point = smt.Datatype("Point")
+    point.declare("mk_point", ("x", smt.IntSort()), ("y", smt.IntSort()))
+    point = point.create()
+    p = smt.Const("p", point)
+    updated = p.update_field(point.x, smt.IntVal(7))
+    assert pretty_expr(updated) == "{ p with x := 7 }"
+    assert pretty_expr(updated, width=14) == "{ p with\n  x := 7 }"
+    assert pretty_expr(point.y(updated)) == "{ p with x := 7 }.y"
+    assert (
+        pretty_expr(updated.update_field(point.y, smt.IntVal(9)))
+        == "{ { p with x := 7 } with y := 9 }"
+    )
+
+
 def test_fresh_names_follow_numeric_order():
     later, earlier = smt.Ints("x!100 x!20")
     assert pretty_expr(later > earlier) == "x₁ > x₀"
