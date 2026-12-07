@@ -15,7 +15,7 @@ axioms, so this module adds none. Russell's paradox and Burali-Forti say that
 some classes are not sets.
 """
 
-from kdrag import Theorem, define, define_const
+from kdrag import Theorem, define, define_const, kernel
 from kdrag.smt import (
     And,
     ArraySort,
@@ -76,9 +76,13 @@ def reflects_iff(l):
 @Theorem(ForAll(C, Eq(is_set(C), Exists(A, elts(A) == C))))
 def is_set_iff(l):
     """Isabelle's small_iff: a class is a set when it is the members of a set."""
-    l.fix()
+    C = l.fix()
     l.unfold(is_set)
-    l.auto(by=[reflects_iff])
+    # Congruence through the ∃, so z3 need not instantiate reflects_iff under a binder
+    pointwise = ForAll(A, Eq(reflects(C, A), elts(A) == C)).fun(
+        lambda A, goal: goal.by(reflects_iff(C, A))
+    )
+    l.auto(by=[kernel.cong_binder(Exists(A, reflects(C, A)), pointwise)])
 
 
 # The class operations, as in Mathlib's `ZFClass`. Each is named, so z3 sees a
