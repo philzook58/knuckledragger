@@ -36,9 +36,9 @@ def FreshVar(prefix: str, sort: smt.SortRef, assume=None) -> smt.ExprRef:
     _FreshVarEvidence(v=x!...)
     """
     v = smt.FreshConst(sort, prefix=prefix)
-    v.fresh_evidence = _FreshVarEvidence(v)  # type: ignore
+    v.fresh_evidence = _FreshVarEvidence(v)
     if assume is not None:
-        v.assume = assume(v)  # type: ignore
+        v.assume = assume(v)
     return v
 
 
