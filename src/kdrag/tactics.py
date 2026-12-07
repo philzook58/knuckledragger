@@ -89,7 +89,7 @@ def Fun(thm: smt.BoolRef, cb: Callable[..., kd.kernel.Proof]) -> kd.kernel.Proof
         raise ValueError("Fun needs plain positional parameters ending in the goal")
     vs: list[smt.ExprRef] = []
 
-    def go(goal: smt.BoolRef, names: list[str]) -> kd.kernel.Proof:
+    def worker(goal: smt.BoolRef, names: list[str]) -> kd.kernel.Proof:
         if not names:
             pf = cb(*vs, goal)
             if not (isinstance(pf, kd.kernel.Proof) and pf.thm.eq(goal)):
@@ -103,9 +103,9 @@ def Fun(thm: smt.BoolRef, cb: Callable[..., kd.kernel.Proof]) -> kd.kernel.Proof
         # xs fresh, and |= P(xs) → ∀x. P(x)
         xs, ab = kd.kernel.herb(goal, " ".join(names[:k]))
         vs.extend(xs)
-        return kd.kernel.modus(ab, go(ab.thm.arg(0), names[k:]))
+        return kd.kernel.modus(ab, worker(ab.thm.arg(0), names[k:]))
 
-    return go(thm, [p.name for p in params[:-1]])
+    return worker(thm, [p.name for p in params[:-1]])
 
 
 def skolem(pf: kd.kernel.Proof) -> tuple[list[smt.ExprRef], kd.kernel.Proof]:
