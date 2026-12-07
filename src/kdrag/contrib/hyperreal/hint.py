@@ -83,9 +83,14 @@ def _cell(a, b, m, i):
     return real.icc(_pt(a, b, m, i), _pt(a, b, m, i + 1))
 
 
+def _ext_body(f, A, x, y):
+    """x and y are points of A where f is least and greatest."""
+    return And(A[x], A[y], ForAll(z, A[z], And(f[x] <= f[z], f[z] <= f[y])))
+
+
 def _extremes(f, A):
     """f has a least and a greatest value on A, in the EVT's form."""
-    return Exists([x, y], A[x], A[y], ForAll(z, A[z], And(f[x] <= f[z], f[z] <= f[y])))
+    return Exists([x, y], _ext_body(f, A, x, y))
 
 
 @Theorem(
@@ -251,10 +256,6 @@ Y2 = smt.Const("Y2", X.sort())
 
 def _setting(f, a, b, m):
     return And(a < b, cont_on(f, real.icc(a, b)), m >= 1)
-
-
-def _ext_body(f, A, x, y):
-    return And(A[x], A[y], ForAll(z, A[z], And(f[x] <= f[z], f[z] <= f[y])))
 
 
 # Choose a min point and a max point of every cell, once and for all.
