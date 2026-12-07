@@ -1057,6 +1057,10 @@ def _reflect_stmts(
     return locals
 
 
+_contracts: dict[smt.FuncDeclRef, kd.kernel.Proof] = {}
+"""Postcondition proofs of `@reflect` functions with `ensures` or refined return types."""
+
+
 def requires(e: smt.BoolRef):
     raise ValueError("requires should only be called at beginning of function", e)
 
@@ -1300,15 +1304,14 @@ def reflect(f, globals=None, by=[]) -> smt.FuncDeclRef:
     if not isinstance(ret_sort, smt.SortRef):
         ensures.append(ret_sort(decl(*args)))
     if ensures:
-        contract = kd.contracts.contract(
-            decl,
-            args,
-            smt.And(
-                requires
-            ),  # using smt.Const should already auto insert the tagged preconditions
-            smt.And(ensures),
-            by=[z3fun1.defn] + by + pfs,
-        )
+        # using smt.Const should already auto insert the tagged preconditions
+        thm = smt.Implies(smt.And(requires), smt.And(ensures))
+        if args:
+            thm = smt.ForAll(args, thm, patterns=[decl(*args)])
+        # Contracts of previously reflected functions called in the statement
+        called = [_contracts[d] for d in kd.utils.decls(thm) if d in _contracts]
+        contract = kd.prove(thm, by=[z3fun1.defn] + by + pfs + called)
+        _contracts[decl] = contract
         setattr(z3fun1, "contract", contract)
     # This should never fail.
     assert z3fun.arity() == decl.arity() and all(

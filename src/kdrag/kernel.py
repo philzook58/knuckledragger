@@ -7,7 +7,6 @@ import kdrag.smt as smt
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Sequence
 from . import config
-import sys
 import tempfile
 import time
 
@@ -148,6 +147,13 @@ class LemmaError(Exception):
 class SolverFailure(LemmaError):
     """The solver could not establish a theorem."""
 
+    diagnostic: Callable[[], str] | None = None
+
+    def __str__(self) -> str:
+        if self.diagnostic is not None:
+            return "\n" + self.diagnostic()
+        return super().__str__()
+
 
 def prove(
     thm: smt.BoolRef,
@@ -203,9 +209,7 @@ def prove(
             s = config.solver()  # type: ignore
         else:
             s = solver()
-        s.set("timeout", timeout)
-        if sys.platform == "emscripten" and isinstance(s, smt.Z3Solver):
-            s.set("rlimit", timeout * 10_000)  # timeout isn't reliable in Pyodide
+        smt.set_timeout(s, timeout)
         for p in by:
             if not isinstance(p, Proof):
                 raise LemmaError("In by reasons:", p, "is not a Proof object")
@@ -588,6 +592,46 @@ def subst(t: smt.ExprRef, eqs: Sequence[Proof]) -> tuple[smt.ExprRef, Proof]:
     subst = [(eq.thm.arg(0), eq.thm.arg(1)) for eq in eqs]
     t1 = smt.substitute(t, *subst)
     return t1, kd.axiom(smt.Eq(t, t1), by=["subst", t, eqs])
+
+
+def trans(ab: Proof, bc: Proof) -> Proof:
+    """
+    Transitivity of equality.
+
+    >>> x, y, z = smt.Ints("x y z")
+    >>> trans(axiom(x == y), axiom(y == z))
+    |= x == z
+    """
+    assert isinstance(ab, Proof) and isinstance(bc, Proof)
+    assert smt.is_eq(ab.thm) and smt.is_eq(bc.thm)
+    assert ab.thm.arg(1).eq(bc.thm.arg(0))
+    return axiom(smt.Eq(ab.thm.arg(0), bc.thm.arg(1)), by=["trans", ab, bc])
+
+
+def cong_binder(q: smt.QuantifierRef, pf: Proof) -> Proof:
+    """
+    Congruence through a binder. From `|= ForAll(vs, body == body2)`, where `body` is
+    `q`'s body opened at `vs`, derive `|= q == q2`. `q2` keeps `q`'s binder names and patterns.
+    For a Lambda this is function extensionality.
+
+    >>> x = FreshVar("x", smt.IntSort())
+    >>> y = smt.Int("y")
+    >>> pf = prove(x + 0 == x).forall([x])
+    >>> cong_binder(smt.Lambda([y], y + 0), pf)
+    |= (Lambda(y, y + 0)) == (Lambda(y, y))
+    >>> pf = prove((x + 0 > 0) == (x > 0)).forall([x])
+    >>> cong_binder(smt.Exists([y], y + 0 > 0), pf)
+    |= (Exists(y, y + 0 > 0)) == (Exists(y, y > 0))
+    """
+    assert isinstance(q, smt.QuantifierRef) and isinstance(pf, Proof)
+    thm = pf.thm
+    assert isinstance(thm, smt.QuantifierRef) and thm.is_forall()
+    assert thm.num_vars() == q.num_vars()
+    assert all(thm.var_sort(i).eq(q.var_sort(i)) for i in range(q.num_vars()))
+    eq = thm.body()
+    # Bodies are de Bruijn, so names don't matter; the lhs must be q's own body
+    assert smt.is_eq(eq) and eq.arg(0).eq(q.body())
+    return axiom(smt.Eq(q, smt.update_body(q, eq.arg(1))), by=["cong_binder", q, pf])
 
 
 def instan(ts: Sequence[smt.ExprRef], pf: Proof) -> Proof:

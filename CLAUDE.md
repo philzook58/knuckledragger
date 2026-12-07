@@ -20,7 +20,7 @@
 
 ## Review boundary and proof presentation
 
-- `kdrag.theories` is the curated library for mathematics Philip has carefully reviewed and understands. Keep new or less-reviewed mathematics in `kdrag.contrib`; use `kdrag.contrib.analysis` for exploratory real analysis.
+- `kdrag.theories` is the curated library for mathematics Philip has carefully reviewed and understands. Keep new or less-reviewed mathematics in `kdrag.contrib`; use `kdrag.contrib.analysis` for exploratory real analysis and `kdrag.contrib.zf` for exploratory set theory following Halmos.
 - Philip will manually promote material into `kdrag.theories`. Do not promote it, or move existing reviewed material out, without an explicit request.
 - Use the single derivative predicate `contrib.analysis.deriv.has_deriv_at(f, a, p)`, defined via `has_lim_at`. Derive alternative characterizations as theorems rather than introducing parallel derivative predicates.
 - In `contrib.linalg`, vectors are `RSeq`, lists of vectors are a family `Int -> RSeq` plus a length, and `span` is the smallest subspace containing the list; `mem_span_iff` gives the linear-combination form. Keep `span` -> `indep` -> `dim` one-way.
@@ -95,6 +95,7 @@ Tactics are methods on `ProofState` (returned by `kd.Lemma` or passed to `@Theor
 - `l.intro()` - move one implication hypothesis into context and return it.
 - `l.intros()` - introduce all leading implications and return their hypotheses as a list; stop before `ForAll` and leave conjunctions grouped.
 - `l.obtain(n)` - open ∃ in hypothesis `n`, returns `(witness, fact)` (a list of witnesses for multiple binders)
+- `l.obtain(Exists(...), by=[...])` - prove the existential first, then open it (keyword arguments as in `have`)
 
 **Proving subgoals:**
 
@@ -105,7 +106,7 @@ Tactics are methods on `ProofState` (returned by `kd.Lemma` or passed to `@Theor
 **Manipulating context/goal:**
 
 - `l.have(thm, by=[...])` - add lemma to context (must be implied by context)
-- `l.rw(rule, at=None, rev=False)` - rewrite using equality `rule` (at goal or hyp index)
+- `l.rw(rule, at=None, rev=False, beta=True)` - rewrite using equality `rule` (at goal or hyp index), then beta normalize
 - `l.unfold(*decls, at=None)` - unfold definitions
 - `l.split()` - split `∧` in goal or `∨` in hypotheses
 - `l.apply(n)` - apply implication from hypothesis `n`
@@ -121,7 +122,7 @@ Tactics are methods on `ProofState` (returned by `kd.Lemma` or passed to `@Theor
 **Advanced:**
 
 - `l.specialize(n, *ts)` - instantiate universal in hypothesis `n` with terms
-- `with l.sub() as l1: ...` - create subgoal
+- `with l: ...` - focus the current goal; the block must close it. After `l.cases(p, q)`, `with l.case(p): ...` labels each branch.
 
 **Finish:**
 
@@ -257,6 +258,7 @@ def sum_append(pf):
 ## Test Reliability Notes
 
 - Use `smt.substitute_body(q, *terms)` for binder substitution; it checks sorts and reverses binder-order arguments internally. Z3 can silently leave loose bound variables on sort mismatches. Convenience APIs should cast Python literals to the binder sort; kernel rules require already-sorted expressions.
+- Give nested binders distinct symbols across formula-building helpers. Passing `L[i]` to a helper that binds the same `i` captures the row index. Use a separate row symbol when building a lambda of interval lengths.
 
 - Automatic lifting creates lambdas with fresh binder names. Compare results semantically rather than with AST `.eq`, and instantiate lemmas at concrete arguments when quantifier matching through lambda arguments is unstable.
 - Sequence concatenation accepts Python lists (`[x] + xs`, `xs + [x]`), delegating typed literal conversion to `cast.cast`. Bare elements are rejected with a singleton hint; native scalar additions must defer sequence RHS operands so that diagnostic can run.
@@ -278,6 +280,12 @@ def sum_append(pf):
 - If `qed` reports `LemmaCallback failed` with an `unknown` result after every tactic succeeded, reconstruction fell back to re-proving from all collected lemmas (issue #112). Move a large branch into its own lemma.
 - A set-valued helper used as a Python-level `Lambda` can make membership goals time out; `define` it so it stays a folded symbol.
 - Isolate extensional or rational identities from quantified limit hypotheses when proving derivative rules; import-order tests can reveal timeouts hidden by a standalone import.
+- In `contrib.zf`, prove inequalities of sets from one witnessing element (`x ∈ succ x`, `x ∉ ∅`) rather than through `ext_ax`; congruence finishes it. Use `l.induct(n, using=nat.induct_omega)` for induction over ω.
+- Proving `sep(ω, P) == ω` in one `have` timed out; state the three hypotheses of `eq_omega_of_inductive` as separate `have`s first.
+- In `contrib.zf`, an `auto` given unfolded order definitions (`is_partial_order.defn`, `is_well_order.defn`) passes under one random seed and times out under another. Instantiate `poset.partial_order_trans`, `partial_order_antisymm`, and `exists_least` at the exact terms instead. `tests/test_zf_contrib.py` runs several seeds to catch this.
+- A `using=` induction hook should instantiate a pointwise induction lemma and return its `kd.rewrite.beta` reduction. Proving the reduced statement from an instance at a lambda made z3 match `P[k]` under binders; this was seed- and state-dependent (it even changed with `config.timing`).
+- In `contrib.zf`, put the proof of a `have` with no `by=` in a `with l:` block, and each branch after `l.cases(p, q)` in `with l.case(p):`. A `have` closed by a lone `auto` becomes `have(X, by=...)`.
+- Keep a quantified induction hypothesis out of long case analyses: prove the cases as a separate lemma, then `l.specialize` the hypothesis at the end (see `countable.bit_eq_code`).
 
 
 ## Proof instability reports

@@ -21,6 +21,7 @@ from kdrag.smt import (
     IntSort,
     IntVal,
     SeqSort,
+    Unit,
 )
 from kdrag.tactics import ProofState
 
@@ -115,7 +116,17 @@ def reverse_append(pf: ProofState):
     pf.induct(xs)
     pf.auto(by=[reverse.defn])
     x, xs = pf.fixes()
-    pf.auto(by=[reverse.defn])
+    pf.intro()
+    # Unfold reverse once at each cons-headed list. Z3 5.5's sequence solver
+    # times out when it has to find these instances itself.
+    pf.have(
+        reverse(Unit(x) + xs + ys) == reverse(xs + ys) + Unit(x),
+        by=[reverse.defn(Unit(x) + xs + ys)],
+    )
+    pf.have(
+        reverse(Unit(x) + xs) == reverse(xs) + Unit(x), by=[reverse.defn(Unit(x) + xs)]
+    )
+    pf.auto()
 
 
 @Theorem(ForAll(t, flatten(mirror(t)) == reverse(flatten(t))))
@@ -124,7 +135,16 @@ def flatten_mirror(pf: ProofState):
     pf.induct(t)
     pf.auto(by=[mirror.defn, flatten.defn, reverse.defn])
     left, x, right = pf.fixes()
-    pf.auto(by=[mirror.defn, flatten.defn, reverse_append, reverse.defn])
+    pf.intros()
+    # Unfold at the node, then push reverse through both appends by hand;
+    # Z3 5.5's sequence solver times out choosing these instances itself.
+    pf.unfold(mirror, flatten)
+    fl, fr = flatten(left), flatten(right)
+    pf.have(
+        reverse(Unit(x)) == Unit(x),
+        by=[reverse.defn(Unit(x)), reverse.defn(Tail(Unit(x)))],
+    )
+    pf.auto(by=[reverse_append(fl + Unit(x), fr), reverse_append(fl, Unit(x))])
 
 
 if __name__ == "__main__":

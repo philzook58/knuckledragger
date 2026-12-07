@@ -70,11 +70,43 @@ def unfold(
     return e1
 
 
-def beta(e: smt.ExprRef) -> smt.ExprRef:
+def is_beta_redex(t: smt.ExprRef) -> bool:
+    return (
+        smt.is_select(t)
+        and isinstance(t.arg(0), smt.QuantifierRef)
+        and t.arg(0).is_lambda()
+    )
+
+
+def has_beta_redex(e: smt.ExprRef) -> bool:
     """
-    Do one pass of beta normalization.
+    Does `e` contain a beta redex, also under binders? Looks at raw bodies, so no binders are opened.
 
     >>> x = smt.Int("x")
+    >>> has_beta_redex(smt.ForAll([x], smt.Lambda([x], x)[x] > 0))
+    True
+    >>> has_beta_redex(smt.ForAll([x], x > 0))
+    False
+    """
+    seen = set()
+    todo = [e]
+    while todo:
+        t = todo.pop()
+        if t.get_id() in seen:
+            continue
+        seen.add(t.get_id())
+        if is_beta_redex(t):
+            return True
+        todo.extend([t.body()] if isinstance(t, smt.QuantifierRef) else t.children())
+    return False
+
+
+def beta(e: smt.ExprRef) -> smt.ExprRef:
+    """
+    Beta normalize, including redexes that substitution creates. Goes under binders
+    with `utils.map_body`, so same-named binders can't capture and binder names are kept.
+
+    >>> x, z = smt.Ints("x z")
     >>> y = smt.String("y")
     >>> f = smt.Function("f", smt.IntSort(), smt.IntSort())
     >>> beta(f(x))
@@ -83,31 +115,34 @@ def beta(e: smt.ExprRef) -> smt.ExprRef:
     f(f(1))
     >>> beta(f(smt.Select(smt.Lambda([x,y], x), 1, smt.StringVal("fred"))))
     f(1)
+    >>> beta(smt.Lambda([x], smt.Lambda([z], f(z))[x])[3])
+    f(3)
     """
-    if (
-        smt.is_select(e)
-        and isinstance(e.arg(0), smt.QuantifierRef)
-        and e.arg(0).is_lambda()
-    ):
-        args = [beta(c) for c in e.children()[1:]]
-        f = e.arg(0)
-        return smt.substitute_body(f, *args)
-    elif smt.is_app(e):
-        decl = e.decl()
-        children = [beta(c) for c in e.children()]
-        return decl(*children)
-    elif isinstance(e, smt.QuantifierRef):
-        vs, e1 = kd.utils.open_binder_unhygienic(e)
-        if e.is_forall():
-            return smt.ForAll(vs, beta(e1))
-        elif e.is_exists():
-            return smt.Exists(vs, beta(e1))
-        elif e.is_lambda():
-            return smt.Lambda(vs, beta(e1))
+    # Keep the key term alive too: z3 reuses ids of freed terms, and opened bodies are temporary.
+    cache: dict[int, tuple[smt.ExprRef, smt.ExprRef]] = {}
+
+    def worker(t: smt.ExprRef) -> smt.ExprRef:
+        tid = t.get_id()
+        if tid in cache:
+            return cache[tid][1]
+        if isinstance(t, smt.QuantifierRef):
+            res = utils.map_body(t, lambda _, body: worker(body))
+        elif smt.is_app(t) and t.num_args() > 0:
+            children = [worker(c) for c in t.children()]
+            if is_beta_redex(t):
+                lam = children[0]
+                assert isinstance(lam, smt.QuantifierRef)
+                res = worker(smt.substitute_body(lam, *children[1:]))
+            elif all(c.eq(o) for c, o in zip(children, t.children())):
+                res = t
+            else:
+                res = t.decl()(*children)
         else:
-            raise Exception("Unexpected quantifier", e)
-    else:
-        raise Exception("Unexpected term", e)
+            res = t
+        cache[tid] = (t, res)
+        return res
+
+    return worker(e)
 
 
 def full_simp(e: smt.ExprRef, trace=None) -> smt.ExprRef:
@@ -186,7 +221,7 @@ def esimp(vs: list[smt.ExprRef], goal: smt.BoolRef, max_iters=7, timeout=50):
         assert isinstance(goal1, smt.BoolRef)  # type checker
         goal = goal1
         s = smt.Solver()
-        s.set("timeout", timeout)
+        smt.set_timeout(s, timeout)
         s.add(goal)
         res = s.check()
         if res == smt.unsat:
@@ -197,7 +232,7 @@ def esimp(vs: list[smt.ExprRef], goal: smt.BoolRef, max_iters=7, timeout=50):
             subst = {v: m.eval(v) for v in vs}
             sgoal = smt.substitute(goal, *subst.items())
             s = smt.Solver()
-            s.set("timeout", timeout)
+            smt.set_timeout(s, timeout)
             s.add(smt.Not(sgoal))
             res = s.check()
             if res == smt.unsat:

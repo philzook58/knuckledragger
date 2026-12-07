@@ -5,13 +5,16 @@ Various term manipulation helpers. Pattern matchers, unifiers, rewriters, term o
 from kdrag.kernel import is_proof
 import kdrag.smt as smt
 import sys
+import types
 import kdrag as kd
 from typing import Optional, Generator, Any, Callable, Sequence, TypeAlias
 import os
 import glob
 import inspect
 from dataclasses import dataclass
-from collections import defaultdict
+from collections import Counter, defaultdict
+import math
+import time
 
 
 def open_binder(lam: smt.QuantifierRef) -> tuple[list[smt.ExprRef], smt.ExprRef]:
@@ -33,6 +36,35 @@ def open_binder(lam: smt.QuantifierRef) -> tuple[list[smt.ExprRef], smt.ExprRef]
         for i in range(lam.num_vars())
     ]
     return vs, smt.substitute_body(lam, *vs)
+
+
+def map_body(
+    q: smt.QuantifierRef,
+    f: Callable[[tuple[smt.ExprRef, ...], smt.ExprRef], smt.ExprRef],
+) -> smt.QuantifierRef:
+    """
+    Open `q` with fresh constants `vs`, replace its body with `f(vs, body)`, and close
+    it again with the same binder (ForAll, Exists or Lambda), names and patterns.
+    Unlike `open_binder` followed by `smt.ForAll`/`smt.Lambda`, the fresh constants
+    never escape. Returns `q` itself if the body is unchanged.
+
+    >>> x = smt.Int("x")
+    >>> map_body(smt.ForAll([x], x > 0), lambda vs, body: smt.And(body, vs[0] < 10))
+    ForAll(x, And(x > 0, x < 10))
+    >>> map_body(smt.Exists([x], x > 0), lambda vs, body: smt.Not(body))
+    Exists(x, Not(x > 0))
+    """
+    vs = tuple(
+        smt.FreshConst(q.var_sort(i), prefix=q.var_name(i)) for i in range(q.num_vars())
+    )
+    body = smt.substitute_body(q, *vs)
+    # f gets a tuple so it can't change which constants are abstracted below.
+    body2 = f(vs, body)
+    if body2.eq(body):
+        return q
+    # Only the abstracted body is used, so Lambda vs ForAll/Exists here doesn't matter.
+    closed = smt.Lambda(list(vs), body2)
+    return smt.update_body(q, closed.body())
 
 
 def open_binder_unhygienic(
@@ -489,25 +521,23 @@ def lambda_lift(expr: smt.ExprRef) -> tuple[smt.ExprRef, list[smt.BoolRef]]:
 
     >>> x,y,z = smt.Ints("x y z")
     >>> lambda_lift(smt.ForAll([x,y], smt.Exists([z], x + y + 1 == smt.Lambda([z], x)[z])))
-    (ForAll([x, y], Exists(z, x + y + 1 == f!...(x, y)[z])), [ForAll([x, y, z], f!...(x, y)[z] == x)])
+    (ForAll([x, y], Exists(z, x + y + 1 == f!...(x)[z])), [ForAll([x!..., Z!...], f!...(x!...)[Z!...] == x!...)])
     """
     lift_defs: list[smt.BoolRef] = []
 
     def worker(expr, env):
         if isinstance(expr, smt.QuantifierRef):
-            vs, body = kd.utils.open_binder_unhygienic(expr)
-            env = [v for v in env if not any(v.eq(v1) for v1 in vs)]  # shadowing
-            env1 = env + vs
             if expr.is_lambda():
+                # Only the env variables the lambda mentions become parameters
+                used = {c.get_id() for c in consts(expr)}
+                env = [v for v in env if v.get_id() in used]
+                vs, body = open_binder(expr)
+                env1 = env + vs
                 f = smt.FreshFunction(*[v.sort() for v in env], expr.sort())
                 lift_defs.append(smt.ForAll(env1, f(*env)(*vs) == worker(body, env1)))
                 return f(*env)
-            elif expr.is_forall():
-                return smt.ForAll(vs, worker(body, env1))
-            elif expr.is_exists():
-                return smt.Exists(vs, worker(body, env1))
             else:
-                raise NotImplementedError("Unknown quantifier type", expr)
+                return map_body(expr, lambda vs, body: worker(body, env + list(vs)))
         elif smt.is_const(expr):
             return expr
         elif smt.is_app(expr):
@@ -528,21 +558,25 @@ def curry_arrays(e: smt.ExprRef) -> smt.ExprRef:
     f[3][2]
     >>> x,y,z = smt.Ints("x y z")
     >>> curry_arrays(smt.Lambda([x,y], x + y)[2,3])
-    Lambda(x, Lambda(y, x + y))[2][3]
+    Lambda(X!..., Lambda(Y!..., X!... + Y!...))[2][3]
     """
     # TODO  Possibility of clashing names here.
     # If you have the same name for the curried version you're nuts though.
     if isinstance(e, smt.QuantifierRef):
-        vs, body = open_binder_unhygienic(e)
+        vs, body = open_binder(e)
+        vs1 = [curry_arrays(v) for v in vs]
+        if not e.is_lambda() and all(v.eq(v1) for v, v1 in zip(vs, vs1)):
+            # Binder sorts unchanged, so keep the names and patterns
+            return map_body(e, lambda _, body: curry_arrays(body))
         body = curry_arrays(body)
         if e.is_lambda():
-            for v in reversed(vs):
+            for v in reversed(vs1):
                 body = smt.Lambda([v], body)
             return body
         elif e.is_forall():
-            return smt.ForAll(vs, body)
+            return smt.ForAll(vs1, body)
         elif e.is_exists():
-            return smt.Exists(vs, body)
+            return smt.Exists(vs1, body)
         else:
             raise NotImplementedError("Unknown quantifier type", e)
     elif smt.is_const(e):
@@ -764,7 +798,7 @@ def sanity_check_consistency(thms: list[smt.ExprRef | kd.kernel.Proof], timeout=
     sat
     """
     s = smt.Solver()
-    s.set("timeout", timeout)
+    smt.set_timeout(s, timeout)
     for thm in thms:
         if isinstance(thm, kd.kernel.Proof):
             s.add(thm.thm)
@@ -836,7 +870,7 @@ def prune(
     [p, q]
     """
     s = smt.Solver()
-    s.set("timeout", timeout)
+    smt.set_timeout(s, timeout)
     for n, p in enumerate(by):
         if isinstance(p, smt.ExprRef):
             s.assert_and_track(p, "KNUCKLEBY_{}".format(n))
@@ -1306,25 +1340,38 @@ def calling_globals_locals():
 
 
 def lemma_db() -> dict[str, kd.kernel.Proof]:
-    """Scan all modules for Proof objects and return a dictionary of them."""
-    db: dict[str, kd.kernel.Proof] = {}
-    for modname, mod in sys.modules.items():
-        for name, thm in mod.__dict__.items():
+    """
+    Proofs and definitions bound in loaded modules, each under its shortest name.
+    Private names are skipped.
+    """
+    best: dict[int, tuple[str, kd.kernel.Proof]] = {}
+
+    def add(name, pf):
+        old = best.get(pf.thm.get_id())
+        if old is None or (len(name), name) < (len(old[0]), old[0]):
+            best[pf.thm.get_id()] = (name, pf)
+
+    for modname, mod in list(sys.modules.items()):
+        # sys.modules can hold non-modules, such as Pyodide's `js` proxy.
+        if not isinstance(mod, types.ModuleType):
+            continue
+        for name, thm in list(mod.__dict__.items()):
+            if name.startswith("_"):
+                continue
             if is_proof(thm):
-                db[modname + "." + name] = thm
-            elif (
-                isinstance(thm, smt.SortRef)
-                or isinstance(thm, smt.FuncDeclRef)
-                or isinstance(thm, smt.ExprRef)
-            ):
+                add(modname + "." + name, thm)
+            elif isinstance(thm, (smt.SortRef, smt.FuncDeclRef, smt.ExprRef)):
                 for name2, thm2 in thm.__dict__.items():
                     if is_proof(thm2):
-                        db[modname + "." + name + "." + name2] = thm2
+                        add(modname + "." + name + "." + name2, thm2)
+                # `.defn` is a property, so it isn't in `__dict__`
+                decl = thm if isinstance(thm, smt.FuncDeclRef) else None
+                if isinstance(thm, smt.ExprRef) and smt.is_const(thm):
+                    decl = thm.decl()
+                if decl is not None and decl in kd.kernel.defns:
+                    add(modname + "." + name + ".defn", kd.kernel.defns[decl].ax)
             # TODO: Scan GenericProof, SortDispatch objects, objects.
-            # TODO: Not a problem at the moment, but we should cache unchanged modules.
-            # TODO: Maybe scan user module specially.
-            # TODO: Dedup repeated theorems
-    return db
+    return dict(best.values())
 
 
 def proofstep_to_smt2(pf: kd.kernel.Proof) -> str:
@@ -1436,6 +1483,88 @@ def search(
         else:
             raise ValueError("Unsupported type for search", e)
     return {k: v for k, v in results[0].items() if all(k in db for db in results)}
+
+
+# Cache by `thm.get_id()`. Holding `thm` keeps z3 from reusing its id.
+_decl_counts: dict[int, tuple[smt.BoolRef, Counter[smt.FuncDeclRef]]] = {}
+
+
+def decl_counter(e: smt.ExprRef) -> Counter[smt.FuncDeclRef]:
+    """Function symbols in `e`, skipping fresh variables like x!7."""
+    return Counter(
+        t.decl()
+        for t in subterms(e, into_binder=True)
+        if smt.is_app(t) and "!" not in t.decl().name()
+    )
+
+
+def rank_lemmas(
+    thm: smt.BoolRef, builtin=0.1
+) -> list[tuple[float, str, kd.kernel.Proof]]:
+    """
+    Every lemma in `lemma_db` as `(score, name, proof)`, best first for proving `thm`.
+
+    The score is the tf-idf cosine of function symbols (as in Sledgehammer's MePo and
+    SInE). Built-ins like `+` and `=` get weight `builtin`.
+    """
+    db = lemma_db()
+    decls = {}
+    for name, pf in db.items():
+        key = pf.thm.get_id()
+        if key not in _decl_counts:
+            _decl_counts[key] = (pf.thm, decl_counter(pf.thm))
+        decls[name] = _decl_counts[key][1]
+    df = Counter(d for c in decls.values() for d in c)
+
+    def tfidf(c: Counter) -> dict[smt.FuncDeclRef, float]:
+        return {
+            d: (1.0 if smt.is_uninterp(d) else builtin)
+            * (1 + math.log(n))
+            * math.log(len(db) / df.get(d, 1))
+            for d, n in c.items()
+        }
+
+    goal = tfidf(decl_counter(thm))
+    scored = []
+    for name, pf in db.items():
+        v = tfidf(decls[name])
+        norm = math.sqrt(sum(x * x for x in v.values())) or 1.0
+        scored.append(
+            (sum(x * v.get(d, 0.0) for d, x in goal.items()) / norm, name, pf)
+        )
+    scored.sort(key=lambda t: -t[0])
+    return scored
+
+
+def _format_lemma(name: str, proof: kd.kernel.Proof, mark: str = "- ") -> str:
+    stmt = " ".join(kd.pretty_expr(proof.thm).split())
+    if len(stmt) > 70:
+        stmt = stmt[:67] + "..."
+    name = name.removeprefix("kdrag.theories.").removeprefix("__main__.")
+    return f"  {mark} {name}: {stmt}"
+
+
+def suggest(thm: smt.BoolRef, k=10, cutoff=0.5, check=3, timeout=30, budget=0.1) -> str:
+    """
+    The top `k` lemmas from `rank_lemmas` scoring at least `cutoff` times the best, as
+    text. The first `check` are tried with z3 within `budget` seconds; ✅ marks one
+    that proves `thm` on its own.
+    """
+    ranked = rank_lemmas(thm)[:k]
+    start = time.perf_counter()
+    lines = []
+    for i, (score, name, pf) in enumerate(ranked):
+        if score < cutoff * ranked[0][0]:
+            break
+        mark = "- "  # two columns, like the emoji
+        if i < check and time.perf_counter() - start < budget:
+            try:
+                kd.kernel.prove(thm, by=[pf], timeout=timeout)
+                mark = "✅"
+            except Exception:
+                pass
+        lines.append(_format_lemma(name, pf, mark))
+    return "Suggestions:\n" + "\n".join(lines) if lines else ""
 
 
 def prompt(prompt: str):

@@ -16,8 +16,6 @@ gappa-*/
 gappa-*.tar.gz
 gappa/
 aprove.jar
-TPTP4X/
-JJParser/
 tla2tools.jar
 *.zip
 verus

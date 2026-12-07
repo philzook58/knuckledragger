@@ -3,6 +3,7 @@ A pure python implementation of an AST for expressions.
 """
 
 from dataclasses import dataclass, field
+from collections.abc import Sequence
 from typing import NamedTuple
 import enum
 import kdrag.smt as smt
@@ -185,7 +186,7 @@ class Context:
         func = self.Function(name, sort)
         return func()  # no args
 
-    def Consts(self, names: str, sort: SortRef) -> list["ExprRef"]:
+    def Consts(self, names: str, sort: SortRef) -> Sequence["ExprRef"]:
         return [self.Const(name, sort) for name in names.split()]
 
     def FreshConst(self, sort: SortRef, prefix="c") -> "ExprRef":
@@ -293,7 +294,7 @@ def Const(name: str, sort: SortRef, ctx=None) -> ExprRef:
     return Function(name, sort, ctx=ctx)()
 
 
-def Consts(names: str, sort: SortRef) -> list[ExprRef]:
+def Consts(names: str, sort: SortRef) -> Sequence[ExprRef]:
     return [Const(name, sort, ctx=sort.ctx) for name in names.split()]
 
 
