@@ -1,18 +1,16 @@
 """Countable unions of real sets of measure zero."""
 
-from kdrag import FreshVar, Theorem, kernel
+from kdrag import Theorem
+from kdrag.tactics import choose_fun
 from kdrag.smt import (
     And,
-    ArrayRef,
     Consts,
     Exists,
     ForAll,
-    IntSort,
     Ints,
     Lambda,
     RealVal,
     Reals,
-    substitute,
 )
 import kdrag.theories.int as int_
 import kdrag.theories.real as real
@@ -89,9 +87,7 @@ def _chosen_rows(F, B, L, U, S):
 
 
 # Use the same kernel Skolem rule as integer-indexed pointwise choice.
-_F, _B, _i = FreshVar("F", F.sort()), FreshVar("B", B.sort()), FreshVar("i", IntSort())
-assert isinstance(_F, ArrayRef) and isinstance(_B, ArrayRef)
-(_left, _right, _total), _select = kernel.obtain(_short_cover(_F[_i], _B[_i]))
+(_left, _right, _total), _select = choose_fun([F, B, i], _short_cover(F[i], B[i]))
 
 
 @Theorem(
@@ -107,8 +103,7 @@ def _choose_short_covers(l):
     null, positive = l.intros()
     l.exists(
         *(
-            Lambda(_i, substitute(term, (_F, F), (_B, B)))
-            for term in (_left, _right, _total)
+            Lambda(i, choice(F, B, i)) for choice in (_left, _right, _total)
         )
     )
     index = l.fix()
@@ -117,7 +112,7 @@ def _choose_short_covers(l):
     budget_pos = l.specialize(positive, index, nonneg)
     l.unfold(is_measure_zero, at=null_row)
     l.specialize(is_measure_zero.defn(F[index]).thm.arg(1), B[index], budget_pos)
-    l.auto(by=[_select.forall([_F, _B, _i])(F, B, index)])
+    l.auto(by=[_select(F, B, index)])
 
 
 def _length_rows(L, U):

@@ -3,7 +3,7 @@ Axioms that could be in the Kernel, but aren't needed for everyday functioning o
 """
 
 import kdrag as kd
-from kdrag import FreshVar, axiom, prove  # noqa: F401
+from kdrag import axiom, prove  # noqa: F401
 import kdrag.smt as smt
 from kdrag.smt import (  # noqa: F401
     And,
@@ -157,22 +157,6 @@ def beta_conv(lam: smt.QuantifierRef, *args) -> kd.Proof:
     assert len(args) == lam.num_vars()
     assert is_quantifier(lam) and lam.is_lambda()
     return axiom(Eq(lam[args], smt.substitute_body(lam, *args)))
-
-
-def substitute_fresh_vars(pf: kd.Proof, *subst) -> kd.Proof:
-    """
-    Substitute schematic variables in a theorem.
-    This is is single step instead of generalizing to a Forall and then eliminating it.
-
-    >>> x = FreshVar("x", IntSort())
-    >>> y = FreshVar("y", IntSort())
-    >>> substitute_fresh_vars(kd.kernel.prove(x == x), (x, IntVal(42)), (y, IntVal(43)))
-    |= 42 == 42
-    """
-    assert all(kd.kernel.is_fresh_var(v) for v, t in subst) and isinstance(pf, kd.Proof)
-    return kd.kernel.axiom(
-        substitute(pf.thm, *subst), by=["substitute_fresh_vars", pf, subst]
-    )
 
 
 def consider(x: smt.ExprRef) -> kd.Proof:

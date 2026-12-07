@@ -23,16 +23,13 @@ def open_binder(lam: smt.QuantifierRef) -> tuple[list[smt.ExprRef], smt.ExprRef]
     https://chargueraud.org/research/2009/ln/main.pdf
     where it is harder to go wrong.
 
-    The variables are schema variables which when used in a proof may be generalized
-
     >>> x = smt.Int("x")
     >>> open_binder(smt.ForAll([x], x > 0))
     ([X!...], X!... > 0)
     """
     # Open with capitalized names to match tptp conventions
     vs = [
-        # smt.FreshConst(lam.var_sort(i), prefix=lam.var_name(i).upper().split("!")[0])
-        kd.kernel.FreshVar(lam.var_name(i).upper().split("!")[0], lam.var_sort(i))
+        smt.FreshConst(lam.var_sort(i), prefix=lam.var_name(i).upper().split("!")[0])
         for i in range(lam.num_vars())
     ]
     return vs, smt.substitute_body(lam, *vs)

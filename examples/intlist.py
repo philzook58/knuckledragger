@@ -9,7 +9,7 @@ This example demonstrates:
 """
 
 import kdrag as kd
-from kdrag import Calc, FreshVars, Inductive, Struct, Theorem, define, prove
+from kdrag import Calc, Inductive, Struct, Theorem, define, prove
 from kdrag.smt import (
     And,
     BoolSort,
@@ -501,31 +501,22 @@ def main():
     print()
 
     # ============================================================================
-    # SECTION 2: Using FreshVar for schematic proofs
+    # SECTION 2: Term-style proofs with Fun
     # ============================================================================
 
     print("=" * 70)
-    print("SECTION 2: FreshVar - Schematic Variables for Generic Proofs")
+    print("SECTION 2: Term-style Proofs of Generic Theorems")
     print("=" * 70)
     print()
 
-    # FreshVar creates schema variables that can be generalized later
-    # This is useful for proving parametric theorems
-
-    a, b, c = FreshVars("a b c", IntSort())
-    xs, ys, zs = FreshVars("xs ys zs", IntList)
-
-    # Prove a theorem using FreshVars, then generalize
-    print("Using FreshVar to prove schematic theorems:")
-
-    # Prove append associativity using FreshVar (similar to Lean's `variable` command)
-    # In Lean: variable (xs ys zs : List Int)
-    # In Rocq/Coq: Variable xs ys zs : list Z.
-    pf1 = prove(
-        append(append(xs, ys), zs) == append(xs, append(ys, zs)), by=[append_assoc]
-    )
-    append_assoc_fresh = pf1.forall([xs, ys, zs])
-    print(f"  Using FreshVars: {append_assoc_fresh}")
+    # State the theorem first and prove its body at fresh variables, like
+    # Lean's `theorem append_assoc' : ∀ xs ys zs, ... := fun xs ys zs => ...`
+    xs, ys, zs = Consts("xs ys zs", IntList)
+    print("Using Fun to prove generic theorems:")
+    append_assoc_fun = ForAll(
+        [xs, ys, zs], append(append(xs, ys), zs) == append(xs, append(ys, zs))
+    ).fun(lambda xs, ys, zs, goal: goal.by(append_assoc(xs, ys, zs)))
+    print(f"  Using Fun: {append_assoc_fun}")
     print()
 
     # ============================================================================
@@ -671,7 +662,7 @@ def main():
     #     _     = expr4 := by proof3
 
     # Prove: length(l ++ (m ++ n)) = length(l) + length(m) + length(n)
-    l_fresh, m_fresh, n_fresh = FreshVars("l_ex m_ex n_ex", IntList)
+    l_fresh, m_fresh, n_fresh = Consts("l_ex m_ex n_ex", IntList)
 
     c = Calc(
         [l_fresh, m_fresh, n_fresh], length(append(l_fresh, append(m_fresh, n_fresh)))
@@ -760,7 +751,7 @@ def main():
     print("Features demonstrated:")
     print("  1. Tactic style (Lean/Rocq): fix, induct, auto")
     print("  2. Isar style (Isabelle): have/show with explicit reasoning")
-    print("  3. FreshVar: Schema variables for parametric proofs")
+    print("  3. Fun: term-style proofs of generic theorems")
     print("  4. simp: Simplification with unfolding")
     print("  5. rw: Rewriting with equalities")
     print("  6. Calc: Equational reasoning chains")

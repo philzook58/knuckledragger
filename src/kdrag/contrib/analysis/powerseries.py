@@ -780,6 +780,6 @@ def has_pointwise_sum_on_of_summable_at(l):
         by=[
             partial_sums_at(power_series_terms(a), point),
             power_series_terms_at(a, point),
-            rseq.lim_defn.forall([rseq.A])(sums),
+            rseq.lim_defn(sums),
         ]
     )

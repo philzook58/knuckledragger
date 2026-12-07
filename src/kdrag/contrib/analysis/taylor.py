@@ -124,7 +124,7 @@ def power_series_sum_zero(l):
     l.auto(
         by=[
             power_series_sum.defn(a),
-            rseq.lim_defn.forall([rseq.A])(sums),
+            rseq.lim_defn(sums),
             rseq.lim_unique(sums, rseq.lim(sums), a[0]),
         ]
     )

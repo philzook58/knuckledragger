@@ -3,14 +3,13 @@
 Prove pointwise closure first, then derive global continuity and limit rules.
 """
 
-from kdrag import FreshVars, Theorem, exact, prove
+from kdrag import Theorem, prove
 from kdrag.smt import (
     And,
     Consts,
     Exists,
     ForAll,
     Lambda,
-    RealSort,
     RealVal,
     Reals,
     Store,
@@ -232,7 +231,7 @@ def has_lim_at_mul(l):
     l.auto(by=[has_lim_at_of_cont_at_update(f * g, p, L * M)])
 
 
-a, p = FreshVars("a p", RealSort())
+a, p = Reals("a p")
 
 
 @Theorem(ForAll(a, is_cont(Lambda(x, a))))
@@ -284,55 +283,41 @@ def continuous_abs(l):
 
 
 # Apply the bridge lemmas directly, then generalize the arbitrary parameters.
-continuous_at_const = exact(
-    ForAll([a, p], cont_at(Lambda(x, a), p)),
-    cont_at_of_is_cont(Lambda(x, a), p, continuous_const(a)).forall([a, p]),
+continuous_at_const = ForAll([a, p], cont_at(Lambda(x, a), p)).fun(
+    lambda a, p, goal: goal.exact(cont_at_of_is_cont(Lambda(x, a), p, continuous_const(a)))
 )
-continuous_at_id = exact(
-    ForAll(p, cont_at(Lambda(x, x), p)),
-    cont_at_of_is_cont(Lambda(x, x), p, continuous_id).forall([p]),
+continuous_at_id = ForAll(p, cont_at(Lambda(x, x), p)).fun(
+    lambda p, goal: goal.exact(cont_at_of_is_cont(Lambda(x, x), p, continuous_id))
 )
-continuous_at_add_const = exact(
-    ForAll([a, p], cont_at(Lambda(x, x + a), p)),
-    cont_at_of_is_cont(Lambda(x, x + a), p, continuous_add_const(a)).forall([a, p]),
+continuous_at_add_const = ForAll([a, p], cont_at(Lambda(x, x + a), p)).fun(
+    lambda a, p, goal: goal.exact(cont_at_of_is_cont(Lambda(x, x + a), p, continuous_add_const(a)))
 )
-continuous_at_sq = exact(
-    ForAll(p, cont_at(Lambda(x, x * x), p)),
-    cont_at_of_is_cont(Lambda(x, x * x), p, continuous_sq).forall([p]),
+continuous_at_sq = ForAll(p, cont_at(Lambda(x, x * x), p)).fun(
+    lambda p, goal: goal.exact(cont_at_of_is_cont(Lambda(x, x * x), p, continuous_sq))
 )
-continuous_at_cube = exact(
-    ForAll(p, cont_at(Lambda(x, x * x * x), p)),
-    cont_at_of_is_cont(Lambda(x, x * x * x), p, continuous_cube).forall([p]),
+continuous_at_cube = ForAll(p, cont_at(Lambda(x, x * x * x), p)).fun(
+    lambda p, goal: goal.exact(cont_at_of_is_cont(Lambda(x, x * x * x), p, continuous_cube))
 )
-continuous_at_abs = exact(
-    ForAll(p, cont_at(Lambda(x, abs(x)), p)),
-    cont_at_of_is_cont(Lambda(x, abs(x)), p, continuous_abs).forall([p]),
+continuous_at_abs = ForAll(p, cont_at(Lambda(x, abs(x)), p)).fun(
+    lambda p, goal: goal.exact(cont_at_of_is_cont(Lambda(x, abs(x)), p, continuous_abs))
 )
 
 # A continuous function tends to its value at the point.
-has_lim_at_const = exact(
-    ForAll([a, p], has_lim_at(Lambda(x, a), p, Lambda(x, a)[p])),
-    has_lim_at_of_cont_at(Lambda(x, a), p, continuous_at_const(a, p)).forall([a, p]),
+has_lim_at_const = ForAll([a, p], has_lim_at(Lambda(x, a), p, Lambda(x, a)[p])).fun(
+    lambda a, p, goal: goal.exact(has_lim_at_of_cont_at(Lambda(x, a), p, continuous_at_const(a, p)))
 )
-has_lim_at_id = exact(
-    ForAll(p, has_lim_at(Lambda(x, x), p, Lambda(x, x)[p])),
-    has_lim_at_of_cont_at(Lambda(x, x), p, continuous_at_id(p)).forall([p]),
+has_lim_at_id = ForAll(p, has_lim_at(Lambda(x, x), p, Lambda(x, x)[p])).fun(
+    lambda p, goal: goal.exact(has_lim_at_of_cont_at(Lambda(x, x), p, continuous_at_id(p)))
 )
-has_lim_at_add_const = exact(
-    ForAll([a, p], has_lim_at(Lambda(x, x + a), p, Lambda(x, x + a)[p])),
-    has_lim_at_of_cont_at(Lambda(x, x + a), p, continuous_at_add_const(a, p)).forall(
-        [a, p]
-    ),
+has_lim_at_add_const = ForAll([a, p], has_lim_at(Lambda(x, x + a), p, Lambda(x, x + a)[p])).fun(
+    lambda a, p, goal: goal.exact(has_lim_at_of_cont_at(Lambda(x, x + a), p, continuous_at_add_const(a, p)))
 )
-has_lim_at_sq = exact(
-    ForAll(p, has_lim_at(Lambda(x, x * x), p, Lambda(x, x * x)[p])),
-    has_lim_at_of_cont_at(Lambda(x, x * x), p, continuous_at_sq(p)).forall([p]),
+has_lim_at_sq = ForAll(p, has_lim_at(Lambda(x, x * x), p, Lambda(x, x * x)[p])).fun(
+    lambda p, goal: goal.exact(has_lim_at_of_cont_at(Lambda(x, x * x), p, continuous_at_sq(p)))
 )
-has_lim_at_cube = exact(
-    ForAll(p, has_lim_at(Lambda(x, x * x * x), p, Lambda(x, x * x * x)[p])),
-    has_lim_at_of_cont_at(Lambda(x, x * x * x), p, continuous_at_cube(p)).forall([p]),
+has_lim_at_cube = ForAll(p, has_lim_at(Lambda(x, x * x * x), p, Lambda(x, x * x * x)[p])).fun(
+    lambda p, goal: goal.exact(has_lim_at_of_cont_at(Lambda(x, x * x * x), p, continuous_at_cube(p)))
 )
-has_lim_at_abs = exact(
-    ForAll(p, has_lim_at(Lambda(x, abs(x)), p, Lambda(x, abs(x))[p])),
-    has_lim_at_of_cont_at(Lambda(x, abs(x)), p, continuous_at_abs(p)).forall([p]),
+has_lim_at_abs = ForAll(p, has_lim_at(Lambda(x, abs(x)), p, Lambda(x, abs(x))[p])).fun(
+    lambda p, goal: goal.exact(has_lim_at_of_cont_at(Lambda(x, abs(x)), p, continuous_at_abs(p)))
 )

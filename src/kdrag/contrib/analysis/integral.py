@@ -9,9 +9,8 @@ the open ball of radius `D[ts[i]]` around its tag. Gauges replace the single mes
 width of the Riemann integral, which makes every derivative integrable.
 """
 
-import kdrag as kd
 import kdrag.theories.int as int_
-from kdrag import FreshVars, Theorem, define, prove
+from kdrag import Theorem, define, prove
 from kdrag.smt import (
     And,
     Consts,
@@ -25,7 +24,8 @@ from kdrag.smt import (
     Reals,
     Store,
 )
-from kdrag.theories.real import R, RFun, RSeq, abs, min
+from kdrag.tactics import choose_fun
+from kdrag.theories.real import RFun, RSeq, abs, min
 from kdrag.theories.real.rseq import (
     finsum,
 )
@@ -265,13 +265,12 @@ def has_integral_unique(l):
 is_integrable = define("is_integrable", [f, a, b], Exists(I, has_integral(f, a, b, I)))
 
 # Choose the integral where it exists; uniqueness makes the choice canonical.
-(_f,), (_a, _b) = FreshVars("f", RFun), FreshVars("a b", R)
-(_integral,), _integral_spec = kd.kernel.obtain(Exists(I, has_integral(_f, _a, _b, I)))
-integral = define("integral", [_f, _a, _b], _integral)
+(_integral,), _integral_spec = choose_fun([f, a, b], Exists(I, has_integral(f, a, b, I)))
+integral = define("integral", [f, a, b], _integral(f, a, b))
 
 has_integral_integral = prove(
     ForAll([f, a, b], is_integrable(f, a, b), has_integral(f, a, b, integral(f, a, b))),
-    by=[is_integrable.defn, integral.defn, _integral_spec.forall([_f, _a, _b])],
+    by=[is_integrable.defn, integral.defn, _integral_spec],
 )
 
 

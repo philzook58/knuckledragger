@@ -26,50 +26,6 @@ if TYPE_CHECKING:
     import sympy  # imported lazily: it is slow to import
 
 
-def FreshVar(name: str, sort: smt.SortRef, assume=None) -> smt.ExprRef:
-    """
-    Create a schema variable with the given name and sort.
-    """
-    v = kd.kernel.FreshVar(name, sort)
-    if assume is not None:
-        v.assume = assume(v)  # type: ignore
-    return v
-
-
-def FreshVars(names: str, sort: smt.SortRef) -> list[smt.ExprRef]:
-    """
-    Create a list of schema variables with the given names and sort.
-    """
-    return [kd.kernel.FreshVar(name, sort) for name in names.split()]
-
-
-def ForAllI(vs: list[smt.ExprRef], pf: kd.kernel.Proof) -> kd.kernel.Proof:
-    """
-    All vs must be FreshVars
-    Combinator name tries to make it clear that this is a
-    smt.ForAll that works on Proofs instead of BoolRefs.
-    """
-    return kd.kernel.generalize(vs, pf)
-
-
-def open_binder(pf: kd.kernel.Proof) -> tuple[list[smt.ExprRef], kd.kernel.Proof]:
-    """
-    Open a proof with schematic variables so that it can be reconstructed.
-
-    >>> x,y,z = smt.Reals("x y z")
-    >>> pf = kd.prove(smt.ForAll([x,y], x + y + 1 > x + y))
-    >>> open_binder(pf)
-    ([x!..., y!...], |= x!... + y!... + 1 > x!... + y!...)
-    """
-    thm = pf.thm
-    assert isinstance(pf, kd.Proof) and isinstance(thm, smt.QuantifierRef)
-    vs = [
-        kd.kernel.FreshVar(thm.var_name(n), thm.var_sort(n))
-        for n in range(thm.num_vars())
-    ]
-    return vs, pf(*vs)
-
-
 def Fun(thm: smt.BoolRef, cb: Callable[..., kd.kernel.Proof]) -> kd.kernel.Proof:
     """
     Prove `∀xs. P(xs)` from `cb(*xs, goal)`, like Lean's `fun xs => ...`.
@@ -106,6 +62,32 @@ def Fun(thm: smt.BoolRef, cb: Callable[..., kd.kernel.Proof]) -> kd.kernel.Proof
         return kd.kernel.modus(ab, worker(ab.thm.arg(0), names[k:]))
 
     return worker(thm, [p.name for p in params[:-1]])
+
+
+def choose_fun(
+    vs: list[smt.ExprRef], ex: smt.QuantifierRef
+) -> tuple[list[smt.FuncDeclRef], kd.kernel.Proof]:
+    """
+    Choice functions of `vs` that pick a witness of `ex` whenever one exists.
+    Returns `fs` and `|= ForAll(vs, Implies(ex, body[fs(vs)]))`.
+
+    >>> x, y = smt.Ints("x y")
+    >>> choose_fun([x], smt.Exists([y], y * y == x))
+    ([f!...], |= ForAll(x!..., ...))
+    """
+    assert isinstance(ex, smt.QuantifierRef) and ex.is_exists()
+    ys = [smt.FreshConst(ex.var_sort(i), prefix=ex.var_name(i)) for i in range(ex.num_vars())]
+    # ∀vs ∃ys. (∃ys. P) → P holds by kernel rules alone: open the ∀ (herb),
+    # take witnesses of the ∃ (obtain), and reintroduce the outer ∃ (forget).
+    goal = smt.ForAll(vs, smt.Exists(ys, smt.Implies(ex, smt.substitute_body(ex, *ys))))
+    _, herb_lemma = kd.kernel.herb(goal)
+    inner = herb_lemma.thm.arg(0)
+    assert isinstance(inner, smt.QuantifierRef)
+    ex_c = inner.body().arg(0)
+    assert isinstance(ex_c, smt.QuantifierRef)
+    ws, obtain_lemma = kd.kernel.obtain(ex_c)
+    witnessed = kd.kernel.modus(kd.kernel.forget(ws, inner), obtain_lemma)
+    return kd.kernel.choose(kd.kernel.modus(herb_lemma, witnessed))
 
 
 def skolem(pf: kd.kernel.Proof) -> tuple[list[smt.ExprRef], kd.kernel.Proof]:
@@ -301,6 +283,8 @@ def prove(
 
     if assumes:
         thm = smt.Implies(smt.And(assumes), thm)
+    if fixes:
+        thm = smt.ForAll(fixes, thm)
 
     if by is None:
         by_list: list[kd.kernel.Proof] = []
@@ -329,8 +313,6 @@ def prove(
         pf = kd.kernel.prove(
             thm, by=by_list, timeout=timeout, dump=dump, solver=solver, admit=admit
         )
-        if fixes:
-            pf = kd.kernel.generalize(fixes, pf)
         kdrag.config.perf_event("prove", thm, time.perf_counter() - start_time)
         return pf
     except (kd.kernel.SolverFailure, TimeoutError) as error:
@@ -1660,15 +1642,15 @@ class ProofState:
         `rewrite` allows you to apply rewrite rule (which may either be a Proof or an index into the context) to the goal or to the context.
         With `beta`, beta normalize the rewritten formula afterward, as `unfold` does.
 
-        >>> x = kd.FreshVar("x", smt.RealSort())
-        >>> pf = kd.prove(smt.Implies(x >= 0, smt.Sqrt(x) ** 2 == x)).forall([x])
+        >>> x = smt.Real("x")
+        >>> pf = kd.prove(smt.ForAll([x], smt.Implies(x >= 0, smt.Sqrt(x) ** 2 == x)))
         >>> l = Lemma(smt.Implies(x >= 0, smt.Sqrt(x + 2)**2 == x + 2))
         >>> l.intro()
-        x!... >= 0
+        x >= 0
         >>> l
-        [x!... >= 0] ?|= ((x!... + 2)**(1/2))**2 == x!... + 2
+        [x >= 0] ?|= ((x + 2)**(1/2))**2 == x + 2
         >>> l.rw(pf,by=[])
-        [x!... >= 0, x!... + 2 >= 0] ?|= x!... + 2 == x!... + 2
+        [x >= 0, x + 2 >= 0] ?|= x + 2 == x + 2
         """
         goalctx = self.top_goal()
         ctx, goal = goalctx.ctx, goalctx.goal

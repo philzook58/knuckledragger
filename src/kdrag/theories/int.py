@@ -4,8 +4,6 @@ Builtin theory of integers
 
 import kdrag as kd
 from kdrag import (  # noqa: F401
-    FreshVar,
-    FreshVars,
     Struct,
     Theorem,
     axiom,
@@ -205,7 +203,7 @@ dvd = define("dvd", [n, m], Exists([p], m == n * p))
 fact = Function("fact", IntSort(), IntSort())
 fact = define("fact", [n], If(n <= 0, 1, n * fact(n - 1)))
 
-n, k = FreshVars("n k", Z)
+n, k = Ints("n k")
 
 
 @Theorem(ForAll(n, prime(n), n >= 0))
@@ -238,7 +236,7 @@ def fact_ge_1(l):
     l.auto()
 
 
-m = FreshVar("m", IntSort())
+m = Int("m")
 
 
 @Theorem(ForAll([m, n], 1 <= m, m <= n, dvd(m, fact(n))))

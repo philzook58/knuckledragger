@@ -10,6 +10,8 @@ import kdrag.smt as smt
 import kdrag as kd
 import functools
 
+from kdrag.contrib.junk_drawer.freshvar import FreshVar, FreshVars, generalize, is_fresh_var
+
 type SubSort = smt.FuncRef
 type Type = SubSort
 # User telescope
@@ -210,7 +212,7 @@ def axiom_sig(f: smt.FuncDeclRef, tele0: Telescope, T: SubSort) -> kd.Proof:
 
 def prove_sig(f: smt.FuncDeclRef, tele0: Telescope, T: SubSort, by=None) -> kd.Proof:
     vs = [v for v, _ in normalize(tele0)]
-    P = has_type(tele0, f(*vs), T, by=by).forall(vs)
+    P = generalize(vs, has_type(tele0, f(*vs), T, by=by))
     if f in _tsig:
         print("Warning: Redefining function signature", f)
     _tsig[f] = P
@@ -295,7 +297,7 @@ def define(
 
     Automatically
 
-    >>> n = kd.kernel.FreshVar("n", smt.IntSort())
+    >>> n = FreshVar("n", smt.IntSort())
     >>> m = smt.Int("m")
     >>> inc = define("test_inc", [(n,Nat)], Pos, n + 1)
     >>> inc.pre_post
@@ -308,7 +310,7 @@ def define(
     tele = normalize(args)
     vs = [v for (v, _) in tele]
     for v in vs:
-        if not kd.kernel.is_fresh_var(v):
+        if not is_fresh_var(v):
             raise TypeError(f"Arguments must be schema variables: {v}")
     f = kd.define(name, vs, body)
     prove_sig(f, args, T, by=[P1, f.defn(*vs)])
@@ -324,7 +326,7 @@ class ProgramState(kd.tactics.ProofState):
     Interactive proof of a function definition.
     See https://rocq-prover.org/doc/master/refman/addendum/program.html
 
-    >>> n = kd.kernel.FreshVar("n", smt.IntSort())
+    >>> n = FreshVar("n", smt.IntSort())
     >>> m = smt.Int("m")
     >>> l = Program("test_inc1", [(n,Nat)], Pos, n + 1)
     >>> l.define()
@@ -346,8 +348,8 @@ class ProgramState(kd.tactics.ProofState):
 
 @functools.lru_cache(maxsize=None)
 def _gen_annotate(S: smt.SortRef):
-    x, y = kd.tactics.FreshVars("x y", S)
-    T = kd.kernel.FreshVar("T", smt.ArraySort(S, smt.BoolSort()))
+    x, y = FreshVars("x y", S)
+    T = FreshVar("T", smt.ArraySort(S, smt.BoolSort()))
     assert isinstance(T, smt.ArrayRef)
     return define(
         "ann",
