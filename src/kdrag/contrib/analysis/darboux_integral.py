@@ -45,7 +45,7 @@ from .compact import is_compact_icc, uniform_cont_on_of_is_compact
 from .cont import cont_on, uniform_cont_on
 
 xs, ys, lower, upper = Consts("xs ys lower upper", real.RSeq)
-f = real.f
+f, g = real.f, real.g
 a, b, x, s, t, eps, I, J = Reals("a b x s t eps I J")
 i, n, m, k = Ints("i n m k")
 zs, lo, hi, low, high = Consts("zs lo hi low high", real.RSeq)
@@ -228,6 +228,22 @@ has_darboux_integral = define(
         rset.is_glb(upper_sum_values(f, a, b), I),
     ),
 )
+
+
+@Theorem(
+    ForAll(
+        [f, g, a, b, I, J],
+        f == g,
+        I == J,
+        has_darboux_integral(g, a, b, J),
+        has_darboux_integral(f, a, b, I),
+    )
+)
+def has_darboux_integral_congr(l):
+    """Substitute an equal integrand or integral value."""
+    l.fixes()
+    l.intros()
+    l.auto(by=[])
 
 
 @Theorem(

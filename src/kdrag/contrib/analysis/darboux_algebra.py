@@ -859,3 +859,26 @@ def has_darboux_integral_abs(l):
     l.have(-I <= value, by=[darboux_integral_mono(negative, absolute, a, b, -I, value)])
     l.exists(value)
     l.auto(by=[real.abs.defn(I)])
+
+
+@Theorem(
+    ForAll(
+        [f, g, a, b, I, J, r, L],
+        has_darboux_integral(f, a, b, I),
+        has_darboux_integral(g, a, b, J),
+        has_darboux_integral(Lambda(x, r * f[x] + L * g[x]), a, b, r * I + L * J),
+    )
+)
+def has_darboux_integral_linear_combination(l):
+    """Integrate a fixed linear combination term by term."""
+    f, g, a, b, I, J, r, s = l.fixes()
+    left, right = l.intros()
+    scaled_f = l.specialize(has_darboux_integral_smul, f, a, b, I, r, left)
+    scaled_g = l.specialize(has_darboux_integral_smul, g, a, b, J, s, right)
+    l.auto(
+        by=[
+            has_darboux_integral_add(
+                scaled_f.arg(0), scaled_g.arg(0), a, b, r * I, s * J
+            )
+        ]
+    )

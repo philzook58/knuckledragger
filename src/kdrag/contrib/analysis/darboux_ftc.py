@@ -1,16 +1,18 @@
 """The fundamental theorem of calculus for the Darboux integral."""
 
 from kdrag import Theorem
-from kdrag.smt import And, Consts, Exists, ForAll, Implies, Ints, Lambda, Reals
+from kdrag.smt import And, Consts, Exists, ForAll, If, Implies, Ints, Lambda, Reals
 import kdrag.theories.int as int_
 import kdrag.theories.real as real
 from kdrag.theories.real import rset
+from kdrag.theories.real.cont import cont_at_of_is_cont
 
 from ._choice import axiom_of_choice
 from .cont import (
     cont_on,
     cont_on_mono,
     cont_within_at,
+    cont_within_at_of_cont_at,
     exists_interval_bounds_of_cont_within_at,
 )
 from .darboux_algebra import (
@@ -20,7 +22,9 @@ from .darboux_algebra import (
 )
 from .darboux_integral import (
     _rectangle_pair,
+    exists_darboux_integral_of_cont_on,
     has_darboux_integral,
+    has_darboux_integral_unique,
     is_partition,
     lower_heights,
     upper_heights,
@@ -29,10 +33,18 @@ from .darboux_integral import (
     weighted_sum_zero,
 )
 from .darboux_split import (
+    has_darboux_integral_join,
     has_darboux_integral_split,
     has_darboux_integral_sub_of_prefixes,
 )
-from .deriv import has_deriv_at, has_deriv_at_iff_remainder, has_deriv_at_unique
+from .deriv import (
+    cont_at_of_has_deriv_at,
+    has_deriv_at,
+    has_deriv_at_const,
+    has_deriv_at_iff_remainder,
+    has_deriv_at_sub,
+    has_deriv_at_unique,
+)
 from .integral import le_of_monotone_steps
 from .mvt import mean_value_theorem
 
@@ -293,3 +305,173 @@ def exists_darboux_prefix_integrals(l):
     point = l.fix()
     l.intros()
     l.auto()
+
+
+t, base = Reals("t base")
+
+
+def _oriented_integral(f, base, t, value):
+    return If(
+        base <= t,
+        has_darboux_integral(f, base, t, value),
+        has_darboux_integral(f, t, base, -value),
+    )
+
+
+@Theorem(
+    ForAll(
+        [f, a, b], real.is_cont(f), a <= b, Exists(I, has_darboux_integral(f, a, b, I))
+    )
+)
+def _continuous_integral_exists(l):
+    f, a, b = l.fixes()
+    l.intros()
+    interval = real.icc(a, b)
+    l.have(cont_on(f, interval))
+    with l:
+        l.unfold(cont_on)
+        t = l.fix()
+        l.intro()
+        l.auto(by=[cont_at_of_is_cont(f, t), cont_within_at_of_cont_at(f, interval, t)])
+    l.auto(by=[exists_darboux_integral_of_cont_on(f, a, b)])
+
+
+@Theorem(
+    ForAll(
+        [F, f, a, b],
+        a <= b,
+        real.is_cont(f),
+        ForAll(x, a <= x, x <= b, has_deriv_at(F, f[x], x)),
+        has_darboux_integral(f, a, b, F[b] - F[a]),
+    )
+)
+def has_darboux_integral_of_primitive(l):
+    """Integrate a continuous function by taking the increment of its primitive."""
+    F, f, a, b = l.fixes()
+    _, _, derivative = l.intros()
+    interval = real.icc(a, b)
+    l.have(cont_on(F, interval))
+    with l:
+        l.unfold(cont_on)
+        point = l.fix()
+        l.intro()
+        l.andE(l.have(And(a <= point, point <= b), by=[real.icc.defn(a, b)]))
+        l.specialize(derivative, point)
+        l.auto(
+            by=[
+                cont_at_of_has_deriv_at(F, point, f[point]),
+                cont_within_at_of_cont_at(F, interval, point),
+            ]
+        )
+    l.have(ForAll(x, a < x, x < b, has_deriv_at(F, f[x], x)), by=[])
+    value, _ = l.obtain(
+        l.have(
+            Exists(I, has_darboux_integral(f, a, b, I)),
+            by=[_continuous_integral_exists(f, a, b)],
+        )
+    )
+    l.auto(by=[darboux_integral_eq_sub_of_has_deriv_at(F, f, a, b, value)])
+
+
+@Theorem(
+    ForAll(
+        [f, G, base, a, t],
+        a < base,
+        a <= t,
+        _oriented_integral(f, base, a, G[a]),
+        _oriented_integral(f, base, t, G[t]),
+        has_darboux_integral(f, a, t, G[t] - G[a]),
+    )
+)
+def _prefix_from_oriented_integrals(l):
+    f, G, base, a, t = l.fixes()
+    l.intros()
+    l.have(has_darboux_integral(f, a, base, -G[a]), by=[])
+    l.cases(base <= t, t < base)
+    l.auto(by=[has_darboux_integral_join(f, a, base, t, -G[a], G[t])])
+    components = l.have(
+        Exists(
+            [I, J],
+            has_darboux_integral(f, a, t, I),
+            has_darboux_integral(f, t, base, J),
+            -G[a] == I + J,
+        ),
+        by=[has_darboux_integral_split(f, a, t, base, -G[a])],
+    )
+    (_, right), _ = l.obtain(components)
+    l.auto(by=[has_darboux_integral_unique(f, t, base, right, -G[t])])
+
+
+@Theorem(
+    ForAll(
+        [f, base],
+        real.is_cont(f),
+        Exists(G, G[base] == 0, ForAll(t, has_deriv_at(G, f[t], t))),
+    )
+)
+def exists_normalized_primitive(l):
+    """A continuous function has a primitive on ℝ vanishing at the base point."""
+    f, base = l.fixes()
+    l.intro()
+    selector = Lambda([x, y], _oriented_integral(f, base, x, y))
+    available = l.have(ForAll(x, Exists(y, selector[x, y])))
+    with l:
+        point = l.fix()
+        l.cases(base <= point, point < base)
+        for left, right, sign in ((base, point, 1), (point, base, -1)):
+            value, _ = l.obtain(
+                l.have(
+                    Exists(I, has_darboux_integral(f, left, right, I)),
+                    by=[_continuous_integral_exists(f, left, right)],
+                )
+            )
+            l.exists(sign * value)
+            l.auto(by=[])
+    G, integrals = l.obtain(l.specialize(axiom_of_choice, selector, available))
+    normalized = Lambda(t, G[t] - G[base])
+    l.exists(normalized)
+    l.split()
+    l.auto(by=[])
+
+    # Rebase around the point of differentiation to apply the local prefix FTC.
+    point = l.fix()
+    left, right = real.min(base, point) - 1, point + 1
+    l.have(left < base, by=[real.min.defn(base, point)])
+    l.have(left < point, by=[real.min.defn(base, point)])
+    l.specialize(integrals, left, keep=True)
+    prefix = Lambda(t, G[t] - G[left])
+    l.have(
+        ForAll(x, left <= x, x <= right, has_darboux_integral(f, left, x, prefix[x]))
+    )
+    with l:
+        s = l.fix()
+        l.intros()
+        l.specialize(integrals, s)
+        l.auto(by=[_prefix_from_oriented_integrals(f, G, base, left, s)])
+    interval = real.icc(left, right)
+    l.have(
+        cont_within_at(f, interval, point),
+        by=[
+            cont_at_of_is_cont(f, point),
+            cont_within_at_of_cont_at(f, interval, point),
+        ],
+    )
+    l.have(
+        has_deriv_at(prefix, f[point], point),
+        by=[
+            has_deriv_at_of_darboux_prefix_integrals(f, prefix, left, right, point),
+        ],
+    )
+    offset = G[base] - G[left]
+    shifted = Lambda(t, prefix[t] - offset)
+    l.have(normalized == shifted)
+    with l:
+        l.ext()
+        l.fix()
+        l.auto(by=[])
+    l.auto(
+        by=[
+            has_deriv_at_const(offset, point),
+            has_deriv_at_sub(prefix, Lambda(t, offset), point, f[point], 0),
+        ]
+    )

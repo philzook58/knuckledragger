@@ -1,7 +1,7 @@
 """Rolle's theorem and the mean value theorems."""
 
 from kdrag import Theorem
-from kdrag.smt import And, Consts, Exists, ForAll, Lambda, Reals
+from kdrag.smt import And, Consts, Exists, ForAll, Lambda, Reals, RealVal
 import kdrag.theories.real as real
 from kdrag.theories.real.rset import icc_subset_icc_iff
 
@@ -13,6 +13,7 @@ from .deriv import (
     has_deriv_at,
     has_deriv_at_const_mul,
     has_deriv_at_id,
+    has_deriv_at_sub,
     has_deriv_at_sub_linear,
     has_deriv_at_unique,
 )
@@ -173,3 +174,72 @@ def abs_increment_le_of_abs_deriv_le(l):
                 real.abs_neg(f[q] - f[p]),
             ],
         )
+
+
+g, h = Consts("g h", real.RFun)
+t, a = Reals("t a")
+
+
+@Theorem(ForAll([f, lo, hi], ForAll(t, has_deriv_at(f, 0, t)), f[lo] == f[hi]))
+def constant_by_mvt(l):
+    """An everywhere-zero derivative makes a function constant."""
+    f, first, second = l.fixes()
+    derivative = l.intro()
+    zero = Lambda(t, RealVal(0))
+    l.cases(first == second, first < second, second < first)
+    l.auto()
+    for lo, hi in ((first, second), (second, first)):
+        interval = real.icc(lo, hi)
+        l.have(cont_on(f, interval))
+        with l:
+            l.unfold(cont_on)
+            point = l.fix()
+            l.intro()
+            l.specialize(derivative, point)
+            l.auto(
+                by=[
+                    cont_at_of_has_deriv_at(f, point, 0),
+                    cont_within_at_of_cont_at(f, interval, point),
+                ]
+            )
+        l.have(ForAll(x, lo < x, x < hi, has_deriv_at(f, zero[x], x)))
+        with l:
+            point = l.fix()
+            l.intros()
+            l.specialize(derivative, point)
+            l.auto(by=[])
+        l.have(
+            ForAll(x, lo < x, x < hi, real.abs(zero[x]) <= 0),
+            by=[real.abs.defn(0)],
+        )
+        l.have(
+            real.abs(f[hi] - f[lo]) <= 0,
+            by=[abs_increment_le_of_abs_deriv_le(f, zero, lo, hi, 0, lo, hi)],
+        )
+        l.auto(by=[real.abs.defn(f[hi] - f[lo])])
+
+
+@Theorem(
+    ForAll(
+        [f, g, h, a],
+        f[a] == g[a],
+        ForAll(t, has_deriv_at(f, h[t], t)),
+        ForAll(t, has_deriv_at(g, h[t], t)),
+        f == g,
+    )
+)
+def equal_of_same_initial_value_and_derivative(l):
+    """A derivative and an initial value determine a real function on ℝ."""
+    f, g, h, a = l.fixes()
+    _, df, dg = l.intros()
+    difference = Lambda(t, f[t] - g[t])
+    constant = l.have(ForAll(t, has_deriv_at(difference, 0, t)))
+    with l:
+        point = l.fix()
+        l.specialize(df, point)
+        l.specialize(dg, point)
+        l.auto(by=[has_deriv_at_sub(f, g, point, h[point], h[point])])
+    l.ext()
+    point = l.fix()
+    l.specialize(constant_by_mvt, difference, a, point, constant)
+    l.auto(by=[])

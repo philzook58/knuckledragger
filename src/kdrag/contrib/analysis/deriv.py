@@ -278,6 +278,43 @@ def has_deriv_at_const_mul(l):
     l.auto(by=[has_lim_at_congr(cf * qf, target, p, c * a)])
 
 
+_linear_combination_template = Lambda(x, a * f[x] + b * g[x])
+
+
+def linear_combination(left_weight, left, right_weight, right):
+    """Form the pointwise linear combination a f + b g."""
+    scalar = smt.RealSort()
+    return smt.substitute(
+        _linear_combination_template,
+        (a, scalar.cast(left_weight)),
+        (b, scalar.cast(right_weight)),
+        (f, left),
+        (g, right),
+    )
+
+
+@Theorem(
+    ForAll(
+        [a, f, b, g, p, L, c],
+        has_deriv_at(f, L, p),
+        has_deriv_at(g, c, p),
+        has_deriv_at(linear_combination(a, f, b, g), a * L + b * c, p),
+    )
+)
+def has_deriv_at_linear_combination(l):
+    """Differentiate a fixed linear combination term by term."""
+    a, f, b, g, point, df, dg = l.fixes()
+    l.intros()
+    left, right = Lambda(x, a * f[x]), Lambda(x, b * g[x])
+    l.auto(
+        by=[
+            has_deriv_at_const_mul(a, f, point, df),
+            has_deriv_at_const_mul(b, g, point, dg),
+            has_deriv_at_add(left, right, point, a * df, b * dg),
+        ]
+    )
+
+
 # Carathéodory: f is differentiable at p with derivative a iff
 # f(x) - f(p) = slope(x) * (x - p) for a slope continuous at p with slope(p) = a.
 
@@ -610,3 +647,17 @@ def has_deriv_at_sq(l):
     l.intro()
     l.have(y * y - x * x - 2 * x * (y - x) == (y - x) * (y - x), by=[])
     l.auto(by=[abs.defn(y - x), abs.defn((y - x) * (y - x)), abs_mul(y - x, y - x)])
+
+
+@Theorem(ForAll([k, a, p], has_deriv_at(Lambda(t, k * (t - a)), k, p)))
+def has_deriv_at_scaled_shift(l):
+    """The derivative of t ↦ k * (t - a) is k."""
+    k, a, p = l.fixes()
+    l.auto(
+        by=[
+            has_deriv_at_id(p),
+            has_deriv_at_const(a, p),
+            has_deriv_at_sub(Lambda(t, t), Lambda(t, a), p, 1, 0),
+            has_deriv_at_const_mul(k, Lambda(t, t - a), p, 1),
+        ]
+    )
