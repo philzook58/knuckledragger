@@ -1,0 +1,72 @@
+# CBMC GOTO reflection
+
+`kdrag.contrib.cbmc.reflect` takes a `cbmcpy.goto_modelt` and exposes its
+execution as named Knuckledragger definitions. Install the nanobind version
+of `cbmcpy` from a checkout of [cbmcpy](https://github.com/philzook58/cbmcpy)
+with `python -m pip install /path/to/cbmcpy`. The distribution is `kdrag-cbmc`.
+
+```python
+import cbmcpy as cp
+from kdrag.contrib.cbmc import reflect
+
+model = cp.initialize_goto_model(["example.c"], {"function": "count_up"})
+program = reflect(model, entries=("count_up",))
+f = program.functions["count_up"]
+head, = f.loop_heads
+block = f.blocks[head]
+print(block.relation.defn.thm)
+for site in block.sites:
+    print(site.instruction)
+print(f.assertions)
+```
+
+`entries` selects functions, their transitive callees, and
+`__CPROVER_initialize` when present. The default imports every available
+body. Prepare the model first with the CBMC passes and library bodies you
+want to reason about. For example, `cp.goto_check_c` adds pointer and bounds
+properties and `cp.link_to_library` provides the GOTO bodies for `malloc` and
+`free` when called from the CBMC entry. Reflection does not run either pass.
+
+## State and proofs
+
+Each definition `block(before, event, after)` describes one basic block or
+one effect such as a call, assertion, or assumption. Its formula contains
+ordinary SMT arithmetic, object memory, state updates, and local existential
+choices. `program.step` dispatches to these definitions. `program.trace`
+recognizes nonempty sequences of adjacent states, and `program.reach` means
+there is such a sequence between two states.
+
+`program.entry("__CPROVER__start")` constructs the ordinary CBMC startup
+configuration when that body was reflected. To reason about a direct
+function call, use `program.entry(name, *arguments, world=world)` with an
+explicit shared world. For initialized globals, obtain the world from an
+execution of `__CPROVER_initialize`. The default is the zero-initialized
+world before those GOTO initialization instructions. `program.returned`
+recognizes a normal top-level return, and a function's `result` selector
+reads its value from the active frame.
+
+Event zero is ordinary execution. A positive event indexes
+`program.assertions` and identifies a failed GOTO assertion. The assertion
+step still advances, so a later false assumption cannot erase a failure.
+`program.no_bad(initial)` excludes all such events from finite execution
+prefixes. Write the invariant and proof as ordinary Knuckledragger code. The
+[handwritten loop proof](../../../../tests/test_cbmc_reflect.py) unfolds the
+block equations, proves a per-step preservation lemma, and uses integer
+induction on the positions of an arbitrary valid trace.
+
+## Coverage and correspondence
+
+The fragment includes fixed-width integers, fixed arrays and packed
+aggregates, globals, direct calls, and little-endian object memory. Supply
+CBMC's object-bit setting to `reflect` when it differs from eight. Linked
+allocation models use monotonically assigned object IDs. Exhausting the IDs
+emits event `-1` and stops the model, so check `program.within_capacity`
+when a theorem depends on continued execution. Pointer encodings, allocation
+identity, and the effects of invalid memory operations are model-dependent.
+The reflected properties are the checks in the supplied GOTO model.
+
+The integration tests compare observable returns, global and caller-owned
+values, and a loop's observation buffer with GCC and Clang at `-O0` and
+`-O2`. They also compare selected assertion outcomes with CBMC 6.11.0.
+Run them with `python -m pytest tests/test_cbmc_reflect.py` after installing
+the bindings.
