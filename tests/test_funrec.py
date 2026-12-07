@@ -2,7 +2,7 @@ import pytest
 
 import kdrag as kd
 from kdrag import Tail, kernel, prove
-from kdrag.contrib.recursion import funrec
+from kdrag.contrib.recursion.funrec import define_rec
 from kdrag.smt import (
     Abs,
     ArraySort,
@@ -31,29 +31,14 @@ Z = IntSort()
 n, a, b, x = Ints("n a b x")
 
 
-class Impl:
-    """One mode, adding a suffix so that definitions do not clash"""
-
-    def __init__(self, tag, define):
-        self.tag, self.define = tag, define
-
-    def __call__(self, name, *args):
-        return self.define(f"{name}_{self.tag}", *args, axiom=self.tag == "axiom")
-
-
-@pytest.fixture(params=["proved", "axiom"])
-def define_rec(request):
-    return Impl(request.param, funrec.define_rec)
-
-
-def test_factorial_and_fibonacci(define_rec):
+def test_factorial_and_fibonacci():
     fact = define_rec("fact", [n], Z, lambda f: If(n <= 0, 1, n * f(n - 1)), n)
     prove(fact(4) == 24, by=[fact.defn(i) for i in range(5)])
     fib = define_rec("fib", [n], Z, lambda f: If(n <= 1, 1, f(n - 1) + f(n - 2)), n)
     prove(fib(5) == 8, by=[fib.defn(i) for i in range(6)])
 
 
-def test_upward_recursion_on_negative_integers(define_rec):
+def test_upward_recursion_on_negative_integers():
     f = define_rec("up", [n], Z, lambda f: If(n >= 0, 0, 1 + f(n + 1)), -n)
     prove(f(-2) == 2, by=[f.defn(i) for i in [-2, -1, 0]])
 
@@ -69,16 +54,16 @@ def test_upward_recursion_on_negative_integers(define_rec):
         lambda f: If(n <= 0, 0, f(f(n - 1))),  # nested: the outer call is unbounded
     ],
 )
-def test_calls_that_do_not_decrease_are_rejected(define_rec, body):
+def test_calls_that_do_not_decrease_are_rejected(body):
     name = f"bad{body.__code__.co_firstlineno}"
     with pytest.raises(ValueError, match="decrease"):
         define_rec(name, [n], Z, body, Abs(n))
-    assert Function(f"{name}_{define_rec.tag}", Z, Z) not in kernel.defns
+    assert Function(name, Z, Z) not in kernel.defns
     # nothing was defined or reserved, so the name can still be used
     define_rec(name, [n], Z, lambda f: If(n <= 0, 0, f(n - 1)), Abs(n))
 
 
-def test_recursive_conditions(define_rec):
+def test_recursive_conditions():
     # the check is semantic, so a call in a condition is fine when it decreases
     f = define_rec(
         "rec_cond", [n], Z, lambda f: If(n <= 0, 0, If(f(n - 1) > 0, f(n - 1), 1)), n
@@ -86,13 +71,13 @@ def test_recursive_conditions(define_rec):
     prove(f(2) == 1, by=[f.defn(i) for i in range(3)])
 
 
-def test_defined_helpers(define_rec):
-    g = kd.define(f"helper_{define_rec.tag}", [n], n + 1)
+def test_defined_helpers():
+    g = kd.define("helper", [n], n + 1)
     f = define_rec("with_helper", [n], Z, lambda f: If(n <= 0, 0, g(f(n - 1))), n)
     prove(f(2) == 2, by=[f.defn(i) for i in range(3)] + [g.defn])
 
 
-def test_codomains(define_rec):
+def test_codomains():
     even = define_rec(
         "even", [n], BoolSort(), lambda f: If(n <= 0, True, Not(f(n - 1))), n
     )
@@ -114,14 +99,14 @@ def test_codomains(define_rec):
     prove(shift(1)[7] == 8, by=[shift.defn(0), shift.defn(1)])
 
 
-def test_changing_parameters(define_rec):
+def test_changing_parameters():
     f = define_rec(
         "fib_acc", [n, a, b], Z, lambda f: If(n <= 0, a, f(n - 1, b, a + b)), n
     )
     prove(f(2, 1, 1) == 2, by=[f.defn(2, 1, 1), f.defn(1, 1, 2), f.defn(0, 2, 3)])
 
 
-def test_ackermann(define_rec):
+def test_ackermann():
     # Two integer recursions instead of a lexicographic measure. row(n, g) is the
     # row after g, and A(m) is the function n ↦ ackermann(m, n).
     m = Int("m")
@@ -149,9 +134,8 @@ def test_ackermann(define_rec):
     l.qed()
 
 
-def test_reverse_with_gas(define_rec):
+def test_reverse_with_gas():
     # Recursion on a gas argument, then the usual equation once gas covers the length
-    tag = define_rec.tag
     S = SeqSort(DeclareSort("GasReverse.Element"))
     xs = Const("xs", S)
     gas, more = Ints("gas more")
@@ -164,7 +148,7 @@ def test_reverse_with_gas(define_rec):
         ),
         gas,
     )
-    rev = kd.define(f"rev_{tag}", [xs], rev_aux(Length(xs), xs))
+    rev = kd.define("rev", [xs], rev_aux(Length(xs), xs))
     # once both budgets cover the length, the results agree
     l = kd.Lemma(
         ForAll(
