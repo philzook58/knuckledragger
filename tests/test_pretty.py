@@ -56,10 +56,24 @@ def test_datatype_cases():
     x = smt.Const("x", color)
     term = smt.If(color.is_red(x), 1, smt.If(color.is_blue(x), 2, 0))
     assert pretty_expr(term, width=25).splitlines() == [
-        "if is[red](x) then 1",
-        "else if is[blue](x) then 2",
+        "if x is red then 1",
+        "else if x is blue then 2",
         "else 0",
     ]
+
+
+def test_shortest_unambiguous_qualified_names():
+    x, y, z = smt.Ints("program.left.x library.right.x program.loop.n")
+    assert pretty_expr(x + y == z) == "left.x + right.x = n"
+    n = smt.Int("n")
+    assert pretty_expr(smt.ForAll([n], z > n)) == "∀n : ℤ, loop.n > n"
+
+
+def test_multiline_boolean_clauses():
+    a, b, c = smt.Bools("first second third")
+    formula = smt.And(a, smt.Or(b, c))
+    assert pretty_expr(formula) == "first ∧ (second ∨ third)"
+    assert pretty_expr(formula, width=15) == "∧ first\n∧ (\n    ∨ second\n    ∨ third)"
 
 
 def test_datatype_field_updates():
