@@ -60,7 +60,7 @@ from .nsa import (
     within,
 )
 from .star import U_of_eventually, n
-from .transfer import _choice, by_transfer, transfer
+from .transfer import _choice, almost_all, by_transfer, transfer
 
 f = Const("f", RFun)
 lo, hi, level, x = Reals("lo hi level x")
@@ -348,26 +348,6 @@ def _grid_below(l):
     l.auto()
 
 
-def _almost_all(l, facts, hyps, prove_at):
-    """Prove star `facts` in `l` from a pointwise proof at each index n ≥ 1.
-    Łoś reduces them to `U[λn. B(n)]`; `prove_at(lp, m)` proves B(m) in a
-    lemma with `hyps` in context, and every tail is large."""
-    los = transfer(facts)
-    big = los.thm.arg(1).arg(1)
-    lp = kd.Lemma(Implies(And(*hyps), ForAll(n, n > 0, smt.Select(big, n))))
-    lp.intro()
-    m0 = lp.fix()
-    lp.intro()
-    prove_at(lp, m0)
-    l.have(ForAll(n, n > 0, smt.Select(big, n)), by=[lp.qed()])
-    l.have(eventually(big))
-    with l:
-        l.unfold(eventually)
-        l.exists(IntVal(0))
-        l.auto()
-    l.have(facts, by=[los, U_of_eventually(big)])
-
-
 def _in_icc(a, b):
     """Points of *[a, b] lie between a and b, and are limited."""
     stmt = ForAll(
@@ -435,7 +415,7 @@ def _extremum(upper: bool):
                 ]
             )
 
-        _almost_all(l, starset(I, P), [ab], at_P)
+        almost_all(l, starset(I, P), [ab], at_P)
         c = st(P)
         l.have(limited(P), by=[_in_icc(a, b), limited.defn(P)])
         l.have(is_st(P, c), by=[is_st_st(P)])
@@ -482,7 +462,7 @@ def _extremum(upper: bool):
                     ]
                 )
 
-            _almost_all(l, facts, [ab, I[z0]], at_G)
+            almost_all(l, facts, [ab, I[z0]], at_G)
             l.have(
                 is_st(G, z0),
                 by=[

@@ -34,6 +34,9 @@ from kdrag.smt import (
     Or,
 )
 
+from kdrag.smt import IntVal
+from kdrag.theories.real.rseq import eventually
+
 from .star import (
     P,
     Q,
@@ -44,6 +47,7 @@ from .star import (
     U_imp,
     U_mono,
     U_not,
+    U_of_eventually,
     U_or,
     n,
 )
@@ -398,3 +402,27 @@ def transfer_from(G: smt.BoolRef, std: kd.Proof) -> kd.Proof:
         raise TransferError(f"{std.thm} is not the transfer of {G}")
     step = kd.kernel.instan([t.thm.arg(0), t.thm.arg(1)], _eq_mp)
     return kd.kernel.modus(kd.kernel.modus(step, t), std)
+
+
+def almost_all(l, facts: smt.BoolRef, hyps, prove_at, cutoff=IntVal(0)):
+    """
+    Prove star `facts` in the proof state `l` from a pointwise proof.
+
+    Łoś reduces the facts to `U[λn. B(n)]`. `prove_at(lp, m)` proves B(m) in
+    a lemma whose context holds `hyps` and `m > cutoff`; the facts follow
+    since every tail is large. `hyps` must hold in `l`'s context.
+    """
+    los = transfer(facts)
+    big = los.thm.arg(1).arg(1)
+    lp = kd.Lemma(Implies(And(*hyps), ForAll(n, n > cutoff, smt.Select(big, n))))
+    lp.intro()
+    m0 = lp.fix()
+    lp.intro()
+    prove_at(lp, m0)
+    l.have(ForAll(n, n > cutoff, smt.Select(big, n)), by=[lp.qed()])
+    l.have(eventually(big))
+    with l:
+        l.unfold(eventually)
+        l.exists(cutoff)
+        l.auto()
+    l.have(facts, by=[los, U_of_eventually(big)])

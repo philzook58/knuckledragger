@@ -8,14 +8,34 @@ quotient, so its nonstandard form is §7.3 applied to that quotient.
 import kdrag as kd
 import kdrag.smt as smt
 from kdrag import Theorem
-from kdrag.smt import And, Const, ForAll, Implies, Lambda, Not, Real, RealVal
+from kdrag.smt import (
+    And,
+    Const,
+    ForAll,
+    If,
+    Implies,
+    Int,
+    Lambda,
+    Not,
+    Or,
+    Real,
+    RealVal,
+    ToInt,
+    ToReal,
+)
 from kdrag.theories.real import RFun, cont_at, fmul
 from kdrag.contrib.analysis.deriv import has_deriv_at, quot
 
-from .hyperreal import X, heq, star_of, starfun
+from .hyperreal import X, epsilon, heq, hle, star_of, starfun
 from .hlim import cont_at_iff_approx, has_lim_at_iff_approx
 from .nsa import (
+    _ring,
     approx,
+    infinitesimal,
+    infinitesimal_epsilon,
+    infinitesimal_neg,
+    le_st_of_hle,
+    st_le_of_hle,
     is_st,
     is_st_add,
     is_st_mul,
@@ -23,7 +43,7 @@ from .nsa import (
     is_st_star_of,
     is_st_unique,
 )
-from .transfer import by_transfer, transfer, transfer_from
+from .transfer import almost_all, by_transfer, transfer, transfer_from
 
 f = Const("f", RFun)
 a, p, x = Real("a"), Real("p"), Real("x")
@@ -253,5 +273,137 @@ def has_deriv_at_comp_ns(l):
             is_st_mul(qgY, qf, b, a),
             is_st_of_heq(qgf, qgY * qf, b * a),
             is_st.defn(qgf, b * a),
+        ]
+    )
+
+
+# §8.5, the critical point theorem. Binder names as in contrib.analysis.deriv.
+lo, hi, t = Real("lo"), Real("hi"), Real("t")
+m = Int("m")
+
+
+@Theorem(ForAll([t, m], t > 0, m > ToInt(1 / t), And(m >= 1, 1 / ToReal(m) < t)))
+def _step_below(l):
+    """Past ⌊1/t⌋, the step 1/m is below t."""
+    t, m = l.fixes()
+    l.intros()
+    l.have(ToReal(m) > 1 / t, by=[])
+    l.auto()
+
+
+def _sides(upper, f, p, qr, ql):
+    """At a max (min), the right quotient is ≤ 0 (≥ 0) and the left one ≥ 0 (≤ 0)."""
+    zero = star_of(RealVal(0))
+    if upper:
+        return And(hle(qr, zero), hle(zero, ql))
+    return And(hle(zero, qr), hle(ql, zero))
+
+
+@Theorem(
+    ForAll(
+        [f, a, p, lo, hi],
+        lo < p,
+        p < hi,
+        has_deriv_at(f, a, p),
+        Or(
+            ForAll(x, lo < x, x < hi, f[x] <= f[p]),
+            ForAll(x, lo < x, x < hi, f[p] <= f[x]),
+        ),
+        a == 0,
+    )
+)
+def deriv_eq_zero_of_interior_extremum_ns(l):
+    """Goldblatt §8.5: at an interior max the quotient is ≤ 0 at p + ε and
+    ≥ 0 at p - ε, and both are ≈ f'(p); a min flips the signs.
+    Standard: `contrib.analysis.deriv.deriv_eq_zero_of_interior_extremum`."""
+    f, a, p, lo, hi = l.fixes()
+    hlo, hhi, _, ext = l.intros()
+    P = star_of(p)
+    Xr, Xl = P + epsilon, P - epsilon
+    qr, ql = _quot_at(f, p, Xr), _quot_at(f, p, Xl)
+    d = If(hi - p <= p - lo, hi - p, p - lo)
+    # p ± ε are infinitely close to p ...
+    l.have(And(Xr - P == epsilon, Xl - P == -epsilon), by=_ring)
+    l.have(
+        And(approx(Xr, P), approx(Xl, P)),
+        by=[
+            approx.defn(Xr, P),
+            approx.defn(Xl, P),
+            infinitesimal_epsilon,
+            infinitesimal_neg(epsilon),
+        ],
+    )
+    for upper in (True, False):
+        side = ext.arg(0) if upper else ext.arg(1)
+        facts = And(Not(heq(Xr, P)), Not(heq(Xl, P)), _sides(upper, f, p, qr, ql))
+
+        def at(lp, m0, side=side):
+            lp.have(And(m0 >= 1, 1 / ToReal(m0) < d), by=[_step_below(d, m0)])
+            # Both p ± 1/m are inside (lo, hi), where the extremum holds.
+            lp.have(side, by=[])
+            lp.auto()
+
+        l.have(Implies(side, facts))
+        with l:
+            l.intro()
+            almost_all(l, facts, [hlo, hhi, side], at, cutoff=ToInt(1 / d))
+            l.auto()
+    # ... and differ from it, so both quotients have shadow a.
+    zero = RealVal(0)
+    l.auto(
+        by=[
+            has_deriv_at_iff_approx(f, a, p),
+            is_st.defn(qr, a),
+            is_st.defn(ql, a),
+            st_le_of_hle(qr, zero, a),
+            le_st_of_hle(qr, zero, a),
+            st_le_of_hle(ql, zero, a),
+            le_st_of_hle(ql, zero, a),
+        ]
+    )
+
+
+# §8.2, Theorem 8.2.2: the incremental equation (Isabelle `increment_thm`).
+E = Const("E", X.sort())
+
+
+@Theorem(
+    ForAll(
+        [f, a, p, X],
+        has_deriv_at(f, a, p),
+        approx(X, star_of(p)),
+        Not(heq(X, star_of(p))),
+        smt.Exists(
+            E,
+            And(
+                infinitesimal(E),
+                heq(
+                    starfun(f, X) - star_of(f[p]),
+                    star_of(a) * (X - star_of(p)) + E * (X - star_of(p)),
+                ),
+            ),
+        ),
+    )
+)
+def increment(l):
+    """Δf = f'(p)·Δx + E·Δx with E infinitesimal: E = q(X) - f'(p)."""
+    f, a, p, X = l.fixes()
+    l.intros()
+    qX = _quot_at(f, p, X)
+    l.exists(qX - star_of(a))
+    # Off p (almost everywhere), f(x) - f(p) = q(x)·(x - p).
+    expand = _off_p(
+        p,
+        lambda X: heq(
+            starfun(f, X) - star_of(f[p]),
+            star_of(a) * (X - star_of(p))
+            + (_quot_at(f, p, X) - star_of(a)) * (X - star_of(p)),
+        ),
+    )
+    l.auto(
+        by=[
+            by_transfer(expand),
+            has_deriv_at_iff_approx(f, a, p),
+            approx.defn(qX, star_of(a)),
         ]
     )

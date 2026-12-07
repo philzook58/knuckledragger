@@ -111,8 +111,11 @@ transfer "some bound works" back to ℝ.
 | §7.7, Theorem 7.7.1, uniform continuity | `uniform_cont_on_iff_approx`, with `contrib.analysis.cont.uniform_cont_on`: *g preserves ≈ on all of *A | `isNSUCont_isUCont`, `isUCont_isNSUCont` | — |
 | §8.1, Theorem 8.1.1, the derivative | `has_deriv_at_iff_approx`, with `contrib.analysis.deriv.has_deriv_at`: §7.3 applied to the difference quotient | `NSDERIV_DERIV_iff` (`HDeriv.thy`) | — |
 | §8.2, Theorem 8.2.1, differentiable implies continuous | `cont_at_of_has_deriv_at_ns`. Standard: `contrib.analysis.deriv.cont_at_of_has_deriv_at`. | `NSDERIV_isNSCont` | — |
+| §8.2, Theorem 8.2.2, the incremental equation | `increment`: for X ≈ p, X ≠ p, Δf = f′(p)·Δx + E·Δx with E infinitesimal | `increment_thm` | — |
 | §8.3, the product rule | `has_deriv_at_mul_ns`: off p the quotient of fg is q_f·g + f(p)·q_g. Standard: `has_deriv_at_mul`. | `NSDERIV_mult` | — |
 | §8.4, the chain rule | `has_deriv_at_comp_ns`: the ultrafilter decides whether f(X) = f(p); in that case both quotients vanish, otherwise the quotient factors. Standard: `has_deriv_at_comp`. | `NSDERIV_chain` | — |
+| §8.5, the critical point theorem | `deriv_eq_zero_of_interior_extremum_ns`: at an interior max the quotient is ≤ 0 at p + ε and ≥ 0 at p − ε, both ≈ f′(p). Standard: `deriv_eq_zero_of_interior_extremum`. | — | — |
+| §8.6–8.12, inverse functions, partial derivatives, Taylor | *planned* | — | — |
 
 ## Keisler's axioms as theorems
 
