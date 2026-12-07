@@ -14,8 +14,8 @@ from kdrag.smt import (
     Reals,
 )
 import kdrag.theories.int as int_
-import kdrag.theories.real as real
-from kdrag.theories.real import rseq, rset
+import kdrag.contrib.analysis.real as real
+from kdrag.contrib.analysis.real import rseq, rset
 
 from .integral import (
     exists_tagged_partition_is_fine,

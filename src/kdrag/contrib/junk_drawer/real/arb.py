@@ -14,7 +14,8 @@ from kdrag.smt import (
     is_select,
     simplify,
 )
-import kdrag.theories.real as real
+import kdrag.contrib.junk_drawer.real as real
+import kdrag.contrib.analysis.real as real_analysis
 import operator as op
 from flint import arb
 from typing import TypeAlias
@@ -23,15 +24,15 @@ Arb: TypeAlias = arb
 
 a, b = Reals("a b")
 flint_decls = {
-    real.sqrt: arb.sqrt,
-    real.sqr: lambda x: x**2,
+    real_analysis.sqrt: arb.sqrt,
+    real_analysis.sqr: lambda x: x**2,
     real.exp: arb.exp,
     real.ln: arb.log,
     real.sin: arb.sin,
     real.cos: arb.cos,
     real.tan: arb.tan,
     real.atan: arb.atan,
-    real.pow: lambda x, y: x**y,
+    real_analysis.pow: lambda x, y: x**y,
     real.pi.decl(): arb.pi,
     (a + b).decl(): op.add,
     (a * b).decl(): op.mul,

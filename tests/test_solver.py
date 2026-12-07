@@ -13,7 +13,8 @@ from kdrag.solvers import (
 )
 import kdrag.solvers as solvers
 import kdrag.smt as smt
-import kdrag.theories.real as real
+import kdrag.contrib.junk_drawer.real as real
+import kdrag.contrib.analysis.real as real_analysis
 import shutil
 from kdrag.solvers.egglog import EgglogSolver
 import kdrag.solvers.gappa as gappa
@@ -93,7 +94,7 @@ def test_vampirethf():
     s = EProverTHFSolver()
     s.add(real.abstract_arith(x + y == z))
     s.add(real.abstract_arith(x != z - y))
-    s.add(real.sub_add.thm)
+    s.add(real_analysis.sub_add.thm)
     # Something is sometimes screwy here
     #assert s.check() == smt.unsat
 

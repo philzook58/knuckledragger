@@ -3,7 +3,7 @@
 from kdrag import Theorem, define
 from kdrag.smt import And, Bool, Consts, Exists, ForAll, If, Ints, Lambda, Reals
 import kdrag.theories.int as int_
-import kdrag.theories.real as real
+import kdrag.contrib.analysis.real as real
 
 from .darboux_integral import (
     _integral_between_rectangle_sums,

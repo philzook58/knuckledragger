@@ -1540,7 +1540,8 @@ def _format_lemma(name: str, proof: kd.kernel.Proof, mark: str = "- ") -> str:
     stmt = " ".join(kd.pretty_expr(proof.thm).split())
     if len(stmt) > 70:
         stmt = stmt[:67] + "..."
-    name = name.removeprefix("kdrag.theories.").removeprefix("__main__.")
+    name = name.removeprefix("kdrag.theories.").removeprefix("kdrag.contrib.junk_drawer.")
+    name = name.removeprefix("__main__.")
     return f"  {mark} {name}: {stmt}"
 
 

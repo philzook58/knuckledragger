@@ -1,10 +1,11 @@
 import kdrag as kd
-from kdrag.theories.real import *
+from kdrag.contrib.analysis.real import X, add, const
+from kdrag.contrib.junk_drawer.real import abstract_arith, deriv, deriv_ident, deriv_mul, sin
 import kdrag.smt as smt
 import kdrag.solvers as solvers
-import kdrag.theories.real as real
+import kdrag.contrib.junk_drawer.real as real
 import kdrag.solvers.sympy
-import kdrag.theories.real.arb
+import kdrag.contrib.junk_drawer.real.arb
 
 
 def test_abstract():

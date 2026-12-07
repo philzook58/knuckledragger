@@ -9,7 +9,7 @@ from kdrag.smt import (
     RealVal,
     Reals,  # noqa: F401 (used in the Ball doctest)
 )
-import kdrag.theories.real as real
+import kdrag.contrib.analysis.real as real
 import kdrag.theories.set as set_
 
 # https://www.philipzucker.com/knuckle_analysis1/

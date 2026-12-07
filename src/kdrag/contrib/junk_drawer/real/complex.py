@@ -1,7 +1,7 @@
 import kdrag as kd
 from kdrag import ComplexSort, Inductive, QForAll, define, prove
 from kdrag.smt import Consts, ForAll, Reals
-import kdrag.theories.real as real
+import kdrag.contrib.junk_drawer.real as real
 
 C = ComplexSort()
 z, w, u, z1, z2 = Consts("z w u z1 z2", C)

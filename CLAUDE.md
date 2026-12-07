@@ -234,7 +234,7 @@ def sum_append(pf):
 **Experimental** (avoid for examples):
 
 - `kdrag.theories.algebra.*` - category theory, groups, etc.
-- `kdrag.theories.real.calc` - needs updating
+- `kdrag.contrib.junk_drawer.real.calc` - needs updating
 
 ## Commands
 

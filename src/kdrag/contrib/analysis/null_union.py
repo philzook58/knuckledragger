@@ -15,8 +15,8 @@ from kdrag.smt import (
     substitute,
 )
 import kdrag.theories.int as int_
-import kdrag.theories.real as real
-from kdrag.theories.real import rseq
+import kdrag.contrib.analysis.real as real
+from kdrag.contrib.analysis.real import rseq
 
 from .double_sum import (
     Matrix,

@@ -14,8 +14,8 @@ from kdrag.smt import (
     RealVal,
 )
 import kdrag.theories.int as int_
-import kdrag.theories.real as real
-from kdrag.theories.real import rset
+import kdrag.contrib.analysis.real as real
+from kdrag.contrib.analysis.real import rset
 
 from .darboux_integral import (
     _integral_between_rectangle_sums,
