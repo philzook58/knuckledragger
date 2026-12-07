@@ -391,13 +391,19 @@ class _Printer:
         if smt.is_accessor(decl):
             return (child(args[0], 9), ".", self.names[decl])
         if kind == smt.Z3_OP_DT_UPDATE_FIELD:
-            (field,) = decl.params()
+            base = expr
+            updates: list[_Doc] = []
+            while smt.is_app_of(base, kind):
+                (field,) = base.decl().params()
+                base, value = base.children()
+                updates.append((self.names[field], " := ", child(value)))
+            updates.reverse()
             return _Group(
                 (
                     "{ ",
-                    child(args[0], 1),
+                    child(base, 1),
                     " with",
-                    _Nest((_Break(), self.names[field], " := ", child(args[1]))),
+                    _Nest((_Break(), _join((",", _Break()), updates))),
                     " }",
                 )
             )

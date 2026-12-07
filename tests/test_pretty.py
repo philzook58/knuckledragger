@@ -71,9 +71,13 @@ def test_datatype_field_updates():
     assert pretty_expr(updated) == "{ p with x := 7 }"
     assert pretty_expr(updated, width=14) == "{ p with\n  x := 7 }"
     assert pretty_expr(point.y(updated)) == "{ p with x := 7 }.y"
+    both = updated.update_field(point.y, smt.IntVal(9))
+    assert pretty_expr(both) == "{ p with x := 7, y := 9 }"
+    assert pretty_expr(both, width=16) == "{ p with\n  x := 7,\n  y := 9 }"
+    repeated = both.update_field(point.x, point.y(both))
     assert (
-        pretty_expr(updated.update_field(point.y, smt.IntVal(9)))
-        == "{ { p with x := 7 } with y := 9 }"
+        pretty_expr(repeated)
+        == "{ p with x := 7, y := 9, x := { p with x := 7, y := 9 }.y }"
     )
 
 
