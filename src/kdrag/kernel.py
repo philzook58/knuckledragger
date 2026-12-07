@@ -867,52 +867,53 @@ def induct_inductive(x: smt.DatatypeRef, P: smt.QuantifierRef) -> Proof:
     return axiom(smt.Implies(smt.And(hyps), conc), by="induction_axiom_schema")
 
 
-def positive(f: smt.FuncDeclRef, e: smt.ExprRef) -> bool:
+def occurs(f: smt.FuncDeclRef, e: smt.ExprRef) -> bool:
     """
-    Check that `f` occurs in `e` only through `And`, `Or`, `∀`, `∃`, the right side of `→`
-    and the branches of `If`, and never inside its own arguments or any other function.
-    Then `e` is monotone in `f`, provided the other symbols in `e` do not depend on `f`.
-    That is not checked: a definition `g(x) := Not(f(x))` made before `f` hides a negation (#154).
+    Does `f` occur in `e`? This also looks in declaration parameters, as in `Map(f, a)`,
+    and in the definitions of the symbols in `e`.
 
     >>> x = smt.Int("x")
     >>> f = smt.Function("f", smt.IntSort(), smt.BoolSort())
-    >>> positive(f, smt.Or(x == 0, smt.Exists([x], f(x))))
+    >>> occurs(f, smt.Map(f, smt.K(smt.IntSort(), x))[0])
     True
-    >>> positive(f, smt.Not(f(x)))
+    >>> occurs(f, x > 0)
     False
     """
-    if not decl_occurs(f, e):
-        return True
-    elif smt.is_app(e) and e.decl() == f:
-        return not any(decl_occurs(f, a) for a in e.children())
-    elif smt.is_and(e) or smt.is_or(e):
-        return all(positive(f, c) for c in e.children())
-    elif smt.is_implies(e):
-        return not decl_occurs(f, e.arg(0)) and positive(f, e.arg(1))
-    elif smt.is_if(e):
-        c, a, b = e.children()
-        return not decl_occurs(f, c) and positive(f, a) and positive(f, b)
-    elif isinstance(e, smt.QuantifierRef) and not e.is_lambda():
-        return positive(f, e.body())
-    else:
-        return False
-
-
-_indrels: set[smt.FuncDeclRef] = set()
+    todo, seen = [e], {}
+    while todo:
+        t = todo.pop()
+        if t.get_id() in seen:
+            continue
+        seen[t.get_id()] = t  # keep t alive, as z3 reuses the ids of freed terms
+        if isinstance(t, smt.QuantifierRef):
+            todo.append(t.body())
+        elif smt.is_app(t):
+            params = t.decl().params()
+            decls = [t.decl()] + [p for p in params if isinstance(p, smt.FuncDeclRef)]
+            if any(d.eq(f) for d in decls):
+                return True
+            todo.extend(p for p in params if isinstance(p, smt.ExprRef))
+            todo.extend(defns[d].body for d in decls if d in defns)
+            todo.extend(t.children())
+    return False
 
 
 def define_indrel(
-    name: str, xs: list[smt.ExprRef], body: smt.BoolRef
+    name: str,
+    xs: list[smt.ExprRef],
+    body: Callable[[smt.ArrayRef], smt.ExprRef],
+    mono_by: Sequence[Proof] = (),
 ) -> tuple[smt.FuncDeclRef, Proof]:
     """
-    Define `name(xs)` as the least relation with `name(xs) == body`.
-    `body` may mention `name` only positively (see `positive`), so the least fixed point exists.
-    The fixed point equation is registered as the definition `f.defn`, as by `define`.
-    Returns the relation and the induction schema: any `P` closed under `body` contains it.
+    Define `name(xs)` as the least relation `f` with `f(xs) == body(f)`.
+    `body` takes the relation and may only call it. It is called once, on an array `P`, and
+    every other instance of the rules substitutes for `P`, so the monotonicity that z3 proves
+    (`mono_by` gives hints) is about the same rules as the axioms.
+    The fixed point equation is registered as `f.defn`. Returns `f` and its rule induction
+    principle, which, like Rocq's, gives both `f` and `P` at recursive premises.
 
     >>> x, n = smt.Ints("x n")
-    >>> ev = smt.Function("ev", smt.IntSort(), smt.BoolSort())
-    >>> ev, induct = define_indrel("ev", [x], smt.Or(x == 0, smt.Exists([n], smt.And(x == n + 2, ev(n)))))
+    >>> ev, induct = define_indrel("ev", [x], lambda ev: smt.Or(x == 0, smt.Exists([n], smt.And(x == n + 2, ev(n)))))
     >>> ev.defn
     |= ForAll(x, ev(x) == Or(x == 0, Exists(n, And(x == n + 2, ev(n)))))
     >>> induct
@@ -920,32 +921,58 @@ def define_indrel(
            Implies(ForAll(x,
                           Implies(Or(x == 0,
                                      Exists(n,
-                                        And(x == n + 2, P!...[n]))),
+                                        And(x == n + 2,
+                                        And(ev(n), P!...[n])))),
                                   P!...[x])),
                    ForAll(x, Implies(ev(x), P!...[x]))))
     """
     if not all(smt.is_const(x) for x in xs) or len(set(xs)) != len(xs) or not xs:
         raise ValueError("Arguments must be distinct constants", xs)
+    rel = smt.ArraySort(*[x.sort() for x in xs], smt.BoolSort())
+    P, Q = smt.FreshConst(rel, prefix="P"), smt.FreshConst(rel, prefix="Q")
+    rules = body(P)
+    if not isinstance(rules, smt.BoolRef):
+        raise ValueError("The rules must be a formula", rules)
     f = smt.Function(name, *[x.sort() for x in xs], smt.BoolSort())
-    if f in defns or f in _indrels:
+    if f in defns:
         raise ValueError(f"{f} is already defined")
-    if not positive(f, body):
-        raise ValueError(f"{f} must occur only positively", body)
-    _indrels.add(f)
-    f = define(name, xs, body)  # a fixed point exists because body is monotone in f
-    P = smt.FreshConst(
-        smt.ArraySort(*[x.sort() for x in xs], smt.BoolSort()), prefix="P"
-    )
-    P_xs = smt.Select(P, *[smt.Var(i, x.sort()) for i, x in enumerate(xs)])
-    body_P = smt.substitute_funs(body, (f, P_xs))
-    closed = smt.RawForAll(xs, smt.Implies(body_P, smt.Select(P, *xs)))
-    concl = smt.RawForAll(xs, smt.Implies(f(*xs), smt.Select(P, *xs)))
-    # among the fixed points, f is the least. RawForAll, as in define: ForAll would
-    # add x.assumes and relativize the schema, which is unsound.
+    if occurs(f, rules):
+        raise ValueError(f"{f} may only occur in its rules as the argument", rules)
+
+    # RawForAll, as in define: ForAll would add x.assumes and relativize the axioms
+    def le(a, b):
+        return smt.RawForAll(xs, smt.Implies(a, b))
+
+    try:
+        prove(
+            smt.RawForAll(
+                [P, Q],
+                smt.Implies(
+                    le(P(*xs), Q(*xs)), le(rules, smt.substitute(rules, (P, Q)))
+                ),
+            ),
+            by=mono_by,
+        )
+    except LemmaError as e:
+        raise ValueError(f"Could not prove that {name} occurs monotonically") from e
+    # The least fixed point exists, by Knaster–Tarski. The axioms use the rules at
+    # f and at f ∧ P by substitution, and are then beta reduced, checked by z3.
+    f = define(name, xs, smt.substitute(rules, (P, smt.Lambda(xs, f(*xs)))))
+    register_definition(make_unfolding(_beta(defns[f].ax)))
+    fP = smt.substitute(rules, (P, smt.Lambda(xs, smt.And(f(*xs), P(*xs)))))
     induct = axiom(
-        smt.RawForAll([P], smt.Implies(closed, concl)), by=["indrel induct", f]
+        smt.RawForAll([P], smt.Implies(le(fP, P(*xs)), le(f(*xs), P(*xs)))),
+        by=["indrel rule induction", f],
     )
-    return f, induct
+    return f, _beta(induct)
+
+
+def _beta(pf: Proof) -> Proof:
+    """Beta reduce, checked by a solver that simplifies first, which needs no search"""
+    thm = kd.rewrite.beta(pf.thm)
+    assert isinstance(thm, smt.BoolRef)
+    solver = lambda: smt.Then("simplify", "smt").solver()  # noqa: E731
+    return modus(prove(smt.Eq(pf.thm, thm), solver=solver), pf)
 
 
 _datatypes: dict[str, smt.DatatypeSortRef] = {}
