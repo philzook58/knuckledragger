@@ -5,7 +5,7 @@ Build on the reviewed sequence theory without redefining its sequences or lim.
 
 from typing import Optional
 
-from kdrag import FreshVar, Proof, Theorem, prove
+from kdrag import Proof, Theorem, kernel, prove
 import kdrag.smt as smt
 from kdrag.smt import (
     And,
@@ -13,6 +13,7 @@ from kdrag.smt import (
     Eq,
     ExprRef,
     ForAll,
+    FreshConst,
     If,
     Implies,
     Lambda,
@@ -410,37 +411,48 @@ def lim_lemma(e: ExprRef, n: Optional[ExprRef] = None) -> Proof:
         target, e = Lambda([n], e), _to_seq(e, n)
         defns = [f.defn for f in (add, const, div, mul, neg, sub)]
         eqs = [prove(Eq(target, e), by=defns)]
-    leaves: dict[ExprRef, ExprRef] = {}
-    lemmas: list[Proof] = []
-    hyps: list[BoolRef] = []
+    def build(new_leaf) -> tuple[list[ExprRef], list[Proof], BoolRef]:
+        """Walk `e`, naming each unknown atom's limit by `new_leaf()`."""
+        leaves: dict[ExprRef, ExprRef] = {}
+        lemmas: list[Proof] = []
+        hyps: list[BoolRef] = []
 
-    def worker(t: ExprRef) -> ExprRef:
-        rule = lim_rules.get(t.decl()) if is_app(t) else None
-        if rule is None:
-            known = _known_lim(t)
-            if known is not None:
-                lemmas.append(known)
-                return known.thm.arg(1)
-            # An atom: assume it converges, once per distinct atom.
-            if not any(t.eq(u) for u in leaves):
-                leaves[t] = FreshVar("L", RealSort())
-            return next(y for u, y in leaves.items() if t.eq(u))
-        ys = [worker(c) for c in t.children() if c.sort() == RSeq]
-        pf = rule(*t.children(), *ys)
-        lemmas.append(pf)
-        # Premises that are not limits of children are side conditions.
-        concl = pf.thm
-        while is_implies(concl):
-            if concl.arg(0).decl() != has_lim:
-                hyps.append(concl.arg(0))
-            concl = concl.arg(1)
-        return concl.arg(1)
+        def worker(t: ExprRef) -> ExprRef:
+            rule = lim_rules.get(t.decl()) if is_app(t) else None
+            if rule is None:
+                known = _known_lim(t)
+                if known is not None:
+                    lemmas.append(known)
+                    return known.thm.arg(1)
+                # An atom: assume it converges, once per distinct atom.
+                if not any(t.eq(u) for u in leaves):
+                    leaves[t] = new_leaf()
+                return next(y for u, y in leaves.items() if t.eq(u))
+            ys = [worker(c) for c in t.children() if c.sort() == RSeq]
+            pf = rule(*t.children(), *ys)
+            lemmas.append(pf)
+            # Premises that are not limits of children are side conditions.
+            concl = pf.thm
+            while is_implies(concl):
+                if concl.arg(0).decl() != has_lim:
+                    hyps.append(concl.arg(0))
+                concl = concl.arg(1)
+            return concl.arg(1)
 
-    lim_e = worker(e)
-    prems = [has_lim(t, y) for t, y in leaves.items()] + hyps
-    concl = has_lim(target, lim_e)
-    if prems:
-        concl = Implies(prems[0] if len(prems) == 1 else And(prems), concl)
+        lim_e = worker(e)
+        prems = [has_lim(t, y) for t, y in leaves.items()] + hyps
+        concl = has_lim(target, lim_e)
+        if prems:
+            concl = Implies(prems[0] if len(prems) == 1 else And(prems), concl)
+        return list(leaves.values()), lemmas, concl
+
+    # First pass states the theorem; the second proves it at the herb constants.
+    ls, _, concl = build(lambda: FreshConst(RealSort(), prefix="L"))
+    if not ls:
+        _, lemmas, concl = build(None)
+        return prove(concl, by=lemmas + eqs)
+    cs, herb_lemma = kernel.herb(ForAll(ls, concl))
+    supply = iter(cs)
+    _, lemmas, body = build(lambda: next(supply))
     # Chaining the instantiated lemmas is propositional.
-    pf = prove(concl, by=lemmas + eqs)
-    return pf.forall(list(leaves.values()))
+    return kernel.modus(herb_lemma, prove(body, by=lemmas + eqs))

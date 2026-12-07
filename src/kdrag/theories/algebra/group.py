@@ -109,12 +109,12 @@ inv_left = axiom(ForAll([x], inv(x) * x == e))
 
 Semigroup.register(G, assoc=mul_assoc)
 
-x, y, z = kd.tactics.FreshVars("x y z", G)
+x, y, z = smt.Consts("x y z", G)
 
-c = Calc([], e, assume=[ForAll([y], y * x == y)])
-c.eq(e * x)
-c.eq(x, by=[id_left(x)], timeout=2000)
-id_unique1 = c.qed().forall([x])
+# A right identity equals e: e = e * x = x
+id_unique1 = ForAll(x, ForAll([y], y * x == y), e == x).fun(
+    lambda x, goal: goal.by(id_left(x))
+)
 
 c = Calc([x], x * inv(x))
 c.eq(e * (x * inv(x)), by=[id_left])

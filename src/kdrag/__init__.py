@@ -52,10 +52,6 @@ def define_const(name: str, body: smt.ExprRef) -> smt.ExprRef:
 
 
 
-FreshVar = kernel.FreshVar
-
-FreshVars = tactics.FreshVars
-
 QImplies = notation.QImplies
 
 QForAll = notation.QForAll
@@ -605,8 +601,6 @@ __all__ = [
     "axiom",
     "define",
     "Proof",
-    "FreshVar",
-    "FreshVars",
     "QImplies",
     "QForAll",
     "QExists",

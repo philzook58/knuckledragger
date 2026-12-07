@@ -12,6 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add `kd.Fun(thm, lambda x, y, goal: ...)`, a term-style ∀-introduction like Lean's `fun`: each parameter but the last opens one binder, the last receives the remaining goal, and the lambda returns its proof. It replaces the unexported `tactics.forallI`.
 - Add term-style methods on statements: `thm.by(l1, l2)` for `prove(thm, by=[l1, l2])`, `thm.exact(pf)` for `exact(thm, pf)`, and `thm.fun(cb)` for `Fun(thm, cb)`, also usable as a decorator.
 
+### Changed
+
+- Move `FreshVar`, `FreshVars`, `generalize`, `ForAllI`, and `substitute_fresh_vars` out of the kernel into `kdrag.contrib.junk_drawer.freshvar`, and remove `Proof.forall`. State the ∀ first with `thm.by` or `thm.fun`. `herb` + `generalize` over a FreshVar in the herbed formula derived `False`; `obtain` no longer makes skolem functions of free schema variables.
+- Add `kd.tactics.choose_fun(vs, ex)` for definitions by choice, proved from kernel rules without a solver call. `rseq.lim`, `zf.pick`, `contrib.analysis.integral`, and the choice helpers in `contrib.analysis` use it.
+
 ## [0.5.0] - 2026-12-06
 
 ### Added

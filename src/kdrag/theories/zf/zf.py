@@ -13,7 +13,7 @@ sets from classes. This is not done here.
 """
 
 import kdrag as kd
-from kdrag import FreshVars, QExists, Theorem, axiom, define, define_const, prove
+from kdrag import QExists, Theorem, axiom, define, define_const, prove
 from kdrag.printers import pretty
 from kdrag.smt import (
     And,
@@ -37,7 +37,7 @@ import functools
 ZFSet = DeclareSort("ZFSet")
 Set = ZFSet
 A, B, x, y, z = Consts("A B x y z", ZFSet)
-a, b, c, d, p = FreshVars("a b c d p", ZFSet)
+a, b, c, d, p = Consts("a b c d p", ZFSet)
 
 Class = ZFSet >> BoolSort()
 P, Q = Consts("P Q", Class)
@@ -108,15 +108,13 @@ def not_emp_exists_elem(l):
     l.auto(by=[emp_exists_elem(A)])
 
 
-pf1 = prove(Exists([x], Implies(a != emp, elem(x, a))), by=[emp_exists_elem(a)])
-(skolem,), elem_pick0 = kd.tactics.skolem(pf1)
+pf1 = ForAll(a, Exists([x], Implies(a != emp, elem(x, a)))).by(emp_exists_elem)
+(skolem,), elem_pick0 = kd.kernel.choose(pf1)
 # Note that pick(emp) is undefined. You will not be able to prove anything about it.
-pick = define("pick", [a], skolem)
+pick = define("pick", [a], skolem(a))
 
 
-elem_pick = prove(
-    Implies(a != emp, elem(pick(a), a)), unfold=1, by=[elem_pick0]
-).forall([a])
+elem_pick = ForAll(a, Implies(a != emp, elem(pick(a), a))).by(elem_pick0, unfold=1)
 
 
 upair = Function("upair", ZFSet, ZFSet, ZFSet)
@@ -194,7 +192,7 @@ def elem_sing(l):
     l.auto(by=[elem_upair])
 
 
-sing_not_emp = prove(Not(sing(a) == emp), unfold=1, by=[upair_not_emp]).forall([a])
+sing_not_emp = ForAll(a, Not(sing(a) == emp)).by(upair_not_emp, unfold=1)
 
 
 @kd.tactics.Theorem(ForAll([a], pick(sing(a)) == a))

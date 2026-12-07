@@ -134,7 +134,6 @@ Tactics are methods on `ProofState` (returned by `kd.Lemma` or passed to `@Theor
 - `kd.define(name, vars, body)` - Define a function. Returns function with `.defn` attribute
 - `kd.define_const(name, body)` - Define a constant expression with `.defn`; `define(name, [], body)` returns a nullary function declaration.
 - `kd.axiom(thm)` - Assert axiom (use sparingly!)
-- `kd.FreshVar(name, sort)` or `kd.FreshVars("x y z", sort)` - Create schema variables
 
 ### Algebraic Datatypes
 
@@ -266,7 +265,8 @@ def sum_append(pf):
 - Default induction on a sequence uses empty/cons cases through `notation.induct`. Explicit `notation.induct_seq` retains empty/singleton/concatenation induction; no sequence-theory import is needed for the default.
 - `cases(p, q, ...)` checks coverage under the current context before mutating the state; branches follow argument order. A single argument retains Boolean or datatype case splitting.
 - For quantified witness proofs, fix the outer parameters and instantiate the defining theorem before `auto`.
-- Check free schema variables on the original theorem before opening binders; Z3 may recycle collected schema-variable IDs.
+- There are no schema variables (FreshVar lives in `contrib.junk_drawer.freshvar`). State the ∀ first: `ForAll(...).by(...)`, or `ForAll(...).fun(lambda x, goal: goal.by(lemma(x)))` to keep the z3 query ground. Moving a free variable under a ∀ in a `Calc` or `prove` can make a passing step time out.
+- Define a function by choice with `kd.tactics.choose_fun(vs, Exists(...))`, which returns the functions and `|= ForAll(vs, Implies(ex, body[f(vs)]))` without a solver call, then `define(name, vs, f(*vs))`.
 - CFFI compilation should use `compile(tmpdir=...)` rather than change the process working directory.
 
 - When restating nested quantified witnesses, match the definition's binder names and comparison direction (`RealVal(0) < t` versus `t > 0`) to avoid unstable equivalence searches.

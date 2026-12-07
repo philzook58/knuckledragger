@@ -1,6 +1,6 @@
 """Real sequences, convergence, limit algebra, and series."""
 import kdrag as kd
-from kdrag import FreshVars, QExists, QForAll, Theorem, define, define_const, prove
+from kdrag import QExists, QForAll, Theorem, define, define_const, prove
 import kdrag.smt as smt
 from kdrag.smt import (
     And,
@@ -37,7 +37,7 @@ RSeq = real.RSeq
 R = real.R
 
 a, b, c = Consts("a b c", RSeq)
-A, B, C = FreshVars("A B C", RSeq)
+A, B, C = Consts("A B C", RSeq)
 i, j, k, n, m, N = Ints("i j k n m N")
 x, y, z, eps, delta, M = Reals("x y z eps delta M")
 
@@ -86,41 +86,31 @@ diff = define("diff", [a], Lambda([i], a[i + 1] - a[i]))
 add = kd.notation.add.define([a, b], Lambda([i], a[i] + b[i]))
 # add = kd.define("add", [a, b], smt.Map(real.add, a, b))
 kd.notation.add.register(RSeq, add)
-add_comm = prove(
-    A + B == B + A, by=[add.defn(B, A), add.defn(A, B), real.add_comm]
-).forall([A, B])
-add_assoc = prove(
-    (A + B) + C == A + (B + C),
-    unfold=1,
-    by=[real.add_assoc],
-).forall([A, B, C])
+add_comm = ForAll([A, B], A + B == B + A).fun(
+    lambda A, B, goal: goal.by(add.defn(B, A), add.defn(A, B), real.add_comm)
+)
+add_assoc = ForAll([A, B, C], (A + B) + C == A + (B + C)).by(real.add_assoc, unfold=1)
 # kd.Lemma(diff(cumsum(A)) == A)
-add_zero = prove(A + zero == A, by=[add.defn, zero.defn]).forall([A])
+add_zero = ForAll(A, A + zero == A).by(add.defn, zero.defn)
 
 
 sub = kd.notation.sub.define([a, b], Lambda([i], a[i] - b[i]))
 mul = kd.notation.mul.define([a, b], Lambda([i], a[i] * b[i]))
 
-mul_comm = prove(
-    A * B == B * A, by=[mul.defn(B, A), mul.defn(A, B), real.mul_comm]
-).forall([A, B])
-mul_assoc = prove(
-    (A * B) * C == A * (B * C),
-    unfold=1,
-    by=[real.mul_assoc],
-).forall([A, B, C])
+mul_comm = ForAll([A, B], A * B == B * A).fun(
+    lambda A, B, goal: goal.by(mul.defn(B, A), mul.defn(A, B), real.mul_comm)
+)
+mul_assoc = ForAll([A, B, C], (A * B) * C == A * (B * C)).by(real.mul_assoc, unfold=1)
 
-mul_zero = prove(A * zero == zero, by=[mul.defn, zero.defn]).forall([A])
-mul_one = prove(A * const(1) == A, by=[mul.defn, const.defn, real.mul_one]).forall([A])
+mul_zero = ForAll(A, A * zero == zero).by(mul.defn, zero.defn)
+mul_one = ForAll(A, A * const(1) == A).by(mul.defn, const.defn, real.mul_one)
 
-add_mul = prove((A + B) * C == A * C + B * C, by=[add.defn, mul.defn]).forall([A, B, C])
-mul_add = prove(A * (B + C) == A * B + A * C, by=[add.defn, mul.defn]).forall([A, B, C])
+add_mul = ForAll([A, B, C], (A + B) * C == A * C + B * C).by(add.defn, mul.defn)
+mul_add = ForAll([A, B, C], A * (B + C) == A * B + A * C).by(add.defn, mul.defn)
 
 div = kd.notation.div.define([a, b], Lambda([i], a[i] / b[i]))
 neg = kd.notation.neg.define([a], Lambda([i], -a[i]))
-sub_eq_add_neg = prove(A - B == A + -B, by=[sub.defn, add.defn, neg.defn]).forall(
-    [A, B]
-)
+sub_eq_add_neg = ForAll([A, B], A - B == A + -B).by(sub.defn, add.defn, neg.defn)
 
 smul = define("RSeq.smul", [x, a], Lambda([n], x * a[n]))
 
@@ -134,7 +124,7 @@ def smul_mul(l):
     l.auto()
 
 
-rev_rev = prove(rev(rev(A)) == A, by=[rev.defn]).forall([A])
+rev_rev = ForAll(A, rev(rev(A)) == A).by(rev.defn)
 shift_shit = prove(
     ForAll([n, m, a], shift(shift(a, n), m) == shift(a, n + m)), by=[shift.defn]
 )
@@ -654,11 +644,10 @@ def eventually_of_forall_nonneg(l):
 is_conv = define("is_conv", [a], Exists([y], has_lim(a, y)))
 
 # skolemize and define
-(sk,), _pf = kd.kernel.obtain(Exists([y], has_lim(A, y)))
-lim = define("lim", [A], sk)
-lim_defn = prove(
-    Implies(is_conv(A), has_lim(A, lim(A))), by=[lim.defn, _pf, is_conv.defn]
-)
+_lim_exists = ForAll(A, Exists(y, Implies(is_conv(A), has_lim(A, y)))).by(is_conv.defn)
+(sk,), _pf = kd.kernel.choose(_lim_exists)
+lim = define("lim", [A], sk(A))
+lim_defn = ForAll(A, Implies(is_conv(A), has_lim(A, lim(A)))).by(lim.defn, _pf)
 
 
 # kd.Lemma(has_lim(zero, 0)).unfold(has_lim).unfold(zero).unfold(real.abs)

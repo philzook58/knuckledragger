@@ -233,7 +233,7 @@ def uniform_cauchy_on_iff_exists_has_uniform_lim_on(l):
                 by=[
                     is_cauchy_iff_exists_has_lim(values),
                     rseq.is_conv.defn(values),
-                    rseq.lim_defn.forall([rseq.A])(values),
+                    rseq.lim_defn(values),
                 ]
             )
         l.exists(limit)

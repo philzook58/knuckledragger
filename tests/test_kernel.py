@@ -11,7 +11,6 @@ import kdrag.theories.algebra.group as group
 import kdrag.theories as datatypes
 import kdrag.theories.logic.axioms as axioms
 import re
-import gc
 
 if smt.solver != smt.VAMPIRESOLVER:
     import kdrag.theories.real.interval
@@ -72,25 +71,6 @@ def test_proof_call_nested_forall_with_different_arities():
     x, y, z = smt.Ints("x y z")
     pf = kd.prove(smt.ForAll([x], smt.ForAll([y, z], x + y + z == z + y + x)))
     assert pf(1, 2, 3).thm.eq(smt.IntVal(1) + 2 + 3 == smt.IntVal(3) + 2 + 1)
-
-
-def test_choose_after_fresh_var_collection():
-    x, y = smt.Ints("choose_test_x choose_test_y")
-    pf = kd.prove(smt.ForAll([x], smt.Exists([y], y >= x)))
-    # Z3 can reuse ids from collected schema variables for opened binders.
-    for _ in range(20):
-        kd.FreshVar("unused_choose_schema", smt.IntSort())
-        gc.collect()
-    (witness,), chosen = kd.kernel.choose(pf)
-    kd.prove(smt.ForAll([x], witness(x) >= x), by=[chosen])
-
-
-def test_choose_rejects_free_schema_variable():
-    x, y = smt.Ints("choose_free_x choose_free_y")
-    free = kd.FreshVar("choose_free_schema", smt.IntSort())
-    pf = kd.prove(smt.ForAll([x], smt.Exists([y], y == x + free)))
-    with pytest.raises(AssertionError, match="without free variables"):
-        kd.kernel.choose(pf)
 
 
 def test_have_returns_formula_for_obtain():
@@ -507,7 +487,7 @@ def test_trans_cong_binder():
     g = smt.Function("g", smt.IntSort(), smt.RealSort(), smt.RealSort())
     q = smt.ForAll([x, r], g(x, r) + 0 > r)
     vs, body = kd.utils.open_binder(q)
-    pf = kd.prove(body == (g(*vs) > vs[1])).forall(vs)
+    pf = kd.prove(smt.ForAll(vs, body == (g(*vs) > vs[1])))
     assert kd.kernel.cong_binder(q, pf).thm.eq(smt.Eq(q, smt.ForAll([x, r], g(x, r) > r)))
     # The lemma must be about q's own body
     with pytest.raises(AssertionError):
@@ -517,5 +497,5 @@ def test_trans_cong_binder():
     # Inner binders are untouched, including shadowing ones
     q = smt.ForAll([x], smt.Exists([x], x + 0 > y))
     vs, body = kd.utils.open_binder(q)
-    pf = kd.prove(body == smt.Exists([x], x > y)).forall(vs)
+    pf = kd.prove(smt.ForAll(vs, body == smt.Exists([x], x > y)))
     assert kd.kernel.cong_binder(q, pf).thm.arg(1).eq(smt.ForAll([x], smt.Exists([x], x > y)))

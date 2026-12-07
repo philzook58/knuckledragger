@@ -1,4 +1,4 @@
-from kdrag import FreshVars, QExists, Theorem, define, prove
+from kdrag import QExists, Theorem, define, prove
 from kdrag.smt import (
     Const,
     ForAll,
@@ -7,14 +7,14 @@ from kdrag.smt import (
     Lambda,
     RealSort,
     RealVal,
-    Reals,  # noqa: F401 (used in the Ball doctest)
+    Reals,
 )
 import kdrag.theories.real as real
 import kdrag.theories.set as set_
 
 # https://www.philipzucker.com/knuckle_analysis1/
 
-x, y, z, r = FreshVars("x y z r", RealSort())
+x, y, z, r = Reals("x y z r")
 
 RSet = set_.Set(RealSort())
 S = Const("S", RSet)
@@ -54,7 +54,7 @@ def is_open_unit_ball(l):
 
 dist = define("R.dist", [x, y], real.abs(x - y))
 dist_refl = prove(ForAll([x], dist(x, x) == 0), unfold=2)
-dist_pos = prove(Implies(x != y, dist(x, y) > 0), unfold=2).forall([x, y])
-dist_pos2 = prove(dist(x, y) >= 0, unfold=2).forall([x, y])
+dist_pos = prove(ForAll([x, y], Implies(x != y, dist(x, y) > 0)), unfold=2)
+dist_pos2 = prove(ForAll([x, y], dist(x, y) >= 0), unfold=2)
 dist_sym = prove(ForAll([x, y], dist(x, y) == dist(y, x)), unfold=2)
-dist_tri = prove(dist(x, z) <= dist(x, y) + dist(y, z), unfold=2).forall([x, y, z])
+dist_tri = prove(ForAll([x, y, z], dist(x, z) <= dist(x, y) + dist(y, z)), unfold=2)
