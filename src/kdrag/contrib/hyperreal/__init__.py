@@ -9,6 +9,8 @@ Nonstandard analysis following Goldblatt's *Lectures on the Hyperreals*.
   derivatives, as characterizations of the existing predicates (ch. 6–8).
 - `hcont`: the intermediate and extreme value theorems by shadows of grid
   points (ch. 7).
+- `hint`: continuous functions are integrable, since the upper and lower sums
+  of an infinitely fine grid are infinitely close (ch. 9).
 
 `README.md` maps Goldblatt section by section to these modules, Isabelle's
 `HOL/Nonstandard_Analysis` and Mathlib. `PLAN.md` records the design choices.

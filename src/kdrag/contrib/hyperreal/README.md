@@ -8,7 +8,8 @@ to read along. Entries marked *planned* are not written yet; see
 [PLAN.md](PLAN.md).
 
 The modules follow the book: `star` (ch. 2), `transfer` (ch. 4), `hyperreal`
-(ch. 3), `nsa` (ch. 5), `hseq` (ch. 6), `hlim` and `hcont` (ch. 7) and `hderiv` (ch. 8).
+(ch. 3), `nsa` (ch. 5), `hseq` (ch. 6), `hlim` and `hcont` (ch. 7), `hderiv`
+(ch. 8) and `hint` (ch. 9).
 The Isabelle file names are `StarDef`, `HyperDef`, `NSA`, `HSEQ`, `HLim` and
 `HDeriv`.
 
@@ -116,6 +117,9 @@ transfer "some bound works" back to ℝ.
 | §8.4, the chain rule | `has_deriv_at_comp_ns`: the ultrafilter decides whether f(X) = f(p); in that case both quotients vanish, otherwise the quotient factors. Standard: `has_deriv_at_comp`. | `NSDERIV_chain` | — |
 | §8.5, the critical point theorem | `deriv_eq_zero_of_interior_extremum_ns`: at an interior max the quotient is ≤ 0 at p + ε and ≥ 0 at p − ε, both ≈ f′(p). Standard: `deriv_eq_zero_of_interior_extremum`. | — | — |
 | §8.6–8.12, inverse functions, partial derivatives, Taylor | *planned* | — | — |
+| §9.1, Theorem 9.1.1, Riemann sums at an infinite partition | `hint.grid_gap_lt`: on the uniform grid of size m the gap between upper and lower sums is `grid_gap`, at most (f(worst max) − f(worst min))·(b − a) (`grid_gap_bound`); at index ω the worst points are infinitely close (`star_grid_gap`), so by continuity the gap is below every e > 0 | — | — |
+| §9.2, existence of the integral of a continuous function | `exists_darboux_integral_of_cont_on_ns`, the same statement as `contrib.analysis.darboux_integral.exists_darboux_integral_of_cont_on`: transfer `grid_gap_lt` to a standard grid with gap < e, then apply `exists_darboux_integral_of_small_partition_gaps` | — | — |
+| §9.3–9.6, the integral as a shadow, FTC | *planned* | — | — |
 
 ## Keisler's axioms as theorems
 

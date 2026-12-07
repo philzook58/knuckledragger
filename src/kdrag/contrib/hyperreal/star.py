@@ -138,3 +138,14 @@ def choice_seq(T: smt.SortRef, name: str = "x"):
         return Lambda(n, smt.substitute(_pick, (_Pn, Pn), (_n, n)))
 
     return pick, spec
+
+
+@Theorem(ForAll(P, U[P], Exists(n, P[n])))
+def exists_of_U(l):
+    """A large set of indices is nonempty: U is proper."""
+    P = l.fix()
+    l.intro()
+    l.contra()
+    # If P is empty, its complement is everything, which is large.
+    l.have(~P == Lambda(n, smt.BoolVal(True)), by=[])
+    l.auto(by=[U_not(P), U_const(smt.BoolVal(True))])

@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Add `kdrag.contrib.hyperreal`, nonstandard analysis following Goldblatt's *Lectures on the Hyperreals*: a free ultrafilter on ℤ from one axiom (Goldblatt Corollary 2.6.2), a proof-producing transfer tactic (Łoś's theorem per formula), *ℝ as an ordered field, infinitesimals and the standard part, and nonstandard characterizations of `has_lim`, `has_lim_at`, `cont_at` and `has_deriv_at`. `README.md` maps Goldblatt to Isabelle and Mathlib.
+- Add `kdrag.contrib.hyperreal`, nonstandard analysis following Goldblatt's *Lectures on the Hyperreals*: a free ultrafilter on ℤ from one axiom (Goldblatt Corollary 2.6.2), a proof-producing transfer tactic (Łoś's theorem per formula), *ℝ as an ordered field, infinitesimals and the standard part, and nonstandard characterizations of `has_lim`, `has_lim_at`, `cont_at`, `has_deriv_at`, the intermediate and extreme value theorems, and existence of the integral of a continuous function. `README.md` maps Goldblatt to Isabelle and Mathlib.
 
 ## [0.5.0] - 2026-12-06
 

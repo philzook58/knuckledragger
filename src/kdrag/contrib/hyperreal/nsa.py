@@ -530,3 +530,24 @@ def st_le_st_of_hle(l):
             by_transfer(apart),
         ]
     )
+
+
+@Theorem(ForAll([X, Y, r, s], is_st(X, r), is_st(Y, s), is_st(X - Y, r - s)))
+def is_st_sub(l):
+    """Theorem 5.6.2(1): shadows subtract."""
+    X, Y, r, s = l.fixes()
+    l.intros()
+    dX, dY = X - star_of(r), Y - star_of(s)
+    l.unfold(is_st)
+    l.unfold(approx)
+    l.have(X - Y - star_of(r - s) == dX + -dY, by=_ring)
+    l.auto(
+        by=[
+            is_st.defn(X, r),
+            is_st.defn(Y, s),
+            approx.defn(X, star_of(r)),
+            approx.defn(Y, star_of(s)),
+            infinitesimal_neg(dY),
+            infinitesimal_add(dX, -dY),
+        ]
+    )
