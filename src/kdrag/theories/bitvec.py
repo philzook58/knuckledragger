@@ -92,8 +92,8 @@ def BitVecSort(N):
     S.bvshl_self = prove(
         ForAll([x, y], x << y == x * (one << y))
     )  # Left shift as multiplication
-    # bvshr_self = kd.prove(smt.ForAll([x, y], smt.LShR(x, y) == x / (one << y)))  # Logical right shift as division
-    # bvashr_self = kd.prove(smt.ForAll([x, y], smt.AShr(x, y) == smt.If(x >> 31 == 0, smt.LShR(x, y), ~smt.LShR(~x, y))))  # Arithmetic right shift rule
+    # bvshr_self = kd.prove(ForAll([x, y], smt.LShR(x, y) == x / (one << y)))  # Logical right shift as division
+    # bvashr_self = kd.prove(ForAll([x, y], smt.AShr(x, y) == smt.If(x >> 31 == 0, smt.LShR(x, y), ~smt.LShR(~x, y))))  # Arithmetic right shift rule
 
     # Simplification with negation and subtraction
     S.bvsub_zero = prove(ForAll([x], x - zero == x))
@@ -115,15 +115,15 @@ def BitVecSort(N):
     # Shifting rules with zero and identity
     S.bvshl_zero_shift = prove(ForAll([x], x << zero == x))
     S.bvshr_zero_shift = prove(ForAll([x], LShR(x, zero) == x))
-    # bvashr_zero_shift = kd.prove(smt.ForAll([x], smt.AShr(x, zero) == x))  # Arithmetic right shift by zero is identity
+    # bvashr_zero_shift = kd.prove(ForAll([x], smt.AShr(x, zero) == x))  # Arithmetic right shift by zero is identity
     S.bvshl_allzeros = prove(ForAll([y], zero << y == zero))
     S.bvshr_allzeros = prove(ForAll([y], LShR(zero, y) == zero))
-    # bvashr_allzeros = kd.prove(smt.ForAll([y], smt.AShr(zero, y) == zero))  # Arithmetic right shift of zero is zero
+    # bvashr_allzeros = kd.prove(ForAll([y], smt.AShr(zero, y) == zero))  # Arithmetic right shift of zero is zero
 
     # Additional rules for combining operations
-    # bvadd_and = kd.prove(smt.ForAll([x, y, z], (x & y) + (x & z) == x & (y + z)))  # AND distribution over addition
+    # bvadd_and = kd.prove(ForAll([x, y, z], (x & y) + (x & z) == x & (y + z)))  # AND distribution over addition
     S.bvor_and_not = prove(ForAll([x, y], (x & y) | (x & ~y) == x))
-    # bvxor_and_not = kd.prove(smt.ForAll([x, y], (x & y) ^ (x & ~y) == y))  # Distribution of XOR and AND with negation
+    # bvxor_and_not = kd.prove(ForAll([x, y], (x & y) ^ (x & ~y) == y))  # Distribution of XOR and AND with negation
 
     # Properties involving shifts and bit manipulations
     S.bvshl_and = prove(ForAll([x, y, z], (x & y) << z == (x << z) & (y << z)))

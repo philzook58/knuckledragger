@@ -1,6 +1,6 @@
 """Bounds, completeness, and operations on sets of real numbers."""
 
-from kdrag import QForAll, Theorem, axiom, define, prove
+from kdrag import Theorem, axiom, define, prove
 from kdrag.smt import (
     And,
     Const,
@@ -188,7 +188,7 @@ sing = define(
     Lambda([x], x == c),
 )
 sing_elem = prove(
-    QForAll([c, x], sing(c)[x] == (x == c)),
+    ForAll([c, x], sing(c)[x] == (x == c)),
     by=[sing.defn],
 )
 

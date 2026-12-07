@@ -56,12 +56,12 @@ def lim():
     """
     c = kd.Calc([], has_lim(const(0), 0, 0))
     c.eq(
-        kd.QForAll(
+        smt.ForAll(
             [eps],
             eps > 0,
             smt.Exists(
                 [delta],
-                kd.QForAll([x], abs(x - 0) < delta, abs(const(0)(x) - 0) < eps),
+                smt.ForAll([x], abs(x - 0) < delta, abs(const(0)(x) - 0) < eps),
             ),
         ),
         by=[has_lim.defn],
@@ -84,7 +84,7 @@ def test_flint():
         == "232.000000000000"
     )
     kd.kernel.prove(
-        kd.QForAll([x], -5 <= x, x <= 5, sin(x) <= 1),
+        smt.ForAll([x], -5 <= x, x <= 5, sin(x) <= 1),
         by=[real.arb.flint_bnd(real.sin(x), {x: flint.arb(0, 10)})],
     )
     assert (

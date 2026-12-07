@@ -1,5 +1,5 @@
 import kdrag as kd
-from kdrag import QForAll, prove
+from kdrag import prove
 import kdrag.smt as smt
 from kdrag.smt import And, Consts, ForAll, IntSort, Ints, Not
 
@@ -16,11 +16,11 @@ class PreOrder(generic.TypeClass):
         x, y, z = Consts("x y z", T)
         assert kd.utils.alpha_eq(self.refl.thm, ForAll([x], x <= x))
         assert kd.utils.alpha_eq(
-            self.trans.thm, QForAll([x, y, z], x <= y, y <= z, x <= z)
+            self.trans.thm, ForAll([x, y, z], x <= y, y <= z, x <= z)
         )
         assert kd.utils.alpha_eq(
             self.less_le_not_le.thm,
-            QForAll([x, y], (x < y) == And(x <= y, Not(y <= x))),
+            ForAll([x, y], (x < y) == And(x <= y, Not(y <= x))),
         )
 
 
@@ -28,6 +28,6 @@ n, m, k = Ints("n m k")
 PreOrder.register(
     IntSort(),
     refl=prove(ForAll([n], n <= n)),
-    trans=prove(QForAll([n, m, k], n <= m, m <= k, n <= k)),
-    less_le_not_le=prove(QForAll([n, m], (n < m) == And(n <= m, Not(m <= n)))),
+    trans=prove(ForAll([n, m, k], n <= m, m <= k, n <= k)),
+    less_le_not_le=prove(ForAll([n, m], (n < m) == And(n <= m, Not(m <= n)))),
 )

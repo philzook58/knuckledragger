@@ -137,15 +137,15 @@ def TForAll(xs: Telescope, P: smt.BoolRef) -> smt.BoolRef:
                 and smt.is_const(v)
             )
             if T.sort() == smt.BoolSort():
-                P = kd.QForAll([v], T, P)
+                P = smt.ForAll([v], T, P)
             elif isinstance(T, smt.ArrayRef) or (
                 isinstance(T, smt.QuantifierRef) and T.is_lambda()
             ):
-                P = kd.QForAll([v], _subsort_apply(T, v), P)
+                P = smt.ForAll([v], _subsort_apply(T, v), P)
             else:
                 raise TypeError(f"Unsupported type for quantifier: {T}")
         else:
-            P = kd.QForAll([v], P)
+            P = smt.ForAll([v], P)
     return P
 
 
@@ -172,15 +172,15 @@ def TExists(xs: Telescope, P: smt.BoolRef) -> smt.BoolRef:
             (v, T) = v
             assert isinstance(v, smt.ExprRef) and isinstance(T, smt.ExprRef)
             if T.sort() == smt.BoolSort():
-                P = kd.QExists([v], T, P)
+                P = smt.Exists([v], T, P)
             elif isinstance(T, smt.ArrayRef) or (
                 isinstance(T, smt.QuantifierRef) and T.is_lambda()
             ):
-                P = kd.QExists([v], _subsort_apply(T, v), P)
+                P = smt.Exists([v], _subsort_apply(T, v), P)
             else:
                 raise TypeError(f"Unsupported type for quantifier: {T}")
         else:
-            P = kd.QExists([v], P)
+            P = smt.Exists([v], P)
     return P
 
 

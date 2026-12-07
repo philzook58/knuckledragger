@@ -58,9 +58,7 @@ FreshVars = tactics.FreshVars
 
 QImplies = notation.QImplies
 
-QForAll = notation.QForAll
 
-QExists = notation.QExists
 
 
 cond = notation.cond
@@ -608,8 +606,6 @@ __all__ = [
     "FreshVar",
     "FreshVars",
     "QImplies",
-    "QForAll",
-    "QExists",
     "cond",
     "Struct",
     "NewType",
