@@ -447,7 +447,7 @@ def alpha_eq(t1, t2):
             smt.is_quantifier(t2)
             and quant_kind_eq(t1, t2)
             and t1.num_vars() == t2.num_vars()
-            and [t1.var_sort(i) == t2.var_sort(i) for i in range(t1.num_vars())]
+            and all(t1.var_sort(i) == t2.var_sort(i) for i in range(t1.num_vars()))
         ):
             # It is ok to keep de bruijn indices here and not use open_binder?
             # vs, body1 = open_binder(t1)

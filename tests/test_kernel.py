@@ -499,3 +499,28 @@ def test_trans_cong_binder():
     vs, body = kd.utils.open_binder(q)
     pf = kd.prove(smt.ForAll(vs, body == smt.Exists([x], x > y)))
     assert kd.kernel.cong_binder(q, pf).thm.arg(1).eq(smt.ForAll([x], smt.Exists([x], x > y)))
+
+
+def test_hashed_const_names():
+    x, y = smt.Ints("hashed_x hashed_y")
+    # Alpha equivalent formulas get the same constants; other formulas do not
+    (c,), _ = kd.kernel.herb(smt.ForAll([x], x + 1 > x))
+    (c2,), _ = kd.kernel.herb(smt.ForAll([y], y + 1 > y), prefixes="hashed_x")
+    (d,), _ = kd.kernel.herb(smt.ForAll([x], x + 2 > x))
+    assert c.eq(c2) and not c.eq(d)
+    # obtain and herb never share a name
+    (e,), _ = kd.kernel.obtain(smt.Exists([x], x + 1 > x))
+    assert not e.eq(c)
+
+
+def test_hashed_const_collision():
+    x = smt.Int("collide_x")
+    q1, q2 = smt.ForAll([x], x > 1), smt.ForAll([x], x > 2)
+    (c,), _ = kd.kernel.herb(q1)
+    # Pretend q2 hashed to q1's name
+    kd.kernel._hashed_consts[c.decl().name()] = (q2, 0)
+    try:
+        with pytest.raises(ValueError, match="Hash collision"):
+            kd.kernel.herb(q1)
+    finally:
+        kd.kernel._hashed_consts[c.decl().name()] = (q1, 0)
