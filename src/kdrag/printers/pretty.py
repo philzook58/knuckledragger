@@ -124,7 +124,7 @@ _GREEK = dict(
 _SUBSCRIPT = str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉")
 
 
-_FRESH_NAME = re.compile(r"(.+)!([0-9]+)")
+_FRESH_NAME = re.compile(r"(.+)!([0-9]+|(?:herb|obtain)[0-9a-f]{8}(?:_[0-9]+)?)")
 
 
 class _Infix(NamedTuple):
@@ -275,15 +275,19 @@ class _Printer:
                     decls.setdefault(expr.decl(), str(expr.decl().name()))
                 pending.extend((arg, depth + 1) for arg in reversed(expr.children()))
         raw = set(decls.values())
-        suffixes: dict[str, set[int]] = {}
-        for name in raw | binder_names:
+        # Counter suffixes (x!12) number by value, hashed ones (x!herb3fa29c01) by first appearance
+        suffixes: dict[str, list[str]] = {}
+        for name in [*decls.values(), *sorted(binder_names)]:
             if match := _FRESH_NAME.fullmatch(name):
                 base, suffix = match.groups()
-                suffixes.setdefault(base, set()).add(int(suffix))
+                if suffix not in suffixes.setdefault(base, []):
+                    suffixes[base].append(suffix)
         self.fresh_indices = {
             (base, suffix): str(i).translate(_SUBSCRIPT)
-            for base, numbers in suffixes.items()
-            for i, suffix in enumerate(sorted(numbers))
+            for base, found in suffixes.items()
+            for i, suffix in enumerate(
+                sorted(found, key=lambda s: (0, int(s)) if s.isdigit() else (1, found.index(s)))
+            )
         }
         self.names: dict[smt.FuncDeclRef, str] = {}
         self.used: set[str] = set()
@@ -297,7 +301,7 @@ class _Printer:
     def alias(self, name: str) -> str:
         if match := _FRESH_NAME.fullmatch(name):
             base, suffix = match.groups()
-            return _GREEK.get(base, base) + self.fresh_indices[base, int(suffix)]
+            return _GREEK.get(base, base) + self.fresh_indices[base, suffix]
         return _GREEK.get(name, name)
 
     def fresh(self, name: str, reserved: set[str]) -> str:

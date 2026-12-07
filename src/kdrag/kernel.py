@@ -355,6 +355,47 @@ def fresh_const(q: smt.QuantifierRef, prefixes=None) -> list[smt.ExprRef]:
         ]
 
 
+_hashed_consts: dict[str, tuple[smt.QuantifierRef, int]] = {}
+"""
+Name of each constant made by `hashed_const`, with the formula and binder it was made for.
+Reusing a name for a formula that is not alpha equivalent is a hash collision.
+"""
+
+
+def hashed_const(
+    q: smt.QuantifierRef, tag: str, prefixes=None
+) -> list[smt.ExprRef]:
+    """
+    Constants for the binders of `q`, named `x!{tag}{hash}` by z3's structural hash of `q`.
+    The hash ignores binder names and AST ids, so the same formula gets the same
+    constants in every run, and alpha equivalent formulas share them.
+    Raise on a hash collision between formulas that are not alpha equivalent.
+
+    >>> x, y = smt.Ints("x y")
+    >>> cs = hashed_const(smt.ForAll([x], x > 0), "herb")
+    >>> cs
+    [x!herb...]
+    >>> hashed_const(smt.ForAll([y], y > 0), "herb", "x")[0].eq(cs[0])
+    True
+    """
+    names = (
+        [q.var_name(i).split("!")[0] for i in range(q.num_vars())]
+        if prefixes is None
+        else prefixes.split()
+    )
+    assert len(names) == q.num_vars()
+    # z3's structural hash: names, sorts and structure, but not binder names or AST ids
+    h = format(q.hash(), "08x")
+    cs = []
+    for i, base in enumerate(names):
+        name = f"{base}!{tag}{h}" if q.num_vars() == 1 else f"{base}!{tag}{h}_{i}"
+        prev = _hashed_consts.setdefault(name, (q, i))
+        if prev[1] != i or not (prev[0].eq(q) or kd.utils.alpha_eq(prev[0], q)):
+            raise ValueError("Hash collision for fresh constant", name, prev[0], q)
+        cs.append(smt.Const(name, q.var_sort(i)))
+    return cs
+
+
 # TODO: deduplicate open_binder vs fresh consts?
 def open_binder(lam: smt.QuantifierRef) -> tuple[list[smt.ExprRef], smt.ExprRef]:
     """
@@ -675,7 +716,8 @@ def obtain(thm: smt.QuantifierRef) -> tuple[list[smt.ExprRef], Proof]:
     """
     # TODO: Hmm. Maybe we don't need to have a Proof? Lessen this to thm.
     assert smt.is_quantifier(thm) and thm.is_exists()
-    skolems = fresh_const(thm)
+    # Named by the formula: reusing one for an identical formula repeats the same lemma
+    skolems = hashed_const(thm, "obtain")
     return skolems, axiom(
         smt.Implies(thm, smt.substitute_body(thm, *skolems)),
         by=["obtain"],
@@ -720,9 +762,8 @@ def herb(thm: smt.QuantifierRef, prefixes=None) -> tuple[list[smt.ExprRef], Proo
     ([x!...], |=  Implies(x!... >= x!..., ForAll(x, x >= x)))
     """
     assert smt.is_quantifier(thm) and thm.is_forall()
-    herbs = fresh_const(
-        thm, prefixes=prefixes
-    )
+    # Named by the formula, like ε x. ¬P(x): the lemma for a formula is always the same lemma
+    herbs = hashed_const(thm, "herb", prefixes)
     return herbs, axiom(
         smt.Implies(smt.substitute_body(thm, *herbs), thm),
         by=["herbrand"],
