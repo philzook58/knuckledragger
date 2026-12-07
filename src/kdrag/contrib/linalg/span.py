@@ -221,7 +221,6 @@ def span_is_subspace(l):
     F, n = l.fixes()
     l.unfold(is_subspace, at=None)
     l.unfold(span)
-    l.beta()
     # every closure property is inherited from each U in the intersection
     l.auto(by=[is_subspace.defn])
 
@@ -231,7 +230,6 @@ def subset_span(l):
     F, n, j = l.fixes()
     l.intros()
     l.unfold(span)
-    l.beta()
     l.auto()
 
 
@@ -250,7 +248,6 @@ def span_le(l):
     l.fix()
     l.intro()
     l.unfold(span, at=-1)
-    l.beta(at=-1)
     l.auto()
 
 
@@ -265,7 +262,6 @@ def combos_is_subspace(l):
     F, n = l.fixes()
     l.unfold(is_subspace)
     l.unfold(combos)
-    l.beta()
     l.split()
     # zero: all coefficients zero
     l.exists(zero)
@@ -290,7 +286,6 @@ def mem_combos(l):
     F, n, j = l.fixes()
     l.intros()
     l.unfold(combos)
-    l.beta()
     l.exists(krondelta(j))
     l.auto(by=[lincomb_krondelta(F, j, n)])
 
@@ -309,7 +304,6 @@ def mem_span_iff(l):
     l.have(ForAll([j], 0 <= j, j < n, combos(F, n)[F[j]]), by=[mem_combos])
     l.have(combos(F, n)[v], by=[span_le(combos(F, n), F, n), combos_is_subspace(F, n)])
     l.unfold(combos, at=-1)
-    l.beta(at=-1)
     l.auto()
 
 
