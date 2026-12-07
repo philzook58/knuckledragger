@@ -1,3 +1,7 @@
+[Ordinary differential equations](ode/README.md) contains checked initial value
+problems for forced and unforced harmonic oscillators, free motion, exponential
+growth and decay, and first-order linear equations.
+
 Continuity and limit lemmas live in
 [real/cont.py](../src/kdrag/theories/real/cont.py).
 Run `uv run pytest tests/test_real_cont.py::test_analysis_proofs -s` for solver timings.

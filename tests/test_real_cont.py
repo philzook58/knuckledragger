@@ -54,6 +54,8 @@ def test_limits_at_removable_discontinuities():
         ("powerseries", 2),
         ("power_series_derivative", 2),
         ("taylor", 2),
+        ("exp linear_ode", 0),
+        ("linear_ode exp", 7),
         ("weierstrass interpolation", 2),
         ("null_union lebesgue_criterion darboux_ftc darboux_limit", 2),
         ("cauchy finsum rseq series contraction", 1),

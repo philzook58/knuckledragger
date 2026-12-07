@@ -25,7 +25,7 @@ from kdrag.smt import (
     Reals,
     Store,
 )
-from kdrag.theories.real import R, RFun, RSeq, abs, min
+from kdrag.theories.real import R, RFun, RSeq, abs, abs_mul, min
 from kdrag.theories.real.rseq import (
     finsum,
 )
@@ -37,7 +37,9 @@ from kdrag.theories.real.rset import (
     le_of_is_lub_of_is_ub,
 )
 
-f, F, D, E = Consts("f F D E", RFun)
+from .finsum import abs_finsum_le
+
+f, g, F, D, E = Consts("f g F D E", RFun)
 xs, ts = Consts("xs ts", RSeq)
 a, b, k, t, u, v, x, y, eps, delta, I, J = Reals("a b k t u v x y eps delta I J")
 i, n = Ints("i n")
@@ -284,3 +286,98 @@ def integral_eq_of_has_integral(l):
         has_integral(f, a, b, integral(f, a, b)), by=[has_integral_integral(f, a, b)]
     )
     l.auto(by=[has_integral_unique(f, a, b, integral(f, a, b), I)])
+
+
+@Theorem(
+    ForAll(
+        [f, g, a, b, xs, ts, n],
+        ForAll(t, a <= t, t <= b, abs(f[t]) <= g[t]),
+        is_tagged_partition(xs, ts, n, a, b),
+        abs(riemann_sum(f, xs, ts, n)) <= riemann_sum(g, xs, ts, n),
+    )
+)
+def _riemann_sum_abs_le(l):
+    f, g, a, b, xs, ts, count = l.fixes()
+    bounds, _ = l.intros()
+    f_terms = Lambda(n, f[ts[n]] * (xs[n + 1] - xs[n]))
+    g_terms = Lambda(n, g[ts[n]] * (xs[n + 1] - xs[n]))
+    l.have(ForAll(n, 0 <= n, n < count, abs(f_terms[n]) <= g_terms[n]))
+    with l:
+        j = l.fix()
+        l.intros()
+        tag, width = ts[j], xs[j + 1] - xs[j]
+        l.have(
+            And(a <= tag, tag <= b),
+            by=[mem_icc_of_is_tagged_partition(xs, ts, count, a, b)],
+        )
+        l.have(width >= 0, by=[is_tagged_partition.defn(xs, ts, count, a, b)])
+        l.specialize(bounds, tag)
+        l.auto(by=[abs_mul(f[tag], width), abs.defn(width)])
+    l.have(count >= 0, by=[is_tagged_partition.defn(xs, ts, count, a, b)])
+    l.have(
+        abs(finsum(f_terms, count)) <= finsum(g_terms, count),
+        by=[abs_finsum_le(f_terms, g_terms, count)],
+    )
+    l.auto(by=[riemann_sum.defn(f, xs, ts, count), riemann_sum.defn(g, xs, ts, count)])
+
+
+@Theorem(
+    ForAll(
+        [f, g, a, b, I, J],
+        a <= b,
+        ForAll(t, a <= t, t <= b, abs(f[t]) <= g[t]),
+        has_integral(f, a, b, I),
+        has_integral(g, a, b, J),
+        abs(I) <= J,
+    )
+)
+def has_integral_abs_le(l):
+    """A pointwise bound |f| ≤ g also bounds the tagged integrals."""
+    f, g, a, b, I, J = l.fixes()
+    _, _, hf, hg = l.intros()
+    l.unfold(has_integral, at=hf)
+    l.unfold(has_integral, at=hg)
+    hf, hg = l.top_goal().ctx[-2:]
+    l.contra()
+    # Compare two sums on a single partition fine for both gauges.
+    eps = (abs(I) - J) / 2
+    positive = l.have(eps > 0, by=[])
+    gauge_f, conditions_f = l.obtain(l.specialize(hf, eps, positive))
+    gauge_g, conditions_g = l.obtain(l.specialize(hg, eps, positive))
+    _, close_f = l.andE(conditions_f)
+    _, close_g = l.andE(conditions_g)
+    gauge = Lambda(t, min(gauge_f[t], gauge_g[t]))
+    l.have(ForAll(t, gauge[t] > 0), by=[min.defn])
+    partition = l.have(
+        Exists(
+            [xs, ts, n],
+            is_tagged_partition(xs, ts, n, a, b),
+            is_fine(gauge, xs, ts, n),
+        ),
+        by=[exists_tagged_partition_is_fine(gauge, a, b)],
+    )
+    (points, tagged, count), _ = l.obtain(partition)
+    for original in (gauge_f, gauge_g):
+        l.have(ForAll(t, gauge[t] <= original[t]), by=[min.defn])
+        l.have(
+            is_fine(original, points, tagged, count),
+            by=[is_fine_mono(gauge, original, points, tagged, count)],
+        )
+    l.specialize(close_f, points, tagged, count)
+    l.specialize(close_g, points, tagged, count)
+    sum_f, sum_g = (
+        riemann_sum(f, points, tagged, count),
+        riemann_sum(g, points, tagged, count),
+    )
+    l.have(
+        abs(sum_f) <= sum_g,
+        by=[_riemann_sum_abs_le(f, g, a, b, points, tagged, count)],
+    )
+    l.auto(
+        by=[
+            abs.defn(I),
+            abs.defn(sum_f),
+            abs.defn(sum_f - I),
+            abs.defn(sum_g - J),
+        ]
+    )

@@ -254,16 +254,41 @@ def _has_deriv_at_of_eq(l):
 
 @Theorem(
     ForAll(
-        [x, n],
+        [n, p],
         n >= 0,
-        -(x / factorial[n]) == (1 / factorial[n + 1]) * -(ToReal(n + 1) * x),
+        has_deriv_at(Lambda(y, taylor_weight(n + 1, y)), taylor_weight(n, p), p),
     )
 )
-def _neg_div_factorial_succ(l):
-    """Cancel the successor factor independently of derivative hypotheses."""
-    x, n = l.fixes()
+def has_deriv_at_taylor_weight(l):
+    """The derivative of x^(n+1)/(n+1)! is x^n/n!."""
+    n, p = l.fixes()
     l.intro()
-    l.auto(by=[factorial_succ(n), factorial_pos(n), factorial_pos(n + 1)])
+    power = Lambda(y, real.pownat(y, n + 1))
+    derivative = ToReal(n + 1) * real.pownat(p, n)
+    scale = 1 / factorial[n + 1]
+    l.have(has_deriv_at(power, derivative, p), by=[has_deriv_at_pownat_succ(n, p)])
+    scaled = Lambda(y, scale * power[y])
+    l.have(
+        has_deriv_at(scaled, scale * derivative, p),
+        by=[
+            has_deriv_at_const_mul(scale, power, p, derivative),
+        ],
+    )
+    goal = Lambda(y, taylor_weight(n + 1, y))
+    l.have(goal == scaled)
+    with l:
+        l.ext()
+        l.fix()
+        l.auto(by=[factorial_pos(n + 1)])
+    l.have(
+        taylor_weight(n, p) == scale * derivative,
+        by=[
+            factorial_succ(n),
+            factorial_pos(n),
+            factorial_pos(n + 1),
+        ],
+    )
+    l.auto(by=[])
 
 
 @Theorem(
@@ -281,9 +306,8 @@ def _has_deriv_at_taylor_weight(l):
     x, p, n = l.fixes()
     l.intro()
     displacement = Lambda(y, x - y)
-    power = Lambda(y, real.pownat(y, n + 1))
-    derivative = ToReal(n + 1) * real.pownat(x - p, n)
-    scale = 1 / factorial[n + 1]
+    weight = Lambda(y, taylor_weight(n + 1, y))
+    value = taylor_weight(n, x - p)
     l.have(
         has_deriv_at(displacement, -1, p),
         by=[
@@ -292,41 +316,12 @@ def _has_deriv_at_taylor_weight(l):
             has_deriv_at_sub(Lambda(y, x), Lambda(y, y), p, 0, 1),
         ],
     )
-    composed = Lambda(y, power[displacement[y]])
-    composed_derivative = l.have(
-        has_deriv_at(composed, -derivative, p),
+    l.auto(
         by=[
-            has_deriv_at_pownat_succ(n, x - p),
-            has_deriv_at_comp(displacement, power, p, -1, derivative),
+            has_deriv_at_taylor_weight(n, x - p),
+            has_deriv_at_comp(displacement, weight, p, -1, value),
         ],
     )
-    scaled = l.specialize(
-        has_deriv_at_const_mul, scale, composed, p, -derivative, composed_derivative
-    )
-    goal = Lambda(y, taylor_weight(n + 1, x - y))
-    scaled_function = scaled.arg(0)
-    same_function = l.have(goal == scaled_function)
-    with l:
-        l.ext()
-        l.fix()
-        l.auto(by=[factorial_pos(n + 1)])
-    value = -taylor_weight(n, x - p)
-    same_value = l.have(
-        value == scale * -derivative,
-        by=[_neg_div_factorial_succ(real.pownat(x - p, n), n)],
-    )
-    l.specialize(
-        _has_deriv_at_of_eq,
-        goal,
-        scaled_function,
-        p,
-        value,
-        scale * -derivative,
-        same_function,
-        same_value,
-        scaled,
-    )
-    l.assumption()
 
 
 @Theorem(ForAll([D, c, x], taylor_polynomial(D, c, 0, x) == D[0][c]))

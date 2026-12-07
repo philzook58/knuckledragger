@@ -14,6 +14,7 @@ from kdrag.contrib.analysis.deriv import (
 from kdrag.contrib.analysis.finsum import abs_finsum_le, finsum_diff, finsum_sub
 from kdrag.contrib.analysis.integral import (
     has_integral,
+    has_integral_abs_le,
     integral,
     integral_eq_of_has_integral,
     is_tagged_partition,
@@ -22,7 +23,7 @@ from kdrag.contrib.analysis.integral import (
     riemann_sum,
 )
 
-f, F, D = Consts("f F D", RFun)
+f, g, F, G, D = Consts("f g F G D", RFun)
 xs, ts = Consts("xs ts", RSeq)
 a, b, t, x, y, eps, delta = Reals("a b t x y eps delta")
 i, n = Ints("i n")
@@ -182,3 +183,26 @@ def integral_two_mul_id(l):
     l.beta()
     l.auto(by=[has_deriv_at_sq(z)])
     l.auto(by=[integral_eq_sub_of_has_deriv_at(sq, two_mul, 0, 1)])
+
+
+@Theorem(
+    ForAll(
+        [F, G, f, g, a, b],
+        a <= b,
+        ForAll(t, a <= t, t <= b, has_deriv_at(F, f[t], t)),
+        ForAll(t, a <= t, t <= b, has_deriv_at(G, g[t], t)),
+        ForAll(t, a <= t, t <= b, abs(f[t]) <= g[t]),
+        abs(F[b] - F[a]) <= G[b] - G[a],
+    )
+)
+def abs_increment_le_by_integrating(l):
+    """A bound on the absolute derivative gives a bound on the increment."""
+    F, G, f, g, a, b = l.fixes()
+    l.intros()
+    l.auto(
+        by=[
+            has_integral_sub_of_has_deriv_at(F, f, a, b),
+            has_integral_sub_of_has_deriv_at(G, g, a, b),
+            has_integral_abs_le(f, g, a, b, F[b] - F[a], G[b] - G[a]),
+        ]
+    )
