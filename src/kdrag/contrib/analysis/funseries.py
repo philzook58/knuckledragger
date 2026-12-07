@@ -15,8 +15,8 @@ from kdrag.smt import (
     Reals,
 )
 import kdrag.theories.int as int_
-import kdrag.contrib.junk_drawer.real as real
-from kdrag.contrib.junk_drawer.real import rseq
+import kdrag.contrib.analysis.real as real
+from kdrag.contrib.analysis.real import rseq
 
 from .cauchy import exists_cauchy_cutoff
 from .cont import cont_on, cont_within_at

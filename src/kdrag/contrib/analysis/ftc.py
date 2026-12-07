@@ -2,8 +2,8 @@
 
 from kdrag import Theorem
 from kdrag.smt import And, Consts, Exists, ForAll, Implies, Ints, Lambda, Reals, RealVal
-from kdrag.contrib.junk_drawer.real import RFun, RSeq, abs, abs_neg
-from kdrag.contrib.junk_drawer.real.rseq import diff, finsum, finsum_smul, smul, sub
+from kdrag.contrib.analysis.real import RFun, RSeq, abs, abs_neg
+from kdrag.contrib.analysis.real.rseq import diff, finsum, finsum_smul, smul, sub
 from kdrag.contrib.analysis._choice import axiom_of_choice
 from kdrag.contrib.analysis.deriv import (
     has_deriv_at,

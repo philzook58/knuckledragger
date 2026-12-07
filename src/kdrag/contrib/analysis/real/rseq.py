@@ -29,8 +29,8 @@ from kdrag.smt import (
 )
 
 import kdrag.theories.int as int_
-import kdrag.contrib.junk_drawer.real as real
-from kdrag.contrib.junk_drawer.real import rset
+import kdrag.contrib.analysis.real as real
+from kdrag.contrib.analysis.real import rset
 
 
 RSeq = real.RSeq
@@ -477,8 +477,6 @@ ehat = krondelta
 # matrixsum ehat = id
 
 
-sin = define("rseq.sin", [a], Map(real.sin, a))
-cos = define("rseq.cos", [a], Map(real.cos, a))
 
 abs = define("rseq.abs", [a], Map(real.abs, a))
 abs_ext = prove(ForAll([a, n], abs(a)[n] == real.abs(a[n])), by=[abs.defn])

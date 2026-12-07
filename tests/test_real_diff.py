@@ -2,7 +2,7 @@ import pytest
 
 from kdrag import prove
 from kdrag.smt import ForAll, Lambda, Reals
-from kdrag.contrib.junk_drawer.real import abs, has_lim_at
+from kdrag.contrib.analysis.real import abs, has_lim_at
 from kdrag.contrib.analysis.deriv import has_deriv_at
 
 

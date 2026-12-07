@@ -13,8 +13,8 @@ from kdrag.smt import (
     Reals,
 )
 
-# import kdrag.contrib.junk_drawer.real as real
-from kdrag.contrib.junk_drawer.real import R, RSet, empty, icc
+# import kdrag.contrib.analysis.real as real
+from kdrag.contrib.analysis.real import R, RSet, empty, icc
 
 """
 Outer measure

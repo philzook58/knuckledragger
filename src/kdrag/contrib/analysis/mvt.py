@@ -2,8 +2,8 @@
 
 from kdrag import Theorem
 from kdrag.smt import And, Consts, Exists, ForAll, Lambda, Reals
-import kdrag.contrib.junk_drawer.real as real
-from kdrag.contrib.junk_drawer.real.rset import icc_subset_icc_iff
+import kdrag.contrib.analysis.real as real
+from kdrag.contrib.analysis.real.rset import icc_subset_icc_iff
 
 from .compact import extreme_value_theorem, is_compact, is_compact_icc
 from .cont import cont_on, cont_on_mono, cont_within_at_of_cont_at, cont_within_at_sub

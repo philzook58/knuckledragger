@@ -15,8 +15,8 @@ from kdrag.smt import (
     Reals,
 )
 import kdrag.theories.int as int_
-import kdrag.contrib.junk_drawer.real as real
-from kdrag.contrib.junk_drawer.real import rseq
+import kdrag.contrib.analysis.real as real
+from kdrag.contrib.analysis.real import rseq
 
 from ._choice import axiom_of_choice
 from .cover_length import (

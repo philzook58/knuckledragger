@@ -3,9 +3,9 @@
 from kdrag import Theorem, define
 from kdrag.notation import Image
 from kdrag.smt import And, Const, Consts, EmptySet, Eq, Exists, ForAll, Lambda, Or
-import kdrag.contrib.junk_drawer.real as real
-from kdrag.contrib.junk_drawer.real import rset
-from kdrag.contrib.junk_drawer.real.rseq import a, ge_of_has_lim, has_lim, le_of_has_lim, n
+import kdrag.contrib.analysis.real as real
+from kdrag.contrib.analysis.real import rset
+from kdrag.contrib.analysis.real.rseq import a, ge_of_has_lim, has_lim, le_of_has_lim, n
 
 from .cont import cont_on, cont_on_mono, cont_within_at, has_lim_comp_of_cont_within_at
 from .topology import (

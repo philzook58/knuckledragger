@@ -13,7 +13,7 @@ from kdrag.smt import (  # noqa: F401
 )
 import kdrag as kd
 import kdrag.contrib.junk_drawer.real.complex as complex
-import kdrag.contrib.junk_drawer.real.rseq as rseq
+import kdrag.contrib.analysis.real.rseq as rseq
 
 CSeq = ArraySort(Z, Complex)
 a, b, c = Consts("a b c", CSeq)

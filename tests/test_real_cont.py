@@ -4,8 +4,8 @@ import sys
 
 import kdrag as kd
 import kdrag.smt as smt
-import kdrag.contrib.junk_drawer.real as real
-from kdrag.contrib.junk_drawer.real.cont import has_lim_at_add, has_lim_at_mul
+import kdrag.contrib.analysis.real as real
+from kdrag.contrib.analysis.real.cont import has_lim_at_add, has_lim_at_mul
 
 
 def test_limits_at_removable_discontinuities():
@@ -32,9 +32,9 @@ def test_limits_at_removable_discontinuities():
 @pytest.mark.parametrize(
     "modules,seed",
     [
-        ("kdrag.contrib.junk_drawer.real.cont", 0),
+        ("kdrag.contrib.analysis.real.cont", 0),
         ("kdrag.contrib.analysis.cont", 0),
-        ("kdrag.contrib.junk_drawer.real.rseq", 0),
+        ("kdrag.contrib.analysis.real.rseq", 0),
         ("deriv", 0),
         ("integral", 0),
         ("cont deriv rseq finsum integral ftc", 0),
@@ -78,10 +78,11 @@ import sys
 import kdrag.config as config
 import kdrag.smt as smt
 smt.set_param("smt.random_seed", int(sys.argv[2]))
-import kdrag.contrib.junk_drawer.real
 import kdrag.theories.int
 
 config.timing = True
+import kdrag.contrib.analysis.real
+
 for module in sys.argv[1].split():
     importlib.import_module(module if "." in module else "kdrag.contrib.analysis." + module)
 solves = [(thm, elapsed) for tag, thm, elapsed in config.perf_log
@@ -96,8 +97,31 @@ for thm, elapsed in solves:
     )
 
 
+def test_analysis_imports_without_junk_drawer():
+    subprocess.run(
+        [sys.executable, "-c", """
+import sys
+
+class BlockJunkDrawer:
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname.startswith("kdrag.contrib.junk_drawer"):
+            raise ImportError(fullname)
+
+sys.meta_path.insert(0, BlockJunkDrawer())
+
+from kdrag.contrib.analysis.all import (
+    has_deriv_at_sin,
+    has_lim_at_sin_div_zero,
+    is_cont_cos,
+    is_cont_sin,
+)
+"""],
+        check=True,
+    )
+
+
 def test_lim_lemma_composes_limit_rules():
-    import kdrag.contrib.junk_drawer.real.rseq as seq
+    import kdrag.contrib.analysis.real.rseq as seq
     from kdrag.contrib.analysis.rseq import lim_lemma
 
     a, b, c = smt.Consts("lim_a lim_b lim_c", real.RSeq)
@@ -114,7 +138,7 @@ def test_lim_lemma_composes_limit_rules():
 
 
 def test_lim_lemma_on_real_terms_in_index():
-    import kdrag.contrib.junk_drawer.real.rseq as seq
+    import kdrag.contrib.analysis.real.rseq as seq
     from kdrag.contrib.analysis.rseq import lim_lemma
 
     a = smt.Const("lim_a", real.RSeq)

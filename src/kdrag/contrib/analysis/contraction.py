@@ -3,9 +3,9 @@
 import kdrag as kd
 from kdrag import Theorem, define
 from kdrag.smt import And, Exists, ForAll, Lambda, Reals
-import kdrag.contrib.junk_drawer.real as real
-from kdrag.contrib.junk_drawer.real.cont import cont_at_of_is_cont
-from kdrag.contrib.junk_drawer.real.rseq import (
+import kdrag.contrib.analysis.real as real
+from kdrag.contrib.analysis.real.cont import cont_at_of_is_cont
+from kdrag.contrib.analysis.real.rseq import (
     a,
     diff,
     f,

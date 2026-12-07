@@ -20,8 +20,8 @@ from kdrag.smt import (
     ToReal,
 )
 import kdrag.theories.int as int_
-import kdrag.contrib.junk_drawer.real as real
-from kdrag.contrib.junk_drawer.real import rseq
+import kdrag.contrib.analysis.real as real
+from kdrag.contrib.analysis.real import rseq
 
 from ._int_recursion import int_recursion
 from .cont import cont_on, cont_within_at_of_cont_at

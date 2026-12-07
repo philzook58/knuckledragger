@@ -18,9 +18,9 @@ from kdrag.smt import (
     ToReal,
 )
 from kdrag.notation import Image
-import kdrag.contrib.junk_drawer.real as real
-from kdrag.contrib.junk_drawer.real import rset
-from kdrag.contrib.junk_drawer.real.rseq import (
+import kdrag.contrib.analysis.real as real
+from kdrag.contrib.analysis.real import rset
+from kdrag.contrib.analysis.real.rseq import (
     F,
     a,
     dommap,
@@ -32,7 +32,7 @@ from kdrag.contrib.junk_drawer.real.rseq import (
     x,
     y,
 )
-from kdrag.contrib.junk_drawer.real.rset import An, M, nested, nested_subset, z
+from kdrag.contrib.analysis.real.rset import An, M, nested, nested_subset, z
 
 from ._choice import exists_seq_of_forall_exists
 from .cauchy import is_bounded_nonneg_of_is_cauchy, is_cauchy_of_has_lim

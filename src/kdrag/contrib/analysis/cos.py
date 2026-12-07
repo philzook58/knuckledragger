@@ -6,15 +6,22 @@ from kdrag.contrib.analysis.deriv import (
     has_deriv_at,
     has_deriv_at_iff_remainder,
 )
-from kdrag.contrib.analysis.sin import cont_at_sin
 from kdrag.contrib.analysis.series import (
     exists_has_sum_of_geometric_decay,
     has_sum_error_of_geometric_decay,
 )
 from kdrag.smt import Exists, ForAll, Int, IntVal, Lambda, Real, RealVal, ToInt, ToReal
 from kdrag.theories.int import fact, fact_ge_1
-import kdrag.contrib.junk_drawer.real as real
-from kdrag.contrib.junk_drawer.real.rseq import cumsum, cumsum_succ, has_sum
+import kdrag.contrib.analysis.real as real
+from kdrag.contrib.analysis.real.rseq import cumsum, cumsum_succ, has_sum
+
+from .power_series_derivative import (
+    deriv_coefficients,
+    differentiated_power_series_summable,
+    has_deriv_at_power_series_sum,
+)
+from .powerseries import power_series_sum
+from .trig import cos, cos_coefficients, sin_coefficients, sin_series_summable
 
 x, S = Real("x"), Real("S")
 n = Int("n")
@@ -188,44 +195,35 @@ def cont_at_cos_series_zero(l):
     l.auto(by=[has_deriv_at_cos_series_zero, cont_at_of_has_deriv_at(f, 0, 0)])
 
 
-@Theorem(ForAll(x, real.cos(x) == 1 - 2 * real.sin(x / 2) ** 2))
-def cos_half_angle(l):
-    x = l.fix()
-    l.auto(by=[real.cos_add(x / 2, x / 2), real.pythag(x / 2)])
-
-
-@Theorem(ForAll(x, real.cont_at(Lambda(S, real.cos(S)), x)))
+@Theorem(ForAll(x, real.cont_at(Lambda(S, cos(S)), x)))
 def cont_at_cos(l):
-    p = l.fix()
-    l.unfold(real.cont_at)
-    eps = l.fix()
-    l.intro()
-    f = Lambda(x, real.sin(x))
-    h = l.have(real.cont_at(f, p / 2), by=[cont_at_sin(p / 2)])
-    l.unfold(real.cont_at, at=h)
-    h = l.ctx[-1]
-    positive = l.have(eps / 4 > 0, by=[])
-    delta, _ = l.obtain(l.specialize(h, eps / 4, positive))
-    l.exists(2 * delta)
-    l.split()
-    l.auto()
-    y = l.fix()
-    l.intro()
-    a, b = real.sin(p / 2), real.sin(y / 2)
-    l.have(real.abs(p / 2 - y / 2) < delta, by=[real.abs.defn])
-    l.have(real.abs(a - b) < eps / 4, by=[])
-    l.auto(
-        by=[
-            cos_half_angle(p),
-            cos_half_angle(y),
-            real.sin_range(p / 2),
-            real.sin_range(y / 2),
-            real.abs.defn,
-        ]
+    point = l.fix()
+    radius = real.abs(point) + 1
+    endpoint = radius + 1
+    f = power_series_sum(cos_coefficients)
+    slope = power_series_sum(deriv_coefficients(cos_coefficients))[point]
+    l.have(
+        real.abs(point) < real.abs(radius),
+        by=[real.abs_pos(point), real.abs.defn(radius)],
     )
+    l.have(
+        real.abs(radius) < real.abs(endpoint),
+        by=[real.abs_pos(point), real.abs.defn(radius), real.abs.defn(endpoint)],
+    )
+    l.have(
+        real.cont_at(f, point),
+        by=[
+            sin_series_summable(endpoint),
+            differentiated_power_series_summable(sin_coefficients, radius, endpoint),
+            has_deriv_at_power_series_sum(cos_coefficients, point, radius),
+            cont_at_of_has_deriv_at(f, point, slope),
+        ],
+    )
+    l.have(Lambda(S, cos(S)) == f, by=[cos.defn])
+    l.auto()
 
 
-@Theorem(real.is_cont(Lambda(x, real.cos(x))))
+@Theorem(real.is_cont(Lambda(x, cos(x))))
 def is_cont_cos(l):
     l.unfold(real.is_cont)
     l.auto(by=[cont_at_cos])

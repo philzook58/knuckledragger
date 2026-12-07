@@ -23,9 +23,9 @@ from kdrag.smt import (
     ToReal,
 )
 import kdrag.theories.int as int_
-import kdrag.contrib.junk_drawer.real as real
-from kdrag.contrib.junk_drawer.real import RSeq, rset
-from kdrag.contrib.junk_drawer.real.rseq import (
+import kdrag.contrib.analysis.real as real
+from kdrag.contrib.analysis.real import RSeq, rset
+from kdrag.contrib.analysis.real.rseq import (
     abs as seq_abs,
     abs_ext,
     cumsum,

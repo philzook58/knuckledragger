@@ -3,8 +3,8 @@
 from kdrag import Theorem, define
 from kdrag.smt import And, Consts, ForAll, Ints, Lambda, Reals
 import kdrag.theories.int as int_
-import kdrag.contrib.junk_drawer.real as real
-from kdrag.contrib.junk_drawer.real import rseq
+import kdrag.contrib.analysis.real as real
+from kdrag.contrib.analysis.real import rseq
 
 from .finsum import finsum_sub
 from .null_cover import _nonnegative_lengths, interval_lengths
