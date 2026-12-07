@@ -56,10 +56,23 @@ def test_datatype_cases():
     x = smt.Const("x", color)
     term = smt.If(color.is_red(x), 1, smt.If(color.is_blue(x), 2, 0))
     assert pretty_expr(term, width=25).splitlines() == [
-        "if x is red then 1",
-        "else if x is blue then 2",
+        "if x.is_red then 1",
+        "else if x.is_blue then 2",
         "else 0",
     ]
+
+
+def test_ambiguous_datatype_recognizer_names():
+    tag = smt.Datatype("Tag")
+    tag.declare("left.ready", ("is_ready", smt.BoolSort()))
+    tag.declare("right.ready")
+    tag = tag.create()
+    v = smt.Const("v", tag)
+    left, right = (tag.recognizer(i)(v) for i in range(2))
+    assert pretty_expr(smt.And(left, right)) == "v.is_[left.ready] ∧ v.is_[right.ready]"
+    assert (
+        pretty_expr(smt.And(left, tag.accessor(0, 0)(v))) == "v.is_[ready] ∧ v.is_ready"
+    )
 
 
 def test_shortest_unambiguous_qualified_names():

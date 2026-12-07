@@ -418,7 +418,11 @@ class _Printer:
         if smt.is_recognizer(decl):
             params = decl.params()
             if params and isinstance(params[0], smt.FuncDeclRef):
-                return wrap((child(args[0], 5), " is ", self.names[params[0]]), 4)
+                name = self.names[params[0]]
+                test = f"is_{name}"
+                if not name.isidentifier() or test in self.used:
+                    test = f"is_[{name}]"
+                return (child(args[0], 9), ".", test)
         builtin = _INFIX.get(kind)
         if len(args) == 2 and smt.is_distinct(expr):
             builtin = _Infix("≠", 4)
