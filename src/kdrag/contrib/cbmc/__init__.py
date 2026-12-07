@@ -719,6 +719,15 @@ class _Terms:
         return fn.constructor(pc, *values)
 
     def world_term(self):
+        before = self.ctx.State.world(self.before)
+        if all(
+            self.world[name].eq(accessor(before))
+            for name, accessor in self.ctx.world_fields.items()
+        ) and all(
+            self.globals[name].eq(accessor(before))
+            for name, accessor in self.ctx.global_fields.items()
+        ):
+            return before
         return self.ctx.World.mk(*self.world.values(), *self.globals.values())
 
     def edge(self, after, event, pc, guard=True, label=0):

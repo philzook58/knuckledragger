@@ -69,6 +69,16 @@ def test_concrete_loop(program):
         assert_result(program, "count_up", trace[-1][1], n)
 
 
+def test_scalar_blocks_keep_the_incoming_world(program):
+    f = program.functions["count_up"]
+    (head,) = f.loop_heads
+    (site,) = f.assertions.values()
+    for location in (head, site.location):
+        declarations = kd.utils.decls(f.blocks[location].relation.defn.thm)
+        assert program.State.world in declarations
+        assert program.World.mk not in declarations
+
+
 def test_failure_survives_assumption(program):
     trace = concrete_trace(program, "fails_before_assume")
     labels = [event for event, _ in trace[1:] if event != 0]
