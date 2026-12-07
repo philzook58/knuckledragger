@@ -348,7 +348,8 @@ class _Reflector:
         frame = smt.Datatype(f"{self.prefix}.Frame")
         for idx, info in enumerate(self.functions.values()):
             fn = info.public
-            fields = [(f"pc_{idx}", smt.IntSort())]
+            tag = f"{self.prefix}.f{idx}.{_name(fn.name)}"
+            fields = [(f"{tag}.pc", smt.IntSort())]
             for n, typ in info.slots.items():
                 if n in self.address_taken:
                     info.spills[n] = self.ptr
@@ -357,13 +358,14 @@ class _Reflector:
                     if n in info.spills and n not in fn.parameters
                     else low.sort(typ)
                 )
-                fields.append((f"v{idx}_{len(fields)}_{_name(n)}", sort))
+                local = _name(n.rsplit("::", 1)[-1])
+                fields.append((f"{tag}.v{len(fields)}.{local}", sort))
             for n in fn.parameters:
                 if n in info.spills:
-                    fields.append((f"address_{idx}_{len(fields)}", self.ptr))
+                    fields.append((f"{tag}.v{len(fields)}.address", self.ptr))
             if info.result_sort is not None:
-                fields.append((f"result_{idx}", low.sort(info.result_sort)))
-            frame.declare(f"f{idx}_{_name(fn.name)}", *fields)
+                fields.append((f"{tag}.result", low.sort(info.result_sort)))
+            frame.declare(tag, *fields)
         self.Frame = frame.create()
         for idx, info in enumerate(self.functions.values()):
             fn = info.public
@@ -400,7 +402,10 @@ class _Reflector:
         ]
         global_names = [n for n in self.global_types if n not in self.static]
         fields.extend(
-            (f"g{i}_{_name(n)}", low.sort(self.global_types[n]))
+            (
+                f"{self.prefix}.g{i}.{_name(n.rsplit('::', 1)[-1])}",
+                low.sort(self.global_types[n]),
+            )
             for i, n in enumerate(global_names)
         )
         self.World = kd.Struct(f"{self.prefix}.World", *fields)
