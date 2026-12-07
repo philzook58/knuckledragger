@@ -7,6 +7,7 @@ import subprocess
 from typing import cast
 
 import pytest
+from z3 import Z3_OP_DT_UPDATE_FIELD
 
 import kdrag as kd
 from kdrag import smt
@@ -69,13 +70,18 @@ def test_concrete_loop(program):
         assert_result(program, "count_up", trace[-1][1], n)
 
 
-def test_scalar_blocks_keep_the_incoming_world(program):
+def test_scalar_blocks_update_only_the_pc(program):
     f = program.functions["count_up"]
     (head,) = f.loop_heads
     (site,) = f.assertions.values()
     for location in (head, site.location):
         declarations = kd.utils.decls(f.blocks[location].relation.defn.thm)
-        assert program.State.world in declarations
+        fields = {
+            decl.params()[0]
+            for decl in declarations
+            if decl.kind() == Z3_OP_DT_UPDATE_FIELD
+        }
+        assert fields == {program.State.active, f.pc}
         assert program.World.mk not in declarations
 
 

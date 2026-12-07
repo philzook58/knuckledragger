@@ -15,7 +15,7 @@ import kdrag as kd
 from kdrag import smt
 
 if TYPE_CHECKING:
-    import cbmcpy as cp  # ty: ignore[unresolved-import]
+    import cbmcpy as cp  # ty: ignore
 
 
 @dataclass(frozen=True)
@@ -138,6 +138,14 @@ def _name(text):
     return re.sub(r"[^a-zA-Z0-9_]", "_", text)
 
 
+def _update_fields(original, fields):
+    result = original
+    for accessor, value in fields:
+        if not value.eq(accessor(original)):
+            result = result.update_field(accessor, value)
+    return result
+
+
 _namespaces = count()
 
 
@@ -155,7 +163,7 @@ def reflect(
     capacity stop is observable through ``within_capacity`` independently of
     the original assertions in ``no_bad``.
     """
-    import cbmcpy as cp  # ty: ignore[unresolved-import]
+    import cbmcpy as cp  # ty: ignore
 
     return _Reflector(
         cp, model, entries, f"{namespace}.{next(_namespaces)}", object_bits
@@ -517,9 +525,7 @@ class _Reflector:
     def block(self, info, pc, sites, s, e, t, terms, edges):
         body = smt.And(*terms.limits, smt.Or(*edges))
         if terms.limits:
-            stopped = self.State.mk(
-                terms.frame_at(-1), terms.stack, self.State.world(s)
-            )
+            stopped = terms.state_term(terms.frame_at(-1), world=self.State.world(s))
             body = smt.Or(
                 body, smt.And(smt.Not(smt.And(*terms.limits)), e == -1, t == stopped)
             )
@@ -632,11 +638,7 @@ class _Reflector:
         frame = callee._entry_frame(args)
         saved = terms.frame_at(-self.pcs[ins] - 1)
         stack = smt.Concat(terms.stack, smt.Unit(saved))
-        return [
-            smt.And(
-                event == 0, after == self.State.mk(frame, stack, terms.world_term())
-            )
-        ]
+        return [smt.And(event == 0, after == terms.state_term(frame, stack=stack))]
 
     def return_(self, terms, event, after):
         for n in terms.info.spills:
@@ -709,31 +711,49 @@ class _Terms:
 
     def frame_at(self, pc):
         fn = self.info.public
-        values = [
-            self.spills[n] if n in self.spills and n not in fn.parameters else v
-            for n, v in self.values.items()
-        ]
-        values.extend(self.spills[n] for n in fn.parameters if n in self.spills)
-        if self.result is not None:
-            values.append(self.result)
-        return fn.constructor(pc, *values)
+        fields = [(fn.pc, smt.IntVal(pc))]
+        fields.extend(
+            (
+                accessor,
+                self.spills[n]
+                if n in self.spills and n not in fn.parameters
+                else self.values[n],
+            )
+            for n, accessor in fn.locals.items()
+        )
+        fields.extend(
+            (fn.addresses[n], self.spills[n]) for n in fn.parameters if n in self.spills
+        )
+        if fn.result is not None:
+            fields.append((fn.result, self.result))
+        # The block or return edge guards the original frame's constructor.
+        return _update_fields(self.original, fields)
 
-    def world_term(self):
-        before = self.ctx.State.world(self.before)
-        if all(
-            self.world[name].eq(accessor(before))
-            for name, accessor in self.ctx.world_fields.items()
-        ) and all(
-            self.globals[name].eq(accessor(before))
-            for name, accessor in self.ctx.global_fields.items()
-        ):
-            return before
-        return self.ctx.World.mk(*self.world.values(), *self.globals.values())
+    def state_term(self, frame, *, stack=None, world=None):
+        state = self.ctx.State
+        original_world = state.world(self.before)
+        if world is None:
+            world = _update_fields(
+                original_world,
+                (
+                    *(
+                        (accessor, self.world[name])
+                        for name, accessor in self.ctx.world_fields.items()
+                    ),
+                    *(
+                        (accessor, self.globals[name])
+                        for name, accessor in self.ctx.global_fields.items()
+                    ),
+                ),
+            )
+        fields = [
+            (state.active, frame),
+            (state.callers, self.stack if stack is None else stack),
+            (state.world, world),
+        ]
+        return _update_fields(self.before, fields)
 
     def edge(self, after, event, pc, guard=True, label=0):
         return smt.And(
-            guard,
-            event == label,
-            after
-            == self.ctx.State.mk(self.frame_at(pc), self.stack, self.world_term()),
+            guard, event == label, after == self.state_term(self.frame_at(pc))
         )
