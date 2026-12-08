@@ -82,6 +82,14 @@ def test_pretty_function_includes_every_block(program):
     assert display.count("  unsigned i = 0;") == 1
     assert "ASSERT count_up::1::i" not in display
     assert "ASSERT count_up::1::i" in f.pretty(show_goto=True)
+    overview = f.pretty(show_equations=False)
+    assert "Check (failure event" in overview and "assertion i == n" in overview
+    assert "(before," not in overview
+    (site,) = f.assertions.values()
+    selected = f.pretty(pc=f.blocks[site.location].pc)
+    assert "assert_l" in selected and "loop_head" not in selected
+    caller = program.functions["call_case"].pretty(show_equations=False)
+    assert "Calls update" in caller and "Resumes at: PC" in caller
 
 
 def test_scalar_blocks_update_only_the_pc(program):

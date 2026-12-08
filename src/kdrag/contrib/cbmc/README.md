@@ -13,11 +13,13 @@ model = cp.initialize_goto_model(["example.c"], {"function": "count_up"})
 program = reflect(model, entries=("count_up",))
 f = program.functions["count_up"]
 print(f.pretty())  # every PC, its C source context, and its equation
+# Use f.pretty(show_equations=False) for an overview with checks and call targets.
 # Use f.pretty(show_goto=True) to include the original GOTO instructions.
 
 # Inspect just the loop header.
 head, = f.loop_heads
 block = f.blocks[head]
+print(f.pretty(pc=block.pc))
 print(block.relation.defn.thm)
 for site in block.sites:
     print(site.instruction)

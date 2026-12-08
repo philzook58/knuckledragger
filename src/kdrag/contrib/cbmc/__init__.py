@@ -45,6 +45,7 @@ class Block:
     sites: tuple[Site, ...]
     relation: smt.FuncDeclRef
     successor_pcs: tuple[int, ...]
+    callee: str | None = None
 
 
 @dataclass
@@ -62,18 +63,32 @@ class CFunction:
     constructor: smt.FuncDeclRef = field(init=False, repr=False)
     recognizer: smt.FuncDeclRef = field(init=False, repr=False)
 
-    def pretty(self, *, width: int = 80, show_goto: bool = False) -> str:
-        """Show source lines and logical equations, with optional raw GOTO."""
-        names = {block.pc: block.name for block in self.blocks.values()}
+    def pretty(
+        self,
+        *,
+        width: int = 80,
+        show_goto: bool = False,
+        show_equations: bool = True,
+        pc: int | None = None,
+    ) -> str:
+        """Show the function or a selected PC, with optional equations and raw GOTO."""
+        blocks = {block.pc: block for block in self.blocks.values()}
+        checks = {
+            site.location: (event, site) for event, site in self.assertions.items()
+        }
         sources: dict[Path, list[str]] = {}
         sections = [f"{self.name} (entry PC {self.entry_pc})"]
-        for block in self.blocks.values():
+        for block in blocks.values() if pc is None else (blocks[pc],):
             header = f"PC {block.pc}  {block.name}"
+            if block.callee is not None:
+                header += f"\nCalls {block.callee}"
             if block.successor_pcs:
                 successors = ", ".join(
-                    f"PC {pc} {names[pc]}" for pc in block.successor_pcs
+                    f"PC {target} {blocks[target].name}"
+                    for target in block.successor_pcs
                 )
-                header += f"\nCFG successors: {successors}"
+                edge = "Resumes at" if block.callee is not None else "CFG successors"
+                header += f"\n{edge}: {successors}"
             source = []
             seen = set()
             for site in block.sites:
@@ -100,10 +115,18 @@ class CFunction:
                     location += f"  {sources[path][line - 1].strip()}"
                 source.append(location)
             goto = [site.instruction for site in block.sites] if show_goto else []
-            equation = kd.pretty_expr(
-                smt.simplify(block.relation.defn.thm), width=width
+            notes = []
+            for site in block.sites:
+                if site.location in checks:
+                    event, check = checks[site.location]
+                    note = check.comment or check.property_id or "assertion"
+                    notes.append(f"Check (failure event {event}): {note}")
+            equation = (
+                [kd.pretty_expr(smt.simplify(block.relation.defn.thm), width=width)]
+                if show_equations
+                else []
             )
-            sections.append("\n".join((header, *source, *goto, equation)))
+            sections.append("\n".join((header, *source, *notes, *goto, *equation)))
         return "\n\n".join(sections)
 
     def _entry_frame(self, arguments):
@@ -596,12 +619,15 @@ class _Reflector:
         sites = tuple(self.site(fn.name, ins) for ins in chunk)
         successors = (self.pcs[info.chunks[0][0]],)
         label = "entry_setup"
+        callee = None
         if chunk:
             first = chunk[0]
             site = sites[0]
             successors = tuple(
                 self.pcs[ins] for ins in info.body.get_successors(chunk[-1])
             )
+            if chunk[-1].is_function_call():
+                callee = self.cp.to_symbol_expr(chunk[-1].call_function()).identifier()
             source_labels = [
                 name for name in first.labels if not name.startswith("__CPROVER")
             ]
@@ -628,7 +654,7 @@ class _Reflector:
             smt.And(fn.recognizer(active), fn.pc(active) == pc, body),
         )
         fn.blocks[sites[0].location if sites else -1] = Block(
-            pc, name, sites, result, successors
+            pc, name, sites, result, successors, callee
         )
         return result
 
