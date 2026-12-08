@@ -1,5 +1,5 @@
 import kdrag as kd
-from kdrag import ComplexSort, Inductive, QForAll, define, prove
+from kdrag import ComplexSort, Inductive, define, prove
 from kdrag.smt import Consts, ForAll, Reals
 import kdrag.theories.real as real
 
@@ -42,41 +42,7 @@ norm2 = define("C.norm2", [z], z * conj(z))
 t, s = Reals("t s")
 expi = define("expi", [t], C.C(real.cos(t), real.sin(t)))
 
-# expi_mul = kd.prove(
-#   smt.ForAll([t, s], expi(t) * expi(s) == expi(t + s)),
-#    by=[expi.defn, mul.defn, real.sin_add, real.cos_add],
-# )
-
-c = kd.tactics.Calc([t, s], expi(t) * expi(s))
-c.eq(C.C(real.cos(t), real.sin(t)) * C.C(real.cos(s), real.sin(s)), by=[expi.defn])
-c.eq(
-    C.C(
-        real.cos(t) * real.cos(s) - real.sin(t) * real.sin(s),
-        real.cos(t) * real.sin(s) + real.sin(t) * real.cos(s),
-    ),
-    by=[mul.defn],
-)
-_1 = c.qed()
-# c.eq(C.C(real.cos(t + s), real.sin(t + s)), by=[real.cos_add, real.sin_add])
-c = kd.tactics.Calc([t, s], C.C(real.cos(t + s), real.sin(t + s)))
-c.eq(expi(t + s), by=[expi.defn])
-expi_mul = c.qed()
-_2 = c.qed()
-
-_3 = prove(
-    QForAll(
-        [t, s],
-        C.C(
-            real.cos(t) * real.cos(s) - real.sin(t) * real.sin(s),
-            real.cos(t) * real.sin(s) + real.sin(t) * real.cos(s),
-        )
-        == C.C(real.cos(t + s), real.sin(t + s)),
-    ),
-    by=[real.cos_add, real.sin_add],
-)
-expi_mul = prove(
-    QForAll([t, s], expi(t) * expi(s) == expi(t + s)), by=[_1, _2, _3], admit=True
-)
+# The addition law for expi is in `kdrag.contrib.junk_drawer.real_axioms`.
 
 RSphere = Inductive("RSphere")
 RSphere.declare("Finite", ("val", C))

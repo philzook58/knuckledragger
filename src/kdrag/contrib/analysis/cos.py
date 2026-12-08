@@ -7,6 +7,7 @@ from kdrag.contrib.analysis.deriv import (
     has_deriv_at_iff_remainder,
 )
 from kdrag.contrib.analysis.sin import cont_at_sin
+from kdrag.contrib.junk_drawer.real_axioms import cos_add, pythag, sin_range
 from kdrag.contrib.analysis.series import (
     exists_has_sum_of_geometric_decay,
     has_sum_error_of_geometric_decay,
@@ -191,7 +192,7 @@ def cont_at_cos_series_zero(l):
 @Theorem(ForAll(x, real.cos(x) == 1 - 2 * real.sin(x / 2) ** 2))
 def cos_half_angle(l):
     x = l.fix()
-    l.auto(by=[real.cos_add(x / 2, x / 2), real.pythag(x / 2)])
+    l.auto(by=[cos_add(x / 2, x / 2), pythag(x / 2)])
 
 
 @Theorem(ForAll(x, real.cont_at(Lambda(S, real.cos(S)), x)))
@@ -218,8 +219,8 @@ def cont_at_cos(l):
         by=[
             cos_half_angle(p),
             cos_half_angle(y),
-            real.sin_range(p / 2),
-            real.sin_range(y / 2),
+            sin_range(p / 2),
+            sin_range(y / 2),
             real.abs.defn,
         ]
     )

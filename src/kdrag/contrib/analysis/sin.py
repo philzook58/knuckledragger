@@ -3,6 +3,7 @@
 from kdrag import Theorem
 from kdrag.smt import ForAll, Lambda, Real
 import kdrag.theories.real as real
+from kdrag.contrib.junk_drawer.real_axioms import sin_cont
 
 from .sine import *  # noqa: F403
 
@@ -11,7 +12,7 @@ x, S = Real("x"), Real("S")
 
 @Theorem(real.is_cont(Lambda(x, real.sin(x))))
 def is_cont_sin(l):
-    l.auto(by=[real.sin_diff, real.diff_cont])
+    l.exact(sin_cont)
 
 
 @Theorem(ForAll(x, real.cont_at(Lambda(S, real.sin(S)), x)))
