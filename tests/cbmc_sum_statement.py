@@ -3,6 +3,7 @@
 import kdrag as kd
 from kdrag import smt
 from kdrag.contrib.cbmc import Program
+from kdrag.contrib.cbmc.memory import valid_byte_range
 
 
 def sum_two_statement(
@@ -65,19 +66,11 @@ def sum_bytes_precondition(program: Program) -> smt.FuncDeclRef:
     memory = smt.Const("memory", program.World)
     ptr = smt.BitVec("ptr", 64)
     length = smt.BitVec("length", 32)
-    obj = smt.Extract(63, 56, ptr)
     return kd.kernel.define_simple(
         f"{program.State}.valid_bytes",
         [memory, ptr, length],
         smt.And(
             smt.Extract(55, 0, ptr) == 0,
-            smt.UGT(obj, 1),
-            smt.BV2Int(obj) < program.World.next_object(memory),
-            program.World.live(memory)[obj],
-            smt.ULE(smt.ZeroExt(32, length), program.World.size(memory)[obj]),
-            *(
-                smt.Extract(63, 56, program.globals[name](memory)) != obj
-                for name in ("__CPROVER_dead_object", "__CPROVER_deallocated")
-            ),
+            valid_byte_range(program, memory, ptr, smt.ZeroExt(32, length)),
         ),
     )

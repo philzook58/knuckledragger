@@ -2,6 +2,7 @@
 
 import kdrag as kd
 from kdrag import smt
+from kdrag.contrib.cbmc.memory import valid_byte_range
 
 
 def memcpy_statement(program, requires, copied_world):
@@ -41,6 +42,40 @@ def memcpy_int_statement(program, requires, copied_world):
     )
 
 
+def memcpy_seq_statement(program, requires, copied_world):
+    dst, scratch, src, size, i = smt.BitVecs("dst scratch src size i", 64)
+    memory = smt.Const("memory", program.World)
+    image = program.World.bytes
+    staged = copied_world(memory, scratch, src, size)
+
+    def on_return(result, after):
+        return smt.And(
+            result == dst,
+            after == copied_world(staged, dst, scratch, size),
+            smt.ForAll(
+                [i],
+                smt.Implies(
+                    smt.ULT(i, size), image(after)[dst + i] == image(memory)[src + i]
+                ),
+            ),
+        )
+
+    return smt.ForAll(
+        [dst, scratch, src, size, memory],
+        program.safe_call(
+            "memcpy_seq",
+            dst,
+            scratch,
+            src,
+            size,
+            world=memory,
+            requires=requires(memory, scratch, src, size)
+            & requires(memory, dst, scratch, size),
+            on_return=on_return,
+        ),
+    )
+
+
 def int_at(program, memory, address):
     """The four-byte integer image in the reflected little-endian world."""
     image = program.World.bytes(memory)
@@ -52,22 +87,6 @@ def copy_definitions(program):
     dst, src, size, address = smt.BitVecs("dst src size address", 64)
     image = program.World.bytes(memory)
 
-    def valid_range(ptr):
-        obj = smt.Extract(63, 56, ptr)
-        offset = smt.ZeroExt(8, smt.Extract(55, 0, ptr))
-        return smt.And(
-            smt.UGT(obj, 1),
-            smt.BV2Int(obj) < program.World.next_object(memory),
-            program.World.live(memory)[obj],
-            smt.ULE(offset, 1 << 55),
-            smt.ULE(size, (1 << 55) - offset),
-            smt.ULE(offset + size, program.World.size(memory)[obj]),
-            *(
-                smt.Extract(63, 56, program.globals[name](memory)) != obj
-                for name in ("__CPROVER_dead_object", "__CPROVER_deallocated")
-            ),
-        )
-
     parameters = [memory, dst, src, size]
     requires = kd.kernel.define_simple(
         f"{program.State}.copy_pre",
@@ -75,8 +94,8 @@ def copy_definitions(program):
         smt.Or(
             size == 0,
             smt.And(
-                valid_range(dst),
-                valid_range(src),
+                valid_byte_range(program, memory, dst, size),
+                valid_byte_range(program, memory, src, size),
                 smt.Or(smt.ULE(dst + size, src), smt.ULE(src + size, dst)),
             ),
         ),

@@ -258,6 +258,10 @@ def _name(text):
     return re.sub(r"[^a-zA-Z0-9_]", "_", text)
 
 
+def _suspended_pc(call_pc: int) -> int:
+    return -call_pc - 1
+
+
 def _update_fields(original, fields):
     result = original
     for accessor, value in fields:
@@ -794,7 +798,7 @@ class _Reflector:
         if len(args) != len(callee.parameters):
             raise UnsupportedGoto("variadic or mismatched call arguments")
         frame = callee._entry_frame(args)
-        saved = terms.frame_at(-self.pcs[ins] - 1)
+        saved = terms.frame_at(_suspended_pc(self.pcs[ins]))
         stack = smt.Concat(terms.stack, smt.Unit(saved))
         return [smt.And(event == 0, after == terms.state_term(frame, stack=stack))]
 
@@ -816,7 +820,9 @@ class _Reflector:
                     raise UnsupportedGoto("void call with a result destination")
                 self.low.assign(resume, ins.call_lhs(), terms.result)
             guard = smt.And(
-                depth > 0, f.recognizer(saved), f.pc(saved) == -self.pcs[ins] - 1
+                depth > 0,
+                f.recognizer(saved),
+                f.pc(saved) == _suspended_pc(self.pcs[ins]),
             )
             edges.append(resume.edge(after, event, self.successor(caller, ins), guard))
         return edges

@@ -110,9 +110,18 @@ The [AutoCorres copy example](../../../../tests/cbmc_memcpy_statement.py)
 specifies a byte copy over live, disjoint ranges, including disjoint
 interior slices of one object. Its postcondition describes the whole
 world with only the destination bytes replaced. The
-[proof](../../../../tests/test_cbmc_memcpy.py) checks the loop once and
-uses that result at the call in `memcpy_int`, where it also proves
-equality of the four-byte integer images.
+[proof](../../../../tests/test_cbmc_memcpy.py) checks the loop once. It
+uses that result in `memcpy_int` to prove equality of the four-byte
+integer images, and twice in `memcpy_seq` to copy via an intermediate
+buffer. The two calls each need disjoint ranges. The original source
+and final destination may overlap.
+
+`kdrag.contrib.cbmc.memory.indexed_byte_access(program)` checks a
+range-to-access lemma for the reflected program's pointer layout and
+world. Reuse its instances at byte operations. The proof module also
+provides `suspended_caller` to identify a saved call-site frame and
+`discharge_call_safety` to use a checked invariant for the two safety
+clauses of an opened `safe_call` goal.
 
 ## Coverage and correspondence
 

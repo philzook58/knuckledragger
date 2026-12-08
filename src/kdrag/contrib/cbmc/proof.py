@@ -1,11 +1,44 @@
 """Proof lemmas for the reflected block and finite-trace definitions."""
 
 from collections.abc import Callable
+from typing import cast
 
 import kdrag as kd
 from kdrag import smt
+from kdrag.tactics import ProofState
 
-from . import Block, CFunction, Program
+from . import Block, CFunction, Program, _suspended_pc
+
+
+def suspended_caller(
+    program: Program, caller: CFunction, call: Block, state: smt.ExprRef
+) -> tuple[smt.ExprRef, smt.BoolRef]:
+    """Return the top saved frame and the guard identifying its call site."""
+    stack = program.State.callers(state)
+    depth = smt.Length(stack)
+    frame = stack[depth - 1]
+    return frame, smt.And(
+        depth > 0, caller.recognizer(frame), caller.pc(frame) == _suspended_pc(call.pc)
+    )
+
+
+def discharge_call_safety(
+    program: Program, goal: ProofState, reachable: kd.Proof, preserves: kd.Proof
+) -> None:
+    """Discharge the safety clauses of an opened ``safe_call`` goal.
+
+    Open the input quantifiers and introduce the precondition first.
+    The preservation proof must exclude nonzero events under that
+    precondition and the reachable invariant. Leaves the return goal open.
+    """
+    goal.split()
+    for prop in (program.no_bad, program.within_capacity):
+        goal.unfold(prop)
+        goal.intro()
+        witnesses, _ = goal.obtain(-1)
+        before, *event, after = cast(list[smt.ExprRef], witnesses)
+        label = event[0] if event else -1
+        goal.auto(by=[reachable(before), preserves(before, label, after)])
 
 
 def block_dispatch(program: Program, function: CFunction, block: Block) -> kd.Proof:

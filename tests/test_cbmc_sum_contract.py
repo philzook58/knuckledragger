@@ -2,13 +2,17 @@
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import cast
 
 import pytest
 import kdrag as kd
 from kdrag import smt
 from kdrag.contrib.cbmc import Program, reflect
-from kdrag.contrib.cbmc.proof import block_dispatch, reachable_invariant
+from kdrag.contrib.cbmc.proof import (
+    block_dispatch,
+    discharge_call_safety,
+    reachable_invariant,
+    suspended_caller,
+)
 
 from tests.cbmc_sum_statement import (
     byte_at,
@@ -242,13 +246,11 @@ def prove_sum_two(
     calls = [(call1, args1), (call2, args2)]
 
     def in_call(site, args, state):
-        saved = callers(state)[0]
+        saved, suspended = suspended_caller(p, f, p.blocks_by_pc[site], state)
         return smt.And(
             contract.running(*args, state),
             smt.Length(callers(state)) == 1,
-            f.recognizer(saved),
-            f.pc(saved)
-            == -site - 1,  # Suspended call-site token in the reflected frame.
+            suspended,
             arguments(saved),
             smt.BoolVal(True) if site == call1 else first(saved) == sum1,
         )
@@ -317,14 +319,7 @@ def prove_sum_two(
         p, start, invariant, kd.prove(invariant(start)), step
     )
 
-    theorem.split()
-    for prop in (p.no_bad, p.within_capacity):
-        theorem.unfold(prop)
-        theorem.intro()
-        witnesses, _ = theorem.obtain(-1)
-        before, *event, after = cast(list[smt.ExprRef], witnesses)
-        label = event[0] if event else smt.IntVal(-1)
-        theorem.auto(by=[reachable(before), step(before, label, after)])
+    discharge_call_safety(p, theorem, reachable, step)
 
     final = theorem.fix()
     theorem.auto(by=[reachable(final)])

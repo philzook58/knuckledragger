@@ -43,6 +43,13 @@ int *memcpy_int(int *dest, int *src)
     return memcpy(dest, src, sizeof(*dest));
 }
 
+/* The two calls in the AutoCorres memcpy_seq theorem. */
+void *memcpy_seq(void *dest, void *scratch, void *src, unsigned long size)
+{
+    memcpy(scratch, src, size);
+    return memcpy(dest, scratch, size);
+}
+
 struct my_structure {
     char a;
     int i;

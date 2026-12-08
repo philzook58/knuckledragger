@@ -1,18 +1,24 @@
-"""Prove the AutoCorres byte-copy loop once and use it in memcpy_int."""
+"""Prove the AutoCorres byte-copy loop once and use it in both wrappers."""
 
 from pathlib import Path
-from typing import cast
 
 import pytest
 import kdrag as kd
 from kdrag import smt
 from kdrag.contrib.cbmc import reflect
-from kdrag.contrib.cbmc.proof import block_dispatch, reachable_invariant
+from kdrag.contrib.cbmc.memory import indexed_byte_access, valid_byte_range
+from kdrag.contrib.cbmc.proof import (
+    block_dispatch,
+    discharge_call_safety,
+    reachable_invariant,
+    suspended_caller,
+)
 from kdrag.datatype import datatype_replace
 
 from tests.cbmc_memcpy_statement import (
     copy_definitions,
     memcpy_int_statement,
+    memcpy_seq_statement,
     memcpy_statement,
 )
 
@@ -191,27 +197,20 @@ def prove_copy(program, requires, copied_world):
     pre = requires(initial_world, dst, src, size)
     prefix_world = copied_world(initial_world, dst, src, i)
 
-    def access(ptr):
-        obj = smt.Extract(63, 56, ptr)
-        offset = smt.Extract(55, 0, ptr) + smt.Extract(55, 0, i)
-        return smt.And(
-            smt.Concat(obj, offset) == ptr + i,
-            smt.UGT(obj, 1),
-            program.World.live(prefix_world)[obj],
-            offset >= 0,
-            smt.ULE(
-                smt.ZeroExt(9, offset) + 1,
-                smt.ZeroExt(1, program.World.size(prefix_world)[obj]),
-            ),
-        )
-
+    access = indexed_byte_access(program)
     accesses = [
-        kd.prove(
-            smt.Implies(smt.And(pre, smt.ULT(i, size)), access(ptr)),
-            by=[pre_def, copy_at_i],
-            timeout=12000,
-        )
+        proof
         for ptr in (dst, src)
+        for proof in (
+            kd.prove(
+                smt.Implies(
+                    smt.And(pre, smt.ULT(i, size)),
+                    valid_byte_range(program, prefix_world, ptr, size),
+                ),
+                by=[pre_def, copy_at_i],
+            ),
+            access(prefix_world, ptr, size, i),
+        )
     ]
     branches = []
     for block in f.blocks.values():
@@ -262,7 +261,7 @@ def test_memcpy():
     source = Path(__file__).parent / "fixtures/cbmc_memcpy.c"
     goto = cp.initialize_goto_model([str(source)], {"function": "memcpy_int"})
     cp.goto_check_c({"pointer-check": True, "bounds-check": True}, goto)
-    program = reflect(goto, entries=("memcpy_int",))
+    program = reflect(goto, entries=("memcpy_int", "memcpy_seq"))
     requires, copied_world = copy_definitions(program)
     # Check that the premises admit disjoint interior slices of one object.
     empty = program.empty_world
@@ -274,101 +273,141 @@ def test_memcpy():
         size=smt.Store(program.World.size(empty), 2, 6),
     )
     base = 2 << 56
-    kd.prove(requires(live_world, base + 4, base + 1, 2), unfold=[requires])
+    kd.prove(
+        smt.And(
+            requires(live_world, base + 4, base + 1, 2),
+            requires(live_world, base + 2, base + 4, 2),
+        ),
+        unfold=[requires],
+    )
     kd.prove(smt.Not(requires(live_world, base + 2, base + 1, 2)), unfold=[requires])
     kd.prove(requires(empty, 0, 0, 0), unfold=[requires])
     contract = prove_copy(program, requires, copied_world)
-    prove_calls(program, requires, copied_world, contract, typed=False)
-    prove_calls(program, requires, copied_world, contract, typed=True)
+    for name, statement in (
+        ("memcpy", memcpy_statement),
+        ("memcpy_int", memcpy_int_statement),
+        ("memcpy_seq", memcpy_seq_statement),
+    ):
+        prove_calls(program, requires, copied_world, contract, name, statement)
 
 
-def prove_calls(program, requires, copied_world, contract, typed):
+def prove_calls(program, requires, copied_world, contract, name, statement):
     running, resume, enter, advance = contract
-    name = "memcpy_int" if typed else "memcpy"
     f = program.functions[name]
-    assert f.result is not None
+    result = f.result
+    assert result is not None
     active, callers, world = (
         program.State.active,
         program.State.callers,
         program.State.world,
     )
-    statement = memcpy_int_statement if typed else memcpy_statement
     theorem = kd.Lemma(statement(program, requires, copied_world))
-    if typed:
-        dst, src, memory = theorem.fixes()
-        size = smt.BitVecVal(4, 64)
-    else:
-        dst, src, size, memory = theorem.fixes()
+    *arguments, memory = theorem.fixes()
+    dst = arguments[0]
     pre = theorem.intro()
-    params = (dst, src, size, memory)
-    initial = program.entry(
-        name, *((dst, src) if typed else (dst, src, size)), world=memory
-    )
-    final_world = copied_world(memory, dst, src, size)
+    initial = program.entry(name, *arguments, world=memory)
     s, t = smt.Consts("before after", program.State)
     event = smt.Int("event")
     empty_stack = smt.Empty(smt.SeqSort(program.Frame))
 
-    if typed:
-        call = next(block for block in f.blocks.values() if block.callee == "memcpy")
-        (resume_pc,) = call.successor_pcs
-        dst_slot, src_slot, temporary = f.locals.values()
-        before_call = [
-            b.pc for b in f.blocks.values() if b.pc <= call.pc or b.pc == f.entry_pc
-        ]
-        after_call = [b.pc for b in f.blocks.values() if b.pc not in before_call]
+    match name:
+        case "memcpy_seq":
+            _, scratch, src, size = arguments
+            middle = copied_world(memory, scratch, src, size)
+            copies = [(scratch, src, size, memory), (dst, scratch, size, middle)]
+        case "memcpy_int":
+            _, src = arguments
+            size = smt.BitVecVal(4, 64)
+            copies = [(dst, src, size, memory)]
+        case _:
+            _, src, size = arguments
+            copies = [(dst, src, size, memory)]
 
-        def in_wrapper(state):
+    def effect(copy):
+        dest, source, count, before = copy
+        return copied_world(before, dest, source, count)
+
+    final_world = effect(copies[-1])
+    direct = name == "memcpy"
+    calls = {}
+    if direct:
+
+        def in_caller(state):
+            return smt.And(
+                program.returned(name, state),
+                callers(state) == empty_stack,
+                world(state) == final_world,
+                result(active(state)) == dst,
+            )
+
+        def in_copy(call, copy, state):
+            return smt.And(callers(state) == empty_stack, running(*copy, state))
+
+        calls[None] = copies[0]
+    else:
+        # The wrappers are straight-line. Walk their CFG to collect the world
+        # expected at each block and to associate each call with its contract.
+        at_pc = {}
+        pending = iter(copies)
+        pc, expected_world = f.entry_pc, memory
+        while pc:
+            at_pc[pc] = expected_world
+            block = program.blocks_by_pc[pc]
+            if block.callee:
+                call = block
+                calls[call] = copy = next(pending)
+                expected_world = effect(copy)
+            (pc,) = block.successor_pcs or (0,)
+        assert len(calls) == len(copies)
+        (last_resume,) = call.successor_pcs
+        past_return = list(at_pc)[list(at_pc).index(last_resume) + 1 :]
+        *parameter_slots, temporary = f.locals.values()
+
+        def parameters(frame):
+            return smt.And(
+                *(
+                    slot(frame) == arg
+                    for slot, arg in zip(parameter_slots, arguments, strict=True)
+                )
+            )
+
+        def in_caller(state):
             frame = active(state)
             pc = f.pc(frame)
             return smt.And(
                 f.recognizer(frame),
                 callers(state) == empty_stack,
-                dst_slot(frame) == dst,
-                src_slot(frame) == src,
-                smt.Or(
-                    smt.And(
-                        smt.Or(*(pc == b for b in before_call)),
-                        world(state) == memory,
-                    ),
-                    smt.And(
-                        smt.Or(pc == 0, *(pc == b for b in after_call)),
-                        world(state) == final_world,
-                        smt.If(
-                            pc == resume_pc,
-                            temporary(frame) == dst,
-                            f.result(frame) == dst,
-                        ),
-                    ),
+                parameters(frame),
+                smt.Or(pc == 0, *(pc == loc for loc in at_pc)),
+                *(
+                    smt.Implies(pc == loc, world(state) == fact)
+                    for loc, fact in at_pc.items()
+                ),
+                smt.Implies(pc == 0, world(state) == final_world),
+                smt.Implies(pc == last_resume, temporary(frame) == dst),
+                smt.Implies(
+                    smt.Or(pc == 0, *(pc == loc for loc in past_return)),
+                    result(frame) == dst,
                 ),
             )
 
-        def in_copy(state):
-            stack = callers(state)
-            saved = stack[0]
+        def in_copy(call, copy, state):
+            saved, suspended = suspended_caller(program, f, call, state)
             return smt.And(
-                smt.Length(stack) == 1,
-                f.recognizer(saved),
-                f.pc(saved) == -call.pc - 1,
-                dst_slot(saved) == dst,
-                src_slot(saved) == src,
-                running(*params, state),
+                smt.Length(callers(state)) == 1,
+                suspended,
+                parameters(saved),
+                running(*copy, state),
             )
-    else:
-
-        def in_wrapper(state):
-            return smt.And(
-                program.returned(name, state),
-                callers(state) == empty_stack,
-                world(state) == final_world,
-                f.result(active(state)) == dst,
-            )
-
-        def in_copy(state):
-            return smt.And(callers(state) == empty_stack, running(*params, state))
 
     def invariant(state):
-        return smt.Implies(pre, smt.Or(in_wrapper(state), in_copy(state)))
+        return smt.Implies(
+            pre,
+            smt.Or(
+                in_caller(state),
+                *(in_copy(site, copy, state) for site, copy in calls.items()),
+            ),
+        )
 
     def post(event, state):
         return smt.And(smt.Implies(pre, event == 0), invariant(state))
@@ -381,39 +420,52 @@ def prove_calls(program, requires, copied_world, contract, typed):
             ),
         )
     )
-    s, event, t = preserve.fixes()
+    s0, event, t = preserve.fixes()
     terminal = kd.prove(
-        smt.Implies(program.returned(name, s), smt.Not(program.step(s, event, t))),
+        smt.Implies(program.returned(name, s0), smt.Not(program.step(s0, event, t))),
         by=[
-            program.step.defn(s, event, t),
-            *(b.relation.defn(s, event, t) for b in program.blocks_by_pc.values()),
+            program.step.defn(s0, event, t),
+            *(b.relation.defn(s0, event, t) for b in program.blocks_by_pc.values()),
         ],
     )
-    branches = [
-        terminal,
-        kd.prove(
-            smt.Implies(smt.And(in_copy(s), program.step(s, event, t)), post(event, t)),
-            by=[
-                advance(*params, s, event, t),
-                resume.defn(callers(s), final_world, dst, t),
-            ],
-        ),
-    ]
-    if typed:
+    branches = [terminal]
+    for site, copy in calls.items():
+        branches.append(
+            kd.prove(
+                smt.Implies(
+                    smt.And(in_copy(site, copy, s0), program.step(s0, event, t)),
+                    post(event, t),
+                ),
+                by=[
+                    advance(*copy, s0, event, t),
+                    resume.defn(callers(s0), effect(copy), copy[0], t),
+                ],
+            )
+        )
+    if not direct:
         for block in f.blocks.values():
             by = [
-                block_dispatch(program, f, block)(s, event, t),
-                block.relation.defn(s, event, t),
+                block_dispatch(program, f, block)(s0, event, t),
+                block.relation.defn(s0, event, t),
             ]
-            if block == call:
-                by.append(enter(*params, callers(t)))
+            if block in calls:
+                copy = calls[block]
+                by.append(enter(*copy, callers(t)))
+                if name == "memcpy_seq" and copy is copies[1]:
+                    # Copying bytes preserves both ranges' object metadata.
+                    by.append(
+                        kd.prove(
+                            smt.Implies(pre, requires(middle, dst, scratch, size)),
+                            unfold=[requires, copied_world],
+                        )
+                    )
             branches.append(
                 kd.prove(
                     smt.Implies(
                         smt.And(
-                            in_wrapper(s),
-                            f.pc(active(s)) == block.pc,
-                            program.step(s, event, t),
+                            in_caller(s0),
+                            f.pc(active(s0)) == block.pc,
+                            program.step(s0, event, t),
                         ),
                         post(event, t),
                     ),
@@ -423,21 +475,33 @@ def prove_calls(program, requires, copied_world, contract, typed):
     preserve.auto(by=branches)
     step = preserve.qed()
     base = kd.prove(
-        invariant(initial), by=[] if typed else [enter(*params, empty_stack)]
+        invariant(initial), by=[enter(*copies[0], empty_stack)] if direct else []
     )
     reach = reachable_invariant(program, initial, invariant, base, step)
-    theorem.split()
-    for prop in (program.no_bad, program.within_capacity):
-        theorem.unfold(prop)
-        theorem.intro()
-        witnesses, _ = theorem.obtain(-1)
-        before, *label, after = cast(list[smt.ExprRef], witnesses)
-        theorem.auto(by=[reach(before), step(before, label[0] if label else -1, after)])
+    discharge_call_safety(program, theorem, reach, step)
     final = theorem.fix()
     by = [reach(final)]
-    if typed:
+    if direct:
+        by.append(running.defn(*copies[0], final))
+    elif name == "memcpy_int":
         by.append(copied_world.defn(memory, dst, src, size))
     else:
-        by.append(running.defn(*params, final))
+        i = smt.BitVec("offset", 64)
+        image = program.World.bytes
+        by.append(
+            kd.prove(
+                smt.ForAll(
+                    [i],
+                    smt.Implies(
+                        smt.ULT(i, size),
+                        image(final_world)[dst + i] == image(memory)[src + i],
+                    ),
+                ),
+                by=[
+                    copied_world.defn(memory, scratch, src, size),
+                    copied_world.defn(middle, dst, scratch, size),
+                ],
+            )
+        )
     theorem.auto(by=by)
     return theorem.qed()
