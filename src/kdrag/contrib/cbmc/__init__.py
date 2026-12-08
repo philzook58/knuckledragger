@@ -61,12 +61,7 @@ class Block:
 
 @dataclass
 class Function:
-    """A reflected ``goto_functiont`` and its frame constructor.
-
-    ``requires(*params, world)`` and ``ensures([return_value,] *params,
-    old_world, world)`` are the C contract's ``__CPROVER_requires`` and
-    ``__CPROVER_ensures`` clauses, when present.
-    """
+    """A reflected ``goto_functiont`` and its frame constructor."""
 
     name: str
     parameters: tuple[str, ...]
@@ -78,8 +73,6 @@ class Function:
     addresses: dict[str, smt.FuncDeclRef] = field(default_factory=dict)
     pc: smt.FuncDeclRef = field(init=False, repr=False)
     return_value: smt.FuncDeclRef | None = None
-    requires: smt.FuncDeclRef | None = None
-    ensures: smt.FuncDeclRef | None = None
     constructor: smt.FuncDeclRef = field(init=False, repr=False)
     recognizer: smt.FuncDeclRef = field(init=False, repr=False)
 
@@ -144,8 +137,8 @@ class Program:
         """``__CPROVER_POINTER_OFFSET``: the remaining low bits of a pointer."""
         return _pointer_offset(pointer, self.object_bits)
 
-    def r_ok(self, world, pointer, size) -> smt.BoolRef:
-        """``__CPROVER_r_ok``: the reflected model may access these bytes."""
+    def in_bounds(self, world, pointer, size) -> smt.BoolRef:
+        """The bytes lie in a live object, within its ``object_size``."""
         live, size_of = self.World.live(world), self.World.object_size(world)
         return _r_ok(live, size_of, pointer, size, self.object_bits)
 
@@ -175,37 +168,27 @@ class Program:
         function: str,
         *arguments,
         world=None,
-        requires: smt.BoolRef | bool | None = None,
-        ensures: Callable[[smt.ExprRef | None, smt.ExprRef], smt.BoolRef | bool]
-        | None = None,
+        requires: smt.BoolRef | bool = True,
+        ensures: Callable[[smt.ExprRef | None, smt.ExprRef], smt.BoolRef | bool] = (
+            lambda return_value, world: True
+        ),
     ) -> smt.BoolRef:
         """Partial correctness without failure for a direct call (AutoCorres ``validNF``).
 
-        Under ``requires``, no reachable step fails a property or exhausts
-        object IDs, and every top-level return satisfies
-        ``ensures(return_value, final_world)`` (``None`` for void).
-        An omitted clause comes from the C contract, or is ``True`` if the
-        function has none. Quantify symbolic inputs outside this call.
+        Under ``requires``, no reachable step fails a property, and every
+        top-level return satisfies ``ensures(return_value, final_world)``
+        (``None`` for void). Running out of object IDs stops execution
+        without failing, as in CBMC, where it is a tool limit; see
+        ``within_capacity``. Quantify symbolic inputs outside this call.
+
+        For a function checked with CBMC's ``code_contractst`` the C
+        contract is already in the program as assumptions and assertions,
+        so ``valid_nf(name, *args, world=world)`` states it.
         """
-        f = self.functions[function]
-        if world is None:
-            world = self.zero_world
-        if requires is None:
-            requires = True if f.requires is None else f.requires(*arguments, world)
-        if ensures is None:
-            c_ensures = f.ensures
-
-            def ensures(value, final_world):
-                if c_ensures is None:
-                    return True
-                value = () if value is None else (value,)
-                return c_ensures(*value, *arguments, world, final_world)
-
         initial = self.entry(function, *arguments, world=world)
         final = smt.FreshConst(self.State, prefix="final")
-        value = (
-            None if f.return_value is None else f.return_value(self.State.frame(final))
-        )
+        return_value = self.functions[function].return_value
+        value = None if return_value is None else return_value(self.State.frame(final))
         returns = smt.And(
             self.reach(initial, final),
             self.returned(function, final),
@@ -215,25 +198,12 @@ class Program:
             requires,
             smt.And(
                 self.no_fail(initial),
-                self.within_capacity(initial),
                 smt.ForAll(
                     [final],
                     smt.Implies(returns, ensures(value, self.State.world(final))),
                 ),
             ),
         )
-
-    def contract(self, function: str) -> smt.BoolRef:
-        """``valid_nf`` for the C contract, quantified over parameters and world."""
-        f = self.functions[function]
-        if f.requires is None and f.ensures is None:
-            raise ValueError(f"{function} has no __CPROVER_requires or ensures")
-        args = [
-            smt.Const(_name(p.rsplit("::", 1)[-1]), f.locals[p].range())
-            for p in f.parameters
-        ]
-        world = smt.Const("world", self.World)
-        return smt.ForAll([*args, world], self.valid_nf(function, *args, world=world))
 
 
 def _pointer_object(pointer, object_bits):
@@ -256,26 +226,6 @@ def _r_ok(live, object_size, pointer, size, object_bits):
         live[obj],
         offset >= 0,
         smt.ULE(_resize(offset, w) + _resize(size, w), _resize(object_size[obj], w)),
-    )
-
-
-def _valid_range(memory, dead, pointer, size, object_bits):
-    """What goto_check_c's pointer checks assert for a byte range.
-
-    ``r_ok`` holds, the object is known, it is neither CBMC's recorded dead
-    nor deallocated object, and offset arithmetic cannot overflow.
-    """
-    width = pointer.size()
-    obj = _pointer_object(pointer, object_bits)
-    offset = _resize(_pointer_offset(pointer, object_bits), width)
-    size = _resize(size, width)
-    return smt.And(
-        # The no-overflow bound comes first: after r_ok, read_original in
-        # examples/cbmc/memcpy_proof.py took 3.3s instead of 1.0s.
-        smt.ULE(size, (1 << (width - object_bits - 1)) - offset),
-        _r_ok(memory["live"], memory["object_size"], pointer, size, object_bits),
-        smt.BV2Int(obj) < memory["next_object"],
-        *(_pointer_object(p, object_bits) != obj for p in dead),
     )
 
 
@@ -329,10 +279,15 @@ def reflect(
     """Reflect available bodies, or the call graph of ``entries`` and initialization.
 
     Use the same ``object_bits`` as CBMC. Only little-endian targets are
-    supported. Recomputes the model's location numbers, which become PCs.
+    supported. Runs CBMC's ``rewrite_rw_ok`` and recomputes the model's
+    location numbers, which become PCs.
     """
     import cbmcpy as cp  # ty: ignore
 
+    if not hasattr(cp, "rewrite_rw_ok"):
+        raise ImportError("kdrag.contrib.cbmc needs a newer cbmcpy (rewrite_rw_ok)")
+    # As cbmc does before symex: give r_ok/w_ok CBMC's meaning.
+    cp.rewrite_rw_ok(model)
     model.goto_functions.compute_location_numbers()
     return _Reflector(
         cp, model, entries, f"{namespace}.{next(_namespaces)}", object_bits
@@ -610,8 +565,6 @@ class _Reflector:
 
     def build(self):
         self.setup_sorts()
-        for info in self.functions.values():
-            self.contract(info)
         s, t = smt.Consts("before after", self.State)
         e = smt.Int("event")
         steps = []
@@ -741,50 +694,6 @@ class _Reflector:
         )
         fn.blocks[pc] = Block(pc, name, instructions, step, successors, callee)
         return step
-
-    def contract(self, info):
-        """Define ``requires`` and ``ensures`` from the ``contract::`` symbol."""
-        cp, fn = self.cp, info.fn
-        symbol = self.symbols.lookup(f"contract::{fn.name}")
-        if symbol is None:
-            return
-        if not hasattr(cp, "to_code_with_contract_type"):
-            raise UnsupportedGoto(
-                f"{fn.name} has a C contract; reading it needs a newer cbmcpy"
-            )
-        spec = cp.to_code_with_contract_type(symbol.type)
-        params = {
-            p: smt.Const(_name(p.rsplit("::", 1)[-1]), fn.locals[p].range())
-            for p in fn.parameters
-        }
-        old, world = smt.Consts("old_world world", self.World)
-        clauses = {"requires": spec.c_requires(), "ensures": spec.c_ensures()}
-        for kind, exprs in clauses.items():
-            if not exprs:
-                continue
-            values = dict(params)
-            args = list(params.values())
-            if kind == "ensures" and fn.return_value is not None:
-                ret = smt.Const("return_value", fn.return_value.range())
-                values["__CPROVER_return_value"] = ret
-                args.insert(0, ret)
-            st = _SymexState.in_world(self, info, values, world)
-            if kind == "ensures":
-                st.old = _SymexState.in_world(self, info, values, old)
-                args.append(old)
-            body = []
-            for e in exprs:
-                try:
-                    body.append(self.low.convert(st, cp.to_lambda_expr(e).where()))
-                except UnsupportedGoto as exc:
-                    raise UnsupportedGoto(f"{fn.name} {kind}: {exc}") from exc
-            if st.nondets or (st.old is not None and st.old.nondets):
-                raise UnsupportedGoto(f"{fn.name} {kind} is not deterministic")
-            setattr(
-                fn,
-                kind,
-                self.define(f"{_name(fn.name)}.{kind}", [*args, world], smt.And(*body)),
-            )
 
     def successor(self, info, ins):
         successors = info.body.get_successors(ins)
@@ -947,20 +856,6 @@ class _SymexState:
         self.globals = {n: acc(world) for n, acc in ctx.global_fields.items()}
         self.nondets = []
         self.capacity_guards = []
-        self.old = None  # the pre-state while converting __CPROVER_ensures
-        self.in_contract = False
-
-    @classmethod
-    def in_world(cls, ctx, info, values, world):
-        """A state for a contract clause: given values, the memory of ``world``."""
-        st = cls.__new__(cls)
-        st.ctx, st.info, st.values = ctx, info, values
-        st.addresses, st.return_value = {}, None
-        st.memory = {n: acc(world) for n, acc in ctx.memory_fields.items()}
-        st.globals = {n: acc(world) for n, acc in ctx.global_fields.items()}
-        st.nondets, st.capacity_guards = [], []
-        st.old, st.in_contract = None, True
-        return st
 
     def nondet(self, sort, name):
         v = smt.FreshConst(sort, prefix=name)

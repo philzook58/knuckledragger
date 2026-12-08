@@ -11,8 +11,6 @@ from . import (
     _name,
     _pointer_object,
     _pointer_offset,
-    _r_ok,
-    _valid_range,
     _resize,
     _zero,
 )
@@ -72,7 +70,7 @@ class Lowering:
         if ident in self.aggregate:
             return smt.BitVecSort(self.bits(t))
         if ident == cp.ID_array:
-            array, _ = self.array(t)
+            array, _ = self.array(t, infinite=True)
             return smt.ArraySort(
                 self.sort(array.index_type()), self.sort(array.element_type())
             )
@@ -83,22 +81,31 @@ class Lowering:
     def signed(self, t):
         return self.follow(t).id() == self.cp.ID_signedbv
 
-    def array(self, t):
+    def array(self, t, *, infinite=False):
+        """The array type and its constant size, or None for an infinite array.
+
+        Infinite arrays (such as CBMC's contract bookkeeping maps) are SMT
+        arrays; they cannot be laid out in memory.
+        """
         array = self.cp.to_array_type(t)
+        if infinite and array.size().id() == self.cp.ID_infinity:
+            return array, None
         size = self.cp.numeric_cast(array.size())
         if size is None or size <= 0:
             raise UnsupportedGoto(f"array without a positive constant size: {t}")
         return array, size
 
     def array_bound(self, array, index):
-        arr, length = self.array(array)
+        arr, length = self.array(array, infinite=True)
+        if length is None:
+            return smt.BoolVal(True)
         if smt.is_int(index):
             return smt.And(index >= 0, index < length)
         natural = smt.BV2Int(index, is_signed=self.signed(arr.index_type()))
         return smt.And(natural >= 0, natural < length)
 
     def index(self, t, value):
-        array, _ = self.array(t)
+        array, _ = self.array(t, infinite=True)
         index = self.sort(array.index_type())
         if isinstance(index, smt.BitVecSortRef) and isinstance(value, smt.BitVecRef):
             return _resize(value, index.size())
@@ -233,10 +240,6 @@ class Lowering:
         )
         return address
 
-    def r_ok(self, st, pointer, size):
-        m = st.memory
-        return _r_ok(m["live"], m["object_size"], pointer, size, self.ctx.object_bits)
-
     def load(self, st, address, typ):
         size = self.nbytes(typ)
         image = _join(
@@ -245,35 +248,23 @@ class Lowering:
                 for i in reversed(range(size))
             ]
         )
-        if st.in_contract:
-            # Contracts read the bytes as they are; __CPROVER_r_ok clauses
-            # say whether the read is meaningful.
-            return self.from_bits(image, typ)
-        # Raw invalid reads can choose a value. Imported checks describe whether
-        # a particular execution was allowed to perform the access.
-        arbitrary = st.nondet(self.sort(typ), "invalid_read")
-        return smt.If(
-            self.r_ok(st, address, self.ctx.ptr.cast(size)),
-            self.from_bits(image, typ),
-            arbitrary,
-        )
+        # As in CBMC, an access does not depend on whether it is valid; the
+        # assertions goto_check_c adds before it say that.
+        return self.from_bits(image, typ)
 
     def store(self, st, address, value, typ):
         size = self.nbytes(typ)
         image = self.to_bits(value, typ)
         if image.size() != size * 8:
             raise UnsupportedGoto(f"layout size differs from bit image of {typ}")
-        original = st.memory["heap"]
-        updated = original
+        heap = st.memory["heap"]
         for i in range(size):
-            updated = smt.Store(
-                updated,
+            heap = smt.Store(
+                heap,
                 self.pointer_plus(address, i),
                 smt.Extract(8 * i + 7, 8 * i, image),
             )
-        st.memory["heap"] = smt.If(
-            self.r_ok(st, address, self.ctx.ptr.cast(size)), updated, original
-        )
+        st.memory["heap"] = heap
 
     def in_memory(self, st, expr):
         cp = self.cp
@@ -372,10 +363,11 @@ class Lowering:
                 )
             case cp.ID_typecast:
                 return self.cast(self.convert(st, args[0]), args[0].type(), typ)
-            case cp.ID_old:
-                if st.old is None:
-                    raise UnsupportedGoto("__CPROVER_old outside __CPROVER_ensures")
-                return self.convert(st.old, args[0])
+            case cp.ID_prophecy_r_ok | cp.ID_prophecy_w_ok | cp.ID_prophecy_rw_ok:
+                # CBMC's own meaning: not null, invalid, dead or deallocated,
+                # and within the object's bounds.
+                lowered = cp.to_prophecy_r_or_w_ok_expr(expr).lower(ctx.ns)
+                return self.convert(st, lowered)
             case cp.ID_forall | cp.ID_exists:
                 bound, body = args
                 names = [cp.to_symbol_expr(v).identifier() for v in bound.operands()]
@@ -385,7 +377,6 @@ class Lowering:
                     )
                     for n, v in zip(names, bound.operands())
                 ]
-                # Contract states share `values`, so __CPROVER_old sees them too.
                 st.values.update(zip(names, vs))
                 result = self.convert(st, body)
                 for n in names:
@@ -536,33 +527,16 @@ class Lowering:
             case cp.ID_pointer_offset:
                 return _resize(self.pointer_offset(values[0]), self.sort(typ).size())
             case cp.ID_object_size:
+                # One size per object, as in CBMC, even for unallocated IDs.
                 obj = self.pointer_object(values[0])
-                known = smt.And(
-                    smt.UGT(obj, 1), smt.BV2Int(obj) < st.memory["next_object"]
-                )
-                sort = self.sort(typ)
-                return smt.If(
-                    known,
-                    _resize(st.memory["object_size"][obj], sort.size()),
-                    st.nondet(sort, "unknown_size"),
-                )
+                size = st.memory["object_size"][obj]
+                return _resize(size, self.sort(typ).size())
             case cp.ID_is_invalid_pointer:
                 return self.pointer_object(values[0]) == 1
             case cp.ID_is_dynamic_object:
                 return st.memory["dynamic"][self.pointer_object(values[0])]
             case cp.ID_r_ok | cp.ID_w_ok | cp.ID_rw_ok:
-                if st.in_contract:
-                    # goto_check_c turns these into its pointer checks; a
-                    # contract clause keeps them, so use the same meaning.
-                    dead = [
-                        st.globals[n]
-                        for n in ("__CPROVER_dead_object", "__CPROVER_deallocated")
-                        if n in st.globals
-                    ]
-                    return _valid_range(
-                        st.memory, dead, values[0], values[1], self.ctx.object_bits
-                    )
-                return self.r_ok(st, values[0], values[1])
+                raise UnsupportedGoto("r_ok outside rewrite_rw_ok")
             case cp.ID_byte_extract_little_endian:
                 packed = self.to_bits(values[0], args[0].type())
                 bits = self.bits(typ)
@@ -606,7 +580,7 @@ class Lowering:
 
     def array_value(self, expr, values):
         cp = self.cp
-        arr, size = self.array(expr.type())
+        arr, size = self.array(expr.type(), infinite=expr.id() == cp.ID_array_of)
         if expr.id() == cp.ID_array_of:
             return smt.K(self.sort(arr.index_type()), values[0])
         if expr.id() == cp.ID_string_constant:

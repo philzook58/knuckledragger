@@ -26,20 +26,18 @@ def saved_caller(
 def discharge_call_safety(
     program: Program, goal: ProofState, reachable: kd.Proof, preserves: kd.Proof
 ) -> None:
-    """Discharge the ``no_fail`` and ``within_capacity`` clauses of a ``valid_nf`` goal.
+    """Discharge the ``no_fail`` clause of a ``valid_nf`` goal.
 
     Open the input quantifiers and introduce the precondition first.
     ``preserves`` must exclude nonzero events under that precondition and
     the invariant proved by ``reachable``. Leaves the return goal open.
     """
     goal.split()
-    for prop in (program.no_fail, program.within_capacity):
-        goal.unfold(prop)
-        goal.intro()
-        witnesses, _ = goal.obtain(-1)
-        before, *event, after = cast(list[smt.ExprRef], witnesses)
-        label = event[0] if event else -1
-        goal.auto(by=[reachable(before), preserves(before, label, after)])
+    goal.unfold(program.no_fail)
+    goal.intro()
+    witnesses, _ = goal.obtain(-1)
+    before, event, after = cast(list[smt.ExprRef], witnesses)
+    goal.auto(by=[reachable(before), preserves(before, event, after)])
 
 
 def step_at(program: Program, function: Function, block: Block | None) -> kd.Proof:

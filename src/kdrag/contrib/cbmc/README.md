@@ -20,8 +20,8 @@ print(f.pretty(show_equations=False))   # control-flow overview
 print(f.blocks[head].step.defn.thm)
 ```
 
-Prepare the model first. `reflect` runs no CBMC passes except renumbering.
-For example, `cp.goto_check_c` adds pointer and bounds properties, and
+Prepare the model first. `reflect` itself only runs CBMC's
+`rewrite_rw_ok`, as `cbmc` does, and renumbers locations. For example, `cp.goto_check_c` adds pointer and bounds properties, and
 `cp.link_to_library` supplies the bodies of `malloc` and `free`. `entries`
 selects functions, their callees, and `__CPROVER_initialize`. Without it,
 every available body is reflected.
@@ -41,8 +41,11 @@ every available body is reflected.
 - **World** holds CBMC-style object memory: `heap` bytes addressed by
   `(object, offset)` pointers, `object_size`, `live`, `dynamic`,
   `next_object`, and one field per global that is not address-taken.
-  Address-taken locals and globals live in the heap. `program.r_ok`,
-  `pointer_object`, and `pointer_offset` match the `__CPROVER_` builtins.
+  Address-taken locals and globals live in the heap. As in CBMC, loads and
+  stores do not depend on validity; `goto_check_c`'s assertions check it,
+  and `__CPROVER_r_ok` is lowered by CBMC itself. `program.pointer_object`
+  and `pointer_offset` match the builtins. `program.in_bounds` says a
+  range lies in a live object.
 - **Events.** `step(before, event, after)` uses event 0 for ordinary
   execution. Event `k > 0` is a failed assertion `program.properties[k]`,
   whose `property_id` is CBMC's. Event `-1` means object IDs ran out. A
@@ -50,8 +53,9 @@ every available body is reflected.
 
 `trace`, `reach`, `no_fail`, and `within_capacity` are definitions over
 `step`. `program.valid_nf` states AutoCorres-style `validNF` for a direct
-call. Under `requires`, the call has no failure and enough object IDs, and
-every top-level return satisfies `ensures(return_value, final_world)`.
+call. Under `requires`, the call has no failure, and every top-level
+return satisfies `ensures(return_value, final_world)`. Running out of
+object IDs stops execution without failing, as it is a tool limit in CBMC.
 Quantify symbolic inputs yourself:
 
 ```python
@@ -63,25 +67,26 @@ spec = ForAll([n], program.valid_nf("count_up", n, ensures=lambda r, w: r == n))
 
 ### C contracts
 
-CBMC function contracts written in the C source become definitions on
-the function:
+CBMC's contract instrumentation (the `goto-instrument` mode without
+dynamic frames) turns `__CPROVER_requires`, `__CPROVER_ensures`,
+`__CPROVER_assigns` and `__CPROVER_old` into ordinary GOTO. Then the
+contract is just `valid_nf` of the wrapped function:
 
-```c
-void bump(int *p)
-__CPROVER_requires(__CPROVER_rw_ok(p, sizeof(int)))
-__CPROVER_ensures(*p == __CPROVER_old(*p) + 1)
-{ *p = *p + 1; }
+```python
+model = cp.initialize_goto_model(["bump.c"], {"function": "bump"})
+cp.remove_function_pointers(model)
+cp.ensure_one_backedge_per_target(model)
+cp.code_contractst(model, cp.loop_contract_configt()).enforce_contracts({"bump"})
+cp.goto_check_c({"pointer-check": True}, model)
+program = reflect(model, entries=("bump",))
+spec = ForAll([p, world], program.valid_nf("bump", p, world=world))
 ```
 
-gives `f.requires(p, world)` and `f.ensures(p, old_world, world)`.
-Non-void functions take `return_value` first in `ensures`. `valid_nf`
-uses them for any clause you omit, and `program.contract(name)` is the
-whole contract quantified over its inputs. Clauses may use
-`__CPROVER_old`, `__CPROVER_return_value`, `__CPROVER_forall`/`exists`,
-and the `__CPROVER_r_ok` family. Inside a contract, `r_ok` means what
-`goto_check_c`'s pointer checks assert (`memory.valid_byte_range`).
-`__CPROVER_assigns` is not read yet. This needs a cbmcpy build with
-`to_code_with_contract_type`.
+The wrapper `bump` assumes `requires`, saves `__CPROVER_old` values, calls
+`__CPROVER_contracts_original_bump`, and asserts `ensures`. Each write in
+the original asserts that it is assignable. `replace_calls` and
+`apply_loop_contracts` likewise replace calls and loops by their
+contracts. These need a cbmcpy with `code_contractst`.
 
 `program.entry(name, *args, world=w)` is a direct call with a shared world.
 To get initialized globals, run `__CPROVER_initialize` from
@@ -106,7 +111,7 @@ To get initialized globals, run `__CPROVER_initialize` from
 
 `kdrag.contrib.cbmc.memory.valid_byte_range` is the precondition under
 which `goto_check_c`'s pointer checks pass. `indexed_byte_access` turns it
-into per-byte `r_ok` facts. The loop proof in
+into per-byte `in_bounds` facts. The loop proof in
 [the tests](../../../../tests/test_cbmc_reflect.py) is a small example.
 [`examples/cbmc`](../../../../examples/cbmc/README.md) has larger ones:
 two-call compositions and the AutoCorres `memcpy`.
@@ -116,8 +121,8 @@ two-call compositions and the AutoCorres `memcpy`.
 Fixed-width integers, fixed arrays, packed structs and unions, globals,
 direct calls, and little-endian object memory. Pass `object_bits` to
 `reflect` when CBMC's differs from 8. Object IDs are assigned
-monotonically. Running out raises event `-1`, so check `within_capacity`
-when a theorem relies on continued execution. Pointer encodings,
+monotonically. Running out raises event `-1` and stops; prove
+`within_capacity` when a theorem relies on continued execution. Pointer encodings,
 allocation identity, and the effects of invalid accesses are
 model-dependent. The checked properties are the ones present in the GOTO
 model.

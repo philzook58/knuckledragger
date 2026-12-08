@@ -1,7 +1,4 @@
-"""Contract for summing two byte ranges.
-
-The precondition is the ``__CPROVER_requires`` clause in sum_bytes.c.
-"""
+"""Contract for summing two byte ranges."""
 
 from pathlib import Path
 
@@ -10,7 +7,7 @@ import kdrag as kd
 from kdrag.contrib.cbmc import reflect
 from kdrag.smt import BitVecs, BoolRef, Const, ForAll
 
-from examples.cbmc.sum_two_model import define_byte_sum
+from examples.cbmc.sum_two_model import sum_definitions
 from examples.cbmc.sum_two_proof import prove_sum_two
 
 source = Path(__file__).with_name("sum_bytes.c")
@@ -22,7 +19,7 @@ p, q = BitVecs("p q", 64)
 n, m = BitVecs("n m", 32)
 world = Const("world", program.World)
 
-byte_sum = define_byte_sum(program)
+byte_sum, valid_bytes = sum_definitions(program)
 
 sum_two_spec: BoolRef = ForAll(
     [p, n, q, m, world],
@@ -33,6 +30,7 @@ sum_two_spec: BoolRef = ForAll(
         q,
         m,
         world=world,
+        requires=valid_bytes(world, p, n) & valid_bytes(world, q, m),
         ensures=lambda return_value, final_world: (
             return_value == byte_sum(world, p, n) + byte_sum(world, q, m)
         )
@@ -42,7 +40,7 @@ sum_two_spec: BoolRef = ForAll(
 
 
 def main() -> kd.Proof:
-    pf = prove_sum_two(program, sum_two_spec, byte_sum)
+    pf = prove_sum_two(program, sum_two_spec, byte_sum, valid_bytes)
     assert pf.thm.eq(sum_two_spec)
     return pf
 

@@ -15,11 +15,10 @@ from kdrag.datatype import datatype_replace
 from kdrag.contrib.cbmc import RETURNED_PC, UnsupportedGoto, reflect
 
 cp = pytest.importorskip("cbmcpy")
+if not hasattr(cp, "code_contractst"):
+    pytest.skip("cbmcpy is too old", allow_module_level=True)
 SOURCE = Path(__file__).parent / "fixtures/cbmc_reflect.c"
-needs_contracts = pytest.mark.skipif(
-    not hasattr(cp, "to_code_with_contract_type"),
-    reason="cbmcpy build without function-contract bindings",
-)
+CONTRACTS = SOURCE.with_name("cbmc_contract.c")
 
 
 def load(entries, **kwargs):
@@ -342,54 +341,39 @@ def test_stack_and_aggregate_cases(name, argument, expected):
     assert_result(p, name, trace[-1][1], expected)
 
 
-@needs_contracts
-def test_c_contract_clauses():
-    model = cp.initialize_goto_model(
-        [str(SOURCE.with_name("cbmc_contract.c"))], {"function": "call_both"}
-    )
-    p = reflect(model, entries=("call_both",))
-    bump, copy = p.functions["bump"], p.functions["copy"]
-    assert p.functions["call_both"].requires is None
+def enforce(name):
+    """Instrument ``name`` with its C contract, as goto-instrument does."""
+    model = cp.initialize_goto_model([str(CONTRACTS)], {"function": name})
+    cp.remove_function_pointers(model)
+    cp.ensure_one_backedge_per_target(model)
+    cp.code_contractst(model, cp.loop_contract_configt()).enforce_contracts({name})
+    cp.goto_check_c({"pointer-check": True}, model)
+    return reflect(model, entries=(name,))
+
+
+@pytest.mark.parametrize(
+    ("name", "pointers", "failures"),
+    [
+        ("bump", 1, []),
+        ("bump_wrong_ensures", 1, ["Check ensures clause"]),
+        ("bump_wrong_assigns", 2, ["Check that *q is assignable"]),
+    ],
+)
+def test_enforced_c_contract(name, pointers, failures):
+    p = enforce(name)
     W = p.World
-
-    # Objects 2 and 3 are live four-byte objects holding 1, 2, 3, 4 and 5, 6, 7, 8.
-    def world(data):
-        w = p.zero_world
-        heap = W.heap(w)
-        for obj, values in data.items():
-            for i, v in enumerate(values):
-                heap = smt.Store(heap, (obj << 56) + i, v)
-        return datatype_replace(
-            w,
-            heap=heap,
-            live=smt.Store(smt.Store(W.live(w), 2, True), 3, True),
-            object_size=smt.Store(smt.Store(W.object_size(w), 2, 4), 3, 4),
-            next_object=smt.IntVal(4),
-        )
-
-    def holds(formula):
-        return kd.prove(
-            formula, unfold=[bump.requires, bump.ensures, copy.requires, copy.ensures]
-        )
-
-    base = 2 << 56
-    before = world({2: (1, 2, 3, 4), 3: (5, 6, 7, 8)})
-    after = world({2: (2, 2, 3, 4), 3: (5, 6, 7, 8)})
-    holds(bump.requires(base, before))
-    holds(smt.Not(bump.requires(base + 1, before)))  # the int would overrun
-    holds(bump.ensures(base, before, after))
-    holds(smt.Not(bump.ensures(base, before, before)))
-
-    dst = 3 << 56
-    copied = world({2: (1, 2, 3, 4), 3: (1, 2, 7, 8)})
-    holds(copy.requires(dst, base, 2, before))
-    holds(smt.Not(copy.requires(dst, base, 5, before)))
-    holds(copy.ensures(dst, dst, base, 2, before, copied))
-    holds(smt.Not(copy.ensures(dst, dst, base, 3, before, copied)))
-
-    # valid_nf takes omitted clauses from the C contract.
-    x = smt.BitVec("x", 64)
-    w = smt.Const("w", W)
-    statement = p.valid_nf("bump", x, world=w)
-    assert bump.requires(x, w).eq(statement.arg(0))
-    assert smt.is_quantifier(p.contract("copy"))
+    # Objects 2 and 3 are live four-byte objects; the int at object 2 is 41.
+    w = p.zero_world
+    assert isinstance(w, smt.DatatypeRef)
+    w = datatype_replace(
+        w,
+        live=smt.Store(smt.Store(W.live(w), 2, True), 3, True),
+        object_size=smt.Store(smt.Store(W.object_size(w), 2, 4), 3, 4),
+        heap=smt.Store(W.heap(w), 2 << 56, 41),
+        next_object=smt.IntVal(4),
+    )
+    trace = concrete_trace(p, name, *[2 << 56, 3 << 56][:pointers], world=w)
+    assert [p.properties[e].comment for e, _ in trace[1:] if e] == failures
+    final = trace[-1][1]
+    assert smt.is_true(smt.simplify(p.returned(name, final)))
+    assert smt.simplify(W.heap(p.State.world(final))[2 << 56]).as_long() == 42
