@@ -62,10 +62,11 @@ def download(url, filename, checksum=None) -> bool:
     if os.path.exists(path) and (checksum is None or checkhash()):
         return False
     print("Downloading", url, "to", path, "This may take a few minutes...")
-    urllib.request.urlretrieve(
-        url,
-        path,
-    )
+    # Download to a private file and rename it into place, so concurrent
+    # processes (e.g. pytest-xdist workers) never see a partial file.
+    part = f"{path}.{os.getpid()}.part"
+    urllib.request.urlretrieve(url, part)
+    os.replace(part, path)
     if checksum is not None and not checkhash():
         raise Exception("Checksum mismatch for downloaded file", filename)
     return True
