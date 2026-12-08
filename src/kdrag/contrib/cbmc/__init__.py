@@ -136,6 +136,7 @@ class Program:
     no_fail: smt.FuncDeclRef
     within_capacity: smt.FuncDeclRef
     memory_ops: dict[str, smt.FuncDeclRef] = field(default_factory=dict)
+    alloc: smt.FuncDeclRef | None = None
 
     def pointer_object(self, pointer):
         """``__CPROVER_POINTER_OBJECT``: the high ``object_bits`` of a pointer."""
@@ -348,6 +349,7 @@ class _Reflector:
         self.address_taken = set()
         self.global_types = {}
         self.memory_ops = {}
+        self.alloc = None
         self.pointer_bits = self.arch("pointer_width")
         if self.arch("endianness") != 1:
             raise UnsupportedGoto("expected a little-endian CBMC target")
@@ -681,6 +683,7 @@ class _Reflector:
             no_fail,
             within_capacity,
             self.memory_ops,
+            self.alloc,
         )
 
     def block(self, info, pc, bb, s, e, t, st, edges):
@@ -845,6 +848,7 @@ class _Reflector:
             f = caller.fn
             call_pc = self.call_block_pc(caller, ins)
             resume = _SymexState(self, caller, st.before, frame=saved)
+            resume.world_base = st.world_base
             resume.memory = st.memory.copy()
             resume.globals = st.globals.copy()
             resume.call_stack = smt.SubSeq(st.call_stack, 0, depth - 1)
@@ -888,9 +892,7 @@ class _SymexState:
         self.return_value = (
             fn.return_value(self.original) if fn.return_value is not None else None
         )
-        world = ctx.State.world(before)
-        self.memory = {n: acc(world) for n, acc in ctx.memory_fields.items()}
-        self.globals = {n: acc(world) for n, acc in ctx.global_fields.items()}
+        self.rebase(ctx.State.world(before))
         self.nondets = []
         self.capacity_guards = []  # (guard, event so far)
         self.checks = []  # (guard, event) for each assertion so far
@@ -945,22 +947,28 @@ class _SymexState:
         # The block or return edge guards the original frame's constructor.
         return _update_fields(self.original, fields)
 
+    def rebase(self, world):
+        """Continue from ``world``, with no field changed yet."""
+        ctx = self.ctx
+        self.world_base = world
+        self.memory = {n: acc(world) for n, acc in ctx.memory_fields.items()}
+        self.globals = {n: acc(world) for n, acc in ctx.global_fields.items()}
+
+    def world(self):
+        """The current world: the base with the changed fields updated."""
+        ctx = self.ctx
+        return _update_fields(
+            self.world_base,
+            (
+                *((acc, self.memory[n]) for n, acc in ctx.memory_fields.items()),
+                *((acc, self.globals[n]) for n, acc in ctx.global_fields.items()),
+            ),
+        )
+
     def state_term(self, frame, *, call_stack=None, world=None):
         state = self.ctx.State
         if world is None:
-            world = _update_fields(
-                state.world(self.before),
-                (
-                    *(
-                        (acc, self.memory[n])
-                        for n, acc in self.ctx.memory_fields.items()
-                    ),
-                    *(
-                        (acc, self.globals[n])
-                        for n, acc in self.ctx.global_fields.items()
-                    ),
-                ),
-            )
+            world = self.world()
         fields = [
             (state.frame, frame),
             (state.call_stack, self.call_stack if call_stack is None else call_stack),

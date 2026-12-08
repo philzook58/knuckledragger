@@ -223,17 +223,40 @@ class Lowering:
         st.capacity_guards.append(
             (smt.And(smt.UGE(obj, 2), smt.Not(st.memory["live"][obj])), list(st.checks))
         )
-        address = smt.Concat(obj, smt.BitVecVal(0, ctx.offset_bits))
-        st.memory["next_object"] = obj + 1
-        st.memory["object_size"] = smt.Store(st.memory["object_size"], obj, size)
-        st.memory["live"] = smt.Store(st.memory["live"], obj, True)
-        st.memory["dynamic"] = smt.Store(st.memory["dynamic"], obj, dynamic)
         heap = st.memory["heap"]
-        initial = st.nondet(heap.sort(), "object_bytes")
+        contents = st.nondet(heap.sort(), "object_bytes")
         if zero is not False and not smt.is_false(zero):
-            initial = smt.If(zero, smt.K(ctx.ptr, smt.BitVecVal(0, 8)), initial)
-        st.memory["heap"] = self.memory_op("fresh")(heap, obj, initial)
+            contents = smt.If(zero, smt.K(ctx.ptr, smt.BitVecVal(0, 8)), contents)
+        size = size if isinstance(size, smt.ExprRef) else ctx.ptr.cast(size)
+        st.rebase(self.alloc()(st.world(), size, smt.BoolVal(dynamic), contents))
+        address = smt.Concat(obj, smt.BitVecVal(0, ctx.offset_bits))
         return address
+
+    def alloc(self):
+        """``alloc(world, size, dynamic, contents)``: the world with a new object.
+
+        The object takes the next ID with the given size and bytes; every
+        other object and global is unchanged.
+        """
+        ctx = self.ctx
+        if ctx.alloc is None:
+            fields = ctx.memory_fields
+            w = smt.Const("world", ctx.World)
+            size = smt.Const("size", ctx.ptr)
+            dynamic = smt.Bool("dynamic")
+            contents = smt.Const("contents", fields["heap"].range())
+            o = fields["next_object"](w)
+            body = w
+            for name, value in (
+                ("heap", self.memory_op("fresh")(fields["heap"](w), o, contents)),
+                ("object_size", smt.Store(fields["object_size"](w), o, size)),
+                ("live", smt.Store(fields["live"](w), o, True)),
+                ("dynamic", smt.Store(fields["dynamic"](w), o, dynamic)),
+                ("next_object", o + 1),
+            ):
+                body = body.update_field(fields[name], value)
+            ctx.alloc = ctx.define("alloc", [w, size, dynamic, contents], body)
+        return ctx.alloc
 
     def memory_op(self, name):
         """The defined heap operation ``load<n>``, ``store<n>`` or ``fresh``.

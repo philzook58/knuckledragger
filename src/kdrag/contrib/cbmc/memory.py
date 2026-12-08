@@ -33,7 +33,7 @@ def memory_lemmas(program: Program) -> list[kd.Proof]:
 
     For each ``load<m>`` and ``store<n>``: a load reads back what the same
     store wrote, and a load from another object ignores a store or a fresh
-    allocation. Pass them in ``by=``; they keep memory steps small. Programs
+    allocation. Also the program's ``alloc`` definition. Pass them in ``by=``; they keep memory steps small. Programs
     with the same pointer layout share the operations, so each lemma is
     proved once.
     """
@@ -92,6 +92,8 @@ def memory_lemmas(program: Program) -> list[kd.Proof]:
                     [load, fresh],
                 )
             )
+    if program.alloc is not None:
+        lemmas.append(program.alloc.defn)
     return lemmas
 
 
