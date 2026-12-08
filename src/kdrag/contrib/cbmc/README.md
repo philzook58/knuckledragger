@@ -12,7 +12,8 @@ from kdrag.contrib.cbmc import reflect
 model = cp.initialize_goto_model(["example.c"], {"function": "count_up"})
 program = reflect(model, entries=("count_up",))
 f = program.functions["count_up"]
-print(f.pretty())  # every PC, its GOTO instructions, and its equation
+print(f.pretty())  # every PC, its C source context, and its equation
+# Use f.pretty(show_goto=True) to include the original GOTO instructions.
 
 # Inspect just the loop header.
 head, = f.loop_heads

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from itertools import count
+from pathlib import Path
 import re
 from typing import TYPE_CHECKING
 
@@ -30,6 +31,7 @@ class Site:
     instruction: str
     property_id: str
     comment: str
+    working_directory: str = ""
 
 
 class UnsupportedGoto(NotImplementedError):
@@ -60,9 +62,10 @@ class CFunction:
     constructor: smt.FuncDeclRef = field(init=False, repr=False)
     recognizer: smt.FuncDeclRef = field(init=False, repr=False)
 
-    def pretty(self, *, width: int = 80) -> str:
-        """Show the GOTO instructions and logical equation for every block."""
+    def pretty(self, *, width: int = 80, show_goto: bool = False) -> str:
+        """Show source lines and logical equations, with optional raw GOTO."""
         names = {block.pc: block.name for block in self.blocks.values()}
+        sources: dict[Path, list[str]] = {}
         sections = [f"{self.name} (entry PC {self.entry_pc})"]
         for block in self.blocks.values():
             header = f"PC {block.pc}  {block.name}"
@@ -70,15 +73,37 @@ class CFunction:
                 successors = ", ".join(
                     f"PC {pc} {names[pc]}" for pc in block.successor_pcs
                 )
-                header += f"\nGOTO successors: {successors}"
+                header += f"\nCFG successors: {successors}"
+            source = []
+            seen = set()
+            for site in block.sites:
+                if (
+                    not site.file
+                    or site.file.startswith("<")
+                    or not site.line.isdecimal()
+                ):
+                    continue
+                path = Path(site.working_directory) / site.file
+                line = int(site.line)
+                if (path, line) in seen:
+                    continue
+                seen.add((path, line))
+                if path not in sources:
+                    try:
+                        sources[path] = path.read_text(
+                            encoding="utf-8", errors="replace"
+                        ).splitlines()
+                    except OSError:
+                        sources[path] = []
+                location = f"{site.file}:{line}"
+                if 0 < line <= len(sources[path]):
+                    location += f"  {sources[path][line - 1].strip()}"
+                source.append(location)
+            goto = [site.instruction for site in block.sites] if show_goto else []
             equation = kd.pretty_expr(
                 smt.simplify(block.relation.defn.thm), width=width
             )
-            sections.append(
-                "\n".join(
-                    (header, *(site.instruction for site in block.sites), equation)
-                )
-            )
+            sections.append("\n".join((header, *source, *goto, equation)))
         return "\n\n".join(sections)
 
     def _entry_frame(self, arguments):
@@ -272,6 +297,7 @@ class _Reflector:
             str(instruction).strip(),
             s.get_property_id(),
             s.get_comment(),
+            s.get(self.cp.ID_working_directory),
         )
 
     def error(self, function, instruction, error):

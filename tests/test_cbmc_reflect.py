@@ -77,8 +77,11 @@ def test_pretty_function_includes_every_block(program):
     for block in f.blocks.values():
         assert f"PC {block.pc}  {block.name}" in display
         assert f"{block.name.rsplit('.', 1)[-1]}(before," in display
-    assert "GOTO successors:" in display
-    assert "ASSERT count_up::1::i" in display
+    assert "CFG successors:" in display
+    assert "  assert(i == n);" in display
+    assert display.count("  unsigned i = 0;") == 1
+    assert "ASSERT count_up::1::i" not in display
+    assert "ASSERT count_up::1::i" in f.pretty(show_goto=True)
 
 
 def test_scalar_blocks_update_only_the_pc(program):
