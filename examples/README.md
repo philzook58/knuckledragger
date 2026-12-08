@@ -1,3 +1,5 @@
+The [CBMC examples](cbmc/README.md) prove properties of reflected C programs.
+
 Continuity and limit lemmas live in
 [real/cont.py](../src/kdrag/theories/real/cont.py).
 Run `uv run pytest tests/test_real_cont.py::test_analysis_proofs -s` for solver timings.

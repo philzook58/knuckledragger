@@ -1,11 +1,7 @@
 """Prove the AutoCorres byte-copy loop once and use it in both wrappers."""
 
-from pathlib import Path
-
-import pytest
 import kdrag as kd
 from kdrag import smt
-from kdrag.contrib.cbmc import reflect
 from kdrag.contrib.cbmc.memory import indexed_byte_access, valid_byte_range
 from kdrag.contrib.cbmc.proof import (
     block_dispatch,
@@ -15,17 +11,17 @@ from kdrag.contrib.cbmc.proof import (
 )
 from kdrag.datatype import datatype_replace
 
-from tests.cbmc_memcpy_statement import (
-    copy_definitions,
-    memcpy_int_statement,
-    memcpy_seq_statement,
-    memcpy_statement,
+from examples.cbmc.memcpy_spec import (
+    copied_world,
+    memcpy_int_spec,
+    memcpy_seq_spec,
+    memcpy_spec,
+    program,
+    valid_copy,
 )
 
-cp = pytest.importorskip("cbmcpy")
 
-
-def prove_copy(program, requires, copied_world):
+def prove_copy():
     f = program.functions["memcpy"]
     result = f.result
     assert result is not None
@@ -60,7 +56,7 @@ def prove_copy(program, requires, copied_world):
         f"{program.State}.copy_running",
         [dst, src, size, initial_world, s],
         smt.And(
-            requires(initial_world, dst, src, size),
+            valid_copy(initial_world, dst, src, size),
             f.recognizer(frame),
             dst_slot(frame) == dst,
             src_slot(frame) == src,
@@ -94,7 +90,7 @@ def prove_copy(program, requires, copied_world):
         smt.ForAll(
             [dst, src, size, initial_world, stack],
             smt.Implies(
-                requires(initial_world, dst, src, size),
+                valid_copy(initial_world, dst, src, size),
                 running(dst, src, size, initial_world, start),
             ),
         ),
@@ -134,13 +130,13 @@ def prove_copy(program, requires, copied_world):
             [initial_world, dst, src, size, byte_count],
             smt.Implies(
                 smt.And(
-                    requires(initial_world, dst, src, size), smt.ULT(byte_count, size)
+                    valid_copy(initial_world, dst, src, size), smt.ULT(byte_count, size)
                 ),
                 bytes_at(previous)[src + byte_count]
                 == bytes_at(initial_world)[src + byte_count],
             ),
         ),
-        unfold=[requires, copied_world],
+        unfold=[valid_copy, copied_world],
         timeout=15000,
     )
 
@@ -193,8 +189,8 @@ def prove_copy(program, requires, copied_world):
     inv = running(dst, src, size, initial_world, s)
     inv_def = running.defn(dst, src, size, initial_world, s)
     copy_at_i = copied_world.defn(initial_world, dst, src, i)
-    pre_def = requires.defn(initial_world, dst, src, size)
-    pre = requires(initial_world, dst, src, size)
+    pre_def = valid_copy.defn(initial_world, dst, src, size)
+    pre = valid_copy(initial_world, dst, src, size)
     prefix_world = copied_world(initial_world, dst, src, i)
 
     access = indexed_byte_access(program)
@@ -257,12 +253,7 @@ def prove_copy(program, requires, copied_world):
     return running, resume, enter, proof.qed()
 
 
-def test_memcpy():
-    source = Path(__file__).parent / "fixtures/cbmc_memcpy.c"
-    goto = cp.initialize_goto_model([str(source)], {"function": "memcpy_int"})
-    cp.goto_check_c({"pointer-check": True, "bounds-check": True}, goto)
-    program = reflect(goto, entries=("memcpy_int", "memcpy_seq"))
-    requires, copied_world = copy_definitions(program)
+def main():
     # Check that the premises admit disjoint interior slices of one object.
     empty = program.empty_world
     assert isinstance(empty, smt.DatatypeRef)
@@ -275,23 +266,25 @@ def test_memcpy():
     base = 2 << 56
     kd.prove(
         smt.And(
-            requires(live_world, base + 4, base + 1, 2),
-            requires(live_world, base + 2, base + 4, 2),
+            valid_copy(live_world, base + 4, base + 1, 2),
+            valid_copy(live_world, base + 2, base + 4, 2),
         ),
-        unfold=[requires],
+        unfold=[valid_copy],
     )
-    kd.prove(smt.Not(requires(live_world, base + 2, base + 1, 2)), unfold=[requires])
-    kd.prove(requires(empty, 0, 0, 0), unfold=[requires])
-    contract = prove_copy(program, requires, copied_world)
+    kd.prove(
+        smt.Not(valid_copy(live_world, base + 2, base + 1, 2)), unfold=[valid_copy]
+    )
+    kd.prove(valid_copy(empty, 0, 0, 0), unfold=[valid_copy])
+    contract = prove_copy()
     for name, statement in (
-        ("memcpy", memcpy_statement),
-        ("memcpy_int", memcpy_int_statement),
-        ("memcpy_seq", memcpy_seq_statement),
+        ("memcpy", memcpy_spec),
+        ("memcpy_int", memcpy_int_spec),
+        ("memcpy_seq", memcpy_seq_spec),
     ):
-        prove_calls(program, requires, copied_world, contract, name, statement)
+        prove_calls(contract, name, statement)
 
 
-def prove_calls(program, requires, copied_world, contract, name, statement):
+def prove_calls(contract, name, statement):
     running, resume, enter, advance = contract
     f = program.functions[name]
     result = f.result
@@ -301,7 +294,7 @@ def prove_calls(program, requires, copied_world, contract, name, statement):
         program.State.callers,
         program.State.world,
     )
-    theorem = kd.Lemma(statement(program, requires, copied_world))
+    theorem = kd.Lemma(statement)
     *arguments, memory = theorem.fixes()
     dst = arguments[0]
     pre = theorem.intro()
@@ -455,8 +448,8 @@ def prove_calls(program, requires, copied_world, contract, name, statement):
                     # Copying bytes preserves both ranges' object metadata.
                     by.append(
                         kd.prove(
-                            smt.Implies(pre, requires(middle, dst, scratch, size)),
-                            unfold=[requires, copied_world],
+                            smt.Implies(pre, valid_copy(middle, dst, scratch, size)),
+                            unfold=[valid_copy, copied_world],
                         )
                     )
             branches.append(
@@ -505,3 +498,8 @@ def prove_calls(program, requires, copied_world, contract, name, statement):
         )
     theorem.auto(by=by)
     return theorem.qed()
+
+
+if __name__ == "__main__":
+    main()
+    print("Proved memcpy, memcpy_int, and memcpy_seq.")

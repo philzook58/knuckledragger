@@ -92,7 +92,7 @@ count_up_spec = smt.ForAll(
 )
 ```
 
-The [byte-sum contract](../../../../tests/test_cbmc_sum_contract.py) uses
+The [byte-sum proof example](../../../../examples/cbmc/sum_two.py) uses
 these lemmas with a symbolic buffer, length, and call stack. It checks
 that each callee step is safe, preserves the world, and either stays in
 the callee or resumes the caller with the sum modulo `2**32`.
@@ -103,18 +103,20 @@ top-level return preserves the initial world and returns the combined
 byte sum modulo `2**32`. The concrete
 `example()` in the C fixture exercises the same wrapper with two
 initialized arrays. Read the
-[standalone theorem](../../../../tests/cbmc_sum_statement.py) for the
+[standalone theorem](../../../../examples/cbmc/sum_two_spec.py) for the
 statement and its assumptions.
 
-The [AutoCorres copy example](../../../../tests/cbmc_memcpy_statement.py)
+The [AutoCorres copy example](../../../../examples/cbmc/memcpy_spec.py)
 specifies a byte copy over live, disjoint ranges, including disjoint
 interior slices of one object. Its postcondition describes the whole
 world with only the destination bytes replaced. The
-[proof](../../../../tests/test_cbmc_memcpy.py) checks the loop once. It
+[proof](../../../../examples/cbmc/memcpy.py) checks the loop once. It
 uses that result in `memcpy_int` to prove equality of the four-byte
 integer images, and twice in `memcpy_seq` to copy via an intermediate
 buffer. The two calls each need disjoint ranges. The original source
 and final destination may overlap.
+
+See [Running the examples](../../../../examples/cbmc/README.md).
 
 `kdrag.contrib.cbmc.memory.indexed_byte_access(program)` checks a
 range-to-access lemma for the reflected program's pointer layout and
