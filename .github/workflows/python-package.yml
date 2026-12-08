@@ -92,7 +92,7 @@ jobs:
         #continue-on-error: true
       - name: Test with pytest
         run: |
-          uv run python -m pytest -m "" -n 4 --ignore=tests/test_zf_contrib.py --ignore=tests/test_real_cont.py
+          uv run python -m pytest -m "" -n 2 --ignore=tests/test_zf_contrib.py --ignore=tests/test_real_cont.py
           #KNUCKLE_SOLVER=cvc5 pytest
       - name: Run perf
         run: |

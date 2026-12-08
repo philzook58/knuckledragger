@@ -61,16 +61,22 @@ omega_le_of_inductive = prove(
 
 # Peano III, the principle of mathematical induction in Halmos' form.
 # S is inductive and all inductive sets contain ω, so S is squeezed to ω.
-eq_omega_of_inductive = prove(
+@Theorem(
     ForAll(
         S,
         S <= omega,
         elem(zero, S),
         ForAll(n, elem(n, S), elem(succ(n), S)),
         S == omega,
-    ),
-    by=[is_inductive.defn, omega_le_of_inductive, zf.ext_ax, le.defn],
+    )
 )
+def eq_omega_of_inductive(l):
+    S0 = l.fix()
+    l.intros()
+    l.have(is_inductive(S0), by=[is_inductive.defn(S0)])
+    l.have(omega <= S0, by=[omega_le_of_inductive(S0)])
+    # Both inclusions, then extensionality.
+    l.auto(by=[zf.ext_ax(S0, omega), le.defn(S0, omega), le.defn(omega, S0)])
 
 
 @Theorem(
