@@ -94,25 +94,46 @@ def _delimited(left: str, parts: list[_Doc], right: str) -> _Doc:
     return _Group((left, _Nest(_join((",", _Break()), parts)), right))
 
 
-def _sort(sort: smt.SortRef) -> str:
+def _sort(sort: smt.SortRef, names: dict[str, str]) -> str:
     if isinstance(sort, smt.ArraySortRef):
         domains = smt.domains(sort)
         if len(domains) == 1:
-            domain = _sort(domains[0])
+            domain = _sort(domains[0], names)
             if isinstance(domains[0], smt.ArraySortRef):
                 domain = "(" + domain + ")"
-            return domain + " → " + _sort(sort.range())
-    return {"Int": "ℤ", "Real": "ℝ", "Bool": "Bool"}.get(sort.sexpr(), str(sort))
+            return domain + " → " + _sort(sort.range(), names)
+    return {"Int": "ℤ", "Real": "ℝ", "Bool": "Bool"}.get(
+        sort.sexpr(), names.get(str(sort), str(sort))
+    )
 
 
-def _declarations(names: list[str], sorts: list[smt.SortRef]) -> list[str]:
+def _declarations(
+    names: list[str], sorts: list[smt.SortRef], sort_names: dict[str, str]
+) -> list[str]:
     groups: list[tuple[list[str], smt.SortRef]] = []
     for name, sort in zip(names, sorts):
         if groups and groups[-1][1].eq(sort):
             groups[-1][0].append(name)
         else:
             groups.append(([name], sort))
-    return [" ".join(names) + " : " + _sort(sort) for names, sort in groups]
+    return [" ".join(names) + " : " + _sort(sort, sort_names) for names, sort in groups]
+
+
+def _short_names(names: set[str], reserved: set[str]) -> dict[str, str]:
+    """Choose the shortest dotted suffix that identifies one original name."""
+    suffixes = {}
+    counts: dict[str, int] = {}
+    for name in names:
+        parts = name.split(".")
+        suffixes[name] = [".".join(parts[i:]) for i in reversed(range(len(parts)))]
+        for suffix in suffixes[name]:
+            counts[suffix] = counts.get(suffix, 0) + 1
+    return {
+        name: next(
+            (s for s in choices if s and counts[s] == 1 and s not in reserved), name
+        )
+        for name, choices in suffixes.items()
+    }
 
 
 _GREEK = dict(
@@ -248,6 +269,7 @@ class _Printer:
         # us rank fresh suffixes per base and avoid collisions with existing names.
         decls = {}
         binder_names = set()
+        sort_names = set()
         seen: dict[int, int] = {}
         pending = [(expr, 0) for expr in reversed(expressions)]
         self.too_deep = False
@@ -261,10 +283,16 @@ class _Printer:
             if seen.get(expr_id, -1) >= depth:
                 continue
             seen[expr_id] = depth
+            if isinstance(expr.sort(), smt.DatatypeSortRef):
+                sort_names.add(str(expr.sort()))
             if isinstance(expr, smt.QuantifierRef):
                 binder_names.update(
                     str(expr.var_name(i)) for i in range(expr.num_vars())
                 )
+                for i in range(expr.num_vars()):
+                    sort = expr.var_sort(i)
+                    if isinstance(sort, smt.DatatypeSortRef):
+                        sort_names.add(str(sort))
                 pending.append((expr.body(), depth + 1))
             elif smt.is_app(expr):
                 if (
@@ -283,9 +311,14 @@ class _Printer:
                         decls.setdefault(member, str(member.name()))
                 pending.extend((arg, depth + 1) for arg in reversed(expr.children()))
         raw = set(decls.values())
+        self.short_names = _short_names(raw | sort_names, binder_names)
+        raw.update(self.short_names.values())
         # Counter suffixes (x!12) number by value, hashed ones (x!herb3fa29c01) by first appearance
         suffixes: dict[str, list[str]] = {}
-        for name in [*decls.values(), *sorted(binder_names)]:
+        for name in [
+            *(self.short_names[name] for name in decls.values()),
+            *sorted(binder_names),
+        ]:
             if match := _FRESH_NAME.fullmatch(name):
                 base, suffix = match.groups()
                 if suffix not in suffixes.setdefault(base, []):
@@ -303,6 +336,7 @@ class _Printer:
         self.names: dict[smt.FuncDeclRef, str] = {}
         self.used: set[str] = set()
         for decl, name in decls.items():
+            name = self.short_names[name]
             alias = self.alias(name)
             if alias != name and (alias in raw or alias in self.used):
                 alias = name
@@ -350,7 +384,9 @@ class _Printer:
             body = self.expr(expr.body(), bound=tuple(reversed(names)) + bound)
             self.used.difference_update(names)
             symbol = "∀" if expr.is_forall() else "∃" if expr.is_exists() else "λ"
-            header = symbol + ", ".join(_declarations(names, sorts)) + ","
+            header = (
+                symbol + ", ".join(_declarations(names, sorts, self.short_names)) + ","
+            )
             return wrap(_Group((header, _Nest((_Break(), body)))), 0)
 
         decl = expr.decl()
@@ -460,6 +496,7 @@ def pretty_goal(goal: "Goal", *, width: int = 80) -> str:
         rows = _declarations(
             [printer.names.get(local.decl(), str(local)) for local in goal.sig],
             [local.sort() for local in goal.sig],
+            printer.short_names,
         )
         hypotheses = [
             _layout((f"{index}: ", _Nest(printer.expr(hyp))), width)

@@ -71,9 +71,15 @@ def test_ambiguous_datatype_recognizer_names():
     left, right = (tag.recognizer(i)(v) for i in range(2))
     assert pretty_expr(smt.And(left, right)) == "v.is_[left.ready] ∧ v.is_[right.ready]"
     assert (
-        pretty_expr(smt.And(left, tag.accessor(0, 0)(v)))
-        == "v.is_[left.ready] ∧ v.is_ready"
+        pretty_expr(smt.And(left, tag.accessor(0, 0)(v))) == "v.is_[ready] ∧ v.is_ready"
     )
+
+
+def test_shortest_unambiguous_qualified_names():
+    x, y, z = smt.Ints("program.left.x library.right.x program.loop.n")
+    assert pretty_expr(x + y == z) == "left.x + right.x = n"
+    n = smt.Int("n")
+    assert pretty_expr(smt.ForAll([n], z > n)) == "∀n : ℤ, loop.n > n"
 
 
 def test_datatype_field_updates():
