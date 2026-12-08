@@ -3,7 +3,25 @@
 from dataclasses import dataclass
 
 import kdrag as kd
-from kdrag import smt
+from kdrag.smt import (
+    And,
+    BitVec,
+    BoolVal,
+    Const,
+    Consts,
+    ForAll,
+    FuncDeclRef,
+    If,
+    Implies,
+    Int,
+    Length,
+    Not,
+    Or,
+    SeqSort,
+    ULE,
+    ULT,
+    simplify,
+)
 from kdrag.contrib.cbmc.proof import (
     block_dispatch,
     discharge_call_safety,
@@ -22,8 +40,8 @@ from examples.cbmc.sum_two_spec import (
 
 @dataclass(frozen=True)
 class SumContract:
-    running: smt.FuncDeclRef
-    resume: smt.FuncDeclRef
+    running: FuncDeclRef
+    resume: FuncDeclRef
     enter: kd.Proof
     advance: kd.Proof
 
@@ -32,12 +50,12 @@ def prove_sum_bytes() -> SumContract:
     f = program.functions["sum_bytes"]
     result = f.result
     assert result is not None
-    ptr, length = smt.BitVec("ptr", 64), smt.BitVec("length", 32)
-    world = smt.Const("world", program.World)
-    s, t = smt.Consts("s t", program.State)
-    stack = smt.Const("stack", smt.SeqSort(program.Frame))
-    e = smt.Int("event")
-    value = smt.BitVec("value", 32)
+    ptr, length = BitVec("ptr", 64), BitVec("length", 32)
+    world = Const("world", program.World)
+    s, t = Consts("s t", program.State)
+    stack = Const("stack", SeqSort(program.Frame))
+    e = Int("event")
+    value = BitVec("value", 32)
     active, callers, memory = (
         program.State.active,
         program.State.callers,
@@ -45,14 +63,14 @@ def prove_sum_bytes() -> SumContract:
     )
 
     pre = valid_bytes
-    j = smt.BitVec("j", 32)
+    j = BitVec("j", 32)
     sum_zero = kd.prove(
-        smt.ForAll([world, ptr], byte_sum(world, ptr, 0) == 0), unfold=[byte_sum]
+        ForAll([world, ptr], byte_sum(world, ptr, 0) == 0), unfold=[byte_sum]
     )
     sum_next = kd.prove(
-        smt.ForAll(
+        ForAll(
             [world, ptr, j],
-            smt.Implies(
+            Implies(
                 j != -1,
                 byte_sum(world, ptr, j + 1)
                 == byte_sum(world, ptr, j) + byte_at(world, ptr, j),
@@ -80,33 +98,31 @@ def prove_sum_bytes() -> SumContract:
     frame = active(s)
     pc = f.pc(frame)
     i = i_slot(frame)
-    body_condition = smt.Or(*(pc == b for b in loop_body))
-    loop_condition = smt.Or(pc == head.pc, pc == back, body_condition, pc == leave)
+    body_condition = Or(*(pc == b for b in loop_body))
+    loop_condition = Or(pc == head.pc, pc == back, body_condition, pc == leave)
     running = kd.define(
         f"{program.State}.sum_bytes.running",
         [ptr, length, s],
-        smt.And(
+        And(
             pre(memory(s), ptr, length),
             f.recognizer(frame),
             ptr_slot(frame) == ptr,
             n_slot(frame) == length,
-            smt.Or(*(pc == b for b in allowed)),
-            smt.Implies(
+            Or(*(pc == b for b in allowed)),
+            Implies(
                 loop_condition,
-                smt.And(
-                    smt.ULE(i, length), sum_slot(frame) == byte_sum(memory(s), ptr, i)
-                ),
+                And(ULE(i, length), sum_slot(frame) == byte_sum(memory(s), ptr, i)),
             ),
-            smt.Implies(body_condition, smt.ULT(i, length)),
-            smt.Implies(pc == leave, i == length),
-            smt.Implies(pc == ret, result(frame) == byte_sum(memory(s), ptr, length)),
+            Implies(body_condition, ULT(i, length)),
+            Implies(pc == leave, i == length),
+            Implies(pc == ret, result(frame) == byte_sum(memory(s), ptr, length)),
         ),
     )
     start = program.State.mk(active(program.entry(f.name, ptr, length)), stack, world)
     enter = kd.prove(
-        smt.ForAll(
+        ForAll(
             [ptr, length, stack, world],
-            smt.Implies(pre(world, ptr, length), running(ptr, length, start)),
+            Implies(pre(world, ptr, length), running(ptr, length, start)),
         ),
         unfold=[running],
     )
@@ -119,28 +135,28 @@ def prove_sum_bytes() -> SumContract:
     resume = kd.define(
         f"{program.State}.sum_bytes.resume",
         [stack, world, value, t],
-        smt.If(
-            smt.Length(stack) == 0,
-            smt.And(program.returned(f.name, t), result(active(t)) == value),
-            smt.simplify(exit_body),
+        If(
+            Length(stack) == 0,
+            And(program.returned(f.name, t), result(active(t)) == value),
+            simplify(exit_body),
         ),
     )
 
     def preservation(s, e, t):
-        return smt.And(
+        return And(
             e == 0,
             memory(t) == memory(s),
-            smt.Or(
-                smt.And(callers(t) == callers(s), running(ptr, length, t)),
+            Or(
+                And(callers(t) == callers(s), running(ptr, length, t)),
                 resume(callers(s), memory(s), byte_sum(memory(s), ptr, length), t),
             ),
         )
 
     advance = kd.Lemma(
-        smt.ForAll(
+        ForAll(
             [ptr, length, s, e, t],
-            smt.Implies(
-                smt.And(running(ptr, length, s), program.step(s, e, t)),
+            Implies(
+                And(running(ptr, length, s), program.step(s, e, t)),
                 preservation(s, e, t),
             ),
         )
@@ -151,7 +167,7 @@ def prove_sum_bytes() -> SumContract:
     pc = f.pc(frame)
     by = []
     for b in f.blocks.values():
-        guard = smt.And(f.recognizer(frame), pc == b.pc)
+        guard = And(f.recognizer(frame), pc == b.pc)
         reasons = [
             running.defn(ptr, length, s),
             block_dispatch(program, f, b)(s, e, t),
@@ -173,9 +189,7 @@ def prove_sum_bytes() -> SumContract:
             reasons.append(sum_next(memory(s), ptr, i_slot(frame)))
         by.append(
             kd.prove(
-                smt.Implies(
-                    smt.And(inv, guard, program.step(s, e, t)), preservation(s, e, t)
-                ),
+                Implies(And(inv, guard, program.step(s, e, t)), preservation(s, e, t)),
                 by=reasons,
                 timeout=5000,
             )
@@ -194,8 +208,8 @@ def prove_sum_two(contract: SumContract) -> kd.Proof:
         program.State.world,
     )
     p_slot, n_slot, q_slot, m_slot, first, tmp1, _, tmp2 = f.locals.values()
-    s, t = smt.Consts("before after", program.State)
-    e = smt.Int("event")
+    s, t = Consts("before after", program.State)
+    e = Int("event")
     theorem = kd.Lemma(sum_two_spec)
     ptr1, n1, ptr2, n2, initial_world = theorem.fixes()
     pre = theorem.intro()
@@ -212,7 +226,7 @@ def prove_sum_two(contract: SumContract) -> kd.Proof:
     _, _, call1, after1, call2, after2, jump, end = pcs
 
     def arguments(frame):
-        return smt.And(
+        return And(
             p_slot(frame) == ptr1,
             n_slot(frame) == n1,
             q_slot(frame) == ptr2,
@@ -222,17 +236,15 @@ def prove_sum_two(contract: SumContract) -> kd.Proof:
     def in_caller(state):
         frame = active(state)
         pc = f.pc(frame)
-        return smt.And(
+        return And(
             f.recognizer(frame),
-            smt.Length(callers(state)) == 0,
-            smt.Or(*(pc == loc for loc in (*pcs, 0))),
+            Length(callers(state)) == 0,
+            Or(*(pc == loc for loc in (*pcs, 0))),
             arguments(frame),
-            smt.Implies(pc == after1, tmp1(frame) == sum1),
-            smt.Implies(smt.Or(pc == call2, pc == after2), first(frame) == sum1),
-            smt.Implies(pc == after2, tmp2(frame) == sum2),
-            smt.Implies(
-                smt.Or(pc == jump, pc == end, pc == 0), result(frame) == sum1 + sum2
-            ),
+            Implies(pc == after1, tmp1(frame) == sum1),
+            Implies(Or(pc == call2, pc == after2), first(frame) == sum1),
+            Implies(pc == after2, tmp2(frame) == sum2),
+            Implies(Or(pc == jump, pc == end, pc == 0), result(frame) == sum1 + sum2),
         )
 
     calls = [(call1, args1), (call2, args2)]
@@ -241,20 +253,20 @@ def prove_sum_two(contract: SumContract) -> kd.Proof:
         saved, suspended = suspended_caller(
             program, f, program.blocks_by_pc[site], state
         )
-        return smt.And(
+        return And(
             contract.running(*args, state),
-            smt.Length(callers(state)) == 1,
+            Length(callers(state)) == 1,
             suspended,
             arguments(saved),
-            smt.BoolVal(True) if site == call1 else first(saved) == sum1,
+            BoolVal(True) if site == call1 else first(saved) == sum1,
         )
 
     def invariant(state):
-        return smt.Implies(
+        return Implies(
             pre,
-            smt.And(
+            And(
                 world(state) == initial_world,
-                smt.Or(
+                Or(
                     in_caller(state),
                     *(in_call(site, args, state) for site, args in calls),
                 ),
@@ -262,12 +274,12 @@ def prove_sum_two(contract: SumContract) -> kd.Proof:
         )
 
     def post(e, t):
-        return smt.And(smt.Implies(pre, e == 0), invariant(t))
+        return And(Implies(pre, e == 0), invariant(t))
 
     preserve = kd.Lemma(
-        smt.ForAll(
+        ForAll(
             [s, e, t],
-            smt.Implies(smt.And(invariant(s), program.step(s, e, t)), post(e, t)),
+            Implies(And(invariant(s), program.step(s, e, t)), post(e, t)),
         )
     )
     s0, e0, t0 = preserve.fixes()
@@ -282,8 +294,8 @@ def prove_sum_two(contract: SumContract) -> kd.Proof:
                 reasons.append(contract.enter(*args, callers(t0), world(t0)))
         by.append(
             kd.prove(
-                smt.Implies(
-                    smt.And(
+                Implies(
+                    And(
                         invariant(s0),
                         in_caller(s0),
                         f.pc(active(s0)) == b.pc,
@@ -298,8 +310,8 @@ def prove_sum_two(contract: SumContract) -> kd.Proof:
     for site, args in calls:
         by.append(
             kd.prove(
-                smt.Implies(
-                    smt.And(
+                Implies(
+                    And(
                         invariant(s0), in_call(site, args, s0), program.step(s0, e0, t0)
                     ),
                     post(e0, t0),
@@ -328,7 +340,7 @@ def prove_sum_two(contract: SumContract) -> kd.Proof:
 
 def no_terminal_step(program, f, s, e, t):
     return kd.prove(
-        smt.Implies(program.returned(f.name, s), smt.Not(program.step(s, e, t))),
+        Implies(program.returned(f.name, s), Not(program.step(s, e, t))),
         by=[
             program.step.defn(s, e, t),
             *(b.relation.defn(s, e, t) for b in program.blocks_by_pc.values()),

@@ -4,7 +4,20 @@ from pathlib import Path
 
 import cbmcpy
 import kdrag as kd
-from kdrag import smt
+from kdrag.smt import (
+    And,
+    BitVecs,
+    BoolRef,
+    Concat,
+    Const,
+    ForAll,
+    If,
+    Implies,
+    Lambda,
+    Or,
+    ULE,
+    ULT,
+)
 from kdrag.contrib.cbmc import reflect
 from kdrag.contrib.cbmc.memory import valid_byte_range
 
@@ -13,19 +26,19 @@ goto = cbmcpy.initialize_goto_model([str(source)], {"function": "memcpy_int"})
 cbmcpy.goto_check_c({"pointer-check": True, "bounds-check": True}, goto)
 program = reflect(goto, entries=("memcpy_int", "memcpy_seq"))
 
-dst, src, scratch, size, address, i = smt.BitVecs("dst src scratch size address i", 64)
-memory = smt.Const("memory", program.World)
+dst, src, scratch, size, address, i = BitVecs("dst src scratch size address i", 64)
+memory = Const("memory", program.World)
 image = program.World.bytes
 
 valid_copy = kd.kernel.define_simple(
     f"{program.State}.valid_copy",
     [memory, dst, src, size],
-    smt.Or(
+    Or(
         size == 0,
-        smt.And(
+        And(
             valid_byte_range(program, memory, dst, size),
             valid_byte_range(program, memory, src, size),
-            smt.Or(smt.ULE(dst + size, src), smt.ULE(src + size, dst)),
+            Or(ULE(dst + size, src), ULE(src + size, dst)),
         ),
     ),
 )
@@ -35,10 +48,10 @@ copied_world = kd.kernel.define_simple(
     [memory, dst, src, size],
     memory.update_field(
         image,
-        smt.Lambda(
+        Lambda(
             [address],
-            smt.If(
-                smt.ULT(address - dst, size),
+            If(
+                ULT(address - dst, size),
                 image(memory)[src + (address - dst)],
                 image(memory)[address],
             ),
@@ -49,10 +62,10 @@ copied_world = kd.kernel.define_simple(
 
 def int_at(world, address):
     """The four-byte integer image in the reflected little-endian world."""
-    return smt.Concat(*(image(world)[address + j] for j in (3, 2, 1, 0)))
+    return Concat(*(image(world)[address + j] for j in (3, 2, 1, 0)))
 
 
-memcpy_spec: smt.BoolRef = smt.ForAll(
+memcpy_spec: BoolRef = ForAll(
     [dst, src, size, memory],
     program.safe_call(
         "memcpy",
@@ -66,7 +79,7 @@ memcpy_spec: smt.BoolRef = smt.ForAll(
     ),
 )
 
-memcpy_int_spec: smt.BoolRef = smt.ForAll(
+memcpy_int_spec: BoolRef = ForAll(
     [dst, src, memory],
     program.safe_call(
         "memcpy_int",
@@ -81,7 +94,7 @@ memcpy_int_spec: smt.BoolRef = smt.ForAll(
 )
 
 staged = copied_world(memory, scratch, src, size)
-memcpy_seq_spec: smt.BoolRef = smt.ForAll(
+memcpy_seq_spec: BoolRef = ForAll(
     [dst, scratch, src, size, memory],
     program.safe_call(
         "memcpy_seq",
@@ -92,14 +105,12 @@ memcpy_seq_spec: smt.BoolRef = smt.ForAll(
         world=memory,
         requires=valid_copy(memory, scratch, src, size)
         & valid_copy(memory, dst, scratch, size),
-        on_return=lambda result, after: smt.And(
+        on_return=lambda result, after: And(
             result == dst,
             after == copied_world(staged, dst, scratch, size),
-            smt.ForAll(
+            ForAll(
                 [i],
-                smt.Implies(
-                    smt.ULT(i, size), image(after)[dst + i] == image(memory)[src + i]
-                ),
+                Implies(ULT(i, size), image(after)[dst + i] == image(memory)[src + i]),
             ),
         ),
     ),

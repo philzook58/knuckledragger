@@ -83,10 +83,10 @@ postcondition to every normal return. Its callback receives the C result
 (`None` for void) and the final world. Quantify symbolic inputs explicitly.
 
 ```python
-from kdrag import smt
+from kdrag.smt import BitVec, ForAll
 
-n = smt.BitVec("n", 32)
-count_up_spec = smt.ForAll(
+n = BitVec("n", 32)
+count_up_spec = ForAll(
     [n],
     program.safe_call("count_up", n, on_return=lambda result, world: result == n),
 )
