@@ -213,17 +213,14 @@ class Lowering:
 
     def allocate(self, st, size, *, dynamic, zero=False):
         ctx = self.ctx
-        ordinal = st.memory["next_object"]
-        obj = smt.Int2BV(ordinal, ctx.object_bits)
+        obj = st.memory["next_object"]
+        # IDs 0 and 1 are NULL and invalid; wrapping around to them means the
+        # IDs ran out.
         st.capacity_guards.append(
-            smt.And(
-                ordinal >= 2,
-                ordinal < 1 << ctx.object_bits,
-                smt.Not(st.memory["live"][obj]),
-            )
+            smt.And(smt.UGE(obj, 2), smt.Not(st.memory["live"][obj]))
         )
         address = smt.Concat(obj, smt.BitVecVal(0, ctx.offset_bits))
-        st.memory["next_object"] = ordinal + 1
+        st.memory["next_object"] = obj + 1
         st.memory["object_size"] = smt.Store(st.memory["object_size"], obj, size)
         st.memory["live"] = smt.Store(st.memory["live"], obj, True)
         st.memory["dynamic"] = smt.Store(st.memory["dynamic"], obj, dynamic)

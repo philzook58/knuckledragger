@@ -370,7 +370,7 @@ def test_enforced_c_contract(name, pointers, failures):
         live=smt.Store(smt.Store(W.live(w), 2, True), 3, True),
         object_size=smt.Store(smt.Store(W.object_size(w), 2, 4), 3, 4),
         heap=smt.Store(W.heap(w), 2 << 56, 41),
-        next_object=smt.IntVal(4),
+        next_object=smt.BitVecVal(4, 8),
     )
     trace = concrete_trace(p, name, *[2 << 56, 3 << 56][:pointers], world=w)
     assert [p.properties[e].comment for e, _ in trace[1:] if e] == failures

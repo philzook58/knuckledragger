@@ -40,16 +40,18 @@ def discharge_call_safety(
     goal.auto(by=[reachable(before), preserves(before, event, after)])
 
 
-def step_at(program: Program, function: Function, block: Block | None) -> kd.Proof:
+def step_at(
+    program: Program, function: Function, block: Block | None, pc: int = RETURNED_PC
+) -> kd.Proof:
     """At ``block``'s frame and PC, ``program.step`` is ``block.step``.
 
-    With ``None``, at ``RETURNED_PC`` there is no step. Instantiate with
-    before, event, and after. Block effects stay folded.
+    With ``None``, there is no step at ``pc`` (by default ``RETURNED_PC``).
+    Instantiate with before, event, and after. Block effects stay folded.
     """
     s, t = smt.Consts("before after", program.State)
     e = smt.Int("event")
     frame = program.State.frame(s)
-    pc = RETURNED_PC if block is None else block.pc
+    pc = pc if block is None else block.pc
     relation = smt.BoolVal(False) if block is None else block.step(s, e, t)
     goal = kd.Lemma(
         smt.ForAll(

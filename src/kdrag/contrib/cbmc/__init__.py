@@ -528,7 +528,7 @@ class _Reflector:
             ("object_size", smt.ArraySort(self.obj, self.ptr)),
             ("live", smt.ArraySort(self.obj, smt.BoolSort())),
             ("dynamic", smt.ArraySort(self.obj, smt.BoolSort())),
-            ("next_object", smt.IntSort()),
+            ("next_object", self.obj),
         ]
         global_names = [n for n in self.global_types if n not in self.static]
         fields.extend(
@@ -546,7 +546,7 @@ class _Reflector:
             n: self.World.accessor(0, i + 5) for i, n in enumerate(global_names)
         }
         values = {n: _zero(acc.range()) for n, acc in self.memory_fields.items()}
-        values["next_object"] = smt.IntVal(len(self.static) + 2)
+        values["next_object"] = smt.BitVecVal(len(self.static) + 2, self.object_bits)
         for n, p in self.static.items():
             obj = low.pointer_object(p)
             values["live"] = smt.Store(values["live"], obj, True)

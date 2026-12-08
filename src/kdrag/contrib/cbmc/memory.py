@@ -22,7 +22,7 @@ def valid_byte_range(program: Program, world, pointer, count) -> smt.BoolRef:
         # examples/cbmc/memcpy_proof.py took 3.3s instead of 1.0s.
         smt.ULE(count, limit - offset),
         program.in_bounds(world, pointer, count),
-        smt.BV2Int(obj) < program.World.next_object(world),
+        smt.ULT(obj, program.World.next_object(world)),
         *(
             program.pointer_object(program.globals[name](world)) != obj
             for name in ("__CPROVER_dead_object", "__CPROVER_deallocated")

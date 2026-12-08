@@ -311,7 +311,7 @@ def prove_memcpy(
     assert isinstance(empty, DatatypeRef)
     live_world = datatype_replace(
         empty,
-        next_object=IntVal(3),
+        next_object=BitVecVal(3, 8),
         live=Store(program.World.live(empty), 2, True),
         object_size=Store(program.World.object_size(empty), 2, 6),
     )
