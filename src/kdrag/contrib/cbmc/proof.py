@@ -2,13 +2,14 @@
 
 from collections.abc import Callable
 from functools import cache
+from itertools import count
 from typing import cast
 
 import kdrag as kd
 from kdrag import smt
 from kdrag.tactics import ProofState
 
-from . import RETURNED_PC, Block, Function, Program
+from . import RETURNED_PC, STOPPED_PC, Block, Function, Program
 
 
 def saved_caller(
@@ -109,12 +110,16 @@ def block_cases(
     """Prove ``claim`` separately at each block of ``function``.
 
     Each case assumes the active frame is at that block and uses ``step_at``
-    together with ``by(block)``. One more case covers ``RETURNED_PC``. Pass
+    together with ``by(block)``. Two more cover ``RETURNED_PC`` and
+    ``STOPPED_PC``, which have no step. Pass
     the results to ``auto``, together with the facts that restrict which
     PCs are possible.
     """
     frame = program.State.frame(before)
-    cases = [step_at(program, function, None)(before, event, after)]
+    cases = [
+        step_at(program, function, None, pc)(before, event, after)
+        for pc in (RETURNED_PC, STOPPED_PC)
+    ]
     for block in function.blocks.values():
         guard = smt.And(function.recognizer(frame), function.pc(frame) == block.pc)
         try:
@@ -197,6 +202,9 @@ def return_summary(
     )
 
 
+_invariants = count()
+
+
 def reachable_invariant(
     program: Program,
     start: smt.ExprRef,
@@ -211,6 +219,26 @@ def reachable_invariant(
     postcondition, such as a constraint on the event.
     """
     from kdrag.theories.int import induct_nat
+
+    # Induct on an opaque copy of the invariant, so that the cost of the
+    # induction does not grow with the invariant.
+    state, after = smt.Consts("state after", program.State)
+    e = smt.Int("event")
+    full = invariant
+    opaque = kd.define(
+        f"{program.State}.invariant{next(_invariants)}", [state], full(state)
+    )
+    initial = kd.prove(opaque(start), by=[initial, opaque.defn(start)])
+    preserves = kd.prove(
+        smt.ForAll(
+            [state, e, after],
+            smt.Implies(
+                smt.And(opaque(state), program.step(state, e, after)), opaque(after)
+            ),
+        ),
+        by=[preserves, opaque.defn],
+    )
+    invariant = opaque
 
     trace = smt.Const("trace", smt.SeqSort(program.State))
     assert isinstance(trace, smt.SeqRef)
@@ -236,7 +264,6 @@ def reachable_invariant(
     induction = induct_nat(length - 1, at)
     advance = kd.Lemma(induction.thm.arg(0).arg(1))
     i = advance.fix()
-    e = smt.Int("event")
     exists_edge = smt.Exists([e], program.step(trace[i], e, trace[i + 1]))
     adjacent = kd.prove(
         smt.Implies(smt.And(program.trace(trace), i >= 0, i + 1 < length), exists_edge),
@@ -253,14 +280,13 @@ def reachable_invariant(
     last_pf = last.qed()
 
     # reach(start, state) gives a trace ending at state.
-    state = smt.Const("state", program.State)
     conclusion = kd.Lemma(
-        smt.ForAll([state], smt.Implies(program.reach(start, state), invariant(state)))
+        smt.ForAll([state], smt.Implies(program.reach(start, state), full(state)))
     )
-    conclusion.fix()
+    final = conclusion.fix()
     conclusion.intro()
     conclusion.unfold(program.reach, at=0)
     witness, _ = conclusion.obtain(0)
     assert isinstance(witness, smt.SeqRef)
-    conclusion.auto(by=[last_pf(witness)])
+    conclusion.auto(by=[last_pf(witness), opaque.defn(final)])
     return conclusion.qed()

@@ -6,6 +6,31 @@ from kdrag import smt
 from . import Program
 
 
+def pointer_plus(program: Program, pointer, i: int) -> smt.BitVecRef:
+    """``pointer + i`` within its object, as reflected loads and stores address bytes."""
+    offset_bits = program.pointer_bits - program.object_bits
+    return smt.Concat(
+        program.pointer_object(pointer),
+        program.pointer_offset(pointer) + smt.BitVecVal(i, offset_bits),
+    )
+
+
+def load_bytes(program: Program, world, pointer, n: int) -> smt.BitVecRef:
+    """The ``n`` little-endian bytes at ``pointer``, as a reflected load reads them."""
+    heap = program.World.heap(world)
+    return smt.Concat(
+        *(heap[pointer_plus(program, pointer, i)] for i in reversed(range(n)))
+    )
+
+
+def allocated(program: Program, world, pointer) -> smt.BoolRef:
+    """The pointer names an object that has already been allocated.
+
+    A pointer argument cannot name a future object in CBMC; state that here.
+    """
+    return smt.ULT(program.pointer_object(pointer), program.World.next_object(world))
+
+
 def valid_byte_range(program: Program, world, pointer, count) -> smt.BoolRef:
     """A range that passes ``goto_check_c``'s pointer checks (cf. ACSL ``\\valid``).
 

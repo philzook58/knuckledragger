@@ -14,6 +14,7 @@ if not hasattr(cp, "code_contractst"):
     [
         pytest.param("sum_two_spec", id="sum_two"),
         pytest.param("memcpy_spec", id="memcpy"),
+        pytest.param("bump_spec", id="bump"),
     ],
 )
 def test_cbmc_example(example):
