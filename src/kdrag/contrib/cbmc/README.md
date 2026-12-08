@@ -92,7 +92,7 @@ count_up_spec = ForAll(
 )
 ```
 
-The [byte-sum proof example](../../../../examples/cbmc/sum_two.py) uses
+The [byte-sum proof example](../../../../examples/cbmc/sum_two_proof.py) uses
 these lemmas with a symbolic buffer, length, and call stack. It checks
 that each callee step is safe, preserves the world, and either stays in
 the callee or resumes the caller with the sum modulo `2**32`.

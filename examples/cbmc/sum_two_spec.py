@@ -7,8 +7,8 @@ import kdrag as kd
 from kdrag.contrib.cbmc import reflect
 from kdrag.smt import BitVecs, BoolRef, Const, ForAll
 
-from examples.cbmc.sum_spec import sum_definitions
-from examples.cbmc.sum_two import prove_sum_two
+from examples.cbmc.sum_two_model import sum_definitions
+from examples.cbmc.sum_two_proof import prove_sum_two
 
 source = Path(__file__).with_name("sum_bytes.c")
 goto = cbmcpy.initialize_goto_model([str(source)], {"function": "example"})
