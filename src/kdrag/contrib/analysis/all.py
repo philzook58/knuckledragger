@@ -41,7 +41,6 @@ from .powerseries import *
 from .rational import *
 from .rseq import *
 from .series import *
-from .sin import *
 from .sine import *
 from .subsequence import *
 from .taylor import *
