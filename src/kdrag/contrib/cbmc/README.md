@@ -80,11 +80,14 @@ fact to every reachable state by induction over finite traces.
 The [byte-sum contract](../../../../tests/test_cbmc_sum_contract.py) uses
 these lemmas with a symbolic buffer, length, and call stack. It checks
 that each callee step is safe, preserves the world, and either stays in
-the callee or resumes the caller with the sum modulo `2**32`. The wrapper
-uses this same contract twice, for `{2, 5, 7}` and `{11, 13}`. Its proof
-checks the wrapper's blocks, the two call preconditions, and the two
-return continuations. It establishes `no_bad`, `within_capacity`, and
-result 38 on any normal top-level return.
+the callee or resumes the caller with the sum modulo `2**32`.
+`sum_two(p, n, q, m)` uses this contract twice. Its theorem quantifies
+over both buffers and lengths, the initial world, and two ghost prefix
+tables. Given both buffer preconditions, it establishes `no_bad` and
+`within_capacity`. Any normal top-level return preserves the initial
+world and returns the combined sum modulo `2**32`. The concrete
+`example()` in the C fixture exercises the same wrapper with two
+initialized arrays.
 
 ## Coverage and correspondence
 

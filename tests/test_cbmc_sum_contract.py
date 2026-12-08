@@ -196,76 +196,78 @@ def test_sum_bytes_contract():
     source = Path(__file__).parent / "fixtures/cbmc_sum.c"
     m = cp.initialize_goto_model([str(source)], {"function": "example"})
     cp.goto_check_c({"pointer-check": True, "bounds-check": True}, m)
-    p = reflect(m, entries=("example",))
-    prove_example(p, prove_sum_bytes(p))
+    p = reflect(m, entries=("sum_two",))
+    prove_sum_two(p, prove_sum_bytes(p))
 
 
-def prove_example(p: Program, contract: SumContract):
-    f = p.functions["example"]
+def prove_sum_two(p: Program, contract: SumContract) -> kd.Proof:
+    f = p.functions["sum_two"]
     result = f.result
     assert result is not None
     active, callers, world = p.State.active, p.State.callers, p.State.world
-    data, more, first, tmp1, _, tmp2, total = f.locals.values()
+    p_slot, n_slot, q_slot, m_slot, first, tmp1, _, tmp2 = f.locals.values()
     s, t = smt.Consts("before after", p.State)
     e = smt.Int("event")
-    current_world = smt.Const("wrapper_world", p.World)
+    ptr1, ptr2 = smt.BitVecs("p q", 64)
+    n1, n2 = smt.BitVecs("n m", 32)
+    initial_world = smt.Const("initial_world", p.World)
+    bv32 = smt.BitVecSort(32)
+    sums1, sums2 = (smt.Array(name, bv32, bv32) for name in ("sums1", "sums2"))
+
+    def returned(pre, start, expected):
+        return smt.ForAll(
+            [s],
+            smt.Implies(
+                smt.And(
+                    pre,
+                    p.reach(start, s),
+                    p.returned(f.name, s),
+                    smt.Length(callers(s)) == 0,
+                ),
+                smt.And(result(active(s)) == expected, world(s) == initial_world),
+            ),
+        )
+
+    def precondition(args1, args2):
+        return smt.And(
+            contract.pre(*args1, initial_world),
+            contract.pre(*args2, initial_world),
+        )
+
+    start = p.entry(f.name, ptr1, n1, ptr2, n2, world=initial_world)
+    pre = precondition((ptr1, n1, sums1), (ptr2, n2, sums2))
+    theorem = kd.Lemma(
+        smt.ForAll(
+            [ptr1, n1, ptr2, n2, initial_world, sums1, sums2],
+            smt.And(
+                smt.Implies(pre, p.no_bad(start)),
+                smt.Implies(pre, p.within_capacity(start)),
+                returned(pre, start, sums1[n1] + sums2[n2]),
+            ),
+        )
+    )
+    ptr1, n1, ptr2, n2, initial_world, sum_table1, sum_table2 = theorem.fixes()
+    assert isinstance(sum_table1, smt.ArrayRef) and isinstance(sum_table2, smt.ArrayRef)
+    args1, args2 = (ptr1, n1, sum_table1), (ptr2, n2, sum_table2)
+    sum1, sum2 = sum_table1[n1], sum_table2[n2]
+    pre = precondition(args1, args2)
+    start = p.entry(f.name, ptr1, n1, ptr2, n2, world=initial_world)
+
     pc = f.entry_pc
     pcs = []
     while pc:
         pcs.append(pc)
         successors = p.blocks_by_pc[pc].successor_pcs
         pc = successors[0] if successors else 0
-    setup, allocate, call1, after1, call2, after2, check, set_result, end = pcs
+    _, _, call1, after1, call2, after2, jump, end = pcs
 
-    # Expected contents of the two allocations and concrete ghost sums.
-    def buffer(obj, contents):
-        addr = smt.BitVecVal(obj << 56, 64)
-        length = smt.BitVecVal(len(contents), 32)
-        sums = smt.K(smt.BitVecSort(32), smt.BitVecVal(0, 32))
-        subtotal = 0
-        for i, byte in enumerate(contents, 1):
-            subtotal += byte
-            sums = smt.Store(sums, i, subtotal)
-
-        def allocated(w):
-            return smt.And(
-                p.World.live(w)[obj],
-                p.World.size(w)[obj] == len(contents),
-                *(
-                    p.World.bytes(w)[addr + i] == byte
-                    for i, byte in enumerate(contents)
-                ),
-            )
-
-        return (addr, length, sums), allocated
-
-    args1, allocated1 = buffer(2, (2, 5, 7))
-    args2, allocated2 = buffer(3, (11, 13))
-
-    def buffers(w):
+    def arguments(frame):
         return smt.And(
-            p.World.next_object(w) == 4,
-            *(
-                p.globals[name](w) == 0
-                for name in ("__CPROVER_deallocated", "__CPROVER_dead_object")
-            ),
-            allocated1(w),
-            allocated2(w),
+            p_slot(frame) == ptr1,
+            n_slot(frame) == n1,
+            q_slot(frame) == ptr2,
+            m_slot(frame) == n2,
         )
-
-    ready = [
-        kd.prove(
-            smt.ForAll(
-                [current_world],
-                smt.Implies(buffers(current_world), contract.pre(*args, current_world)),
-            ),
-            unfold=[contract.pre],
-        )
-        for args in (args1, args2)
-    ]
-
-    def has_addresses(frame):
-        return smt.And(data(frame) == args1[0], more(frame) == args2[0])
 
     def in_caller(state):
         frame = active(state)
@@ -274,18 +276,13 @@ def prove_example(p: Program, contract: SumContract):
             f.recognizer(frame),
             smt.Length(callers(state)) == 0,
             smt.Or(*(pc == loc for loc in (*pcs, 0))),
+            arguments(frame),
+            smt.Implies(pc == after1, tmp1(frame) == sum1),
+            smt.Implies(smt.Or(pc == call2, pc == after2), first(frame) == sum1),
+            smt.Implies(pc == after2, tmp2(frame) == sum2),
             smt.Implies(
-                smt.Or(pc == setup, pc == allocate), world(state) == p.empty_world
+                smt.Or(pc == jump, pc == end, pc == 0), result(frame) == sum1 + sum2
             ),
-            smt.Implies(
-                smt.Or(pc == call1, pc == after1, pc == call2, pc == after2),
-                smt.And(buffers(world(state)), has_addresses(frame)),
-            ),
-            smt.Implies(pc == after1, tmp1(frame) == 14),
-            smt.Implies(smt.Or(pc == call2, pc == after2), first(frame) == 14),
-            smt.Implies(pc == after2, tmp2(frame) == 24),
-            smt.Implies(smt.Or(pc == check, pc == set_result), total(frame) == 38),
-            smt.Implies(smt.Or(pc == end, pc == 0), result(frame) == 38),
         )
 
     calls = [(call1, args1), (call2, args2)]
@@ -298,18 +295,24 @@ def prove_example(p: Program, contract: SumContract):
             f.recognizer(saved),
             f.pc(saved)
             == -site - 1,  # Suspended call-site token in the reflected frame.
-            has_addresses(saved),
-            smt.BoolVal(True) if site == call1 else first(saved) == 14,
-            buffers(world(state)),
+            arguments(saved),
+            smt.BoolVal(True) if site == call1 else first(saved) == sum1,
         )
 
     def invariant(state):
-        return smt.Or(
-            in_caller(state), *(in_call(site, args, state) for site, args in calls)
+        return smt.Implies(
+            pre,
+            smt.And(
+                world(state) == initial_world,
+                smt.Or(
+                    in_caller(state),
+                    *(in_call(site, args, state) for site, args in calls),
+                ),
+            ),
         )
 
     def post(e, t):
-        return smt.And(e == 0, invariant(t))
+        return smt.And(smt.Implies(pre, e == 0), invariant(t))
 
     preserve = kd.Lemma(
         smt.ForAll(
@@ -320,16 +323,17 @@ def prove_example(p: Program, contract: SumContract):
     by = []
     for b in f.blocks.values():
         reasons = [block_dispatch(p, f, b)(s0, e0, t0), b.relation.defn(s0, e0, t0)]
-        for (site, args), prepared in zip(calls, ready, strict=True):
+        for site, args in calls:
             if b.pc == site:
-                reasons.extend(
-                    [prepared(world(t0)), contract.enter(*args, callers(t0), world(t0))]
-                )
+                reasons.append(contract.enter(*args, callers(t0), world(t0)))
         by.append(
             kd.prove(
                 smt.Implies(
                     smt.And(
-                        in_caller(s0), f.pc(active(s0)) == b.pc, p.step(s0, e0, t0)
+                        invariant(s0),
+                        in_caller(s0),
+                        f.pc(active(s0)) == b.pc,
+                        p.step(s0, e0, t0),
                     ),
                     post(e0, t0),
                 ),
@@ -342,7 +346,8 @@ def prove_example(p: Program, contract: SumContract):
         by.append(
             kd.prove(
                 smt.Implies(
-                    smt.And(in_call(site, args, s0), p.step(s0, e0, t0)), post(e0, t0)
+                    smt.And(invariant(s0), in_call(site, args, s0), p.step(s0, e0, t0)),
+                    post(e0, t0),
                 ),
                 by=[
                     contract.advance(*args, s0, e0, t0),
@@ -353,37 +358,27 @@ def prove_example(p: Program, contract: SumContract):
     by.append(no_terminal_step(p, f, s0, e0, t0))
     preserve.auto(by=by)
     step = preserve.qed()
-    start = p.entry(f.name)
     reachable = reachable_invariant(
         p, start, invariant, kd.prove(invariant(start)), step
     )
 
+    safety = []
     for prop in (p.no_bad, p.within_capacity):
-        goal = kd.Lemma(prop(start))
+        goal = kd.Lemma(smt.Implies(pre, prop(start)))
+        goal.intro()
         goal.unfold(prop)
         goal.intro()
         witnesses, _ = goal.obtain(-1)
         before, *event, after = cast(list[smt.ExprRef], witnesses)
         label = event[0] if event else smt.IntVal(-1)
         goal.auto(by=[reachable(before), step(before, label, after)])
-        goal.qed()
+        safety.append(goal.qed())
 
-    returned = kd.Lemma(
-        smt.ForAll(
-            [s],
-            smt.Implies(
-                smt.And(
-                    p.reach(start, s),
-                    p.returned(f.name, s),
-                    smt.Length(callers(s)) == 0,
-                ),
-                result(active(s)) == 38,
-            ),
-        )
-    )
-    final = returned.fix()
-    returned.auto(by=[reachable(final)])
-    returned.qed()
+    normal = kd.Lemma(returned(pre, start, sum1 + sum2))
+    final = normal.fix()
+    normal.auto(by=[reachable(final)])
+    theorem.auto(by=[*safety, normal.qed()])
+    return theorem.qed()
 
 
 def no_terminal_step(p, f, s, e, t):
