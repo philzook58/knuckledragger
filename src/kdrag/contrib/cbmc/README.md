@@ -72,8 +72,16 @@ step still advances, so a later false assumption cannot erase a failure.
 `program.no_bad(initial)` excludes all such events from finite execution
 prefixes. Write the invariant and proof as ordinary Knuckledragger code. The
 [handwritten loop proof](../../../../tests/test_cbmc_reflect.py) unfolds the
-block equations, proves a per-step preservation lemma, and uses integer
-induction on the positions of an arbitrary valid trace.
+block equations and proves per-step preservation. `block_dispatch` in
+`kdrag.contrib.cbmc.proof` identifies the applicable block at a known frame
+and PC. `reachable_invariant` lifts a user-proved initial and preservation
+fact to every reachable state by induction over finite traces.
+
+The [byte-sum contract](../../../../tests/test_cbmc_sum_contract.py) uses
+these lemmas with a symbolic buffer and length. It proves assertion safety
+and the return value modulo `2**32`, under a live-buffer precondition and
+the prefix-sum recurrence. It also specializes the direct-entry contract
+to a buffer containing `2, 5, 7`.
 
 ## Coverage and correspondence
 

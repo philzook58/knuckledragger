@@ -222,7 +222,7 @@ def test_unsupported_call_has_location(tmp_path):
 
 
 def test_handwritten_loop_invariant():
-    from kdrag.theories.int import induct_nat
+    from kdrag.contrib.cbmc.proof import block_dispatch, reachable_invariant
 
     p = load(("count_up",))
     f = p.functions["count_up"]
@@ -272,52 +272,9 @@ def test_handwritten_loop_invariant():
     step_goal.auto(by=local, unfold=[p.step])
     step = step_goal.qed()
 
-    # The induction is on the position in one arbitrary valid trace.
-    trace = smt.Const("trace", smt.SeqSort(p.State))
-    assert isinstance(trace, smt.SeqRef)
-    last_goal = kd.Lemma(
-        smt.ForAll(
-            [trace],
-            smt.Implies(
-                smt.And(p.trace(trace), trace[0] == start),
-                invariant(trace[smt.Length(trace) - 1]),
-            ),
-        )
-    )
-    trace = last_goal.fix()
-    assert isinstance(trace, smt.SeqRef)
-    length = smt.Length(trace)
-    prefix = smt.And(p.trace(trace), trace[0] == start)
-
-    def at(j):
-        return smt.Implies(smt.And(prefix, j < length), invariant(trace[j]))
-
-    base = kd.prove(at(smt.IntVal(0)), by=init)
-    induction = induct_nat(length - 1, at)
-    advance_goal = kd.Lemma(induction.thm.arg(0).arg(1))
-    i = advance_goal.fix()
-    adjacent = kd.prove(
-        smt.Implies(
-            smt.And(p.trace(trace), i >= 0, i + 1 < length),
-            smt.Exists([e], p.step(trace[i], e, trace[i + 1])),
-        ),
-        unfold=[p.trace],
-    )
-    advance_goal.auto(by=[adjacent, step])
-    advance = advance_goal.qed()
-    nonempty = kd.prove(smt.Implies(p.trace(trace), length > 0), unfold=[p.trace])
-    # Induction ranges over nonnegative indices. Prove the conclusion under
-    # the valid-trace premise, which is what gives us a nonnegative last index.
-    last_goal.auto(by=[induction, base, advance, nonempty])
-    last = last_goal.qed()
-    bridge = kd.Lemma(smt.ForAll([s], smt.Implies(p.reach(start, s), invariant(s))))
-    bridge.fix()
-    bridge.intro()
-    bridge.unfold(p.reach, at=0)
-    witness, _ = bridge.obtain(0)
-    assert isinstance(witness, smt.SeqRef)
-    bridge.auto(by=[last(witness)])
-    reachable = bridge.qed()
+    reachable = reachable_invariant(p, start, invariant, init, step)
+    dispatch = block_dispatch(p, f, loop)
+    assert smt.is_quantifier(dispatch.thm)
 
     safety.unfold(p.no_bad)
     safety.intro()
