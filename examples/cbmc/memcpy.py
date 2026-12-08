@@ -10,6 +10,7 @@ from kdrag.smt import (
     Consts,
     DatatypeRef,
     Empty,
+    Ext,
     ForAll,
     If,
     Implies,
@@ -128,25 +129,64 @@ def prove_copy():
         ),
         unfold=[copied_world],
     )
-    copy_step = kd.prove(
+    offset = BitVec("offset", 64)
+    range_step = kd.prove(
+        ForAll(
+            [byte_count, offset],
+            Implies(
+                byte_count != -1,
+                ULT(offset, byte_count + 1)
+                == Or(offset == byte_count, ULT(offset, byte_count)),
+            ),
+        ),
+    )
+
+    def store_next(memory, dst, src, count):
+        previous_image = bytes_at(copied_world(memory, dst, src, count))
+        return Store(previous_image, dst + count, bytes_at(memory)[src + count])
+
+    copy_at = kd.Lemma(
+        ForAll(
+            [initial_world, dst, src, byte_count, offset],
+            Implies(
+                byte_count != -1,
+                bytes_at(following)[dst + offset]
+                == store_next(initial_world, dst, src, byte_count)[dst + offset],
+            ),
+        )
+    )
+    w, d, r, count, j = copy_at.fixes()
+    copy_at.auto(
+        by=[
+            copied_world.defn(w, d, r, count),
+            copied_world.defn(w, d, r, count + 1),
+            range_step(count, j),
+        ],
+    )
+    copy_step_goal = kd.Lemma(
         ForAll(
             [initial_world, dst, src, byte_count],
             Implies(
                 byte_count != -1,
                 following
                 == previous.update_field(
-                    bytes_at,
-                    Store(
-                        bytes_at(previous),
-                        dst + byte_count,
-                        bytes_at(initial_world)[src + byte_count],
-                    ),
+                    bytes_at, store_next(initial_world, dst, src, byte_count)
                 ),
             ),
-        ),
-        unfold=[copied_world],
-        timeout=8000,
+        )
     )
+    w, d, r, count = copy_step_goal.fixes()
+    witness = Ext(
+        bytes_at(copied_world(w, d, r, count + 1)), store_next(w, d, r, count)
+    )
+    copy_step_goal.auto(
+        by=[
+            copied_world.defn(w, d, r, count),
+            copied_world.defn(w, d, r, count + 1),
+            copy_at.qed()(w, d, r, count, witness - d),
+        ],
+    )
+    copy_step = copy_step_goal.qed()
     read_original = kd.prove(
         ForAll(
             [initial_world, dst, src, size, byte_count],
@@ -539,7 +579,7 @@ def prove_calls(contract, name, statement):
                 ],
             )
         )
-    theorem.auto(by=by)
+    theorem.auto(by=by, timeout=5000)
     return theorem.qed()
 
 
