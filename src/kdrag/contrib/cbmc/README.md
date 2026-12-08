@@ -78,10 +78,13 @@ and PC. `reachable_invariant` lifts a user-proved initial and preservation
 fact to every reachable state by induction over finite traces.
 
 The [byte-sum contract](../../../../tests/test_cbmc_sum_contract.py) uses
-these lemmas with a symbolic buffer and length. It proves assertion safety
-and the return value modulo `2**32`, under a live-buffer precondition and
-the prefix-sum recurrence. It also specializes the direct-entry contract
-to a buffer containing `2, 5, 7`.
+these lemmas with a symbolic buffer, length, and call stack. It checks
+that each callee step is safe, preserves the world, and either stays in
+the callee or resumes the caller with the sum modulo `2**32`. The wrapper
+uses this same contract twice, for `{2, 5, 7}` and `{11, 13}`. Its proof
+checks the wrapper's blocks, the two call preconditions, and the two
+return continuations. It establishes `no_bad`, `within_capacity`, and
+result 38 on any normal top-level return.
 
 ## Coverage and correspondence
 

@@ -11,7 +11,10 @@ static unsigned sum_bytes(const unsigned char *p, unsigned n)
 unsigned example(void)
 {
     unsigned char data[] = {2, 5, 7};
-    unsigned total = sum_bytes(data, 3);
-    assert(total == 14);
+    unsigned char more[] = {11, 13};
+    unsigned first = sum_bytes(data, 3);
+    unsigned second = sum_bytes(more, 2);
+    unsigned total = first + second;
+    assert(total == 38);
     return total;
 }
