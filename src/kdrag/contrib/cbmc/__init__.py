@@ -237,11 +237,26 @@ def _r_ok(live, object_size, pointer, size, object_bits):
     )
 
 
-def _first_failure(failed, then):
-    """``failed`` if an assertion already failed (nonzero), else ``then``."""
-    if smt.is_int_value(failed) and failed.as_long() == 0:
-        return then
-    return smt.If(failed != 0, failed, then)
+def _and(*xs):
+    """And, without ``True`` conjuncts or a wrapper around a single one."""
+    xs = [x for x in xs if not (x is True or smt.is_true(x))]
+    return xs[0] if len(xs) == 1 else smt.And(*xs)
+
+
+def _or(*xs):
+    return xs[0] if len(xs) == 1 else smt.Or(*xs)
+
+
+def _first_failure(checks, otherwise):
+    """The event of the first failing check, or ``otherwise`` if all hold.
+
+    ``checks`` lists ``(guard, event)`` in execution order. The result is a
+    linear ``If`` chain, so its size grows with the number of checks.
+    """
+    event = otherwise
+    for guard, label in reversed(checks):
+        event = smt.If(guard, event, label)
+    return event
 
 
 def _zero(sort):
@@ -670,7 +685,7 @@ class _Reflector:
 
     def block(self, info, pc, bb, s, e, t, st, edges):
         guards = [g for g, _ in st.capacity_guards]
-        body = smt.And(*guards, smt.Or(*edges))
+        body = _and(*guards, _or(*edges))
         if guards:
             # Out of object IDs at the j-th allocation: stop at a terminal PC
             # with event -1, unless an assertion before it already failed.
@@ -681,10 +696,10 @@ class _Reflector:
                     smt.And(
                         *guards[:j],
                         smt.Not(g),
-                        e == _first_failure(failed, smt.IntVal(-1)),
+                        e == _first_failure(checks, smt.IntVal(-1)),
                         t == stopped,
                     )
-                    for j, (g, failed) in enumerate(st.capacity_guards)
+                    for j, (g, checks) in enumerate(st.capacity_guards)
                 ),
             )
         body = smt.Exists(st.nondets, body) if st.nondets else body
@@ -764,7 +779,7 @@ class _Reflector:
                 property = self.instruction(info.fn.name, ins)
                 self.properties[event_id] = info.fn.properties[event_id] = property
                 guard = low.convert(st, ins.condition())
-                st.event = _first_failure(st.event, smt.If(guard, 0, event_id))
+                st.checks.append((smt.simplify(guard), event_id))
             case cp.ASSUME:
                 guard = low.convert(st, ins.condition())
                 return [
@@ -814,7 +829,7 @@ class _Reflector:
         stack = smt.Concat(st.call_stack, smt.Unit(saved))
         return [
             smt.And(
-                event == st.event,
+                event == st.event(),
                 after == st.state_term(callee._entry_frame(args), call_stack=stack),
             )
         ]
@@ -834,7 +849,7 @@ class _Reflector:
             resume.globals = st.globals.copy()
             resume.call_stack = smt.SubSeq(st.call_stack, 0, depth - 1)
             resume.nondets = st.nondets
-            resume.event = st.event
+            resume.checks = st.checks
             if ins.call_lhs().is_not_nil():
                 if st.return_value is None:
                     raise UnsupportedGoto("void call with a result destination")
@@ -878,7 +893,11 @@ class _SymexState:
         self.globals = {n: acc(world) for n, acc in ctx.global_fields.items()}
         self.nondets = []
         self.capacity_guards = []  # (guard, event so far)
-        self.event = smt.IntVal(0)  # the first failed assertion so far, or 0
+        self.checks = []  # (guard, event) for each assertion so far
+
+    def event(self):
+        """0, or the event of the first assertion so far that fails."""
+        return _first_failure(self.checks, smt.IntVal(0))
 
     def nondet(self, sort, name):
         v = smt.FreshConst(sort, prefix=name)
@@ -950,6 +969,6 @@ class _SymexState:
         return _update_fields(self.before, fields)
 
     def edge(self, after, event, pc, guard=True):
-        return smt.And(
-            guard, event == self.event, after == self.state_term(self.frame_at(pc))
+        return _and(
+            guard, event == self.event(), after == self.state_term(self.frame_at(pc))
         )
