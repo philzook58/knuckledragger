@@ -130,13 +130,18 @@ def valid_byte_range(program: Program, world, pointer, count) -> smt.BoolRef:
     )
 
 
-def indexed_byte_access(program: Program) -> kd.Proof:
-    """A valid range justifies the one-byte access at any index below its count.
+_access: dict = {}
 
-    Instantiate with the world, pointer, count and index. The conclusion
-    states that object-preserving pointer addition equals word addition and
-    that the byte is ``in_bounds``, as used by reflected loads and stores.
+
+def indexed_byte_access(program: Program) -> kd.Proof:
+    """In a valid range, byte ``index`` of ``pointer`` is at ``pointer + index``.
+
+    Instantiate with the world, pointer, count and index. Reflected loads
+    address bytes within the object (``pointer_plus``); this equates that
+    with ordinary word addition, as in specs such as ``heap[p + i]``.
     """
+    if program.step in _access:
+        return _access[program.step]
     world = smt.Const("world", program.World)
     pointer, count, index = smt.BitVecs("pointer count index", program.pointer_bits)
     high = program.pointer_bits - program.object_bits - 1
@@ -144,7 +149,7 @@ def indexed_byte_access(program: Program) -> kd.Proof:
         program.pointer_object(pointer),
         program.pointer_offset(pointer) + smt.Extract(high, 0, index),
     )
-    return kd.prove(
+    _access[program.step] = kd.prove(
         smt.ForAll(
             [world, pointer, count, index],
             smt.Implies(
@@ -152,13 +157,42 @@ def indexed_byte_access(program: Program) -> kd.Proof:
                     valid_byte_range(program, world, pointer, count),
                     smt.ULT(index, count),
                 ),
-                smt.And(
-                    moved == pointer + index,
-                    program.in_bounds(
-                        world, moved, smt.BitVecVal(1, program.pointer_bits)
-                    ),
-                ),
+                moved == pointer + index,
             ),
         ),
         timeout=10000,
     )
+    return _access[program.step]
+
+
+_bound: dict = {}
+
+
+def indexed_byte_bound(program: Program) -> kd.Proof:
+    """In a valid range, byte ``index`` of ``pointer`` is inside its object.
+
+    Instantiate with the world, pointer, count and index. The conclusion is
+    the offset bound that CBMC's "pointer outside object bounds" check
+    needs, for the byte that reflected loads and stores address.
+    """
+    if program.step in _bound:
+        return _bound[program.step]
+    world = smt.Const("world", program.World)
+    pointer, count, index = smt.BitVecs("pointer count index", program.pointer_bits)
+    high = program.pointer_bits - program.object_bits - 1
+    offset = program.pointer_offset(pointer) + smt.Extract(high, 0, index)
+    size = program.World.object_size(world)[program.pointer_object(pointer)]
+    _bound[program.step] = kd.prove(
+        smt.ForAll(
+            [world, pointer, count, index],
+            smt.Implies(
+                smt.And(
+                    valid_byte_range(program, world, pointer, count),
+                    smt.ULT(index, count),
+                ),
+                smt.ULT(smt.ZeroExt(program.object_bits, offset), size),
+            ),
+        ),
+        timeout=10000,
+    )
+    return _bound[program.step]

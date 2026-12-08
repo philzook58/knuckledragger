@@ -1,6 +1,7 @@
 """Proof lemmas for the reflected block and finite-trace definitions."""
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from functools import cache
 from itertools import count
 from typing import cast
@@ -162,47 +163,157 @@ def _block_guard(
     )
 
 
-def return_summary(
-    program: Program, function: Function, block: Block
-) -> smt.FuncDeclRef:
-    """Define ``resume(call_stack, world, value, after)`` for a non-void return.
+@dataclass(frozen=True)
+class PCInvariant:
+    """A proved per-PC invariant, from :func:`prove_invariant`.
 
-    With an empty stack, ``after`` is the top-level return. Otherwise it is
-    the caller resumed by ``block``'s END_FUNCTION equation, applied to a
-    representative frame. A callee proof must establish the summary for its
-    real return states, including any effects of local cleanup.
+    ``reachable`` proves ``forall s, reach(start, s) -> invariant(s)``;
+    ``step`` proves ``forall s e t, invariant(s) /\\ step(s, e, t) ->
+    (requires -> not e > 0) /\\ invariant(t)``, the shape
+    ``discharge_call_safety`` takes. ``at[name, pc]`` is the opaque
+    definition of the facts at that PC.
     """
-    return_value = function.return_value
-    if return_value is None:
-        raise ValueError("return_summary expects a non-void function")
-    if (
-        function.blocks.get(block.pc) is not block
-        or block.instructions[-1].type != "END_FUNCTION"
-    ):
-        raise ValueError("expected an END_FUNCTION block of the given function")
-    stack = smt.Const("call_stack", smt.SeqSort(program.Frame))
-    world, value, after = (
-        smt.Const("world", program.World),
-        smt.Const("value", return_value.range()),
-        smt.Const("after", program.State),
-    )
-    frame = function._entry_frame(()).update_field(function.pc, smt.IntVal(block.pc))
-    frame = frame.update_field(return_value, value)
-    before = program.State.mk(frame, stack, world)
-    return kd.kernel.define_simple(
-        f"{program.State}.{function.name}.resume",
-        [stack, world, value, after],
-        smt.If(
-            smt.Length(stack) == 0,
-            smt.And(
-                program.returned(function.name, after),
-                smt.Length(program.State.call_stack(after)) == 0,
-                return_value(program.State.frame(after)) == value,
-                program.State.world(after) == world,
+
+    invariant: Callable[[smt.ExprRef], smt.BoolRef]
+    reachable: kd.Proof
+    step: kd.Proof
+    at: dict[tuple[str, int], smt.FuncDeclRef]
+
+
+def prove_invariant(
+    program: Program,
+    start: smt.ExprRef,
+    requires: smt.BoolRef,
+    facts: dict[str, Callable[[smt.ExprRef], dict[int, smt.BoolRef]]],
+    contexts: dict[str, Callable[[smt.ExprRef], smt.BoolRef]],
+    hints: Callable[..., list[kd.Proof]] = lambda f, b, s, e, t: [],
+    timeout: int = 5000,
+    safety_hints: Callable[..., list[kd.Proof]] | None = None,
+) -> PCInvariant:
+    """Prove that every state reachable from ``start`` satisfies per-PC facts.
+
+    ``facts[name](state)`` gives the facts at each PC of that function; a PC
+    it leaves out cannot be reached, except ``RETURNED_PC`` and
+    ``STOPPED_PC``, which default to ``True``. ``contexts[name](call_stack)``
+    describes the call stack while that function is active. Under
+    ``requires``, every block is proved not to fail and to keep the
+    invariant, each in its own small z3 call that assumes only the facts at
+    its PC. The facts and contexts are opaque definitions, unfolded only at
+    their block and its targets: successors, a callee's entry, or the
+    caller's return site. ``hints(function, block, before, event, after)``
+    adds lemma instances for a block's cases; ``safety_hints``, if given,
+    replaces it for the safety cases, which often need much less.
+    """
+    from .memory import memory_lemmas
+
+    State, frame, stack = program.State, program.State.frame, program.State.call_stack
+    names = list(facts)
+    state = smt.Const("state", State)
+    calls = smt.Const("call_stack", smt.SeqSort(program.Frame))
+    n = next(_invariants)
+    at = {
+        (name, pc): kd.define(f"{State}.{name}.at{pc}.{n}", [state], fact)
+        for name in names
+        for pc, fact in facts[name](state).items()
+    }
+    context = {
+        name: kd.define(f"{State}.{name}.context.{n}", [calls], contexts[name](calls))
+        for name in names
+    }
+
+    def holds(name, s):
+        f = program.functions[name]
+        assertions: dict[int, smt.BoolRef | bool] = {
+            RETURNED_PC: True,
+            STOPPED_PC: True,
+        }
+        assertions |= {pc: d(s) for (g, pc), d in at.items() if g == name}
+        return smt.And(
+            context[name](stack(s)), pc_assertions(program, f, s, assertions)
+        )
+
+    def invariant(s):
+        return smt.Implies(requires, smt.Or(*(holds(name, s) for name in names)))
+
+    def targets(f, block):
+        """Where the block can go: (function name, PC) pairs."""
+        if block.callee is not None:
+            return [(block.callee, program.functions[block.callee].entry_pc)]
+        out = [(f.name, pc) for pc in block.successors]
+        if block.instructions and block.instructions[-1].type == "END_FUNCTION":
+            out.append((f.name, RETURNED_PC))
+            out += [
+                (g.name, pc)
+                for g in program.functions.values()
+                if g.name in facts
+                for call in g.blocks.values()
+                if call.callee == f.name
+                for pc in call.successors
+            ]
+        return out
+
+    s, t = smt.Consts("before after", State)
+    e = smt.Int("event")
+    preserve = kd.Lemma(
+        smt.ForAll(
+            [s, e, t],
+            smt.Implies(
+                smt.And(invariant(s), program.step(s, e, t)),
+                smt.And(smt.Implies(requires, smt.Not(e > 0)), invariant(t)),
             ),
-            smt.simplify(kd.rewrite.unfold(block.step(before, 0, after))),
-        ),
+        )
     )
+    s, e, t = preserve.fixes()
+    memory = memory_lemmas(program)
+    cases = []
+    for name in names:
+        f = program.functions[name]
+
+        def here(b, f=f):
+            return smt.And(at[f.name, b.pc](s), context[f.name](stack(s)))
+
+        def own(b, f=f, extra=hints):
+            facts_here = [at[f.name, b.pc].defn(s), context[f.name].defn(stack(s))]
+            return [b.step.defn(s, e, t), *facts_here, *memory, *extra(f, b, s, e, t)]
+
+        def own_safe(b, f=f):
+            return own(b, f, hints if safety_hints is None else safety_hints)
+
+        def where(b, f=f):
+            out = []
+            for g, pc in targets(f, b):
+                out.append(context[g].defn(stack(t)))
+                if (g, pc) in at:
+                    out.append(at[g, pc].defn(t))
+            return own(b) + out
+
+        safe = lambda b, here=here: smt.Implies(  # noqa: E731
+            smt.And(here(b), requires, program.step(s, e, t)), smt.Not(e > 0)
+        )
+        keeps = lambda b, here=here: smt.Implies(  # noqa: E731
+            smt.And(here(b), program.step(s, e, t)), invariant(t)
+        )
+        cases += block_cases(program, f, safe, s, e, t, own_safe, timeout)
+        cases += block_cases(program, f, keeps, s, e, t, where, timeout)
+    preserve.auto(by=cases, timeout=timeout)
+    step = preserve.qed()
+    # The start state is some function's entry.
+    (first,) = [
+        f
+        for f in program.functions.values()
+        if f.name in facts
+        if smt.simplify(frame(start)).decl() == f.constructor
+    ]
+    initial = kd.prove(
+        invariant(start),
+        by=[
+            at[first.name, first.entry_pc].defn(start),
+            context[first.name].defn(stack(start)),
+        ],
+        timeout=timeout,
+    )
+    reachable = reachable_invariant(program, start, invariant, initial, step)
+    return PCInvariant(invariant, reachable, step, at)
 
 
 _invariants = count()

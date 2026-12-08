@@ -94,27 +94,34 @@ To get initialized globals, run `__CPROVER_initialize` from
 
 ## Proofs
 
-`kdrag.contrib.cbmc.proof` has the generic pieces:
+The usual proof states facts at each PC and lets
+`kdrag.contrib.cbmc.proof.prove_invariant` check them:
 
-- `reachable_invariant` lifts an invariant to every reachable state, given
-  its initial case and step preservation.
-- `pc_assertions(program, f, state, {pc: assertion})` writes an invariant
-  as one assertion per PC, in Floyd's style. `block_cases` proves a step
-  claim block by block. Together they replace a hand-written case split
-  over PCs.
-- `step_at(program, f, block)` says `step` is `block.step` at that block's
-  frame and PC. With `None`, it says no step leaves `RETURNED_PC`.
-- `saved_caller` gives the suspended caller frame at a call site.
-- `return_summary` gives the continuation of a non-void return.
-- `discharge_call_safety` closes the safety half of an opened `valid_nf`
-  goal.
+```python
+proof = prove_invariant(
+    program, start, requires,
+    facts={"f": lambda s: {pc: fact, ...}, "g": ...},  # per active function
+    contexts={"f": lambda stack: Length(stack) == 0, "g": ...},
+    hints=lambda fn, block, s, e, t: [...],  # lemma instances, per block
+)
+discharge_call_safety(program, theorem, proof.reachable, proof.step)
+```
 
-`kdrag.contrib.cbmc.memory.valid_byte_range` is the precondition under
-which `goto_check_c`'s pointer checks pass. `indexed_byte_access` turns it
-into per-byte `in_bounds` facts. The loop proof in
-[the tests](../../../../tests/test_cbmc_reflect.py) is a small example.
-[`examples/cbmc`](../../../../examples/cbmc/README.md) has larger ones:
-two-call compositions and the AutoCorres `memcpy`.
+Each fact and context becomes an opaque definition. Every block gets two
+small z3 calls, "does not fail" and "keeps the invariant", that assume
+only the facts at its own PC. Small contexts are what keep these proofs
+fast. The examples in [`examples/cbmc`](../../../../examples/cbmc/README.md)
+are written this way. The pieces are also available separately:
+`reachable_invariant`, `pc_assertions`, `block_cases`, `step_at`,
+`saved_caller` and `discharge_call_safety`.
+
+`kdrag.contrib.cbmc.memory` holds the memory facts:
+- `memory_lemmas` covers the defined `load<n>`, `store<n>`, `fresh` and
+  `alloc` operations.
+- `valid_byte_range` is the precondition under which `goto_check_c`'s
+  pointer checks pass.
+- `indexed_byte_access` says byte `i` of a valid range is at `p + i`.
+- `indexed_byte_bound` gives the bound CBMC's bounds check needs.
 
 ## Coverage
 
