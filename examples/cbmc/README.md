@@ -20,5 +20,4 @@ python -m examples.cbmc.sum_two_spec
 python -m examples.cbmc.memcpy_spec
 ```
 
-Add `--show-spec` to either command to print the checked formulas.
-The copy example also accepts a function name, e.g. `--show-spec memcpy_seq`.
+Both commands prove and print their formulas.

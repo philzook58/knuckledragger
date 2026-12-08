@@ -1,6 +1,5 @@
 """Contracts for the AutoCorres byte-copy example."""
 
-from argparse import ArgumentParser
 from pathlib import Path
 
 import cbmcpy
@@ -91,23 +90,5 @@ def main() -> dict[str, kd.Proof]:
 
 
 if __name__ == "__main__":
-    parser = ArgumentParser(description="Check the reflected copy theorems.")
-    parser.add_argument(
-        "--show-spec",
-        nargs="?",
-        const="all",
-        choices=["all", *specs],
-        help="print all checked theorems or select one by function name",
-    )
-    args = parser.parse_args()
-    proofs = main()
-    print(f"Proved {', '.join(name + '_spec' for name in proofs)} for {source.name}")
-    if args.show_spec:
-        shown = (
-            proofs
-            if args.show_spec == "all"
-            else {args.show_spec: proofs[args.show_spec]}
-        )
-        for name, proof in shown.items():
-            print(f"\n{name}_spec")
-            print(kd.pretty_expr(proof.thm))
+    for name, proof in main().items():
+        print(f"{name}_spec\n{kd.pretty_expr(proof.thm)}\n")
