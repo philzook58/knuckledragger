@@ -7,7 +7,7 @@ from kdrag.smt import And, BitVec, Const, Extract, FuncDeclRef, Function, If, Ze
 
 
 def sum_definitions(program: Program) -> tuple[FuncDeclRef, FuncDeclRef]:
-    memory = Const("memory", program.World)
+    world = Const("world", program.World)
     p = BitVec("p", 64)
     n = BitVec("n", 32)
     name = f"{program.State}.byte_sum"
@@ -16,20 +16,20 @@ def sum_definitions(program: Program) -> tuple[FuncDeclRef, FuncDeclRef]:
     byte_sum = Function(name, program.World, p.sort(), n.sort(), n.sort())
     byte_sum = kd.define(
         name,
-        [memory, p, n],
+        [world, p, n],
         If(
             n == 0,
             0,
-            byte_sum(memory, p, n - 1)
-            + ZeroExt(24, program.World.bytes(memory)[p + ZeroExt(32, n - 1)]),
+            byte_sum(world, p, n - 1)
+            + ZeroExt(24, program.World.bytes(world)[p + ZeroExt(32, n - 1)]),
         ),
     )
     valid_bytes = kd.kernel.define_simple(
         f"{program.State}.valid_bytes",
-        [memory, p, n],
+        [world, p, n],
         And(
             Extract(55, 0, p) == 0,
-            valid_byte_range(program, memory, p, ZeroExt(32, n)),
+            valid_byte_range(program, world, p, ZeroExt(32, n)),
         ),
     )
     return byte_sum, valid_bytes

@@ -17,24 +17,24 @@ program = reflect(goto, entries=("sum_two",))
 
 p, q = BitVecs("p q", 64)
 n, m = BitVecs("n m", 32)
-memory = Const("memory", program.World)
+world = Const("world", program.World)
 
 byte_sum, valid_bytes = sum_definitions(program)
 
 sum_two_spec: BoolRef = ForAll(
-    [p, n, q, m, memory],
+    [p, n, q, m, world],
     program.safe_call(
         "sum_two",
         p,
         n,
         q,
         m,
-        world=memory,
-        requires=valid_bytes(memory, p, n) & valid_bytes(memory, q, m),
-        on_return=lambda result, after: (
-            result == byte_sum(memory, p, n) + byte_sum(memory, q, m)
+        world=world,
+        requires=valid_bytes(world, p, n) & valid_bytes(world, q, m),
+        on_return=lambda result, final_world: (
+            result == byte_sum(world, p, n) + byte_sum(world, q, m)
         )
-        & (after == memory),
+        & (final_world == world),
     ),
 )
 

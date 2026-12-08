@@ -53,7 +53,7 @@ def prove_sum_bytes(
     stack = Const("stack", SeqSort(program.Frame))
     e = Int("event")
     value = BitVec("value", 32)
-    active, callers, memory = (
+    active, callers, world_of = (
         program.State.active,
         program.State.callers,
         program.State.world,
@@ -104,18 +104,18 @@ def prove_sum_bytes(
         f"{program.State}.sum_bytes.running",
         [ptr, length, s],
         And(
-            pre(memory(s), ptr, length),
+            pre(world_of(s), ptr, length),
             f.recognizer(frame),
             ptr_slot(frame) == ptr,
             n_slot(frame) == length,
             Or(*(pc == b for b in allowed)),
             Implies(
                 loop_condition,
-                And(ULE(i, length), sum_slot(frame) == byte_sum(memory(s), ptr, i)),
+                And(ULE(i, length), sum_slot(frame) == byte_sum(world_of(s), ptr, i)),
             ),
             Implies(body_condition, ULT(i, length)),
             Implies(pc == leave, i == length),
-            Implies(pc == ret, result(frame) == byte_sum(memory(s), ptr, length)),
+            Implies(pc == ret, result(frame) == byte_sum(world_of(s), ptr, length)),
         ),
     )
     start = program.State.mk(active(program.entry(f.name, ptr, length)), stack, world)
@@ -145,10 +145,10 @@ def prove_sum_bytes(
     def preservation(s, e, t):
         return And(
             e == 0,
-            memory(t) == memory(s),
+            world_of(t) == world_of(s),
             Or(
                 And(callers(t) == callers(s), running(ptr, length, t)),
-                resume(callers(s), memory(s), byte_sum(memory(s), ptr, length), t),
+                resume(callers(s), world_of(s), byte_sum(world_of(s), ptr, length), t),
             ),
         )
 
@@ -175,18 +175,20 @@ def prove_sum_bytes(
         ]
         if b.pc == ret:
             reasons.append(
-                resume.defn(callers(s), memory(s), byte_sum(memory(s), ptr, length), t)
+                resume.defn(
+                    callers(s), world_of(s), byte_sum(world_of(s), ptr, length), t
+                )
             )
         else:
             reasons.append(running.defn(ptr, length, t))
         if b.pc in (decl, loop_body[-1]) or any(
             site.kind == "ASSERT" for site in b.sites
         ):
-            reasons.append(pre.defn(memory(s), ptr, length))
+            reasons.append(pre.defn(world_of(s), ptr, length))
         if b.pc == decl:
-            reasons.append(sum_zero(memory(s), ptr))
+            reasons.append(sum_zero(world_of(s), ptr))
         if b.pc == loop_body[-1]:
-            reasons.append(sum_next(memory(s), ptr, i_slot(frame)))
+            reasons.append(sum_next(world_of(s), ptr, i_slot(frame)))
         by.append(
             kd.prove(
                 Implies(And(inv, guard, program.step(s, e, t)), preservation(s, e, t)),
