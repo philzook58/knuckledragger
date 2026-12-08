@@ -12,6 +12,9 @@ from kdrag.contrib.cbmc import reflect
 model = cp.initialize_goto_model(["example.c"], {"function": "count_up"})
 program = reflect(model, entries=("count_up",))
 f = program.functions["count_up"]
+print(f.pretty())  # every PC, its GOTO instructions, and its equation
+
+# Inspect just the loop header.
 head, = f.loop_heads
 block = f.blocks[head]
 print(block.relation.defn.thm)

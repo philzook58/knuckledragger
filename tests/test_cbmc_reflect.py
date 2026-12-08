@@ -70,6 +70,17 @@ def test_concrete_loop(program):
         assert_result(program, "count_up", trace[-1][1], n)
 
 
+def test_pretty_function_includes_every_block(program):
+    f = program.functions["count_up"]
+    display = f.pretty()
+    assert display.startswith(f"count_up (entry PC {f.entry_pc})")
+    for block in f.blocks.values():
+        assert f"PC {block.pc}  {block.name}" in display
+        assert f"{block.name.rsplit('.', 1)[-1]}(before," in display
+    assert "GOTO successors:" in display
+    assert "ASSERT count_up::1::i" in display
+
+
 def test_scalar_blocks_update_only_the_pc(program):
     f = program.functions["count_up"]
     (head,) = f.loop_heads

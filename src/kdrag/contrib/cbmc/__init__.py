@@ -60,6 +60,27 @@ class CFunction:
     constructor: smt.FuncDeclRef = field(init=False, repr=False)
     recognizer: smt.FuncDeclRef = field(init=False, repr=False)
 
+    def pretty(self, *, width: int = 80) -> str:
+        """Show the GOTO instructions and logical equation for every block."""
+        names = {block.pc: block.name for block in self.blocks.values()}
+        sections = [f"{self.name} (entry PC {self.entry_pc})"]
+        for block in self.blocks.values():
+            header = f"PC {block.pc}  {block.name}"
+            if block.successor_pcs:
+                successors = ", ".join(
+                    f"PC {pc} {names[pc]}" for pc in block.successor_pcs
+                )
+                header += f"\nGOTO successors: {successors}"
+            equation = kd.pretty_expr(
+                smt.simplify(block.relation.defn.thm), width=width
+            )
+            sections.append(
+                "\n".join(
+                    (header, *(site.instruction for site in block.sites), equation)
+                )
+            )
+        return "\n\n".join(sections)
+
     def _entry_frame(self, arguments):
         args = dict(zip(self.parameters, arguments))
         values = [
