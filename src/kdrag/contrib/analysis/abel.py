@@ -55,7 +55,7 @@ def _abs_weighted_tail_sub_le(l):
             real.abs.defn(b[j] - b[j + 1]),
         ],
     )
-    l.auto(by=[real.abs_add(old, change)])
+    l.auto(by=[real.abs_add(old, change), real.abs.defn])
 
 
 @Theorem(

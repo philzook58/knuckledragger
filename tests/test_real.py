@@ -5,6 +5,7 @@ import kdrag.solvers as solvers
 import kdrag.theories.real as real
 import kdrag.solvers.sympy
 import kdrag.theories.real.arb
+from kdrag.contrib.junk_drawer.real_axioms import deriv_ident, deriv_mul
 
 
 def test_abstract():
