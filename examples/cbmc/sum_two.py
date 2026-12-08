@@ -351,8 +351,10 @@ def no_terminal_step(program, f, s, e, t):
     )
 
 
-def main():
-    prove_sum_two(prove_sum_bytes())
+def main() -> kd.Proof:
+    pf = prove_sum_two(prove_sum_bytes())
+    assert pf.thm.eq(sum_two_spec)
+    return pf
 
 
 if __name__ == "__main__":

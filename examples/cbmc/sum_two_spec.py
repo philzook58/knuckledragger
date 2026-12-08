@@ -4,19 +4,10 @@ from pathlib import Path
 
 import cbmcpy
 import kdrag as kd
-from kdrag.smt import (
-    And,
-    BitVecs,
-    BoolRef,
-    Const,
-    Extract,
-    ForAll,
-    Function,
-    If,
-    ZeroExt,
-)
 from kdrag.contrib.cbmc import reflect
-from kdrag.contrib.cbmc.memory import valid_byte_range
+from kdrag.smt import BitVecs, BoolRef, Const, ForAll
+
+from examples.cbmc.sum_spec import sum_definitions
 
 source = Path(__file__).with_name("sum_bytes.c")
 goto = cbmcpy.initialize_goto_model([str(source)], {"function": "example"})
@@ -27,28 +18,7 @@ p, q = BitVecs("p q", 64)
 n, m = BitVecs("n m", 32)
 memory = Const("memory", program.World)
 
-
-# The recursive branch strictly decreases the unsigned count.
-name = f"{program.State}.byte_sum"
-byte_sum = Function(name, program.World, p.sort(), n.sort(), n.sort())
-byte_sum = kd.define(
-    name,
-    [memory, p, n],
-    If(
-        n == 0,
-        0,
-        byte_sum(memory, p, n - 1)
-        + ZeroExt(24, program.World.bytes(memory)[p + ZeroExt(32, n - 1)]),
-    ),
-)
-valid_bytes = kd.kernel.define_simple(
-    f"{program.State}.valid_bytes",
-    [memory, p, n],
-    And(
-        Extract(55, 0, p) == 0,
-        valid_byte_range(program, memory, p, ZeroExt(32, n)),
-    ),
-)
+byte_sum, valid_bytes = sum_definitions(program)
 
 sum_two_spec: BoolRef = ForAll(
     [p, n, q, m, memory],
