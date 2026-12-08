@@ -6,47 +6,70 @@ from kdrag.contrib.cbmc import Program
 
 
 def sum_two_statement(
-    program: Program, buffer_pre: smt.FuncDeclRef
+    program: Program,
+    buffer_pre: smt.FuncDeclRef,
+    entry_state: smt.FuncDeclRef,
+    normal_return: smt.FuncDeclRef,
 ) -> smt.QuantifierRef:
     """Two valid buffers imply safe execution and the expected normal return."""
     p, q = smt.BitVecs("p q", 64)
     n, m = smt.BitVecs("n m", 32)
     world = smt.Const("world", program.World)
-    final = smt.Const("final", program.State)
+    result = smt.BitVec("result", 32)
+    final_world = smt.Const("final_world", program.World)
     bv32 = smt.BitVecSort(32)
     prefix_p, prefix_q = (
         smt.Array(name, bv32, bv32) for name in ("prefix_p", "prefix_q")
     )
 
-    entry = program.entry("sum_two", p, n, q, m, world=world)
-    result = program.functions["sum_two"].result
-    assert result is not None
+    entry = entry_state(p, n, q, m, world)
     valid_inputs = smt.And(
         buffer_pre(p, n, prefix_p, world), buffer_pre(q, m, prefix_q, world)
     )
-    normal_return = smt.And(
-        program.reach(entry, final),
-        program.returned("sum_two", final),
-        smt.Length(program.State.callers(final)) == 0,
+    return_spec = smt.ForAll(
+        [result, final_world],
+        smt.Implies(
+            normal_return(entry, result, final_world),
+            smt.And(result == prefix_p[n] + prefix_q[m], final_world == world),
+        ),
     )
     return smt.ForAll(
         [p, n, q, m, world, prefix_p, prefix_q],
         smt.Implies(
             valid_inputs,
+            smt.And(program.no_bad(entry), program.within_capacity(entry), return_spec),
+        ),
+    )
+
+
+def sum_two_entry(program: Program) -> smt.FuncDeclRef:
+    p, q = smt.BitVecs("p q", 64)
+    n, m = smt.BitVecs("n m", 32)
+    world = smt.Const("world", program.World)
+    return kd.define(
+        f"{program.State}.sum_two.entry",
+        [p, n, q, m, world],
+        program.entry("sum_two", p, n, q, m, world=world),
+    )
+
+
+def sum_two_normal_return(program: Program) -> smt.FuncDeclRef:
+    entry, final = smt.Consts("entry final", program.State)
+    value = smt.BitVec("result", 32)
+    world = smt.Const("final_world", program.World)
+    result = program.functions["sum_two"].result
+    assert result is not None
+    return kd.define(
+        f"{program.State}.sum_two.normal_return",
+        [entry, value, world],
+        smt.Exists(
+            [final],
             smt.And(
-                program.no_bad(entry),
-                program.within_capacity(entry),
-                smt.ForAll(
-                    [final],
-                    smt.Implies(
-                        normal_return,
-                        smt.And(
-                            result(program.State.active(final))
-                            == prefix_p[n] + prefix_q[m],
-                            program.State.world(final) == world,
-                        ),
-                    ),
-                ),
+                program.reach(entry, final),
+                program.returned("sum_two", final),
+                smt.Length(program.State.callers(final)) == 0,
+                result(program.State.active(final)) == value,
+                program.State.world(final) == world,
             ),
         ),
     )

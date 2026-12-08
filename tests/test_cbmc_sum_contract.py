@@ -13,6 +13,8 @@ from kdrag.contrib.cbmc.proof import block_dispatch, reachable_invariant
 from tests.cbmc_sum_statement import (
     prefix_step,
     sum_bytes_precondition,
+    sum_two_entry,
+    sum_two_normal_return,
     sum_two_statement,
 )
 
@@ -187,13 +189,15 @@ def prove_sum_two(p: Program, contract: SumContract) -> kd.Proof:
     p_slot, n_slot, q_slot, m_slot, first, tmp1, _, tmp2 = f.locals.values()
     s, t = smt.Consts("before after", p.State)
     e = smt.Int("event")
-    theorem = kd.Lemma(sum_two_statement(p, contract.pre))
+    entry = sum_two_entry(p)
+    normal_return = sum_two_normal_return(p)
+    theorem = kd.Lemma(sum_two_statement(p, contract.pre, entry, normal_return))
     ptr1, n1, ptr2, n2, initial_world, sum_table1, sum_table2 = theorem.fixes()
     pre = theorem.intro()
     assert isinstance(sum_table1, smt.ArrayRef) and isinstance(sum_table2, smt.ArrayRef)
     args1, args2 = (ptr1, n1, sum_table1), (ptr2, n2, sum_table2)
     sum1, sum2 = sum_table1[n1], sum_table2[n2]
-    start = p.entry(f.name, ptr1, n1, ptr2, n2, world=initial_world)
+    start = entry(ptr1, n1, ptr2, n2, initial_world)
 
     pc = f.entry_pc
     pcs = []
@@ -301,7 +305,7 @@ def prove_sum_two(p: Program, contract: SumContract) -> kd.Proof:
     preserve.auto(by=by)
     step = preserve.qed()
     reachable = reachable_invariant(
-        p, start, invariant, kd.prove(invariant(start)), step
+        p, start, invariant, kd.prove(invariant(start), unfold=[entry]), step
     )
 
     theorem.split()
@@ -313,7 +317,11 @@ def prove_sum_two(p: Program, contract: SumContract) -> kd.Proof:
         label = event[0] if event else smt.IntVal(-1)
         theorem.auto(by=[reachable(before), step(before, label, after)])
 
-    final = theorem.fix()
+    theorem.fixes()
+    theorem.unfold(normal_return)
+    theorem.intro()
+    final, _ = theorem.obtain(-1)
+    assert isinstance(final, smt.ExprRef)
     theorem.auto(by=[reachable(final)])
     return theorem.qed()
 
