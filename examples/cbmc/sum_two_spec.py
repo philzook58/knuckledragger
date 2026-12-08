@@ -23,7 +23,7 @@ byte_sum, valid_bytes = sum_definitions(program)
 
 sum_two_spec: BoolRef = ForAll(
     [p, n, q, m, world],
-    program.safe_call(
+    program.valid_nf(
         "sum_two",
         p,
         n,
@@ -31,8 +31,8 @@ sum_two_spec: BoolRef = ForAll(
         m,
         world=world,
         requires=valid_bytes(world, p, n) & valid_bytes(world, q, m),
-        on_return=lambda result, final_world: (
-            result == byte_sum(world, p, n) + byte_sum(world, q, m)
+        ensures=lambda return_value, final_world: (
+            return_value == byte_sum(world, p, n) + byte_sum(world, q, m)
         )
         & (final_world == world),
     ),

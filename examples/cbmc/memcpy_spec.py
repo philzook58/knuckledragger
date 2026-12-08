@@ -17,33 +17,33 @@ program = reflect(goto, entries=("memcpy_int", "memcpy_seq"))
 
 dst, src, scratch, size, i = BitVecs("dst src scratch size i", 64)
 world = Const("world", program.World)
-image = program.World.bytes
+image = program.World.heap
 
 valid_copy, copied_world = copy_definitions(program)
 
 memcpy_spec: BoolRef = ForAll(
     [dst, src, size, world],
-    program.safe_call(
+    program.valid_nf(
         "memcpy",
         dst,
         src,
         size,
         world=world,
         requires=valid_copy(world, dst, src, size),
-        on_return=lambda result, final_world: (result == dst)
+        ensures=lambda return_value, final_world: (return_value == dst)
         & (final_world == copied_world(world, dst, src, size)),
     ),
 )
 
 memcpy_int_spec: BoolRef = ForAll(
     [dst, src, world],
-    program.safe_call(
+    program.valid_nf(
         "memcpy_int",
         dst,
         src,
         world=world,
         requires=valid_copy(world, dst, src, 4),
-        on_return=lambda result, final_world: (result == dst)
+        ensures=lambda return_value, final_world: (return_value == dst)
         & (int_at(program, final_world, dst) == int_at(program, world, src))
         & (final_world == copied_world(world, dst, src, 4)),
     ),
@@ -52,7 +52,7 @@ memcpy_int_spec: BoolRef = ForAll(
 staged = copied_world(world, scratch, src, size)
 memcpy_seq_spec: BoolRef = ForAll(
     [dst, scratch, src, size, world],
-    program.safe_call(
+    program.valid_nf(
         "memcpy_seq",
         dst,
         scratch,
@@ -61,8 +61,8 @@ memcpy_seq_spec: BoolRef = ForAll(
         world=world,
         requires=valid_copy(world, scratch, src, size)
         & valid_copy(world, dst, scratch, size),
-        on_return=lambda result, final_world: And(
-            result == dst,
+        ensures=lambda return_value, final_world: And(
+            return_value == dst,
             final_world == copied_world(staged, dst, scratch, size),
             ForAll(
                 [i],

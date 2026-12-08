@@ -9,7 +9,7 @@ from kdrag.smt import And, BitVecs, Concat, Const, FuncDeclRef, If, Lambda, Or, 
 def copy_definitions(program: Program) -> tuple[FuncDeclRef, FuncDeclRef]:
     dst, src, size, address = BitVecs("dst src size address", 64)
     world = Const("world", program.World)
-    image = program.World.bytes
+    image = program.World.heap
     valid_copy = kd.kernel.define_simple(
         f"{program.State}.valid_copy",
         [world, dst, src, size],
@@ -43,5 +43,5 @@ def copy_definitions(program: Program) -> tuple[FuncDeclRef, FuncDeclRef]:
 
 def int_at(program: Program, world, address):
     """The four-byte integer image in the reflected little-endian world."""
-    image = program.World.bytes(world)
+    image = program.World.heap(world)
     return Concat(*(image[address + j] for j in (3, 2, 1, 0)))

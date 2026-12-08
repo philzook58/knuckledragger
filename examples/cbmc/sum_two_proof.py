@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 
 import kdrag as kd
-from kdrag.contrib.cbmc import Program
+from kdrag.contrib.cbmc import RETURNED_PC, Program
 from kdrag.contrib.cbmc.memory import indexed_byte_access
 from kdrag.smt import (
     And,
@@ -24,12 +24,11 @@ from kdrag.smt import (
     ZeroExt,
 )
 from kdrag.contrib.cbmc.proof import (
-    block_dispatch,
     discharge_call_safety,
     reachable_invariant,
     return_summary,
-    suspended_caller,
-    terminal_has_no_step,
+    saved_caller,
+    step_at,
 )
 
 
@@ -45,7 +44,7 @@ def prove_sum_bytes(
     program: Program, byte_sum: FuncDeclRef, valid_bytes: FuncDeclRef
 ) -> SumContract:
     f = program.functions["sum_bytes"]
-    result = f.result
+    result = f.return_value
     assert result is not None
     ptr, length = BitVec("ptr", 64), BitVec("length", 32)
     world = Const("world", program.World)
@@ -53,8 +52,8 @@ def prove_sum_bytes(
     stack = Const("stack", SeqSort(program.Frame))
     e = Int("event")
     active, callers, world_of = (
-        program.State.active,
-        program.State.callers,
+        program.State.frame,
+        program.State.call_stack,
         program.State.world,
     )
 
@@ -70,7 +69,7 @@ def prove_sum_bytes(
                 j != -1,
                 byte_sum(world, ptr, j + 1)
                 == byte_sum(world, ptr, j)
-                + ZeroExt(24, program.World.bytes(world)[ptr + ZeroExt(32, j)]),
+                + ZeroExt(24, program.World.heap(world)[ptr + ZeroExt(32, j)]),
             ),
         )
     )
@@ -78,20 +77,29 @@ def prove_sum_bytes(
     next_sum.auto(by=[byte_sum.defn(w_j, ptr_j, i_j + 1)])
     sum_next = next_sum.qed()
 
-    (head_location,) = f.loop_heads
-    head = f.blocks[head_location]
-    leave, body = head.successor_pcs
+    # Name the CFG positions: setup, loop head, body, back edge, exit, return.
+    (head_pc,) = f.loop_heads
+    head = f.blocks[head_pc]
+    leave, body = head.successors
     back = next(
         b.pc for b in f.blocks.values() if b.name.startswith("sum_bytes.loop_back_")
     )
-    (ret,) = program.blocks_by_pc[leave].successor_pcs
-    (decl,) = program.blocks_by_pc[f.entry_pc].successor_pcs
+    (ret,) = f.blocks[leave].successors
+    (decl,) = f.blocks[f.entry_pc].successors
     loop_body = []
     while body != back:
         loop_body.append(body)
-        (body,) = program.blocks_by_pc[body].successor_pcs
+        (body,) = f.blocks[body].successors
 
-    ptr_slot, n_slot, sum_slot, i_slot = f.locals.values()
+    ptr_slot, n_slot, sum_slot, i_slot = (
+        f.locals[n]
+        for n in (
+            "sum_bytes::p",
+            "sum_bytes::n",
+            "sum_bytes::1::sum",
+            "sum_bytes::1::1::i",
+        )
+    )
 
     allowed = [f.entry_pc, decl, head.pc, *loop_body, back, leave, ret]
     frame = active(s)
@@ -125,7 +133,7 @@ def prove_sum_bytes(
         ),
         unfold=[running],
     )
-    resume = return_summary(program, f, program.blocks_by_pc[ret])
+    resume = return_summary(program, f, f.blocks[ret])
 
     def preservation(s, e, t):
         return And(
@@ -158,8 +166,8 @@ def prove_sum_bytes(
         guard = And(f.recognizer(frame), pc == b.pc)
         reasons = [
             running.defn(ptr, length, s),
-            block_dispatch(program, f, b)(s, e, t),
-            b.relation.defn(s, e, t),
+            step_at(program, f, b)(s, e, t),
+            b.step.defn(s, e, t),
         ]
         if b.pc == ret:
             reasons.append(
@@ -170,7 +178,7 @@ def prove_sum_bytes(
         else:
             reasons.append(running.defn(ptr, length, t))
         if b.pc in (decl, loop_body[-1]) or any(
-            site.kind == "ASSERT" for site in b.sites
+            i.type == "ASSERT" for i in b.instructions
         ):
             reasons.extend([pre.defn(world_of(s), ptr, length), access])
         if b.pc == decl:
@@ -196,14 +204,25 @@ def prove_sum_two(
 ) -> kd.Proof:
     contract = prove_sum_bytes(program, byte_sum, valid_bytes)
     f = program.functions["sum_two"]
-    result = f.result
+    result = f.return_value
     assert result is not None
     active, callers, world = (
-        program.State.active,
-        program.State.callers,
+        program.State.frame,
+        program.State.call_stack,
         program.State.world,
     )
-    p_slot, n_slot, q_slot, m_slot, first, tmp1, _, tmp2 = f.locals.values()
+    p_slot, n_slot, q_slot, m_slot, first, tmp1, tmp2 = (
+        f.locals[f"sum_two::{n}"]
+        for n in (
+            "p",
+            "n",
+            "q",
+            "m",
+            "1::first",
+            "$tmp::return_value_sum_bytes",
+            "$tmp::return_value_sum_bytes$0",
+        )
+    )
     s, t = Consts("before after", program.State)
     e = Int("event")
     theorem = kd.Lemma(statement)
@@ -213,12 +232,13 @@ def prove_sum_two(
     sum1, sum2 = byte_sum(initial_world, *args1), byte_sum(initial_world, *args2)
     start = program.entry(f.name, ptr1, n1, ptr2, n2, world=initial_world)
 
+    # sum_two is straight-line: list its blocks in execution order.
     pc = f.entry_pc
     pcs = []
-    while pc:
+    while pc != RETURNED_PC:
         pcs.append(pc)
-        successors = program.blocks_by_pc[pc].successor_pcs
-        pc = successors[0] if successors else 0
+        successors = f.blocks[pc].successors
+        pc = successors[0] if successors else RETURNED_PC
     _, _, call1, after1, call2, after2, jump, end = pcs
 
     def arguments(frame):
@@ -235,20 +255,21 @@ def prove_sum_two(
         return And(
             f.recognizer(frame),
             Length(callers(state)) == 0,
-            Or(*(pc == loc for loc in (*pcs, 0))),
+            Or(*(pc == loc for loc in (*pcs, RETURNED_PC))),
             arguments(frame),
             Implies(pc == after1, tmp1(frame) == sum1),
             Implies(Or(pc == call2, pc == after2), first(frame) == sum1),
             Implies(pc == after2, tmp2(frame) == sum2),
-            Implies(Or(pc == jump, pc == end, pc == 0), result(frame) == sum1 + sum2),
+            Implies(
+                Or(pc == jump, pc == end, pc == RETURNED_PC),
+                result(frame) == sum1 + sum2,
+            ),
         )
 
     calls = [(call1, args1), (call2, args2)]
 
     def in_call(site, args, state):
-        saved, suspended = suspended_caller(
-            program, f, program.blocks_by_pc[site], state
-        )
+        saved, suspended = saved_caller(program, f, f.blocks[site], state)
         return And(
             contract.running(*args, state),
             Length(callers(state)) == 1,
@@ -282,8 +303,8 @@ def prove_sum_two(
     by = []
     for b in f.blocks.values():
         reasons = [
-            block_dispatch(program, f, b)(s0, e0, t0),
-            b.relation.defn(s0, e0, t0),
+            step_at(program, f, b)(s0, e0, t0),
+            b.step.defn(s0, e0, t0),
         ]
         for site, args in calls:
             if b.pc == site:
@@ -320,7 +341,7 @@ def prove_sum_two(
                 ],
             )
         )
-    by.append(terminal_has_no_step(program, f)(s0, e0, t0))
+    by.append(step_at(program, f, None)(s0, e0, t0))
     preserve.auto(by=by)
     step = preserve.qed()
     reachable = reachable_invariant(

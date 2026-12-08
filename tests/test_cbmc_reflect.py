@@ -33,15 +33,15 @@ def concrete_trace(program, function, *args, world=None):
     state = smt.simplify(program.entry(function, *args, world=world))
     out, event = smt.Const("next", program.State), smt.Int("event")
     frames = {f.constructor: f for f in program.functions.values()}
-    blocks = program.blocks_by_pc
+    blocks = program.blocks
     trace = [(None, state)]
     for _ in range(300):
-        active = smt.simplify(program.State.active(state))
+        active = smt.simplify(program.State.frame(state))
         f = frames[active.decl()]
         pc = smt.simplify(f.pc(active)).as_long()
-        if pc <= 0:
+        if pc not in blocks:  # returned, or stopped out of object IDs
             return trace
-        formula = kd.rewrite.unfold(blocks[pc].relation(state, event, out))
+        formula = kd.rewrite.unfold(blocks[pc].step(state, event, out))
         solver = smt.Solver()
         solver.set(timeout=5000)
         goal = smt.Goal()
@@ -59,8 +59,8 @@ def concrete_trace(program, function, *args, world=None):
 
 def assert_result(program, name, state, expected):
     assert smt.is_true(smt.simplify(program.returned(name, state)))
-    return_slot = program.functions[name].result
-    assert smt.simplify(return_slot(program.State.active(state))).as_long() == expected
+    return_slot = program.functions[name].return_value
+    assert smt.simplify(return_slot(program.State.frame(state))).as_long() == expected
 
 
 def test_concrete_loop(program):
@@ -85,8 +85,8 @@ def test_pretty_function_includes_every_block(program):
     overview = f.pretty(show_equations=False)
     assert "Check (failure event" in overview and "assertion i == n" in overview
     assert "(before," not in overview
-    (site,) = f.assertions.values()
-    selected = f.pretty(pc=f.blocks[site.location].pc)
+    (site,) = f.properties.values()
+    selected = f.pretty(pc=site.location_number)
     assert "assert_l" in selected and "loop_head" not in selected
     caller = program.functions["call_case"].pretty(show_equations=False)
     assert "Calls update" in caller and "Resumes at: PC" in caller
@@ -95,33 +95,33 @@ def test_pretty_function_includes_every_block(program):
 def test_scalar_blocks_update_only_the_pc(program):
     f = program.functions["count_up"]
     (head,) = f.loop_heads
-    (site,) = f.assertions.values()
-    for location in (head, site.location):
-        declarations = kd.utils.decls(f.blocks[location].relation.defn.thm)
+    (site,) = f.properties.values()
+    for pc in (head, site.location_number):
+        declarations = kd.utils.decls(f.blocks[pc].step.defn.thm)
         fields = {
             decl.params()[0]
             for decl in declarations
             if decl.kind() == Z3_OP_DT_UPDATE_FIELD
         }
-        assert fields == {program.State.active, f.pc}
+        assert fields == {program.State.frame, f.pc}
         assert program.World.mk not in declarations
 
 
 def test_failure_survives_assumption(program):
     trace = concrete_trace(program, "fails_before_assume")
     labels = [event for event, _ in trace[1:] if event != 0]
-    assert [program.assertions[label].comment for label in labels] == ["first"]
+    assert [program.properties[label].comment for label in labels] == ["first"]
     assert not smt.is_true(
         smt.simplify(program.returned("fails_before_assume", trace[-1][1]))
     )
     start = program.entry("fails_before_assume")
 
-    def on_return(result, world):
-        assert result is None
+    def ensures(return_value, world):
+        assert return_value is None
         return True
 
-    contract = program.safe_call("fails_before_assume", on_return=on_return)
-    kd.prove(smt.Implies(smt.Not(program.no_bad(start)), smt.Not(contract)))
+    contract = program.valid_nf("fails_before_assume", ensures=ensures)
+    kd.prove(smt.Implies(smt.Not(program.no_fail(start)), smt.Not(contract)))
 
 
 def test_object_capacity_is_a_distinct_event():
@@ -213,7 +213,7 @@ def test_cbmc_assertion_outcomes(program):
         for p in msg.get("result", [])
     }
     trace = concrete_trace(program, "fails_before_assume")
-    failed = {program.assertions[label].comment for label, _ in trace[1:] if label}
+    failed = {program.properties[label].comment for label, _ in trace[1:] if label}
     assert result.returncode == 10
     assert failed == {
         desc for desc, status in properties.items() if status == "FAILURE"
@@ -230,35 +230,34 @@ def test_unsupported_call_has_location(tmp_path):
 
 
 def test_handwritten_loop_invariant():
-    from kdrag.contrib.cbmc.proof import block_dispatch, reachable_invariant
+    from kdrag.contrib.cbmc.proof import reachable_invariant, step_at
 
     p = load(("count_up",))
     f = p.functions["count_up"]
-    (head_location,) = f.loop_heads
-    loop = f.blocks[head_location]
+    (head,) = f.loop_heads
+    loop = f.blocks[head]
     assert loop.name.startswith("count_up.loop_head_")
-    assert str(loop.relation.name()).endswith(loop.name)
-    head = loop.pc
-    exit_, body = loop.successor_pcs
-    (back,) = p.blocks_by_pc[body].successor_pcs
-    (assertion_site,) = f.assertions.values()
-    assertion = f.blocks[assertion_site.location].pc
+    assert str(loop.step.name()).endswith(loop.name)
+    exit_, body = loop.successors
+    (back,) = f.blocks[body].successors
+    (assertion_site,) = f.properties.values()
+    assertion = assertion_site.location_number
     n_slot, i_slot = (f.locals[name] for name in ("count_up::n", "count_up::1::i"))
 
     def invariant(state):
-        frame = p.State.active(state)
+        frame = p.State.frame(state)
         pc = f.pc(frame)
         n, i = n_slot(frame), i_slot(frame)
         return smt.And(
             f.recognizer(frame),
-            smt.Length(p.State.callers(state)) == 0,
+            smt.Length(p.State.call_stack(state)) == 0,
             smt.Implies(smt.Or(pc == head, pc == back), smt.ULE(i, n)),
             smt.Implies(pc == body, smt.ULT(i, n)),
             smt.Implies(smt.Or(pc == exit_, pc == assertion), i == n),
         )
 
     n = smt.BitVec("n", 32)
-    safety = kd.Lemma(smt.ForAll([n], p.no_bad(p.entry(f.name, n))))
+    safety = kd.Lemma(smt.ForAll([n], p.no_fail(p.entry(f.name, n))))
     start = p.entry(f.name, safety.fix())
     init = kd.prove(invariant(start))
     s, t = smt.Consts("s t", p.State)
@@ -273,7 +272,7 @@ def test_handwritten_loop_invariant():
     step_goal = kd.Lemma(smt.ForAll([s, e, t], preserves(p.step)))
     s, e, t = step_goal.fixes()
     local = [
-        kd.prove(preserves(b.relation), unfold=[b.relation])
+        kd.prove(preserves(b.step), unfold=[b.step])
         for function in p.functions.values()
         for b in function.blocks.values()
     ]
@@ -281,10 +280,10 @@ def test_handwritten_loop_invariant():
     step = step_goal.qed()
 
     reachable = reachable_invariant(p, start, invariant, init, step)
-    dispatch = block_dispatch(p, f, loop)
+    dispatch = step_at(p, f, loop)
     assert smt.is_quantifier(dispatch.thm)
 
-    safety.unfold(p.no_bad)
+    safety.unfold(p.no_fail)
     safety.intro()
     failure, _ = safety.obtain(0)
     assert isinstance(failure, list)

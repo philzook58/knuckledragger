@@ -21,7 +21,7 @@ def sum_definitions(program: Program) -> tuple[FuncDeclRef, FuncDeclRef]:
             n == 0,
             0,
             byte_sum(world, p, n - 1)
-            + ZeroExt(24, program.World.bytes(world)[p + ZeroExt(32, n - 1)]),
+            + ZeroExt(24, program.World.heap(world)[p + ZeroExt(32, n - 1)]),
         ),
     )
     valid_bytes = kd.kernel.define_simple(

@@ -8,32 +8,32 @@ import kdrag as kd
 from kdrag import smt
 from kdrag.tactics import ProofState
 
-from . import Block, CFunction, Program, _suspended_pc
+from . import RETURNED_PC, Block, Function, Program
 
 
-def suspended_caller(
-    program: Program, caller: CFunction, call: Block, state: smt.ExprRef
+def saved_caller(
+    program: Program, caller: Function, call: Block, state: smt.ExprRef
 ) -> tuple[smt.ExprRef, smt.BoolRef]:
-    """Return the top saved frame and the guard identifying its call site."""
-    stack = program.State.callers(state)
+    """Return the top saved frame and the guard that it is suspended at ``call``."""
+    stack = program.State.call_stack(state)
     depth = smt.Length(stack)
     frame = stack[depth - 1]
     return frame, smt.And(
-        depth > 0, caller.recognizer(frame), caller.pc(frame) == _suspended_pc(call.pc)
+        depth > 0, caller.recognizer(frame), caller.pc(frame) == call.pc
     )
 
 
 def discharge_call_safety(
     program: Program, goal: ProofState, reachable: kd.Proof, preserves: kd.Proof
 ) -> None:
-    """Discharge the safety clauses of an opened ``safe_call`` goal.
+    """Discharge the ``no_fail`` and ``within_capacity`` clauses of a ``valid_nf`` goal.
 
     Open the input quantifiers and introduce the precondition first.
-    The preservation proof must exclude nonzero events under that
-    precondition and the reachable invariant. Leaves the return goal open.
+    ``preserves`` must exclude nonzero events under that precondition and
+    the invariant proved by ``reachable``. Leaves the return goal open.
     """
     goal.split()
-    for prop in (program.no_bad, program.within_capacity):
+    for prop in (program.no_fail, program.within_capacity):
         goal.unfold(prop)
         goal.intro()
         witnesses, _ = goal.obtain(-1)
@@ -42,50 +42,17 @@ def discharge_call_safety(
         goal.auto(by=[reachable(before), preserves(before, label, after)])
 
 
-def block_dispatch(program: Program, function: CFunction, block: Block) -> kd.Proof:
-    """Under the frame and PC guard, ``step`` is this block's relation.
+def step_at(program: Program, function: Function, block: Block | None) -> kd.Proof:
+    """At ``block``'s frame and PC, ``program.step`` is ``block.step``.
 
-    Instantiate the returned proof with before, event, and after.
-    Dispatch uses checked guards and leaves the block effects opaque.
+    With ``None``, at ``RETURNED_PC`` there is no step. Instantiate with
+    before, event, and after. Block effects stay folded.
     """
-    return _prove_step_case(program, function, block)
-
-
-def terminal_has_no_step(program: Program, function: CFunction) -> kd.Proof:
-    """A frame of this function at the terminal PC has no outgoing step."""
-    return _prove_step_case(program, function, None)
-
-
-@cache
-def _block_guard(
-    active: smt.FuncDeclRef,
-    recognizer: smt.FuncDeclRef,
-    pc: smt.FuncDeclRef,
-    block: Block,
-) -> kd.Proof:
-    s, t = smt.Consts("before after", active.domain(0))
-    e = smt.Int("event")
-    frame = active(s)
-    return kd.prove(
-        smt.ForAll(
-            [s, e, t],
-            smt.Implies(
-                block.relation(s, e, t),
-                smt.And(recognizer(frame), pc(frame) == block.pc),
-            ),
-        ),
-        unfold=[block.relation],
-    )
-
-
-def _prove_step_case(
-    program: Program, function: CFunction, block: Block | None
-) -> kd.Proof:
     s, t = smt.Consts("before after", program.State)
     e = smt.Int("event")
-    frame = program.State.active(s)
-    pc = 0 if block is None else block.pc
-    relation = smt.BoolVal(False) if block is None else block.relation(s, e, t)
+    frame = program.State.frame(s)
+    pc = RETURNED_PC if block is None else block.pc
+    relation = smt.BoolVal(False) if block is None else block.step(s, e, t)
     goal = kd.Lemma(
         smt.ForAll(
             [s, e, t],
@@ -100,7 +67,7 @@ def _prove_step_case(
         by=[
             program.step.defn(s, e, t),
             *(
-                _block_guard(program.State.active, f.recognizer, f.pc, b)(s, e, t)
+                _block_guard(program.State.frame, f.recognizer, f.pc, b)(s, e, t)
                 for f in program.functions.values()
                 for b in f.blocks.values()
             ),
@@ -109,32 +76,54 @@ def _prove_step_case(
     return goal.qed()
 
 
-def return_summary(
-    program: Program, function: CFunction, block: Block
-) -> smt.FuncDeclRef:
-    """Describe a non-void return with a given stack, world, and result.
+@cache
+def _block_guard(
+    frame: smt.FuncDeclRef,
+    recognizer: smt.FuncDeclRef,
+    pc: smt.FuncDeclRef,
+    block: Block,
+) -> kd.Proof:
+    """A block's step only fires at its own frame constructor and PC."""
+    s, t = smt.Consts("before after", frame.domain(0))
+    e = smt.Int("event")
+    return kd.prove(
+        smt.ForAll(
+            [s, e, t],
+            smt.Implies(
+                block.step(s, e, t),
+                smt.And(recognizer(frame(s)), pc(frame(s)) == block.pc),
+            ),
+        ),
+        unfold=[block.step],
+    )
 
-    The caller-pop branch uses the return equation on a representative
-    frame. A callee proof must establish the summary for its real return
-    states, including any effects of local cleanup.
+
+def return_summary(
+    program: Program, function: Function, block: Block
+) -> smt.FuncDeclRef:
+    """Define ``resume(call_stack, world, value, after)`` for a non-void return.
+
+    With an empty stack, ``after`` is the top-level return. Otherwise it is
+    the caller resumed by ``block``'s END_FUNCTION equation, applied to a
+    representative frame. A callee proof must establish the summary for its
+    real return states, including any effects of local cleanup.
     """
-    result = function.result
-    if result is None:
+    return_value = function.return_value
+    if return_value is None:
         raise ValueError("return_summary expects a non-void function")
     if (
-        block not in function.blocks.values()
-        or not block.sites
-        or block.sites[-1].kind != "END_FUNCTION"
+        function.blocks.get(block.pc) is not block
+        or block.instructions[-1].type != "END_FUNCTION"
     ):
         raise ValueError("expected an END_FUNCTION block of the given function")
-    stack = smt.Const("stack", smt.SeqSort(program.Frame))
+    stack = smt.Const("call_stack", smt.SeqSort(program.Frame))
     world, value, after = (
         smt.Const("world", program.World),
-        smt.Const("value", result.range()),
+        smt.Const("value", return_value.range()),
         smt.Const("after", program.State),
     )
     frame = function._entry_frame(()).update_field(function.pc, smt.IntVal(block.pc))
-    frame = frame.update_field(result, value)
+    frame = frame.update_field(return_value, value)
     before = program.State.mk(frame, stack, world)
     return kd.kernel.define_simple(
         f"{program.State}.{function.name}.resume",
@@ -143,11 +132,11 @@ def return_summary(
             smt.Length(stack) == 0,
             smt.And(
                 program.returned(function.name, after),
-                smt.Length(program.State.callers(after)) == 0,
-                result(program.State.active(after)) == value,
+                smt.Length(program.State.call_stack(after)) == 0,
+                return_value(program.State.frame(after)) == value,
                 program.State.world(after) == world,
             ),
-            smt.simplify(kd.rewrite.unfold(block.relation(before, 0, after))),
+            smt.simplify(kd.rewrite.unfold(block.step(before, 0, after))),
         ),
     )
 
@@ -159,7 +148,7 @@ def reachable_invariant(
     initial: kd.Proof,
     preserves: kd.Proof,
 ) -> kd.Proof:
-    """Lift a checked invariant to every state reachable from ``start``.
+    """Lift an inductive invariant to every state reachable from ``start``.
 
     Supply proofs of ``invariant(start)`` and of preservation, quantified as
     ``forall before, event, after``. Preservation can include a stronger
@@ -186,6 +175,7 @@ def reachable_invariant(
     def at(i):
         return smt.Implies(smt.And(prefix, i < length), invariant(trace[i]))
 
+    # Induct on the index into the trace.
     base = kd.prove(at(smt.IntVal(0)), by=initial)
     induction = induct_nat(length - 1, at)
     advance = kd.Lemma(induction.thm.arg(0).arg(1))
@@ -206,6 +196,7 @@ def reachable_invariant(
     last.auto(by=[induction, base, advance.qed(), nonempty])
     last_pf = last.qed()
 
+    # reach(start, state) gives a trace ending at state.
     state = smt.Const("state", program.State)
     conclusion = kd.Lemma(
         smt.ForAll([state], smt.Implies(program.reach(start, state), invariant(state)))

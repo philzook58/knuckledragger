@@ -9,7 +9,6 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from itertools import count
-from pathlib import Path
 import re
 from typing import TYPE_CHECKING
 
@@ -19,20 +18,25 @@ from kdrag import smt
 if TYPE_CHECKING:
     import cbmcpy as cp  # ty: ignore
 
+RETURNED_PC = -1
+"""PC of a frame whose function has executed ``END_FUNCTION``."""
+STOPPED_PC = -2
+"""PC of a frame stopped by exhausted object IDs (event ``-1``)."""
+
 
 @dataclass(frozen=True)
-class Site:
-    """Original location of a reflected GOTO instruction."""
+class Instruction:
+    """A reflected GOTO instruction (``goto_programt::instructiont``)."""
 
     function: str
-    location: int
+    location_number: int
+    type: str
+    text: str
     file: str
-    line: str
-    kind: str
-    instruction: str
+    line: int | None
+    working_directory: str
     property_id: str
     comment: str
-    working_directory: str = ""
 
 
 class UnsupportedGoto(NotImplementedError):
@@ -41,26 +45,34 @@ class UnsupportedGoto(NotImplementedError):
 
 @dataclass(frozen=True)
 class Block:
+    """A basic block and its definition ``step(before, event, after)``.
+
+    ``pc`` is the location number of the first instruction. ``successors``
+    are intraprocedural CFG edges; a call's successor is its return site.
+    """
+
     pc: int
     name: str
-    sites: tuple[Site, ...]
-    relation: smt.FuncDeclRef
-    successor_pcs: tuple[int, ...]
+    instructions: tuple[Instruction, ...]
+    step: smt.FuncDeclRef
+    successors: tuple[int, ...]
     callee: str | None = None
 
 
 @dataclass
-class CFunction:
+class Function:
+    """A reflected ``goto_functiont`` and its frame constructor."""
+
     name: str
     parameters: tuple[str, ...]
     entry_pc: int
     loop_heads: tuple[int, ...]
     blocks: dict[int, Block] = field(default_factory=dict)
-    assertions: dict[int, Site] = field(default_factory=dict)
+    properties: dict[int, Instruction] = field(default_factory=dict)
     locals: dict[str, smt.FuncDeclRef] = field(default_factory=dict)
     addresses: dict[str, smt.FuncDeclRef] = field(default_factory=dict)
     pc: smt.FuncDeclRef = field(init=False, repr=False)
-    result: smt.FuncDeclRef | None = None
+    return_value: smt.FuncDeclRef | None = None
     constructor: smt.FuncDeclRef = field(init=False, repr=False)
     recognizer: smt.FuncDeclRef = field(init=False, repr=False)
 
@@ -72,63 +84,12 @@ class CFunction:
         show_equations: bool = True,
         pc: int | None = None,
     ) -> str:
-        """Show the function or a selected PC, with optional equations and raw GOTO."""
-        blocks = {block.pc: block for block in self.blocks.values()}
-        checks = {
-            site.location: (event, site) for event, site in self.assertions.items()
-        }
-        sources: dict[Path, list[str]] = {}
-        sections = [f"{self.name} (entry PC {self.entry_pc})"]
-        for block in blocks.values() if pc is None else (blocks[pc],):
-            header = f"PC {block.pc}  {block.name}"
-            if block.callee is not None:
-                header += f"\nCalls {block.callee}"
-            if block.successor_pcs:
-                successors = ", ".join(
-                    f"PC {target} {blocks[target].name}"
-                    for target in block.successor_pcs
-                )
-                edge = "Resumes at" if block.callee is not None else "CFG successors"
-                header += f"\n{edge}: {successors}"
-            source = []
-            seen = set()
-            for site in block.sites:
-                if (
-                    not site.file
-                    or site.file.startswith("<")
-                    or not site.line.isdecimal()
-                ):
-                    continue
-                path = Path(site.working_directory) / site.file
-                line = int(site.line)
-                if (path, line) in seen:
-                    continue
-                seen.add((path, line))
-                if path not in sources:
-                    try:
-                        sources[path] = path.read_text(
-                            encoding="utf-8", errors="replace"
-                        ).splitlines()
-                    except OSError:
-                        sources[path] = []
-                location = f"{site.file}:{line}"
-                if 0 < line <= len(sources[path]):
-                    location += f"  {sources[path][line - 1].strip()}"
-                source.append(location)
-            goto = [site.instruction for site in block.sites] if show_goto else []
-            notes = []
-            for site in block.sites:
-                if site.location in checks:
-                    event, check = checks[site.location]
-                    note = check.comment or check.property_id or "assertion"
-                    notes.append(f"Check (failure event {event}): {note}")
-            equation = (
-                [kd.pretty_expr(smt.simplify(block.relation.defn.thm), width=width)]
-                if show_equations
-                else []
-            )
-            sections.append("\n".join((header, *source, *notes, *goto, *equation)))
-        return "\n\n".join(sections)
+        """Show every block (or the block at ``pc``) with C source and equations."""
+        from ._pretty import pretty_function
+
+        return pretty_function(
+            self, width=width, show_goto=show_goto, show_equations=show_equations, pc=pc
+        )
 
     def _entry_frame(self, arguments):
         args = dict(zip(self.parameters, arguments))
@@ -144,12 +105,20 @@ class CFunction:
 
 @dataclass(frozen=True)
 class Program:
-    functions: dict[str, CFunction]
-    assertions: dict[int, Site]
+    """Reflected functions and the transition system they define.
+
+    ``step(before, event, after)`` is the disjunction of every block's step.
+    Event 0 is ordinary execution, a positive event indexes ``properties``
+    and marks a failed assertion, and ``-1`` marks exhausted object IDs.
+    """
+
+    functions: dict[str, Function]
+    blocks: dict[int, Block]
+    properties: dict[int, Instruction]
     State: smt.DatatypeSortRef
     Frame: smt.DatatypeSortRef
     World: smt.DatatypeSortRef
-    empty_world: smt.ExprRef
+    zero_world: smt.ExprRef
     globals: dict[str, smt.FuncDeclRef]
     static_addresses: dict[str, smt.ExprRef]
     pointer_bits: int
@@ -157,76 +126,101 @@ class Program:
     step: smt.FuncDeclRef
     trace: smt.FuncDeclRef
     reach: smt.FuncDeclRef
-    no_bad: smt.FuncDeclRef
+    no_fail: smt.FuncDeclRef
     within_capacity: smt.FuncDeclRef
 
-    @property
-    def blocks_by_pc(self) -> dict[int, Block]:
-        """Look up an executable block from a generated machine PC."""
-        return {
-            block.pc: block
-            for f in self.functions.values()
-            for block in f.blocks.values()
-        }
+    def pointer_object(self, pointer):
+        """``__CPROVER_POINTER_OBJECT``: the high ``object_bits`` of a pointer."""
+        return _pointer_object(pointer, self.object_bits)
+
+    def pointer_offset(self, pointer):
+        """``__CPROVER_POINTER_OFFSET``: the remaining low bits of a pointer."""
+        return _pointer_offset(pointer, self.object_bits)
+
+    def r_ok(self, world, pointer, size) -> smt.BoolRef:
+        """``__CPROVER_r_ok``: the reflected model may access these bytes."""
+        live, size_of = self.World.live(world), self.World.object_size(world)
+        return _r_ok(live, size_of, pointer, size, self.object_bits)
 
     def entry(self, function: str, *arguments, world=None) -> smt.ExprRef:
         """Construct a direct entry. Pass the initialized world for a C call.
 
-        The empty world is the input to ``__CPROVER__start`` or
+        ``zero_world`` is the input to ``__CPROVER__start`` or
         ``__CPROVER_initialize``. Direct calls with a supplied world share it.
         """
         f = self.functions[function]
         if len(arguments) != len(f.parameters):
             raise TypeError(f"{function} expects {len(f.parameters)} arguments")
-        frame = f._entry_frame(arguments)
         if world is None:
-            world = self.empty_world
-        return self.State.mk(frame, smt.Empty(smt.SeqSort(self.Frame)), world)
+            world = self.zero_world
+        return self.State.mk(
+            f._entry_frame(arguments), smt.Empty(smt.SeqSort(self.Frame)), world
+        )
 
     def returned(self, function: str, state: smt.ExprRef) -> smt.BoolRef:
-        """Recognize normal completion of a top-level invocation."""
+        """The active frame of ``function`` has executed ``END_FUNCTION``."""
         f = self.functions[function]
-        frame = self.State.active(state)
-        return smt.And(f.recognizer(frame), f.pc(frame) == 0)
+        frame = self.State.frame(state)
+        return smt.And(f.recognizer(frame), f.pc(frame) == RETURNED_PC)
 
-    def safe_call(
+    def valid_nf(
         self,
         function: str,
         *arguments,
         world=None,
         requires: smt.BoolRef | bool = True,
-        on_return: Callable[[smt.ExprRef | None, smt.ExprRef], smt.BoolRef | bool],
+        ensures: Callable[[smt.ExprRef | None, smt.ExprRef], smt.BoolRef | bool],
     ) -> smt.BoolRef:
-        """Build a safety and normal-return specification for a direct call.
+        """Partial correctness without failure for a direct call (AutoCorres ``validNF``).
 
-        Under ``requires``, no reachable step fails an assertion or exhausts
-        object capacity. Every normal return satisfies
-        ``on_return(result, final_world)``, with ``None`` for a void result.
-        The formula makes no termination claim. Quantify symbolic inputs
-        outside this call. World initialization is the same as for ``entry``.
+        Under ``requires``, no reachable step fails a property or exhausts
+        object IDs, and every top-level return satisfies
+        ``ensures(return_value, final_world)`` (``None`` for void).
+        Quantify symbolic inputs outside this call.
         """
         initial = self.entry(function, *arguments, world=world)
         final = smt.FreshConst(self.State, prefix="final")
-        result = self.functions[function].result
-        value = None if result is None else result(self.State.active(final))
-        normal_return = smt.And(
+        return_value = self.functions[function].return_value
+        value = None if return_value is None else return_value(self.State.frame(final))
+        returns = smt.And(
             self.reach(initial, final),
             self.returned(function, final),
-            smt.Length(self.State.callers(final)) == 0,
+            smt.Length(self.State.call_stack(final)) == 0,
         )
         return smt.Implies(
             requires,
             smt.And(
-                self.no_bad(initial),
+                self.no_fail(initial),
                 self.within_capacity(initial),
                 smt.ForAll(
                     [final],
-                    smt.Implies(
-                        normal_return, on_return(value, self.State.world(final))
-                    ),
+                    smt.Implies(returns, ensures(value, self.State.world(final))),
                 ),
             ),
         )
+
+
+def _pointer_object(pointer, object_bits):
+    width = pointer.size()
+    return smt.Extract(width - 1, width - object_bits, pointer)
+
+
+def _pointer_offset(pointer, object_bits):
+    return smt.Extract(pointer.size() - object_bits - 1, 0, pointer)
+
+
+def _r_ok(live, object_size, pointer, size, object_bits):
+    obj, offset = (
+        _pointer_object(pointer, object_bits),
+        _pointer_offset(pointer, object_bits),
+    )
+    w = pointer.size() + 1
+    return smt.And(
+        smt.UGT(obj, 1),
+        live[obj],
+        offset >= 0,
+        smt.ULE(_resize(offset, w) + _resize(size, w), _resize(object_size[obj], w)),
+    )
 
 
 def _zero(sort):
@@ -258,10 +252,6 @@ def _name(text):
     return re.sub(r"[^a-zA-Z0-9_]", "_", text)
 
 
-def _suspended_pc(call_pc: int) -> int:
-    return -call_pc - 1
-
-
 def _update_fields(original, fields):
     result = original
     for accessor, value in fields:
@@ -282,43 +272,40 @@ def reflect(
 ) -> Program:
     """Reflect available bodies, or the call graph of ``entries`` and initialization.
 
-    Use the same ``object_bits`` as CBMC. The first memory model supports
-    little-endian targets. Object identities are allocated monotonically. A
-    capacity stop is observable through ``within_capacity`` independently of
-    the original assertions in ``no_bad``.
+    Use the same ``object_bits`` as CBMC. Only little-endian targets are
+    supported. Recomputes the model's location numbers, which become PCs.
     """
     import cbmcpy as cp  # ty: ignore
 
+    model.goto_functions.compute_location_numbers()
     return _Reflector(
         cp, model, entries, f"{namespace}.{next(_namespaces)}", object_bits
     ).build()
 
 
 @dataclass
-class _Function:
-    public: CFunction
+class _FunctionInfo:
+    fn: Function
     body: object
-    chunks: list
-    slots: dict
-    spills: dict
-    result_sort: object
+    basic_blocks: list
+    variables: dict
+    address_taken: dict
+    return_type: object
 
 
 class _Reflector:
-    def __init__(self, cp, model, entries, name, object_bits):
+    def __init__(self, cp, model, entries, prefix, object_bits):
         from ._lower import Lowering
 
-        self.cp, self.prefix = cp, name
+        self.cp, self.prefix = cp, prefix
         self.symbols = model.symbol_table
         self.ns = cp.namespacet(self.symbols)
         self.low = Lowering(self)
-        self.functions = {}
-        self.assertions = {}
-        self.callers = {}
+        self.functions: dict[str, _FunctionInfo] = {}
+        self.properties = {}
+        self.call_sites = {}
         self.address_taken = set()
         self.global_types = {}
-        self.pcs = {}
-        self.next_pc = count(1)
         self.pointer_bits = self.arch("pointer_width")
         if self.arch("endianness") != 1:
             raise UnsupportedGoto("expected a little-endian CBMC target")
@@ -353,24 +340,25 @@ class _Reflector:
             raise UnsupportedGoto(f"nonconstant architecture field {field}")
         return result
 
-    def site(self, function, instruction):
-        s = instruction.source_location()
-        return Site(
+    def instruction(self, function, ins):
+        s = ins.source_location()
+        line = s.get_line()
+        return Instruction(
             function,
-            instruction.location_number,
+            ins.location_number,
+            ins.to_string(),
+            str(ins).strip(),
             s.get_file(),
-            s.get_line(),
-            instruction.to_string(),
-            str(instruction).strip(),
+            int(line) if line.isdecimal() else None,
+            s.get(self.cp.ID_working_directory),
             s.get_property_id(),
             s.get_comment(),
-            s.get(self.cp.ID_working_directory),
         )
 
-    def error(self, function, instruction, error):
-        s = self.site(function, instruction)
+    def error(self, function, ins, error):
+        i = self.instruction(function, ins)
         return UnsupportedGoto(
-            f"{s.function}, GOTO {s.location} ({s.file}:{s.line}): {error}"
+            f"{function}, GOTO {i.location_number} ({i.file}:{i.line}): {error}"
         )
 
     def collect(self, name, bodies):
@@ -384,8 +372,10 @@ class _Reflector:
         instrs = f.body.instructions
         if not instrs:
             raise UnsupportedGoto(f"empty body for {name}")
+        # A basic block ends at a jump target or around any instruction with
+        # its own edge (branch, call, assertion, assumption, return).
         terminators = {cp.ASSERT, cp.ASSUME, cp.GOTO, cp.FUNCTION_CALL, cp.END_FUNCTION}
-        chunks = []
+        basic_blocks = []
         previous = None
         for ins in instrs:
             if (
@@ -394,26 +384,24 @@ class _Reflector:
                 or ins.type() in terminators
                 or previous.type() in terminators
             ):
-                chunks.append([])
-                self.pcs[ins] = next(self.next_pc)
-            chunks[-1].append(ins)
+                basic_blocks.append([])
+            basic_blocks[-1].append(ins)
             previous = ins
         variables = {p: self.symbols[p].type for p in params}
-        fn = CFunction(
+        fn = Function(
             name,
             params,
-            self.pcs[instrs[0]],
+            instrs[0].location_number,
             tuple(i.location_number for i in cp.natural_loops(f.body)),
         )
         ret = cp.to_code_type(self.symbols[name].type).return_type()
-        info = _Function(
-            fn, f.body, chunks, variables, {}, None if ret.id() == cp.ID_empty else ret
-        )
+        return_type = None if ret.id() == cp.ID_empty else ret
+        info = _FunctionInfo(fn, f.body, basic_blocks, variables, {}, return_type)
         try:
             for typ in variables.values():
                 self.low.sort(typ)
-            if info.result_sort is not None:
-                self.low.sort(info.result_sort)
+            if info.return_type is not None:
+                self.low.sort(info.return_type)
         except UnsupportedGoto as exc:
             raise self.error(name, instrs[0], exc) from exc
         self.functions[name] = info
@@ -429,7 +417,7 @@ class _Reflector:
                     callee = cp.to_symbol_expr(expr).identifier()
                     if callee != "__CPROVER_deallocate":
                         self.collect(callee, bodies)
-                        self.callers.setdefault(callee, []).append((info, ins))
+                        self.call_sites.setdefault(callee, []).append((info, ins))
             except UnsupportedGoto as exc:
                 raise self.error(name, ins, exc) from exc
 
@@ -469,49 +457,55 @@ class _Reflector:
         return kd.kernel.define_simple(f"{self.prefix}.{name}", args, body)
 
     def setup_sorts(self):
+        """Declare Frame (one constructor per function), World, and State."""
         low = self.low
         frame = smt.Datatype(f"{self.prefix}.Frame")
         for idx, info in enumerate(self.functions.values()):
-            fn = info.public
+            fn = info.fn
             tag = f"{self.prefix}.f{idx}.{_name(fn.name)}"
             fields = [(f"{tag}.pc", smt.IntSort())]
-            for n, typ in info.slots.items():
+            # An address-taken local lives in memory; its slot holds the address.
+            # An address-taken parameter keeps its value slot and gets an extra
+            # address slot, filled by the entry-setup block.
+            for n, typ in info.variables.items():
                 if n in self.address_taken:
-                    info.spills[n] = self.ptr
+                    info.address_taken[n] = None
                 sort = (
                     self.ptr
-                    if n in info.spills and n not in fn.parameters
+                    if n in info.address_taken and n not in fn.parameters
                     else low.sort(typ)
                 )
                 local = _name(n.rsplit("::", 1)[-1])
                 fields.append((f"{tag}.v{len(fields)}.{local}", sort))
             for n in fn.parameters:
-                if n in info.spills:
+                if n in info.address_taken:
                     fields.append((f"{tag}.v{len(fields)}.address", self.ptr))
-            if info.result_sort is not None:
-                fields.append((f"{tag}.result", low.sort(info.result_sort)))
+            if info.return_type is not None:
+                fields.append((f"{tag}.return_value", low.sort(info.return_type)))
             frame.declare(tag, *fields)
         self.Frame = frame.create()
         for idx, info in enumerate(self.functions.values()):
-            fn = info.public
-            fn.constructor, fn.recognizer = (
-                self.Frame.constructor(idx),
-                self.Frame.recognizer(idx),
-            )
+            fn = info.fn
+            fn.constructor = self.Frame.constructor(idx)
+            fn.recognizer = self.Frame.recognizer(idx)
             fn.pc = self.Frame.accessor(idx, 0)
-            for j, n in enumerate(info.slots, 1):
+            for j, n in enumerate(info.variables, 1):
                 fn.locals[n] = self.Frame.accessor(idx, j)
-            j = 1 + len(info.slots)
-            for n in info.spills:
-                info.spills[n] = (
-                    self.Frame.accessor(idx, j) if n in fn.parameters else fn.locals[n]
-                )
-                j += n in fn.parameters
-            fn.addresses.update(info.spills)
-            if info.result_sort is not None:
-                fn.result = self.Frame.accessor(idx, j)
-            if fn.result is not None or any(n in info.spills for n in fn.parameters):
-                fn.entry_pc = next(self.next_pc)
+            j = 1 + len(info.variables)
+            for n in info.address_taken:
+                if n in fn.parameters:
+                    info.address_taken[n] = self.Frame.accessor(idx, j)
+                    j += 1
+                else:
+                    info.address_taken[n] = fn.locals[n]
+            fn.addresses.update(info.address_taken)
+            if info.return_type is not None:
+                fn.return_value = self.Frame.accessor(idx, j)
+            if fn.return_value is not None or any(
+                n in info.address_taken for n in fn.parameters
+            ):
+                # A synthetic entry-setup block runs before the first instruction.
+                fn.entry_pc = -3 - idx
         self.static = {}
         for n in sorted(self.address_taken & self.global_types.keys()):
             obj = len(self.static) + 2
@@ -519,8 +513,8 @@ class _Reflector:
                 raise UnsupportedGoto("static objects exceed object ID capacity")
             self.static[n] = smt.BitVecVal(obj << self.offset_bits, self.pointer_bits)
         fields = [
-            ("bytes", smt.ArraySort(self.ptr, smt.BitVecSort(8))),
-            ("size", smt.ArraySort(self.obj, self.ptr)),
+            ("heap", smt.ArraySort(self.ptr, smt.BitVecSort(8))),
+            ("object_size", smt.ArraySort(self.obj, self.ptr)),
             ("live", smt.ArraySort(self.obj, smt.BoolSort())),
             ("dynamic", smt.ArraySort(self.obj, smt.BoolSort())),
             ("next_object", smt.IntSort()),
@@ -534,28 +528,27 @@ class _Reflector:
             for i, n in enumerate(global_names)
         )
         self.World = kd.Struct(f"{self.prefix}.World", *fields)
-        self.world_fields = {
+        self.memory_fields = {
             k: self.World.accessor(0, i) for i, (k, _) in enumerate(fields[:5])
         }
         self.global_fields = {
             n: self.World.accessor(0, i + 5) for i, n in enumerate(global_names)
         }
-        values = {name: _zero(acc.range()) for name, acc in self.world_fields.items()}
+        values = {n: _zero(acc.range()) for n, acc in self.memory_fields.items()}
         values["next_object"] = smt.IntVal(len(self.static) + 2)
         for n, p in self.static.items():
-            obj = low.object_of(p)
+            obj = low.pointer_object(p)
             values["live"] = smt.Store(values["live"], obj, True)
-            values["size"] = smt.Store(
-                values["size"], obj, low.nbytes(self.global_types[n])
+            values["object_size"] = smt.Store(
+                values["object_size"], obj, low.nbytes(self.global_types[n])
             )
-        self.empty_world = self.World.mk(
+        self.zero_world = self.World.mk(
             *values.values(), *(_zero(a.range()) for a in self.global_fields.values())
         )
-        self.stack_sort = smt.SeqSort(self.Frame)
         self.State = kd.Struct(
             f"{self.prefix}.State",
-            ("active", self.Frame),
-            ("callers", self.stack_sort),
+            ("frame", self.Frame),
+            ("call_stack", smt.SeqSort(self.Frame)),
             ("world", self.World),
         )
 
@@ -563,47 +556,40 @@ class _Reflector:
         self.setup_sorts()
         s, t = smt.Consts("before after", self.State)
         e = smt.Int("event")
-        relations = []
+        steps = []
         for info in self.functions.values():
-            fn = info.public
-            body_pc = self.pcs[info.chunks[0][0]]
+            fn = info.fn
+            body_pc = info.basic_blocks[0][0].location_number
             if body_pc != fn.entry_pc:
-                terms = _Terms(self, info, s)
+                st = _SymexState(self, info, s)
                 for n in fn.parameters:
-                    if n in info.spills:
-                        terms.declare(n, terms.values[n])
-                if fn.result is not None:
-                    terms.result = terms.choose(fn.result.range(), "initial_result")
-                relations.append(
+                    if n in info.address_taken:
+                        st.decl(n, st.values[n])
+                if fn.return_value is not None:
+                    st.return_value = st.nondet(
+                        fn.return_value.range(), "initial_return_value"
+                    )
+                steps.append(
                     self.block(
-                        info,
-                        fn.entry_pc,
-                        (),
-                        s,
-                        e,
-                        t,
-                        terms,
-                        [terms.edge(t, e, body_pc)],
+                        info, fn.entry_pc, (), s, e, t, st, [st.edge(t, e, body_pc)]
                     )
                 )
-            for chunk in info.chunks:
-                pc = self.pcs[chunk[0]]
-                terms = _Terms(self, info, s)
-                for ins in chunk:
+            for bb in info.basic_blocks:
+                st = _SymexState(self, info, s)
+                for ins in bb:
                     try:
-                        edges = self.lower_instruction(terms, ins, e, t)
+                        edges = self.lower_instruction(st, ins, e, t)
                     except UnsupportedGoto as exc:
                         raise self.error(fn.name, ins, exc) from exc
                 if edges is None:
-                    edges = [terms.edge(t, e, self.successor(info, chunk[-1]))]
-                relations.append(self.block(info, pc, chunk, s, e, t, terms, edges))
-        step = self.define(
-            "step", [s, e, t], smt.Or(*(rel(s, e, t) for rel in relations))
-        )
-        trace_sort = smt.SeqSort(self.State)
-        tr, i = smt.Const("states", trace_sort), smt.Int("i")
+                    edges = [st.edge(t, e, self.successor(info, bb[-1]))]
+                steps.append(
+                    self.block(info, bb[0].location_number, bb, s, e, t, st, edges)
+                )
+        step = self.define("step", [s, e, t], smt.Or(*(r(s, e, t) for r in steps)))
+        tr, i = smt.Const("states", smt.SeqSort(self.State)), smt.Int("i")
         length = smt.Length(tr)
-        traces = self.define(
+        trace = self.define(
             "trace",
             [tr],
             smt.And(
@@ -620,87 +606,83 @@ class _Reflector:
         reach = self.define(
             "reach",
             [s, t],
-            smt.Exists([tr], smt.And(traces(tr), tr[0] == s, tr[length - 1] == t)),
+            smt.Exists([tr], smt.And(trace(tr), tr[0] == s, tr[length - 1] == t)),
         )
         u = smt.Const("successor", self.State)
-        no_bad = self.define(
-            "no_bad",
+        no_fail = self.define(
+            "no_fail",
             [s],
             smt.Not(smt.Exists([t, e, u], smt.And(reach(s, t), e > 0, step(t, e, u)))),
         )
-        capacity = self.define(
+        within_capacity = self.define(
             "within_capacity",
             [s],
             smt.Not(smt.Exists([t, u], smt.And(reach(s, t), step(t, -1, u)))),
         )
+        functions = {n: info.fn for n, info in self.functions.items()}
         return Program(
-            {n: info.public for n, info in self.functions.items()},
-            self.assertions,
+            functions,
+            {b.pc: b for f in functions.values() for b in f.blocks.values()},
+            self.properties,
             self.State,
             self.Frame,
             self.World,
-            self.empty_world,
+            self.zero_world,
             self.global_fields,
             self.static,
             self.pointer_bits,
             self.object_bits,
             step,
-            traces,
+            trace,
             reach,
-            no_bad,
-            capacity,
+            no_fail,
+            within_capacity,
         )
 
-    def block(self, info, pc, chunk, s, e, t, terms, edges):
-        body = smt.And(*terms.limits, smt.Or(*edges))
-        if terms.limits:
-            stopped = terms.state_term(terms.frame_at(-1), world=self.State.world(s))
+    def block(self, info, pc, bb, s, e, t, st, edges):
+        body = smt.And(*st.capacity_guards, smt.Or(*edges))
+        if st.capacity_guards:
+            # Out of object IDs: emit event -1 and stop at a terminal PC.
+            stopped = st.state_term(st.frame_at(STOPPED_PC), world=self.State.world(s))
             body = smt.Or(
-                body, smt.And(smt.Not(smt.And(*terms.limits)), e == -1, t == stopped)
+                body,
+                smt.And(smt.Not(smt.And(*st.capacity_guards)), e == -1, t == stopped),
             )
-        body = smt.Exists(terms.choices, body) if terms.choices else body
-        fn = info.public
-        sites = tuple(self.site(fn.name, ins) for ins in chunk)
-        successors = (self.pcs[info.chunks[0][0]],)
+        body = smt.Exists(st.nondets, body) if st.nondets else body
+        fn = info.fn
+        instructions = tuple(self.instruction(fn.name, ins) for ins in bb)
+        successors = (info.basic_blocks[0][0].location_number,)
         label = "entry_setup"
         callee = None
-        if chunk:
-            first = chunk[0]
-            site = sites[0]
+        if bb:
+            first, last = bb[0], bb[-1]
             successors = tuple(
-                self.pcs[ins] for ins in info.body.get_successors(chunk[-1])
+                ins.location_number for ins in info.body.get_successors(last)
             )
-            if chunk[-1].is_function_call():
-                callee = self.cp.to_symbol_expr(chunk[-1].call_function()).identifier()
-            source_labels = [
-                name for name in first.labels if not name.startswith("__CPROVER")
-            ]
+            if last.is_function_call():
+                callee = self.cp.to_symbol_expr(last.call_function()).identifier()
+            source_labels = [n for n in first.labels if not n.startswith("__CPROVER")]
             if source_labels:
                 label = _name(source_labels[0])
-            elif site.location in fn.loop_heads:
+            elif pc in fn.loop_heads:
                 label = "loop_head"
             elif first.is_goto() and first.is_backwards_goto():
                 label = "loop_back"
             elif first.is_end_function():
                 label = "return"
             else:
-                label = site.kind.lower()
-            label += (
-                f"_l{site.line}" if site.line.isdecimal() else f"_goto{site.location}"
-            )
+                label = instructions[0].type.lower()
+            line = instructions[0].line
+            label += f"_l{line}" if line is not None else f"_goto{pc}"
         name = f"{_name(fn.name)}.{label}"
         if any(b.name == name for b in fn.blocks.values()):
-            name += f"_goto{sites[0].location}"
-        active = self.State.active(s)
-        result = self.define(
-            name,
-            [s, e, t],
-            smt.And(fn.recognizer(active), fn.pc(active) == pc, body),
+            name += f"_goto{pc}"
+        frame = self.State.frame(s)
+        step = self.define(
+            name, [s, e, t], smt.And(fn.recognizer(frame), fn.pc(frame) == pc, body)
         )
-        fn.blocks[sites[0].location if sites else -1] = Block(
-            pc, name, sites, result, successors, callee
-        )
-        return result
+        fn.blocks[pc] = Block(pc, name, instructions, step, successors, callee)
+        return step
 
     def successor(self, info, ins):
         successors = info.body.get_successors(ins)
@@ -708,10 +690,11 @@ class _Reflector:
             raise UnsupportedGoto(
                 f"expected one successor at GOTO {ins.location_number}"
             )
-        return self.pcs[successors[0]]
+        return successors[0].location_number
 
-    def lower_instruction(self, terms, ins, event, after):
-        cp, low, info = self.cp, self.low, terms.info
+    def lower_instruction(self, st, ins, event, after):
+        """Add one instruction's effect to ``st``; return edges if it ends the block."""
+        cp, low, info = self.cp, self.low, st.info
         match ins.type():
             case cp.SKIP | cp.LOCATION:
                 pass
@@ -725,194 +708,209 @@ class _Reflector:
                         and expression.type().id() == cp.ID_empty
                     ):
                         (expression,) = expression.operands()
-                    low.eval(terms, expression)
+                    low.convert(st, expression)
                 elif statement not in (cp.ID_input, cp.ID_output):
                     raise UnsupportedGoto(f"OTHER {statement}")
             case cp.DECL:
-                terms.declare(ins.decl_symbol().identifier())
+                st.decl(ins.decl_symbol().identifier())
             case cp.DEAD:
-                terms.kill(ins.dead_symbol().identifier())
+                st.dead(ins.dead_symbol().identifier())
             case cp.ASSIGN:
-                rhs = ins.assign_rhs()
-                low.assign(terms, ins.assign_lhs(), low.assignment_value(terms, rhs))
+                rhs = low.convert_rhs(st, ins.assign_rhs())
+                low.assign(st, ins.assign_lhs(), rhs)
             case cp.SET_RETURN_VALUE:
-                terms.result = low.eval(terms, ins.return_value())
+                st.return_value = low.convert(st, ins.return_value())
             case cp.ASSERT:
-                label = len(self.assertions) + 1
-                site = self.site(info.public.name, ins)
-                self.assertions[label] = info.public.assertions[label] = site
-                guard = low.eval(terms, ins.condition())
+                event_id = len(self.properties) + 1
+                property = self.instruction(info.fn.name, ins)
+                self.properties[event_id] = info.fn.properties[event_id] = property
+                guard = low.convert(st, ins.condition())
                 return [
-                    terms.edge(
+                    st.edge(
                         after,
                         event,
                         self.successor(info, ins),
-                        label=smt.If(guard, 0, label),
+                        label=smt.If(guard, 0, event_id),
                     )
                 ]
             case cp.ASSUME:
-                guard = low.eval(terms, ins.condition())
-                successors = info.body.get_successors(ins)
+                guard = low.convert(st, ins.condition())
                 return [
-                    terms.edge(after, event, self.pcs[succ], guard)
-                    for succ in successors
+                    st.edge(after, event, succ.location_number, guard)
+                    for succ in info.body.get_successors(ins)
                 ]
             case cp.GOTO:
-                guard = low.eval(terms, ins.condition())
-                targets = ins.targets
-                if len(targets) != 1:
+                guard = low.convert(st, ins.condition())
+                if len(ins.targets) != 1:
                     raise UnsupportedGoto("GOTO must have one taken target")
-                target = terms.edge(after, event, self.pcs[targets[0]], guard)
-                fallthrough = info.body.get_successors(ins)[1:]
+                taken = st.edge(after, event, ins.targets[0].location_number, guard)
                 return [
-                    target,
+                    taken,
                     *(
-                        terms.edge(after, event, self.pcs[succ], smt.Not(guard))
-                        for succ in fallthrough
+                        st.edge(after, event, succ.location_number, smt.Not(guard))
+                        for succ in info.body.get_successors(ins)[1:]
                     ),
                 ]
             case cp.FUNCTION_CALL:
-                return self.call(terms, ins, event, after)
+                return self.call(st, ins, event, after)
             case cp.END_FUNCTION:
-                return self.return_(terms, event, after)
+                return self.end_function(st, event, after)
             case _:
                 raise UnsupportedGoto(f"instruction {ins.type()}")
         return None
 
-    def call(self, terms, ins, event, after):
+    def call(self, st, ins, event, after):
         low = self.low
         name = self.cp.to_symbol_expr(ins.call_function()).identifier()
-        args = [low.eval(terms, arg) for arg in ins.call_arguments()]
+        args = [low.convert(st, arg) for arg in ins.call_arguments()]
         if name == "__CPROVER_deallocate":
-            obj = low.object_of(args[0])
-            terms.world["live"] = smt.Store(terms.world["live"], obj, False)
+            # As in goto-symex: mark the object dead and nondeterministically
+            # record it in __CPROVER_deallocated for goto_check_c's checks.
+            obj = low.pointer_object(args[0])
+            st.memory["live"] = smt.Store(st.memory["live"], obj, False)
             n = "__CPROVER_deallocated"
-            if n in terms.globals:
-                terms.globals[n] = smt.If(
-                    terms.choose(smt.BoolSort(), "record_free"),
-                    args[0],
-                    terms.globals[n],
+            if n in st.globals:
+                st.globals[n] = smt.If(
+                    st.nondet(smt.BoolSort(), "record_free"), args[0], st.globals[n]
                 )
-            return [terms.edge(after, event, self.successor(terms.info, ins))]
-        callee = self.functions[name].public
+            return [st.edge(after, event, self.successor(st.info, ins))]
+        callee = self.functions[name].fn
         if len(args) != len(callee.parameters):
             raise UnsupportedGoto("variadic or mismatched call arguments")
-        frame = callee._entry_frame(args)
-        saved = terms.frame_at(_suspended_pc(self.pcs[ins]))
-        stack = smt.Concat(terms.stack, smt.Unit(saved))
-        return [smt.And(event == 0, after == terms.state_term(frame, stack=stack))]
-
-    def return_(self, terms, event, after):
-        for n in terms.info.spills:
-            terms.kill(n)
-        depth = smt.Length(terms.stack)
-        edges = [terms.edge(after, event, 0, depth == 0)]
-        saved = terms.stack[depth - 1]
-        for caller, ins in self.callers.get(terms.info.public.name, ()):
-            f = caller.public
-            resume = _Terms(self, caller, terms.before, frame=saved)
-            resume.world = terms.world.copy()
-            resume.globals = terms.globals.copy()
-            resume.stack = smt.SubSeq(terms.stack, 0, depth - 1)
-            resume.choices = terms.choices
-            if ins.call_lhs().is_not_nil():
-                if terms.result is None:
-                    raise UnsupportedGoto("void call with a result destination")
-                self.low.assign(resume, ins.call_lhs(), terms.result)
-            guard = smt.And(
-                depth > 0,
-                f.recognizer(saved),
-                f.pc(saved) == _suspended_pc(self.pcs[ins]),
+        # The caller is saved at the call block's PC; END_FUNCTION resumes it.
+        saved = st.frame_at(self.call_block_pc(st.info, ins))
+        stack = smt.Concat(st.call_stack, smt.Unit(saved))
+        return [
+            smt.And(
+                event == 0,
+                after == st.state_term(callee._entry_frame(args), call_stack=stack),
             )
+        ]
+
+    def end_function(self, st, event, after):
+        """Return to the top-level caller, or pop and resume a saved call site."""
+        for n in st.info.address_taken:
+            st.dead(n)
+        depth = smt.Length(st.call_stack)
+        edges = [st.edge(after, event, RETURNED_PC, depth == 0)]
+        saved = st.call_stack[depth - 1]
+        for caller, ins in self.call_sites.get(st.info.fn.name, ()):
+            f = caller.fn
+            call_pc = self.call_block_pc(caller, ins)
+            resume = _SymexState(self, caller, st.before, frame=saved)
+            resume.memory = st.memory.copy()
+            resume.globals = st.globals.copy()
+            resume.call_stack = smt.SubSeq(st.call_stack, 0, depth - 1)
+            resume.nondets = st.nondets
+            if ins.call_lhs().is_not_nil():
+                if st.return_value is None:
+                    raise UnsupportedGoto("void call with a result destination")
+                self.low.assign(resume, ins.call_lhs(), st.return_value)
+            guard = smt.And(depth > 0, f.recognizer(saved), f.pc(saved) == call_pc)
             edges.append(resume.edge(after, event, self.successor(caller, ins), guard))
         return edges
 
+    @staticmethod
+    def call_block_pc(info, ins):
+        n = ins.location_number
+        return next(
+            bb[0].location_number
+            for bb in info.basic_blocks
+            if bb[-1].location_number == n
+        )
 
-class _Terms:
-    """Temporary term construction for one finite block."""
+
+class _SymexState:
+    """Symbolic state while lowering one basic block (cf. ``goto_symex_statet``).
+
+    ``values`` holds register locals, ``addresses`` the memory addresses of
+    address-taken locals, ``memory`` and ``globals`` the world fields.
+    ``nondets`` are existentially bound in the block definition.
+    """
 
     def __init__(self, ctx, info, before, *, frame=None):
         self.ctx, self.info, self.before = ctx, info, before
-        self.original = ctx.State.active(before) if frame is None else frame
-        self.stack = ctx.State.callers(before)
-        self.values = {n: acc(self.original) for n, acc in info.public.locals.items()}
-        self.spills = {n: acc(self.original) for n, acc in info.spills.items()}
-        self.result = (
-            info.public.result(self.original)
-            if info.public.result is not None
-            else None
+        self.original = ctx.State.frame(before) if frame is None else frame
+        self.call_stack = ctx.State.call_stack(before)
+        fn = info.fn
+        self.values = {n: acc(self.original) for n, acc in fn.locals.items()}
+        self.addresses = {
+            n: acc(self.original) for n, acc in info.address_taken.items()
+        }
+        self.return_value = (
+            fn.return_value(self.original) if fn.return_value is not None else None
         )
         world = ctx.State.world(before)
-        self.world = {n: acc(world) for n, acc in ctx.world_fields.items()}
+        self.memory = {n: acc(world) for n, acc in ctx.memory_fields.items()}
         self.globals = {n: acc(world) for n, acc in ctx.global_fields.items()}
-        self.choices = []
-        self.limits = []
+        self.nondets = []
+        self.capacity_guards = []
 
-    def choose(self, sort, name):
+    def nondet(self, sort, name):
         v = smt.FreshConst(sort, prefix=name)
-        self.choices.append(v)
+        self.nondets.append(v)
         return v
 
-    def declare(self, n, value=None):
-        low, typ = self.ctx.low, self.info.slots[n]
-        if n in self.spills:
-            self.spills[n] = low.allocate(self, low.nbytes(typ), dynamic=False)
+    def decl(self, n, value=None):
+        low, typ = self.ctx.low, self.info.variables[n]
+        if n in self.addresses:
+            self.addresses[n] = low.allocate(self, low.nbytes(typ), dynamic=False)
             if value is not None:
-                low.store(self, self.spills[n], value, typ)
+                low.store(self, self.addresses[n], value, typ)
         else:
             self.values[n] = (
-                self.choose(low.sort(typ), _name(n)) if value is None else value
+                self.nondet(low.sort(typ), _name(n)) if value is None else value
             )
 
-    def kill(self, n):
-        if n in self.spills:
-            p = self.spills[n]
-            obj = self.ctx.low.object_of(p)
-            self.world["live"] = smt.If(
-                p == 0, self.world["live"], smt.Store(self.world["live"], obj, False)
-            )
-            self.spills[n] = smt.BitVecVal(0, self.ctx.pointer_bits)
+    def dead(self, n):
+        if n in self.addresses:
+            p = self.addresses[n]
+            obj = self.ctx.low.pointer_object(p)
+            live = self.memory["live"]
+            self.memory["live"] = smt.If(p == 0, live, smt.Store(live, obj, False))
+            self.addresses[n] = smt.BitVecVal(0, self.ctx.pointer_bits)
 
     def frame_at(self, pc):
-        fn = self.info.public
+        fn = self.info.fn
         fields = [(fn.pc, smt.IntVal(pc))]
         fields.extend(
             (
                 accessor,
-                self.spills[n]
-                if n in self.spills and n not in fn.parameters
+                self.addresses[n]
+                if n in self.addresses and n not in fn.parameters
                 else self.values[n],
             )
             for n, accessor in fn.locals.items()
         )
         fields.extend(
-            (fn.addresses[n], self.spills[n]) for n in fn.parameters if n in self.spills
+            (fn.addresses[n], self.addresses[n])
+            for n in fn.parameters
+            if n in self.addresses
         )
-        if fn.result is not None:
-            fields.append((fn.result, self.result))
+        if fn.return_value is not None:
+            fields.append((fn.return_value, self.return_value))
         # The block or return edge guards the original frame's constructor.
         return _update_fields(self.original, fields)
 
-    def state_term(self, frame, *, stack=None, world=None):
+    def state_term(self, frame, *, call_stack=None, world=None):
         state = self.ctx.State
-        original_world = state.world(self.before)
         if world is None:
             world = _update_fields(
-                original_world,
+                state.world(self.before),
                 (
                     *(
-                        (accessor, self.world[name])
-                        for name, accessor in self.ctx.world_fields.items()
+                        (acc, self.memory[n])
+                        for n, acc in self.ctx.memory_fields.items()
                     ),
                     *(
-                        (accessor, self.globals[name])
-                        for name, accessor in self.ctx.global_fields.items()
+                        (acc, self.globals[n])
+                        for n, acc in self.ctx.global_fields.items()
                     ),
                 ),
             )
         fields = [
-            (state.active, frame),
-            (state.callers, self.stack if stack is None else stack),
+            (state.frame, frame),
+            (state.call_stack, self.call_stack if call_stack is None else call_stack),
             (state.world, world),
         ]
         return _update_fields(self.before, fields)

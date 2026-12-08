@@ -25,30 +25,32 @@ from kdrag.smt import (
     ULE,
     ULT,
 )
-from kdrag.contrib.cbmc import Program
+from kdrag.contrib.cbmc import RETURNED_PC, Program
 from kdrag.contrib.cbmc.memory import indexed_byte_access, valid_byte_range
 from kdrag.contrib.cbmc.proof import (
-    block_dispatch,
     discharge_call_safety,
     reachable_invariant,
     return_summary,
-    suspended_caller,
-    terminal_has_no_step,
+    saved_caller,
+    step_at,
 )
 from kdrag.datatype import datatype_replace
 
 
 def prove_copy(program: Program, valid_copy: FuncDeclRef, copied_world: FuncDeclRef):
     f = program.functions["memcpy"]
-    result = f.result
+    result = f.return_value
     assert result is not None
     active, callers, world = (
-        program.State.active,
-        program.State.callers,
+        program.State.frame,
+        program.State.call_stack,
         program.State.world,
     )
-    bytes_at = program.World.bytes
-    dst_slot, src_slot, size_slot, index, d_slot, s_slot = f.locals.values()
+    bytes_at = program.World.heap
+    dst_slot, src_slot, size_slot, index, d_slot, s_slot = (
+        f.locals[f"memcpy::{n}"]
+        for n in ("dest", "src", "size", "1::i", "1::d", "1::s")
+    )
     dst, src, size = BitVecs("dst src size", 64)
     initial_world = Const("initial_world", program.World)
     stack = Const("stack", SeqSort(program.Frame))
@@ -56,15 +58,16 @@ def prove_copy(program: Program, valid_copy: FuncDeclRef, copied_world: FuncDecl
     event = Int("event")
     frame = active(s)
     pc, i = f.pc(frame), index(frame)
-    (head_location,) = f.loop_heads
-    head = f.blocks[head_location]
-    leave, next_pc = head.successor_pcs
-    (decl,) = program.blocks_by_pc[f.entry_pc].successor_pcs
-    (ret,) = program.blocks_by_pc[leave].successor_pcs
+    # Name the CFG positions: setup, loop head, body blocks, exit, return.
+    (head_pc,) = f.loop_heads
+    head = f.blocks[head_pc]
+    leave, next_pc = head.successors
+    (decl,) = f.blocks[f.entry_pc].successors
+    (ret,) = f.blocks[leave].successors
     body = []
     while next_pc != head.pc:
         body.append(next_pc)
-        (next_pc,) = program.blocks_by_pc[next_pc].successor_pcs
+        (next_pc,) = f.blocks[next_pc].successors
     write = body[-2]
     before_loop = Or(pc == f.entry_pc, pc == decl)
     in_loop = Or(pc == head.pc, pc == leave, *(pc == b for b in body))
@@ -196,7 +199,7 @@ def prove_copy(program: Program, valid_copy: FuncDeclRef, copied_world: FuncDecl
         timeout=15000,
     )
 
-    resume = return_summary(program, f, program.blocks_by_pc[ret])
+    resume = return_summary(program, f, f.blocks[ret])
 
     def progress(s, e, t):
         return And(
@@ -248,10 +251,10 @@ def prove_copy(program: Program, valid_copy: FuncDeclRef, copied_world: FuncDecl
     branches = []
     for block in f.blocks.values():
         guard = And(f.recognizer(frame), pc == block.pc)
-        equation = block.relation.defn(s, event, t)
+        equation = block.step.defn(s, event, t)
         by = [
             inv_def,
-            block_dispatch(program, f, block)(s, event, t),
+            step_at(program, f, block)(s, event, t),
         ]
         if block.pc == ret:
             by.append(
@@ -269,7 +272,7 @@ def prove_copy(program: Program, valid_copy: FuncDeclRef, copied_world: FuncDecl
             # Resolve the raw load and store guards before proving the prefix update.
             write_effect = kd.prove(
                 Implies(
-                    And(inv, block.relation(s, event, t)),
+                    And(inv, block.step(s, event, t)),
                     And(
                         event == 0,
                         callers(t) == callers(s),
@@ -324,13 +327,13 @@ def prove_memcpy(
     copied_world: FuncDeclRef,
 ) -> dict[str, kd.Proof]:
     # Check that the premises admit disjoint interior slices of one object.
-    empty = program.empty_world
+    empty = program.zero_world
     assert isinstance(empty, DatatypeRef)
     live_world = datatype_replace(
         empty,
         next_object=IntVal(3),
         live=Store(program.World.live(empty), 2, True),
-        size=Store(program.World.size(empty), 2, 6),
+        object_size=Store(program.World.object_size(empty), 2, 6),
     )
     base = 2 << 56
     kd.prove(
@@ -352,11 +355,11 @@ def prove_memcpy(
 def prove_calls(program, name, statement, valid_copy, copied_world, contract):
     running, resume, enter, advance = contract
     f = program.functions[name]
-    result = f.result
+    result = f.return_value
     assert result is not None
     active, callers, world = (
-        program.State.active,
-        program.State.callers,
+        program.State.frame,
+        program.State.call_stack,
         program.State.world,
     )
     theorem = kd.Lemma(statement)
@@ -408,18 +411,19 @@ def prove_calls(program, name, statement, valid_copy, copied_world, contract):
         at_pc = {}
         pending = iter(copies)
         pc, expected_world = f.entry_pc, initial_world
-        while pc:
+        while pc != RETURNED_PC:
             at_pc[pc] = expected_world
-            block = program.blocks_by_pc[pc]
+            block = f.blocks[pc]
             if block.callee:
                 call = block
                 calls[call] = copy = next(pending)
                 expected_world = effect(copy)
-            (pc,) = block.successor_pcs or (0,)
+            (pc,) = block.successors or (RETURNED_PC,)
         assert len(calls) == len(copies)
-        (last_resume,) = call.successor_pcs
+        (last_resume,) = call.successors
         past_return = list(at_pc)[list(at_pc).index(last_resume) + 1 :]
-        *parameter_slots, temporary = f.locals.values()
+        parameter_slots = [f.locals[n] for n in f.parameters]
+        temporary = f.locals[f"{name}::$tmp::return_value_memcpy"]
 
         def parameters(frame):
             return And(
@@ -436,21 +440,21 @@ def prove_calls(program, name, statement, valid_copy, copied_world, contract):
                 f.recognizer(frame),
                 callers(state) == empty_stack,
                 parameters(frame),
-                Or(pc == 0, *(pc == loc for loc in at_pc)),
+                Or(pc == RETURNED_PC, *(pc == loc for loc in at_pc)),
                 *(
                     Implies(pc == loc, world(state) == fact)
                     for loc, fact in at_pc.items()
                 ),
-                Implies(pc == 0, world(state) == final_world),
+                Implies(pc == RETURNED_PC, world(state) == final_world),
                 Implies(pc == last_resume, temporary(frame) == dst),
                 Implies(
-                    Or(pc == 0, *(pc == loc for loc in past_return)),
+                    Or(pc == RETURNED_PC, *(pc == loc for loc in past_return)),
                     result(frame) == dst,
                 ),
             )
 
         def in_copy(call, copy, state):
-            saved, suspended = suspended_caller(program, f, call, state)
+            saved, suspended = saved_caller(program, f, call, state)
             return And(
                 Length(callers(state)) == 1,
                 suspended,
@@ -477,7 +481,7 @@ def prove_calls(program, name, statement, valid_copy, copied_world, contract):
         )
     )
     s0, event, t = preserve.fixes()
-    branches = [terminal_has_no_step(program, f)(s0, event, t)]
+    branches = [step_at(program, f, None)(s0, event, t)]
     for site, copy in calls.items():
         branches.append(
             kd.prove(
@@ -494,8 +498,8 @@ def prove_calls(program, name, statement, valid_copy, copied_world, contract):
     if not direct:
         for block in f.blocks.values():
             by = [
-                block_dispatch(program, f, block)(s0, event, t),
-                block.relation.defn(s0, event, t),
+                step_at(program, f, block)(s0, event, t),
+                block.step.defn(s0, event, t),
             ]
             if block in calls:
                 copy = calls[block]
@@ -536,7 +540,7 @@ def prove_calls(program, name, statement, valid_copy, copied_world, contract):
         by.append(copied_world.defn(initial_world, dst, src, size))
     else:
         i = BitVec("offset", 64)
-        image = program.World.bytes
+        image = program.World.heap
         by.append(
             kd.prove(
                 ForAll(

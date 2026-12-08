@@ -1,11 +1,19 @@
-"""GOTO expressions and object memory, used only while building SMT terms."""
+"""Convert GOTO expressions and object memory to SMT terms (cf. ``smt2_convt``)."""
 
 from functools import reduce
 import operator
 
 from kdrag import smt
 
-from . import UnsupportedGoto, _join, _resize, _zero
+from . import (
+    UnsupportedGoto,
+    _join,
+    _pointer_object,
+    _pointer_offset,
+    _r_ok,
+    _resize,
+    _zero,
+)
 
 
 class Lowering:
@@ -177,11 +185,11 @@ class Lowering:
             return value
         raise UnsupportedGoto(f"cast from {src} to {dst}")
 
-    def object_of(self, pointer):
-        return smt.Extract(self.ctx.pointer_bits - 1, self.ctx.offset_bits, pointer)
+    def pointer_object(self, pointer):
+        return _pointer_object(pointer, self.ctx.object_bits)
 
-    def offset_of(self, pointer):
-        return smt.Extract(self.ctx.offset_bits - 1, 0, pointer)
+    def pointer_offset(self, pointer):
+        return _pointer_offset(pointer, self.ctx.object_bits)
 
     def pointer_plus(self, pointer, amount):
         width = self.ctx.offset_bits
@@ -190,71 +198,66 @@ class Lowering:
             if isinstance(amount, int)
             else _resize(amount, width)
         )
-        return smt.Concat(self.object_of(pointer), self.offset_of(pointer) + off)
+        return smt.Concat(
+            self.pointer_object(pointer), self.pointer_offset(pointer) + off
+        )
 
-    def allocate(self, b, size, *, dynamic, zero=False):
+    def allocate(self, st, size, *, dynamic, zero=False):
         ctx = self.ctx
-        ordinal = b.world["next_object"]
+        ordinal = st.memory["next_object"]
         obj = smt.Int2BV(ordinal, ctx.object_bits)
-        b.limits.append(
+        st.capacity_guards.append(
             smt.And(
                 ordinal >= 2,
                 ordinal < 1 << ctx.object_bits,
-                smt.Not(b.world["live"][obj]),
+                smt.Not(st.memory["live"][obj]),
             )
         )
         address = smt.Concat(obj, smt.BitVecVal(0, ctx.offset_bits))
-        b.world["next_object"] = ordinal + 1
-        b.world["size"] = smt.Store(b.world["size"], obj, size)
-        b.world["live"] = smt.Store(b.world["live"], obj, True)
-        b.world["dynamic"] = smt.Store(b.world["dynamic"], obj, dynamic)
-        old_bytes = b.world["bytes"]
-        initial = b.choose(old_bytes.sort(), "object_bytes")
+        st.memory["next_object"] = ordinal + 1
+        st.memory["object_size"] = smt.Store(st.memory["object_size"], obj, size)
+        st.memory["live"] = smt.Store(st.memory["live"], obj, True)
+        st.memory["dynamic"] = smt.Store(st.memory["dynamic"], obj, dynamic)
+        old_bytes = st.memory["heap"]
+        initial = st.nondet(old_bytes.sort(), "object_bytes")
         a = smt.FreshConst(ctx.ptr, "byte_address")
-        b.world["bytes"] = smt.Lambda(
+        st.memory["heap"] = smt.Lambda(
             [a],
             smt.If(
-                self.object_of(a) == obj,
+                self.pointer_object(a) == obj,
                 smt.If(zero, smt.BitVecVal(0, 8), initial[a]),
                 old_bytes[a],
             ),
         )
         return address
 
-    def in_bounds(self, b, pointer, size):
-        obj, offset = self.object_of(pointer), self.offset_of(pointer)
-        w = self.ctx.pointer_bits + 1
-        end = _resize(offset, w) + _resize(size, w)
-        return smt.And(
-            smt.UGT(obj, 1),
-            b.world["live"][obj],
-            offset >= 0,
-            smt.ULE(end, _resize(b.world["size"][obj], w)),
-        )
+    def r_ok(self, st, pointer, size):
+        m = st.memory
+        return _r_ok(m["live"], m["object_size"], pointer, size, self.ctx.object_bits)
 
-    def load(self, b, address, typ):
+    def load(self, st, address, typ):
         size = self.nbytes(typ)
         image = _join(
             [
-                b.world["bytes"][self.pointer_plus(address, i)]
+                st.memory["heap"][self.pointer_plus(address, i)]
                 for i in reversed(range(size))
             ]
         )
         # Raw invalid reads can choose a value. Imported checks describe whether
         # a particular execution was allowed to perform the access.
-        arbitrary = b.choose(self.sort(typ), "invalid_read")
+        arbitrary = st.nondet(self.sort(typ), "invalid_read")
         return smt.If(
-            self.in_bounds(b, address, self.ctx.ptr.cast(size)),
+            self.r_ok(st, address, self.ctx.ptr.cast(size)),
             self.from_bits(image, typ),
             arbitrary,
         )
 
-    def store(self, b, address, value, typ):
+    def store(self, st, address, value, typ):
         size = self.nbytes(typ)
         image = self.to_bits(value, typ)
         if image.size() != size * 8:
             raise UnsupportedGoto(f"layout size differs from bit image of {typ}")
-        original = b.world["bytes"]
+        original = st.memory["heap"]
         updated = original
         for i in range(size):
             updated = smt.Store(
@@ -262,33 +265,33 @@ class Lowering:
                 self.pointer_plus(address, i),
                 smt.Extract(8 * i + 7, 8 * i, image),
             )
-        b.world["bytes"] = smt.If(
-            self.in_bounds(b, address, self.ctx.ptr.cast(size)), updated, original
+        st.memory["heap"] = smt.If(
+            self.r_ok(st, address, self.ctx.ptr.cast(size)), updated, original
         )
 
-    def in_memory(self, b, expr):
+    def in_memory(self, st, expr):
         cp = self.cp
         op = expr.id()
         if op == cp.ID_symbol:
             name = cp.to_symbol_expr(expr).identifier()
-            return name in b.spills or name in self.ctx.static
+            return name in st.addresses or name in self.ctx.static
         if op in (cp.ID_index, cp.ID_member):
-            return self.in_memory(b, expr.operands()[0])
+            return self.in_memory(st, expr.operands()[0])
         return op == cp.ID_dereference
 
-    def address(self, b, expr):
+    def address(self, st, expr):
         cp = self.cp
         op, args = expr.id(), expr.operands()
         if op == cp.ID_symbol:
             name = cp.to_symbol_expr(expr).identifier()
-            if name in b.spills:
-                return b.spills[name]
+            if name in st.addresses:
+                return st.addresses[name]
             if name in self.ctx.static:
                 return self.ctx.static[name]
         if op == cp.ID_dereference:
-            return self.eval(b, args[0])
+            return self.convert(st, args[0])
         if op == cp.ID_index:
-            index = self.eval(b, args[1])
+            index = self.convert(st, args[1])
             width = self.ctx.offset_bits
             index = (
                 smt.Int2BV(index, width)
@@ -296,40 +299,40 @@ class Lowering:
                 else _resize(index, width, self.signed(args[1].type()))
             )
             return self.pointer_plus(
-                self.address(b, args[0]), index * self.nbytes(expr.type())
+                self.address(st, args[0]), index * self.nbytes(expr.type())
             )
         if op == cp.ID_member:
             field = cp.to_member_expr(expr).get_component_name()
             bit, _ = self.member(args[0].type(), field)
             if bit % 8:
                 raise UnsupportedGoto(f"address of non-byte-aligned member {field}")
-            return self.pointer_plus(self.address(b, args[0]), bit // 8)
+            return self.pointer_plus(self.address(st, args[0]), bit // 8)
         raise UnsupportedGoto(f"address of {expr}")
 
-    def assignment_value(self, b, expr):
+    def convert_rhs(self, st, expr):
         cp = self.cp
         if (
             expr.id() == cp.ID_side_effect
             and cp.to_side_effect_expr(expr).get_statement() == cp.ID_allocate
         ):
-            size, zero = (self.eval(b, arg) for arg in expr.operands())
+            size, zero = (self.convert(st, arg) for arg in expr.operands())
             return self.allocate(
-                b, _resize(size, self.ctx.pointer_bits), dynamic=True, zero=zero
+                st, _resize(size, self.ctx.pointer_bits), dynamic=True, zero=zero
             )
-        return self.eval(b, expr)
+        return self.convert(st, expr)
 
-    def eval(self, b, expr):
+    def convert(self, st, expr):
         cp, ctx = self.cp, self.ctx
         op, typ, args = expr.id(), expr.type(), expr.operands()
-        if self.in_memory(b, expr):
-            return self.load(b, self.address(b, expr), typ)
+        if self.in_memory(st, expr):
+            return self.load(st, self.address(st, expr), typ)
         match op:
             case cp.ID_symbol:
                 name = cp.to_symbol_expr(expr).identifier()
-                if name in b.values:
-                    return b.values[name]
-                if name in b.globals:
-                    return b.globals[name]
+                if name in st.values:
+                    return st.values[name]
+                if name in st.globals:
+                    return st.globals[name]
                 raise UnsupportedGoto(f"unresolved symbol {name}")
             case cp.ID_constant:
                 value = cp.to_constant_expr(expr).get_value()
@@ -345,30 +348,30 @@ class Lowering:
                     raise UnsupportedGoto(f"constant {expr}")
                 return sort.cast(number)
             case cp.ID_nondet_symbol:
-                return b.choose(self.sort(typ), "nondet")
+                return st.nondet(self.sort(typ), "nondet")
             case cp.ID_side_effect:
                 kind = cp.to_side_effect_expr(expr).get_statement()
                 if kind == cp.ID_nondet:
-                    return b.choose(self.sort(typ), "nondet")
+                    return st.nondet(self.sort(typ), "nondet")
                 raise UnsupportedGoto(f"side effect {kind}")
             case cp.ID_address_of:
-                return self.address(b, args[0])
+                return self.address(st, args[0])
             case cp.ID_member:
                 bit, target = self.member(
                     args[0].type(), cp.to_member_expr(expr).get_component_name()
                 )
-                packed = self.eval(b, args[0])
+                packed = self.convert(st, args[0])
                 return self.from_bits(
                     smt.Extract(bit + self.bits(target) - 1, bit, packed), target
                 )
             case cp.ID_typecast:
-                return self.cast(self.eval(b, args[0]), args[0].type(), typ)
-        values = [self.eval(b, arg) for arg in args]
+                return self.cast(self.convert(st, args[0]), args[0].type(), typ)
+        values = [self.convert(st, arg) for arg in args]
         signed = bool(args) and self.signed(args[0].type())
         if op in (cp.ID_plus, cp.ID_minus) and any(
             arg.type().id() == cp.ID_pointer for arg in args
         ):
-            return self.pointer_arithmetic(b, expr, values)
+            return self.pointer_arithmetic(st, expr, values)
         match op:
             case cp.ID_if:
                 return smt.If(*values)
@@ -401,7 +404,7 @@ class Lowering:
                     result = a / d if signed else smt.UDiv(a, d)
                 else:
                     result = smt.SRem(a, d) if signed else smt.URem(a, d)
-                return smt.If(d == 0, b.choose(self.sort(typ), "zero_divisor"), result)
+                return smt.If(d == 0, st.nondet(self.sort(typ), "zero_divisor"), result)
             case cp.ID_shl | cp.ID_lshr | cp.ID_ashr:
                 a, amount = values
                 width = a.size()
@@ -423,8 +426,8 @@ class Lowering:
                         cp.ID_ge: smt.UGE,
                     }[op]
                     return smt.And(
-                        self.object_of(a) == self.object_of(d),
-                        func(self.offset_of(a), self.offset_of(d)),
+                        self.pointer_object(a) == self.pointer_object(d),
+                        func(self.pointer_offset(a), self.pointer_offset(d)),
                     )
                 if signed or smt.is_int(a):
                     func = {
@@ -462,7 +465,7 @@ class Lowering:
                 return smt.If(
                     self.array_bound(args[0].type(), index),
                     arr[index],
-                    b.choose(self.sort(typ), "array_oob"),
+                    st.nondet(self.sort(typ), "array_oob"),
                 )
             case cp.ID_array | cp.ID_array_of | cp.ID_string_constant:
                 return self.array_value(expr, values)
@@ -479,7 +482,7 @@ class Lowering:
             case cp.ID_union:
                 bit, target = self.member(typ, expr.get(cp.ID_component_name))
                 return self.splice(
-                    b.choose(self.sort(typ), "union_padding"),
+                    st.nondet(self.sort(typ), "union_padding"),
                     self.to_bits(values[0], target),
                     bit,
                 )
@@ -503,26 +506,26 @@ class Lowering:
                 result = opfunc(*wide)
                 return result != _resize(opfunc(*values), result.size(), signed)
             case cp.ID_pointer_object:
-                return _resize(self.object_of(values[0]), self.sort(typ).size())
+                return _resize(self.pointer_object(values[0]), self.sort(typ).size())
             case cp.ID_pointer_offset:
-                return _resize(self.offset_of(values[0]), self.sort(typ).size())
+                return _resize(self.pointer_offset(values[0]), self.sort(typ).size())
             case cp.ID_object_size:
-                obj = self.object_of(values[0])
+                obj = self.pointer_object(values[0])
                 known = smt.And(
-                    smt.UGT(obj, 1), smt.BV2Int(obj) < b.world["next_object"]
+                    smt.UGT(obj, 1), smt.BV2Int(obj) < st.memory["next_object"]
                 )
                 sort = self.sort(typ)
                 return smt.If(
                     known,
-                    _resize(b.world["size"][obj], sort.size()),
-                    b.choose(sort, "unknown_size"),
+                    _resize(st.memory["object_size"][obj], sort.size()),
+                    st.nondet(sort, "unknown_size"),
                 )
             case cp.ID_is_invalid_pointer:
-                return self.object_of(values[0]) == 1
+                return self.pointer_object(values[0]) == 1
             case cp.ID_is_dynamic_object:
-                return b.world["dynamic"][self.object_of(values[0])]
+                return st.memory["dynamic"][self.pointer_object(values[0])]
             case cp.ID_r_ok | cp.ID_w_ok | cp.ID_rw_ok:
-                return self.in_bounds(b, values[0], values[1])
+                return self.r_ok(st, values[0], values[1])
             case cp.ID_byte_extract_little_endian:
                 packed = self.to_bits(values[0], args[0].type())
                 bits = self.bits(typ)
@@ -538,18 +541,18 @@ class Lowering:
                 return self.from_bits(smt.Extract(bit + bits - 1, bit, packed), typ)
         raise UnsupportedGoto(f"expression {op}: {expr}")
 
-    def pointer_arithmetic(self, b, expr, values):
+    def pointer_arithmetic(self, st, expr, values):
         cp, ctx = self.cp, self.ctx
         args = expr.operands()
         indexes = [i for i, arg in enumerate(args) if arg.type().id() == cp.ID_pointer]
         if len(indexes) == 2 and expr.id() == cp.ID_minus:
             scale = self.nbytes(cp.to_pointer_type(args[0].type()).base_type())
             width = self.sort(expr.type()).size()
-            left, right = (_resize(self.offset_of(v), width) for v in values)
+            left, right = (_resize(self.pointer_offset(v), width) for v in values)
             return smt.If(
-                self.object_of(values[0]) == self.object_of(values[1]),
+                self.pointer_object(values[0]) == self.pointer_object(values[1]),
                 (left - right) / scale,
-                b.choose(self.sort(expr.type()), "pointer_difference"),
+                st.nondet(self.sort(expr.type()), "pointer_difference"),
             )
         if len(indexes) != 1:
             raise UnsupportedGoto(f"pointer arithmetic {expr}")
@@ -587,25 +590,25 @@ class Lowering:
             self.array_bound(typ, index), smt.Store(array, index, value), array
         )
 
-    def assign(self, b, lhs, value):
+    def assign(self, st, lhs, value):
         cp = self.cp
-        if self.in_memory(b, lhs):
-            self.store(b, self.address(b, lhs), value, lhs.type())
+        if self.in_memory(st, lhs):
+            self.store(st, self.address(st, lhs), value, lhs.type())
         elif lhs.id() == cp.ID_symbol:
             name = cp.to_symbol_expr(lhs).identifier()
-            (b.globals if name in b.globals else b.values)[name] = value
+            (st.globals if name in st.globals else st.values)[name] = value
         elif lhs.id() == cp.ID_index:
             base, index = lhs.operands()
             updated = self.update_array(
-                base.type(), self.eval(b, base), self.eval(b, index), value
+                base.type(), self.convert(st, base), self.convert(st, index), value
             )
-            self.assign(b, base, updated)
+            self.assign(st, base, updated)
         elif lhs.id() == cp.ID_member:
             base = lhs.operands()[0]
             bit, typ = self.member(
                 base.type(), cp.to_member_expr(lhs).get_component_name()
             )
-            updated = self.splice(self.eval(b, base), self.to_bits(value, typ), bit)
-            self.assign(b, base, updated)
+            updated = self.splice(self.convert(st, base), self.to_bits(value, typ), bit)
+            self.assign(st, base, updated)
         else:
             raise UnsupportedGoto(f"assignment to {lhs}")

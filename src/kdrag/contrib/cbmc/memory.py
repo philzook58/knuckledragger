@@ -7,21 +7,24 @@ from . import Program
 
 
 def valid_byte_range(program: Program, world, pointer, count) -> smt.BoolRef:
-    """The range lies in a known live object and fits in its signed offset."""
-    width = program.pointer_bits
-    offset_bits = width - program.object_bits
-    obj = smt.Extract(width - 1, offset_bits, pointer)
-    offset = smt.ZeroExt(program.object_bits, smt.Extract(offset_bits - 1, 0, pointer))
+    """A range that passes ``goto_check_c``'s pointer checks (cf. ACSL ``\\valid``).
+
+    ``program.r_ok`` holds, the offset arithmetic cannot overflow, the object
+    is known (``object_size`` is defined), and it is neither CBMC's recorded
+    dead nor deallocated object.
+    """
+    obj = program.pointer_object(pointer)
+    offset_bits = program.pointer_bits - program.object_bits
+    offset = smt.ZeroExt(program.object_bits, program.pointer_offset(pointer))
     limit = 1 << (offset_bits - 1)
     return smt.And(
-        smt.UGT(obj, 1),
-        smt.BV2Int(obj) < program.World.next_object(world),
-        program.World.live(world)[obj],
-        smt.ULE(offset, limit),
+        # The no-overflow bound comes first: after r_ok, read_original in
+        # examples/cbmc/memcpy_proof.py took 3.3s instead of 1.0s.
         smt.ULE(count, limit - offset),
-        smt.ULE(offset + count, program.World.size(world)[obj]),
+        program.r_ok(world, pointer, count),
+        smt.BV2Int(obj) < program.World.next_object(world),
         *(
-            smt.Extract(width - 1, offset_bits, program.globals[name](world)) != obj
+            program.pointer_object(program.globals[name](world)) != obj
             for name in ("__CPROVER_dead_object", "__CPROVER_deallocated")
             if name in program.globals
         ),
@@ -29,18 +32,19 @@ def valid_byte_range(program: Program, world, pointer, count) -> smt.BoolRef:
 
 
 def indexed_byte_access(program: Program) -> kd.Proof:
-    """Prove that a valid range justifies the byte access at any index below its count.
+    """A valid range justifies the one-byte access at any index below its count.
 
     Instantiate with the world, pointer, count and index. The conclusion
-    includes equality of object-preserving pointer addition with word addition,
-    and the bounds used by the reflected load and store.
+    states that object-preserving pointer addition equals word addition and
+    that the byte satisfies ``r_ok``, as used by reflected loads and stores.
     """
     world = smt.Const("world", program.World)
-    width = program.pointer_bits
-    pointer, count, index = smt.BitVecs("pointer count index", width)
-    high = width - program.object_bits - 1
-    obj = smt.Extract(width - 1, high + 1, pointer)
-    offset = smt.Extract(high, 0, pointer) + smt.Extract(high, 0, index)
+    pointer, count, index = smt.BitVecs("pointer count index", program.pointer_bits)
+    high = program.pointer_bits - program.object_bits - 1
+    moved = smt.Concat(
+        program.pointer_object(pointer),
+        program.pointer_offset(pointer) + smt.Extract(high, 0, index),
+    )
     return kd.prove(
         smt.ForAll(
             [world, pointer, count, index],
@@ -50,14 +54,8 @@ def indexed_byte_access(program: Program) -> kd.Proof:
                     smt.ULT(index, count),
                 ),
                 smt.And(
-                    smt.Concat(obj, offset) == pointer + index,
-                    smt.UGT(obj, 1),
-                    program.World.live(world)[obj],
-                    offset >= 0,
-                    smt.ULE(
-                        smt.ZeroExt(program.object_bits + 1, offset) + 1,
-                        smt.ZeroExt(1, program.World.size(world)[obj]),
-                    ),
+                    moved == pointer + index,
+                    program.r_ok(world, moved, smt.BitVecVal(1, program.pointer_bits)),
                 ),
             ),
         ),
