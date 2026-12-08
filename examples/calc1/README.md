@@ -12,6 +12,7 @@ file record what failed first.
 | `hw3_mvt.py` | §§4.2, 4.4 | unique root, Rolle for an arbitrary f, f' = 0 ⇒ constant, L'Hôpital |
 | `hw4_integrals.py` | §5.3 | FTC for two polynomials |
 | `hw5_series.py` | §§11.1–11.8 | a sequence limit, geometric series, ratio test for Σ n/2ⁿ and Σ xⁿ/n! |
+| `hw6_applications.py` | §§3.1–3.2, 4.1, 4.3, 4.7 | quotient rule, tangent slope, critical numbers, the increasing test, optimization |
 
 Each file runs in 2–4 s, mostly importing `contrib.analysis` (about 2 s for
 any one module). All pass under `smt.random_seed` 0–5.
@@ -49,10 +50,10 @@ any one module). All pass under `smt.random_seed` 0–5.
    algebraic axioms (also satisfied by sin(2x)), and `contrib.analysis.sine`
    defines a separate `sin_series` with its derivative only at 0. This blocks
    every trig derivative problem and the |sin a − sin b| ≤ |a − b| MVT exercise.
-4. **No quotient rule.** There is no `has_deriv_at_div`. Doing d/dx(1/x) from
+4. **No quotient rule.** There was no `has_deriv_at_div`. Doing d/dx(1/x) from
    the definition also fails: (1/x − 1/p)/(x − p) = −1/(xp) is false at x = 0
    under z3's division by zero, and `has_lim_at_congr` asks for equality at
-   every x ≠ p, not just near p.
+   every x ≠ p, not just near p. Fixed on this branch (below).
 5. **Python numerals.** `== 1 / 3` is the float 0.333…, which z3 reads as
    3333333333333333/10000000000000000; the FTC homework was false as stated.
    `ToReal(n) / 2**n` silently becomes an integer power z3 can't reason about;
@@ -74,7 +75,14 @@ any one module). All pass under `smt.random_seed` 0–5.
     δ found by z3 in a scratch file but timed out in `hw2_derivatives.py`, where
     more modules are loaded. Splitting the squeeze proof into careful `have`s
     timed out where the one-shot `auto` passed.
-11. **Copying the fix.** The diagnosis sometimes proposes an instantiated
+11. **Star imports.** `from kdrag import prove` followed by
+    `from kdrag.smt import *` replaced kdrag's `prove` with z3's, which prints
+    "proved" and returns `None`; the next `by=[that_lemma]` failed with
+    "'NoneType' object is not callable". Fixed on this branch.
+12. **`obtain` returns a conjunction.** `l.obtain(Exists(d, And(d > 0, ...)))`
+    gives one `And` fact; `specialize` on it fails with "expected a forall or
+    implication" until it is split.
+13. **Copying the fix.** The diagnosis sometimes proposes an instantiated
     lemma, printed as its formula (`Implies(n!3958 - 1 >= 0, pownat(0, n!...`),
     which can't be pasted back.
 
@@ -86,23 +94,48 @@ any one module). All pass under `smt.random_seed` 0–5.
   compositions, like `rseq.lim_lemma`. Function variables (`g[u]`) and unknown
   functions (`exp(u)`) get a premise with a fresh derivative; facts in `by=`
   handle known functions. Typical calls take 2–13 ms.
+- Quotient rule: `deriv.has_deriv_at_inv`, `has_deriv_at_div`, and
+  `has_deriv_at_congr_near`, from `cont.has_lim_at_congr_near` (limits only
+  depend on a punctured neighborhood) and `cont.exists_ne_zero_near`.
+  `deriv_lemma(1 / x, x)` gives `p ≠ 0 → has_deriv_at(λx. 1/x, -1/p², p)`.
 - `contrib.analysis.cont.cont_lemma(e, x, by=[])`, the same for `cont_at`;
   `cont_lemma(cos(x) - x, x, by=[cont_at_cos])` proves continuity everywhere.
   Both share the engine `contrib.analysis._lift.lift_lemma`.
-- `rseq.lim_lemma`: fixed a crash ("Invalid bounded variable(s)") when the
-  expression has no unknown atoms; beta-reduces `seq[n]` first; accepts
+- `rseq.lim_lemma`: beta-reduces `seq[n]` first and accepts
   `by=[has_lim(seq, y), ...]` for atoms it doesn't know, such as 1/(n + 1).
+  (Main fixed the no-atom crash in #187.)
 - `rseq.has_lim_congr_eventually`: sequences that eventually agree have the
   same limit (mathlib `Tendsto.congr'`).
 - `powerseries.pownat_pos`: `x > 0 → n ≥ 0 → pownat(x, n) > 0`.
+- `kdrag.smt` no longer re-exports z3's `prove`.
 - `ProofState.exists` casts Python literals to the binder's sort, so
   `l.exists(0)` works for an `Int` binder.
 
+## Would SymPy export (#73) have helped?
+
+Merged onto this branch, `l.sympy(...)` worked as an answer oracle for the
+parts where the student had to *know* something: `limit((n+1)/(2n), n, oo)`
+is 1/2, `integrate(x**2)` is x³/3, `diff(x/(x+1))` is 1/(x+1)², the critical
+points of x³ − 3x are ±1, and `solve(4x − 12 − ε)` suggests δ = ε/4. Those are
+exactly the witnesses and closed forms the student typed by hand.
+
+It did not touch the parts that took the time, which were proof steps
+(congruence off p, eventual equality, side conditions, ∀ premises). It also
+failed on most of the goals here: it can't export `pownat`, `fact`,
+`has_deriv_at`, `integral`, or the sequence `has_lim`, and on `a[n + 1] / a[n]`
+for a lambda `a` it hit `pownat(2, Var(0))`, a loose bound variable from not
+beta-reducing first. Small additions would make it fit this homework:
+beta-reduce before export; map `pownat` to `Pow` and `fact` to `factorial`;
+export `has_deriv_at(f, d, p)` as `Eq(diff(f(x), x).subs(x, p), d)`,
+`integral(f, a, b)` as `Integral`, and `has_lim(a, y)` as `Limit(a(n), n, oo)`.
+
 ## Proposed, not done
 
-- Quotient rule `has_deriv_at_div`, through a local congruence lemma
-  `has_lim_at_congr_near` (equality on a punctured neighborhood). Then
-  `deriv_lemma` handles `u / v` with the side condition `v(p) ≠ 0`.
+- Derivatives of `sqrt` (needed for linear approximation, Stewart §3.10)
+  and of `pownat` with a variable base and integer exponent (only
+  `has_deriv_at_pownat_succ` exists, inside `power_series_derivative`).
+- An increasing test in the library, `strict_mono_of_deriv_pos`; the student
+  proved it in `hw6_applications.py`.
 - Connect `real.sin`/`cos`/`exp` to `has_deriv_at`. This needs an axiom (for
   example `real.sin = sin_series`) or a construction; your call. Until then,
   rename or document the axiomatic `real.deriv` so `suggest` doesn't steer

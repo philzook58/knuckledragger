@@ -21,6 +21,10 @@ if solver is None or solver == Z3SOLVER:
     import z3
     from z3 import *
 
+    # z3's `prove` prints and returns None; under `from kdrag.smt import *` it
+    # would silently replace `kdrag.prove`.
+    del prove
+
     _py2expr = z3.z3._py2expr
 
     def _is_kind(x: z3.ExprRef | z3.FuncDeclRef, kind: int) -> bool:
