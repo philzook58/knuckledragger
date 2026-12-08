@@ -13,6 +13,7 @@ from kdrag.smt import (
     Not,
     ExprRef,
     ForAll,
+    Real,
     RealVal,
     Reals,
     Store,
@@ -658,3 +659,52 @@ def exists_interval_bounds_of_cont_within_at(l):
                 abs_neg(f[sample] - f[p]),
             ]
         )
+
+
+d = Real("d")
+
+
+@Theorem(
+    ForAll(
+        [f, g, p, L, d],
+        d > 0,
+        ForAll(x, RealVal(0) < abs(x - p), abs(x - p) < d, f[x] == g[x]),
+        has_lim_at(f, p, L),
+        has_lim_at(g, p, L),
+    )
+)
+def has_lim_at_congr_near(l):
+    """A limit at p only depends on values near p."""
+    f, g, p, L, d = l.fixes()
+    _, same, hf = l.intros()
+    l.unfold(has_lim_at)
+    eps = l.fix()
+    l.intro()
+    positive = l.have(RealVal(0) < eps, by=[])
+    delta, near = l.obtain(
+        l.specialize(exists_limit_radius, f, p, L, eps, hf, positive)
+    )
+    # Inside both radii, g agrees with f, which is close to L.
+    l.exists(min(delta, d))
+    l.auto(by=[min.defn(delta, d)])
+
+
+@Theorem(
+    ForAll(
+        [f, p],
+        cont_at(f, p),
+        f[p] != 0,
+        Exists(d, d > 0, ForAll(x, abs(x - p) < d, f[x] != 0)),
+    )
+)
+def exists_ne_zero_near(l):
+    """A function continuous and nonzero at p is nonzero near p."""
+    f, p = l.fixes()
+    h, _ = l.intros()
+    l.unfold(cont_at, at=h)
+    h = l.ctx[0]
+    # Within |f(p)| of f(p), f can't reach 0.
+    positive = l.have(abs(f[p]) > 0, by=[abs.defn])
+    d, near = l.obtain(l.specialize(h, abs(f[p]), positive))
+    l.exists(d)
+    l.auto(by=[abs.defn])
