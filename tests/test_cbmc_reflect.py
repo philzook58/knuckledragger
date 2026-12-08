@@ -33,7 +33,7 @@ def concrete_trace(program, function, *args, world=None):
     state = smt.simplify(program.entry(function, *args, world=world))
     out, event = smt.Const("next", program.State), smt.Int("event")
     frames = {f.constructor: f for f in program.functions.values()}
-    blocks = {b.pc: b for f in program.functions.values() for b in f.blocks.values()}
+    blocks = program.blocks_by_pc
     trace = [(None, state)]
     for _ in range(300):
         active = smt.simplify(program.State.active(state))
@@ -205,11 +205,14 @@ def test_handwritten_loop_invariant():
     p = load(("count_up",))
     f = p.functions["count_up"]
     (head_location,) = f.loop_heads
-    head, body, back, exit_, assertion = [
-        block.pc
-        for location, block in f.blocks.items()
-        if head_location <= location <= head_location + 5
-    ]
+    loop = f.blocks[head_location]
+    assert loop.name.startswith("count_up.loop_head_")
+    assert str(loop.relation.name()).endswith(loop.name)
+    head = loop.pc
+    exit_, body = loop.successor_pcs
+    (back,) = p.blocks_by_pc[body].successor_pcs
+    (assertion_site,) = f.assertions.values()
+    assertion = f.blocks[assertion_site.location].pc
     n_slot, i_slot = (f.locals[name] for name in ("count_up::n", "count_up::1::i"))
 
     def invariant(state):

@@ -20,6 +20,21 @@ for site in block.sites:
 print(f.assertions)
 ```
 
+`f.blocks` is indexed by original GOTO location. `program.blocks_by_pc`
+looks up the separate integer PCs used in the equations. Each block has a
+name derived from its source label, loop role, or instruction and source
+line. For a quick control-flow listing, print the names of its CFG successors.
+
+```python
+for block in f.blocks.values():
+    targets = [program.blocks_by_pc[pc].name for pc in block.successor_pcs]
+    print(block.pc, block.name, "->", targets)
+```
+
+These are intraprocedural GOTO edges. A call's CFG successor is its return
+continuation. The call equation itself enters the callee. In proofs, use
+`block.pc` as the integer value of a named block.
+
 `entries` selects functions, their transitive callees, and
 `__CPROVER_initialize` when present. The default imports every available
 body. Prepare the model first with the CBMC passes and library bodies you

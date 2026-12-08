@@ -39,8 +39,10 @@ class UnsupportedGoto(NotImplementedError):
 @dataclass(frozen=True)
 class Block:
     pc: int
+    name: str
     sites: tuple[Site, ...]
     relation: smt.FuncDeclRef
+    successor_pcs: tuple[int, ...]
 
 
 @dataclass
@@ -87,6 +89,15 @@ class Program:
     reach: smt.FuncDeclRef
     no_bad: smt.FuncDeclRef
     within_capacity: smt.FuncDeclRef
+
+    @property
+    def blocks_by_pc(self) -> dict[int, Block]:
+        """Look up an executable block from a generated machine PC."""
+        return {
+            block.pc: block
+            for f in self.functions.values()
+            for block in f.blocks.values()
+        }
 
     def entry(self, function: str, *arguments, world=None) -> smt.ExprRef:
         """Construct a direct entry. Pass the initialized world for a C call.
@@ -471,8 +482,7 @@ class _Reflector:
                         raise self.error(fn.name, ins, exc) from exc
                 if edges is None:
                     edges = [terms.edge(t, e, self.successor(info, chunk[-1]))]
-                sites = tuple(self.site(fn.name, ins) for ins in chunk)
-                relations.append(self.block(info, pc, sites, s, e, t, terms, edges))
+                relations.append(self.block(info, pc, chunk, s, e, t, terms, edges))
         step = self.define(
             "step", [s, e, t], smt.Or(*(rel(s, e, t) for rel in relations))
         )
@@ -527,7 +537,7 @@ class _Reflector:
             capacity,
         )
 
-    def block(self, info, pc, sites, s, e, t, terms, edges):
+    def block(self, info, pc, chunk, s, e, t, terms, edges):
         body = smt.And(*terms.limits, smt.Or(*edges))
         if terms.limits:
             stopped = terms.state_term(terms.frame_at(-1), world=self.State.world(s))
@@ -536,13 +546,43 @@ class _Reflector:
             )
         body = smt.Exists(terms.choices, body) if terms.choices else body
         fn = info.public
+        sites = tuple(self.site(fn.name, ins) for ins in chunk)
+        successors = (self.pcs[info.chunks[0][0]],)
+        label = "entry_setup"
+        if chunk:
+            first = chunk[0]
+            site = sites[0]
+            successors = tuple(
+                self.pcs[ins] for ins in info.body.get_successors(chunk[-1])
+            )
+            source_labels = [
+                name for name in first.labels if not name.startswith("__CPROVER")
+            ]
+            if source_labels:
+                label = _name(source_labels[0])
+            elif site.location in fn.loop_heads:
+                label = "loop_head"
+            elif first.is_goto() and first.is_backwards_goto():
+                label = "loop_back"
+            elif first.is_end_function():
+                label = "return"
+            else:
+                label = site.kind.lower()
+            label += (
+                f"_l{site.line}" if site.line.isdecimal() else f"_goto{site.location}"
+            )
+        name = f"{_name(fn.name)}.{label}"
+        if any(b.name == name for b in fn.blocks.values()):
+            name += f"_goto{sites[0].location}"
         active = self.State.active(s)
         result = self.define(
-            f"{_name(fn.name)}.block{pc}",
+            name,
             [s, e, t],
             smt.And(fn.recognizer(active), fn.pc(active) == pc, body),
         )
-        fn.blocks[sites[0].location if sites else -1] = Block(pc, sites, result)
+        fn.blocks[sites[0].location if sites else -1] = Block(
+            pc, name, sites, result, successors
+        )
         return result
 
     def successor(self, info, ins):
