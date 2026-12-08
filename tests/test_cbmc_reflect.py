@@ -11,10 +11,15 @@ from z3 import Z3_OP_DT_UPDATE_FIELD
 
 import kdrag as kd
 from kdrag import smt
+from kdrag.datatype import datatype_replace
 from kdrag.contrib.cbmc import RETURNED_PC, UnsupportedGoto, reflect
 
 cp = pytest.importorskip("cbmcpy")
 SOURCE = Path(__file__).parent / "fixtures/cbmc_reflect.c"
+needs_contracts = pytest.mark.skipif(
+    not hasattr(cp, "to_code_with_contract_type"),
+    reason="cbmcpy build without function-contract bindings",
+)
 
 
 def load(entries, **kwargs):
@@ -335,3 +340,56 @@ def test_stack_and_aggregate_cases(name, argument, expected):
     trace = concrete_trace(p, name, argument, world=p.State.world(init))
     assert all(event == 0 for event, _ in trace[1:])
     assert_result(p, name, trace[-1][1], expected)
+
+
+@needs_contracts
+def test_c_contract_clauses():
+    model = cp.initialize_goto_model(
+        [str(SOURCE.with_name("cbmc_contract.c"))], {"function": "call_both"}
+    )
+    p = reflect(model, entries=("call_both",))
+    bump, copy = p.functions["bump"], p.functions["copy"]
+    assert p.functions["call_both"].requires is None
+    W = p.World
+
+    # Objects 2 and 3 are live four-byte objects holding 1, 2, 3, 4 and 5, 6, 7, 8.
+    def world(data):
+        w = p.zero_world
+        heap = W.heap(w)
+        for obj, values in data.items():
+            for i, v in enumerate(values):
+                heap = smt.Store(heap, (obj << 56) + i, v)
+        return datatype_replace(
+            w,
+            heap=heap,
+            live=smt.Store(smt.Store(W.live(w), 2, True), 3, True),
+            object_size=smt.Store(smt.Store(W.object_size(w), 2, 4), 3, 4),
+            next_object=smt.IntVal(4),
+        )
+
+    def holds(formula):
+        return kd.prove(
+            formula, unfold=[bump.requires, bump.ensures, copy.requires, copy.ensures]
+        )
+
+    base = 2 << 56
+    before = world({2: (1, 2, 3, 4), 3: (5, 6, 7, 8)})
+    after = world({2: (2, 2, 3, 4), 3: (5, 6, 7, 8)})
+    holds(bump.requires(base, before))
+    holds(smt.Not(bump.requires(base + 1, before)))  # the int would overrun
+    holds(bump.ensures(base, before, after))
+    holds(smt.Not(bump.ensures(base, before, before)))
+
+    dst = 3 << 56
+    copied = world({2: (1, 2, 3, 4), 3: (1, 2, 7, 8)})
+    holds(copy.requires(dst, base, 2, before))
+    holds(smt.Not(copy.requires(dst, base, 5, before)))
+    holds(copy.ensures(dst, dst, base, 2, before, copied))
+    holds(smt.Not(copy.ensures(dst, dst, base, 3, before, copied)))
+
+    # valid_nf takes omitted clauses from the C contract.
+    x = smt.BitVec("x", 64)
+    w = smt.Const("w", W)
+    statement = p.valid_nf("bump", x, world=w)
+    assert bump.requires(x, w).eq(statement.arg(0))
+    assert smt.is_quantifier(p.contract("copy"))

@@ -8,9 +8,11 @@ from kdrag import smt
 from . import (
     UnsupportedGoto,
     _join,
+    _name,
     _pointer_object,
     _pointer_offset,
     _r_ok,
+    _valid_range,
     _resize,
     _zero,
 )
@@ -243,6 +245,10 @@ class Lowering:
                 for i in reversed(range(size))
             ]
         )
+        if st.in_contract:
+            # Contracts read the bytes as they are; __CPROVER_r_ok clauses
+            # say whether the read is meaningful.
+            return self.from_bits(image, typ)
         # Raw invalid reads can choose a value. Imported checks describe whether
         # a particular execution was allowed to perform the access.
         arbitrary = st.nondet(self.sort(typ), "invalid_read")
@@ -366,6 +372,26 @@ class Lowering:
                 )
             case cp.ID_typecast:
                 return self.cast(self.convert(st, args[0]), args[0].type(), typ)
+            case cp.ID_old:
+                if st.old is None:
+                    raise UnsupportedGoto("__CPROVER_old outside __CPROVER_ensures")
+                return self.convert(st.old, args[0])
+            case cp.ID_forall | cp.ID_exists:
+                bound, body = args
+                names = [cp.to_symbol_expr(v).identifier() for v in bound.operands()]
+                vs = [
+                    smt.FreshConst(
+                        self.sort(v.type()), prefix=_name(n.rsplit("::", 1)[-1])
+                    )
+                    for n, v in zip(names, bound.operands())
+                ]
+                # Contract states share `values`, so __CPROVER_old sees them too.
+                st.values.update(zip(names, vs))
+                result = self.convert(st, body)
+                for n in names:
+                    del st.values[n]
+                quantifier = smt.ForAll if op == cp.ID_forall else smt.Exists
+                return quantifier(vs, result)
         values = [self.convert(st, arg) for arg in args]
         signed = bool(args) and self.signed(args[0].type())
         if op in (cp.ID_plus, cp.ID_minus) and any(
@@ -525,6 +551,17 @@ class Lowering:
             case cp.ID_is_dynamic_object:
                 return st.memory["dynamic"][self.pointer_object(values[0])]
             case cp.ID_r_ok | cp.ID_w_ok | cp.ID_rw_ok:
+                if st.in_contract:
+                    # goto_check_c turns these into its pointer checks; a
+                    # contract clause keeps them, so use the same meaning.
+                    dead = [
+                        st.globals[n]
+                        for n in ("__CPROVER_dead_object", "__CPROVER_deallocated")
+                        if n in st.globals
+                    ]
+                    return _valid_range(
+                        st.memory, dead, values[0], values[1], self.ctx.object_bits
+                    )
                 return self.r_ok(st, values[0], values[1])
             case cp.ID_byte_extract_little_endian:
                 packed = self.to_bits(values[0], args[0].type())

@@ -42,9 +42,7 @@ class SumContract:
     advance: kd.Proof
 
 
-def prove_sum_bytes(
-    program: Program, byte_sum: FuncDeclRef, valid_bytes: FuncDeclRef
-) -> SumContract:
+def prove_sum_bytes(program: Program, byte_sum: FuncDeclRef) -> SumContract:
     f = program.functions["sum_bytes"]
     result = f.return_value
     assert result is not None
@@ -59,7 +57,8 @@ def prove_sum_bytes(
         program.State.world,
     )
 
-    pre = valid_bytes
+    pre = f.requires
+    assert pre is not None
     j = BitVec("j", 32)
     sum_zero = kd.prove(
         ForAll([world, ptr], byte_sum(world, ptr, 0) == 0), unfold=[byte_sum]
@@ -120,7 +119,7 @@ def prove_sum_bytes(
         f"{program.State}.sum_bytes.running",
         [ptr, length, s],
         And(
-            pre(world_of(s), ptr, length),
+            pre(ptr, length, world_of(s)),
             ptr_slot(frame) == ptr,
             n_slot(frame) == length,
             pc_assertions(program, f, s, assertions),
@@ -130,7 +129,7 @@ def prove_sum_bytes(
     enter = kd.prove(
         ForAll(
             [ptr, length, stack, world],
-            Implies(pre(world, ptr, length), running(ptr, length, start)),
+            Implies(pre(ptr, length, world), running(ptr, length, start)),
         ),
         unfold=[running],
     )
@@ -172,7 +171,7 @@ def prove_sum_bytes(
         if b.pc in (decl, loop_body[-1]) or any(
             i.type == "ASSERT" for i in b.instructions
         ):
-            by += [pre.defn(world_of(s), ptr, length), access]
+            by += [pre.defn(ptr, length, world_of(s)), access]
         if b.pc == decl:
             by.append(sum_zero(world_of(s), ptr))
         if b.pc == loop_body[-1]:
@@ -191,10 +190,10 @@ def prove_sum_two(
     program: Program,
     statement: BoolRef,
     byte_sum: FuncDeclRef,
-    valid_bytes: FuncDeclRef,
 ) -> kd.Proof:
-    contract = prove_sum_bytes(program, byte_sum, valid_bytes)
-    f = program.functions["sum_two"]
+    contract = prove_sum_bytes(program, byte_sum)
+    f, callee = program.functions["sum_two"], program.functions["sum_bytes"]
+    assert f.requires is not None and callee.requires is not None
     result = f.return_value
     assert result is not None
     active, callers, world = (
@@ -297,7 +296,12 @@ def prove_sum_two(
         by = [b.step.defn(s0, e0, t0)]
         for site, args in calls:
             if b.pc == site:
-                by.append(contract.enter(*args, callers(t0), world(t0)))
+                # sum_two's C precondition gives this call's precondition.
+                by += [
+                    contract.enter(*args, callers(t0), world(t0)),
+                    f.requires.defn(ptr1, n1, ptr2, n2, initial_world),
+                    callee.requires.defn(*args, initial_world),
+                ]
         return by
 
     claim = Implies(

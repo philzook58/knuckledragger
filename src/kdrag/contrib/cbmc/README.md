@@ -61,6 +61,28 @@ n = BitVec("n", 32)
 spec = ForAll([n], program.valid_nf("count_up", n, ensures=lambda r, w: r == n))
 ```
 
+### C contracts
+
+CBMC function contracts written in the C source become definitions on
+the function:
+
+```c
+void bump(int *p)
+__CPROVER_requires(__CPROVER_rw_ok(p, sizeof(int)))
+__CPROVER_ensures(*p == __CPROVER_old(*p) + 1)
+{ *p = *p + 1; }
+```
+
+gives `f.requires(p, world)` and `f.ensures(p, old_world, world)`.
+Non-void functions take `return_value` first in `ensures`. `valid_nf`
+uses them for any clause you omit, and `program.contract(name)` is the
+whole contract quantified over its inputs. Clauses may use
+`__CPROVER_old`, `__CPROVER_return_value`, `__CPROVER_forall`/`exists`,
+and the `__CPROVER_r_ok` family. Inside a contract, `r_ok` means what
+`goto_check_c`'s pointer checks assert (`memory.valid_byte_range`).
+`__CPROVER_assigns` is not read yet. This needs a cbmcpy build with
+`to_code_with_contract_type`.
+
 `program.entry(name, *args, world=w)` is a direct call with a shared world.
 To get initialized globals, run `__CPROVER_initialize` from
 `program.zero_world`.

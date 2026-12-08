@@ -3,32 +3,24 @@
 import kdrag as kd
 from kdrag import smt
 
-from . import Program
+from . import Program, _valid_range
 
 
 def valid_byte_range(program: Program, world, pointer, count) -> smt.BoolRef:
     """A range that passes ``goto_check_c``'s pointer checks (cf. ACSL ``\\valid``).
 
-    ``program.r_ok`` holds, the offset arithmetic cannot overflow, the object
-    is known (``object_size`` is defined), and it is neither CBMC's recorded
-    dead nor deallocated object.
+    This is what ``__CPROVER_r_ok(pointer, count)`` means in a C contract.
     """
-    obj = program.pointer_object(pointer)
-    offset_bits = program.pointer_bits - program.object_bits
-    offset = smt.ZeroExt(program.object_bits, program.pointer_offset(pointer))
-    limit = 1 << (offset_bits - 1)
-    return smt.And(
-        # The no-overflow bound comes first: after r_ok, read_original in
-        # examples/cbmc/memcpy_proof.py took 3.3s instead of 1.0s.
-        smt.ULE(count, limit - offset),
-        program.r_ok(world, pointer, count),
-        smt.BV2Int(obj) < program.World.next_object(world),
-        *(
-            program.pointer_object(program.globals[name](world)) != obj
-            for name in ("__CPROVER_dead_object", "__CPROVER_deallocated")
-            if name in program.globals
-        ),
-    )
+    memory = {
+        n: getattr(program.World, n)(world)
+        for n in ("live", "object_size", "next_object")
+    }
+    dead = [
+        program.globals[n](world)
+        for n in ("__CPROVER_dead_object", "__CPROVER_deallocated")
+        if n in program.globals
+    ]
+    return _valid_range(memory, dead, pointer, count, program.object_bits)
 
 
 def indexed_byte_access(program: Program) -> kd.Proof:
