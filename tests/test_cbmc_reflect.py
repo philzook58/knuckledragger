@@ -11,7 +11,7 @@ from z3 import Z3_OP_DT_UPDATE_FIELD
 
 import kdrag as kd
 from kdrag import smt
-from kdrag.contrib.cbmc import UnsupportedGoto, reflect
+from kdrag.contrib.cbmc import RETURNED_PC, UnsupportedGoto, reflect
 
 cp = pytest.importorskip("cbmcpy")
 SOURCE = Path(__file__).parent / "fixtures/cbmc_reflect.c"
@@ -230,7 +230,12 @@ def test_unsupported_call_has_location(tmp_path):
 
 
 def test_handwritten_loop_invariant():
-    from kdrag.contrib.cbmc.proof import reachable_invariant, step_at
+    from kdrag.contrib.cbmc.proof import (
+        block_cases,
+        pc_assertions,
+        reachable_invariant,
+        step_at,
+    )
 
     p = load(("count_up",))
     f = p.functions["count_up"]
@@ -246,14 +251,19 @@ def test_handwritten_loop_invariant():
 
     def invariant(state):
         frame = p.State.frame(state)
-        pc = f.pc(frame)
         n, i = n_slot(frame), i_slot(frame)
+        # Every other PC (setup, return) is annotated with True.
+        assertions = dict.fromkeys([*f.blocks, RETURNED_PC], True)
+        assertions |= {
+            head: smt.ULE(i, n),
+            back: smt.ULE(i, n),
+            body: smt.ULT(i, n),
+            exit_: i == n,
+            assertion: i == n,
+        }
         return smt.And(
-            f.recognizer(frame),
             smt.Length(p.State.call_stack(state)) == 0,
-            smt.Implies(smt.Or(pc == head, pc == back), smt.ULE(i, n)),
-            smt.Implies(pc == body, smt.ULT(i, n)),
-            smt.Implies(smt.Or(pc == exit_, pc == assertion), i == n),
+            pc_assertions(p, f, state, assertions),
         )
 
     n = smt.BitVec("n", 32)
@@ -271,12 +281,10 @@ def test_handwritten_loop_invariant():
 
     step_goal = kd.Lemma(smt.ForAll([s, e, t], preserves(p.step)))
     s, e, t = step_goal.fixes()
-    local = [
-        kd.prove(preserves(b.step), unfold=[b.step])
-        for function in p.functions.values()
-        for b in function.blocks.values()
-    ]
-    step_goal.auto(by=local, unfold=[p.step])
+    cases = block_cases(
+        p, f, preserves(p.step), s, e, t, lambda b: [b.step.defn(s, e, t)]
+    )
+    step_goal.auto(by=cases)
     step = step_goal.qed()
 
     reachable = reachable_invariant(p, start, invariant, init, step)

@@ -24,7 +24,9 @@ from kdrag.smt import (
     ZeroExt,
 )
 from kdrag.contrib.cbmc.proof import (
+    block_cases,
     discharge_call_safety,
+    pc_assertions,
     reachable_invariant,
     return_summary,
     saved_caller,
@@ -101,28 +103,27 @@ def prove_sum_bytes(
         )
     )
 
-    allowed = [f.entry_pc, decl, head.pc, *loop_body, back, leave, ret]
+    # The loop invariant, written at each PC of sum_bytes.
     frame = active(s)
-    pc = f.pc(frame)
     i = i_slot(frame)
-    body_condition = Or(*(pc == b for b in loop_body))
-    loop_condition = Or(pc == head.pc, pc == back, body_condition, pc == leave)
+    partial = And(ULE(i, length), sum_slot(frame) == byte_sum(world_of(s), ptr, i))
+    assertions = {
+        f.entry_pc: True,
+        decl: True,
+        head.pc: partial,
+        **{b: And(partial, ULT(i, length)) for b in loop_body},
+        back: partial,
+        leave: And(partial, i == length),
+        ret: result(frame) == byte_sum(world_of(s), ptr, length),
+    }
     running = kd.define(
         f"{program.State}.sum_bytes.running",
         [ptr, length, s],
         And(
             pre(world_of(s), ptr, length),
-            f.recognizer(frame),
             ptr_slot(frame) == ptr,
             n_slot(frame) == length,
-            Or(*(pc == b for b in allowed)),
-            Implies(
-                loop_condition,
-                And(ULE(i, length), sum_slot(frame) == byte_sum(world_of(s), ptr, i)),
-            ),
-            Implies(body_condition, ULT(i, length)),
-            Implies(pc == leave, i == length),
-            Implies(pc == ret, result(frame) == byte_sum(world_of(s), ptr, length)),
+            pc_assertions(program, f, s, assertions),
         ),
     )
     start = program.State.mk(active(program.entry(f.name, ptr, length)), stack, world)
@@ -155,44 +156,34 @@ def prove_sum_bytes(
         )
     )
     ptr, length, s, e, t = advance.fixes()
-    inv = running(ptr, length, s)
-    frame = active(s)
-    pc = f.pc(frame)
+    i = i_slot(active(s))
     access = indexed_byte_access(program)(
-        world_of(s), ptr, ZeroExt(32, length), ZeroExt(32, i_slot(frame))
+        world_of(s), ptr, ZeroExt(32, length), ZeroExt(32, i)
     )
-    by = []
-    for b in f.blocks.values():
-        guard = And(f.recognizer(frame), pc == b.pc)
-        reasons = [
-            running.defn(ptr, length, s),
-            step_at(program, f, b)(s, e, t),
-            b.step.defn(s, e, t),
-        ]
+    total = byte_sum(world_of(s), ptr, length)
+
+    def hints(b):
+        by = [running.defn(ptr, length, s), b.step.defn(s, e, t)]
         if b.pc == ret:
-            reasons.append(
-                resume.defn(
-                    callers(s), world_of(s), byte_sum(world_of(s), ptr, length), t
-                )
-            )
+            by.append(resume.defn(callers(s), world_of(s), total, t))
         else:
-            reasons.append(running.defn(ptr, length, t))
+            by.append(running.defn(ptr, length, t))
+        # Blocks that read the buffer or check its bounds.
         if b.pc in (decl, loop_body[-1]) or any(
             i.type == "ASSERT" for i in b.instructions
         ):
-            reasons.extend([pre.defn(world_of(s), ptr, length), access])
+            by += [pre.defn(world_of(s), ptr, length), access]
         if b.pc == decl:
-            reasons.append(sum_zero(world_of(s), ptr))
+            by.append(sum_zero(world_of(s), ptr))
         if b.pc == loop_body[-1]:
-            reasons.append(sum_next(world_of(s), ptr, i_slot(frame)))
-        by.append(
-            kd.prove(
-                Implies(And(inv, guard, program.step(s, e, t)), preservation(s, e, t)),
-                by=reasons,
-                timeout=5000,
-            )
-        )
-    advance.auto(by=[running.defn(ptr, length, s), *by])
+            by.append(sum_next(world_of(s), ptr, i))
+        return by
+
+    claim = Implies(
+        And(running(ptr, length, s), program.step(s, e, t)), preservation(s, e, t)
+    )
+    cases = block_cases(program, f, claim, s, e, t, hints)
+    advance.auto(by=[running.defn(ptr, length, s), *cases])
     return SumContract(running, resume, enter, advance.qed())
 
 
@@ -251,19 +242,19 @@ def prove_sum_two(
 
     def in_caller(state):
         frame = active(state)
-        pc = f.pc(frame)
+        total = result(frame) == sum1 + sum2
+        assertions = {pc: True for pc in pcs} | {
+            after1: tmp1(frame) == sum1,
+            call2: first(frame) == sum1,
+            after2: And(first(frame) == sum1, tmp2(frame) == sum2),
+            jump: total,
+            end: total,
+            RETURNED_PC: total,
+        }
         return And(
-            f.recognizer(frame),
             Length(callers(state)) == 0,
-            Or(*(pc == loc for loc in (*pcs, RETURNED_PC))),
             arguments(frame),
-            Implies(pc == after1, tmp1(frame) == sum1),
-            Implies(Or(pc == call2, pc == after2), first(frame) == sum1),
-            Implies(pc == after2, tmp2(frame) == sum2),
-            Implies(
-                Or(pc == jump, pc == end, pc == RETURNED_PC),
-                result(frame) == sum1 + sum2,
-            ),
+            pc_assertions(program, f, state, assertions),
         )
 
     calls = [(call1, args1), (call2, args2)]
@@ -300,30 +291,19 @@ def prove_sum_two(
         )
     )
     s0, e0, t0 = preserve.fixes()
-    by = []
-    for b in f.blocks.values():
-        reasons = [
-            step_at(program, f, b)(s0, e0, t0),
-            b.step.defn(s0, e0, t0),
-        ]
+
+    # Steps of sum_two itself; a call enters sum_bytes's contract.
+    def hints(b):
+        by = [b.step.defn(s0, e0, t0)]
         for site, args in calls:
             if b.pc == site:
-                reasons.append(contract.enter(*args, callers(t0), world(t0)))
-        by.append(
-            kd.prove(
-                Implies(
-                    And(
-                        invariant(s0),
-                        in_caller(s0),
-                        f.pc(active(s0)) == b.pc,
-                        program.step(s0, e0, t0),
-                    ),
-                    post(e0, t0),
-                ),
-                by=reasons,
-                timeout=5000,
-            )
-        )
+                by.append(contract.enter(*args, callers(t0), world(t0)))
+        return by
+
+    claim = Implies(
+        And(invariant(s0), in_caller(s0), program.step(s0, e0, t0)), post(e0, t0)
+    )
+    by = block_cases(program, f, claim, s0, e0, t0, hints)
     for site, args in calls:
         by.append(
             kd.prove(
@@ -341,7 +321,6 @@ def prove_sum_two(
                 ],
             )
         )
-    by.append(step_at(program, f, None)(s0, e0, t0))
     preserve.auto(by=by)
     step = preserve.qed()
     reachable = reachable_invariant(

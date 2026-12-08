@@ -28,7 +28,9 @@ from kdrag.smt import (
 from kdrag.contrib.cbmc import RETURNED_PC, Program
 from kdrag.contrib.cbmc.memory import indexed_byte_access, valid_byte_range
 from kdrag.contrib.cbmc.proof import (
+    block_cases,
     discharge_call_safety,
+    pc_assertions,
     reachable_invariant,
     return_summary,
     saved_caller,
@@ -57,7 +59,7 @@ def prove_copy(program: Program, valid_copy: FuncDeclRef, copied_world: FuncDecl
     s, t = Consts("before after", program.State)
     event = Int("event")
     frame = active(s)
-    pc, i = f.pc(frame), index(frame)
+    i = index(frame)
     # Name the CFG positions: setup, loop head, body blocks, exit, return.
     (head_pc,) = f.loop_heads
     head = f.blocks[head_pc]
@@ -69,38 +71,37 @@ def prove_copy(program: Program, valid_copy: FuncDeclRef, copied_world: FuncDecl
         body.append(next_pc)
         (next_pc,) = f.blocks[next_pc].successors
     write = body[-2]
-    before_loop = Or(pc == f.entry_pc, pc == decl)
-    in_loop = Or(pc == head.pc, pc == leave, *(pc == b for b in body))
 
+    # The loop invariant, written at each PC of memcpy. Before the loop the
+    # world is unchanged; in the loop the first i bytes are copied.
+    unchanged = world(s) == initial_world
+    loop = And(
+        ULE(i, size),
+        d_slot(frame) == dst,
+        s_slot(frame) == src,
+        world(s) == copied_world(initial_world, dst, src, i),
+    )
+    assertions = {
+        f.entry_pc: unchanged,
+        decl: unchanged,
+        head.pc: loop,
+        **{b: And(loop, ULT(i, size)) for b in body[:-1]},
+        body[-1]: loop,
+        leave: And(loop, i == size),
+        ret: And(
+            result(frame) == dst,
+            world(s) == copied_world(initial_world, dst, src, size),
+        ),
+    }
     running = kd.kernel.define_simple(
         f"{program.State}.copy_running",
         [dst, src, size, initial_world, s],
         And(
             valid_copy(initial_world, dst, src, size),
-            f.recognizer(frame),
             dst_slot(frame) == dst,
             src_slot(frame) == src,
             size_slot(frame) == size,
-            Or(before_loop, in_loop, pc == ret),
-            Implies(before_loop, world(s) == initial_world),
-            Implies(
-                in_loop,
-                And(
-                    ULE(i, size),
-                    d_slot(frame) == dst,
-                    s_slot(frame) == src,
-                    world(s) == copied_world(initial_world, dst, src, i),
-                ),
-            ),
-            Implies(Or(*(pc == b for b in body[:-1])), ULT(i, size)),
-            Implies(pc == leave, i == size),
-            Implies(
-                pc == ret,
-                And(
-                    result(frame) == dst,
-                    world(s) == copied_world(initial_world, dst, src, size),
-                ),
-            ),
+            pc_assertions(program, f, s, assertions),
         ),
     )
     start = program.State.mk(
@@ -225,7 +226,7 @@ def prove_copy(program: Program, valid_copy: FuncDeclRef, copied_world: FuncDecl
     )
     dst, src, size, initial_world, s, event, t = proof.fixes()
     frame = active(s)
-    pc, i = f.pc(frame), index(frame)
+    i = index(frame)
     inv = running(dst, src, size, initial_world, s)
     inv_def = running.defn(dst, src, size, initial_world, s)
     copy_at_i = copied_world.defn(initial_world, dst, src, i)
@@ -248,74 +249,53 @@ def prove_copy(program: Program, valid_copy: FuncDeclRef, copied_world: FuncDecl
             access(prefix_world, ptr, size, i),
         )
     ]
-    branches = []
-    for block in f.blocks.values():
-        guard = And(f.recognizer(frame), pc == block.pc)
-        equation = block.step.defn(s, event, t)
-        by = [
-            inv_def,
-            step_at(program, f, block)(s, event, t),
-        ]
+    copied = copied_world(initial_world, dst, src, size)
+
+    def hints(block):
+        by = [inv_def]
         if block.pc == ret:
-            by.append(
-                resume.defn(
-                    callers(s), copied_world(initial_world, dst, src, size), dst, t
-                )
-            )
+            by.append(resume.defn(callers(s), copied, dst, t))
         else:
             by.append(running.defn(dst, src, size, initial_world, t))
         if block.pc == decl:
             by.append(copy_zero(initial_world, dst, src))
         if block.pc in body[:-1] and block.pc != write:
             by.extend([copy_at_i, pre_def, *accesses])
-        if block.pc == write:
-            # Resolve the raw load and store guards before proving the prefix update.
-            write_effect = kd.prove(
-                Implies(
-                    And(inv, block.step(s, event, t)),
-                    And(
-                        event == 0,
-                        callers(t) == callers(s),
-                        active(t)
-                        == frame.update_field(f.pc, IntVal(body[-1])).update_field(
-                            index, i + 1
-                        ),
-                        world(t)
-                        == prefix_world.update_field(
-                            bytes_at,
-                            Store(
-                                bytes_at(prefix_world),
-                                dst + i,
-                                bytes_at(prefix_world)[src + i],
-                            ),
+        if block.pc != write:
+            return by + [block.step.defn(s, event, t)]
+        # Resolve the raw load and store guards before proving the prefix update.
+        write_effect = kd.prove(
+            Implies(
+                And(inv, block.step(s, event, t)),
+                And(
+                    event == 0,
+                    callers(t) == callers(s),
+                    active(t)
+                    == frame.update_field(f.pc, IntVal(body[-1])).update_field(
+                        index, i + 1
+                    ),
+                    world(t)
+                    == prefix_world.update_field(
+                        bytes_at,
+                        Store(
+                            bytes_at(prefix_world),
+                            dst + i,
+                            bytes_at(prefix_world)[src + i],
                         ),
                     ),
                 ),
-                by=[inv_def, equation, *accesses],
-                timeout=5000,
-            )
-            by.extend(
-                [
-                    write_effect,
-                    copy_step(initial_world, dst, src, i),
-                    read_original(initial_world, dst, src, size, i),
-                ]
-            )
-        else:
-            by.append(equation)
-        try:
-            branches.append(
-                kd.prove(
-                    Implies(
-                        And(inv, guard, program.step(s, event, t)),
-                        progress(s, event, t),
-                    ),
-                    by=by,
-                    timeout=10000,
-                )
-            )
-        except kd.kernel.SolverFailure as exc:
-            raise RuntimeError(block.name) from exc
+            ),
+            by=[inv_def, block.step.defn(s, event, t), *accesses],
+            timeout=5000,
+        )
+        return by + [
+            write_effect,
+            copy_step(initial_world, dst, src, i),
+            read_original(initial_world, dst, src, size, i),
+        ]
+
+    claim = Implies(And(inv, program.step(s, event, t)), progress(s, event, t))
+    branches = block_cases(program, f, claim, s, event, t, hints, timeout=10000)
     proof.auto(by=[inv_def, *branches])
     return running, resume, enter, proof.qed()
 
@@ -435,22 +415,19 @@ def prove_calls(program, name, statement, valid_copy, copied_world, contract):
 
         def in_caller(state):
             frame = active(state)
-            pc = f.pc(frame)
+            assertions = {loc: world(state) == fact for loc, fact in at_pc.items()}
+            assertions[last_resume] = And(
+                assertions[last_resume], temporary(frame) == dst
+            )
+            for loc in past_return:
+                assertions[loc] = And(assertions[loc], result(frame) == dst)
+            assertions[RETURNED_PC] = And(
+                world(state) == final_world, result(frame) == dst
+            )
             return And(
-                f.recognizer(frame),
                 callers(state) == empty_stack,
                 parameters(frame),
-                Or(pc == RETURNED_PC, *(pc == loc for loc in at_pc)),
-                *(
-                    Implies(pc == loc, world(state) == fact)
-                    for loc, fact in at_pc.items()
-                ),
-                Implies(pc == RETURNED_PC, world(state) == final_world),
-                Implies(pc == last_resume, temporary(frame) == dst),
-                Implies(
-                    Or(pc == RETURNED_PC, *(pc == loc for loc in past_return)),
-                    result(frame) == dst,
-                ),
+                pc_assertions(program, f, state, assertions),
             )
 
         def in_copy(call, copy, state):
@@ -481,7 +458,7 @@ def prove_calls(program, name, statement, valid_copy, copied_world, contract):
         )
     )
     s0, event, t = preserve.fixes()
-    branches = [step_at(program, f, None)(s0, event, t)]
+    branches = []
     for site, copy in calls.items():
         branches.append(
             kd.prove(
@@ -495,12 +472,12 @@ def prove_calls(program, name, statement, valid_copy, copied_world, contract):
                 ],
             )
         )
-    if not direct:
-        for block in f.blocks.values():
-            by = [
-                step_at(program, f, block)(s0, event, t),
-                block.step.defn(s0, event, t),
-            ]
+    if direct:
+        branches.append(step_at(program, f, None)(s0, event, t))
+    else:
+        # Steps of the wrapper itself; a call enters memcpy's contract.
+        def hints(block):
+            by = [block.step.defn(s0, event, t)]
             if block in calls:
                 copy = calls[block]
                 by.append(enter(*copy, callers(t)))
@@ -512,19 +489,10 @@ def prove_calls(program, name, statement, valid_copy, copied_world, contract):
                             unfold=[valid_copy, copied_world],
                         )
                     )
-            branches.append(
-                kd.prove(
-                    Implies(
-                        And(
-                            in_caller(s0),
-                            f.pc(active(s0)) == block.pc,
-                            program.step(s0, event, t),
-                        ),
-                        post(event, t),
-                    ),
-                    by=by,
-                )
-            )
+            return by
+
+        claim = Implies(And(in_caller(s0), program.step(s0, event, t)), post(event, t))
+        branches += block_cases(program, f, claim, s0, event, t, hints)
     preserve.auto(by=branches)
     step = preserve.qed()
     base = kd.prove(

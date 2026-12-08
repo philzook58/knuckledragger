@@ -76,6 +76,62 @@ def step_at(program: Program, function: Function, block: Block | None) -> kd.Pro
     return goal.qed()
 
 
+def pc_assertions(
+    program: Program,
+    function: Function,
+    state: smt.ExprRef,
+    assertions: dict[int, smt.BoolRef | bool],
+) -> smt.BoolRef:
+    """The active frame is ``function`` at an annotated PC, whose assertion holds.
+
+    ``assertions`` is an inductive assertion map in Floyd's style: one
+    formula per PC, like annotations written on the listing.
+    """
+    frame = program.State.frame(state)
+    pc = function.pc(frame)
+    return smt.And(
+        function.recognizer(frame),
+        smt.Or(*(pc == k for k in assertions)),
+        *(smt.Implies(pc == k, a) for k, a in assertions.items() if a is not True),
+    )
+
+
+def block_cases(
+    program: Program,
+    function: Function,
+    claim: smt.BoolRef,
+    before: smt.ExprRef,
+    event: smt.ExprRef,
+    after: smt.ExprRef,
+    by: Callable[[Block], list[kd.Proof]],
+    timeout: int = 5000,
+) -> list[kd.Proof]:
+    """Prove ``claim`` separately at each block of ``function``.
+
+    Each case assumes the active frame is at that block and uses ``step_at``
+    together with ``by(block)``. One more case covers ``RETURNED_PC``. Pass
+    the results to ``auto``, together with the facts that restrict which
+    PCs are possible.
+    """
+    frame = program.State.frame(before)
+    cases = [step_at(program, function, None)(before, event, after)]
+    for block in function.blocks.values():
+        guard = smt.And(function.recognizer(frame), function.pc(frame) == block.pc)
+        try:
+            cases.append(
+                kd.prove(
+                    smt.Implies(guard, claim),
+                    by=[step_at(program, function, block)(before, event, after)]
+                    + by(block),
+                    timeout=timeout,
+                )
+            )
+        except kd.kernel.LemmaError as exc:
+            exc.add_note(f"in the case for block {block.name} (PC {block.pc})")
+            raise
+    return cases
+
+
 @cache
 def _block_guard(
     frame: smt.FuncDeclRef,

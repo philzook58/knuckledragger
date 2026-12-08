@@ -71,6 +71,10 @@ To get initialized globals, run `__CPROVER_initialize` from
 
 - `reachable_invariant` lifts an invariant to every reachable state, given
   its initial case and step preservation.
+- `pc_assertions(program, f, state, {pc: assertion})` writes an invariant
+  as one assertion per PC, in Floyd's style. `block_cases` proves a step
+  claim block by block. Together they replace a hand-written case split
+  over PCs.
 - `step_at(program, f, block)` says `step` is `block.step` at that block's
   frame and PC. With `None`, it says no step leaves `RETURNED_PC`.
 - `saved_caller` gives the suspended caller frame at a call site.
