@@ -1,0 +1,139 @@
+"""Limits of complex sequences, reduced to their real and imaginary parts.
+
+Bak & Newman §1.5 defines convergence with the modulus. `has_lim_iff_re_im`
+turns that into convergence of the two real coordinate sequences, so the
+limit algebra of `kdrag.contrib.analysis.rseq` carries over.
+"""
+
+from kdrag import Complex, Theorem, define
+from kdrag.smt import And, ArraySort, Consts, Eq, ForAll, IntSort, Ints, Lambda, Reals
+from kdrag.theories.real.rseq import eventually, eventually_and, eventually_mono
+import kdrag.theories.real.rseq as rseq
+import kdrag.contrib.analysis.rseq as arseq
+from kdrag.contrib.complex.basic import (
+    abs_im_le_norm,
+    abs_re_le_norm,
+    mul,
+    norm,
+    norm_le_abs_re_add_abs_im,
+    sub,
+)
+
+CSeq = ArraySort(IntSort(), Complex)
+a, b = Consts("a b", CSeq)
+y, w = Consts("y w", Complex)
+n = Ints("n")[0]
+eps = Reals("eps")[0]
+
+
+def re(a):
+    """The real sequence of real parts."""
+    return Lambda([n], a[n].re)
+
+
+def im(a):
+    """The real sequence of imaginary parts."""
+    return Lambda([n], a[n].im)
+
+
+def near(a, y, eps):
+    """The index predicate `|a[n] - y| < eps`."""
+    return Lambda([n], norm(a[n] - y) < eps)
+
+
+has_lim = define(
+    "CSeq.has_lim", [a, y], ForAll([eps], eps > 0, eventually(near(a, y, eps)))
+)
+
+
+@Theorem(ForAll([a, y, eps], has_lim(a, y), eps > 0, eventually(near(a, y, eps))))
+def eventually_near(l):
+    a, y, eps = l.fixes()
+    l.rw(has_lim.defn(a, y))
+    h = l.intro()
+    l.specialize(h, eps)
+    l.auto()
+
+
+@Theorem(
+    ForAll(
+        [a, y],
+        Eq(has_lim(a, y), And(rseq.has_lim(re(a), y.re), rseq.has_lim(im(a), y.im))),
+    )
+)
+def has_lim_iff_re_im(l):
+    a, y = l.fixes()
+    l.split()
+    with l:
+        # A coordinate is at most the modulus.
+        l.intro()
+        l.split()
+        for part, c, bound in [(re, y.re, abs_re_le_norm), (im, y.im, abs_im_le_norm)]:
+            with l:
+                l.rw(rseq.has_lim_iff(part(a), c))
+                e = l.fix()
+                l.intro()
+                P, Q = near(a, y, e), rseq.near(part(a), c, e)
+                l.have(eventually(P), by=[eventually_near(a, y, e)])
+                l.have(ForAll([n], P[n], Q[n]))
+                with l:
+                    m = l.fix()
+                    l.auto(by=[bound(a[m] - y), sub.defn(a[m], y)])
+                l.auto(by=[eventually_mono(P, Q)])
+    with l:
+        # The modulus is at most the sum of the coordinates; split ε in half.
+        l.intro()
+        l.rw(has_lim.defn(a, y))
+        e = l.fix()
+        l.intro()
+        Pre, Pim = rseq.near(re(a), y.re, e / 2), rseq.near(im(a), y.im, e / 2)
+        both = Lambda([n], And(Pre[n], Pim[n]))
+        l.have(eventually(Pre), by=[rseq.eventually_near(re(a), y.re, e / 2)])
+        l.have(eventually(Pim), by=[rseq.eventually_near(im(a), y.im, e / 2)])
+        l.have(eventually(both), by=[eventually_and(Pre, Pim)])
+        l.have(ForAll([n], both[n], near(a, y, e)[n]))
+        with l:
+            m = l.fix()
+            l.auto(by=[norm_le_abs_re_add_abs_im(a[m] - y), sub.defn(a[m], y)])
+        l.auto(by=[eventually_mono(both, near(a, y, e))])
+
+
+@Theorem(
+    ForAll(
+        [a, b, y, w],
+        has_lim(a, y),
+        has_lim(b, w),
+        has_lim(Lambda([n], a[n] * b[n]), y * w),
+    )
+)
+def has_lim_mul(l):
+    a, b, y, w = l.fixes()
+    ha, hb = l.intros()
+    ab = Lambda([n], a[n] * b[n])
+    l.rw(has_lim_iff_re_im(ab, y * w))
+    l.rw(has_lim_iff_re_im(a, y), at=ha)
+    l.rw(has_lim_iff_re_im(b, w), at=hb)
+    # Re(ab) = Re a Re b - Im a Im b and Im(ab) = Re a Im b + Im a Re b,
+    # so the real product, sum, and difference rules apply coordinatewise.
+    ra, ia, rb, ib = re(a), im(a), re(b), im(b)
+    l.have(
+        rseq.has_lim(ra * rb, y.re * w.re), by=[arseq.has_lim_mul(ra, rb, y.re, w.re)]
+    )
+    l.have(
+        rseq.has_lim(ia * ib, y.im * w.im), by=[arseq.has_lim_mul(ia, ib, y.im, w.im)]
+    )
+    l.have(
+        rseq.has_lim(ra * ib, y.re * w.im), by=[arseq.has_lim_mul(ra, ib, y.re, w.im)]
+    )
+    l.have(
+        rseq.has_lim(ia * rb, y.im * w.re), by=[arseq.has_lim_mul(ia, rb, y.im, w.re)]
+    )
+    l.have(re(ab) == ra * rb - ia * ib, by=[rseq.mul.defn, rseq.sub.defn, mul.defn])
+    l.have(im(ab) == ra * ib + ia * rb, by=[rseq.mul.defn, rseq.add.defn, mul.defn])
+    l.auto(
+        by=[
+            rseq.has_lim_sub(ra * rb, ia * ib, y.re * w.re, y.im * w.im),
+            rseq.has_lim_add(ra * ib, ia * rb, y.re * w.im, y.im * w.re),
+            mul.defn(y, w),
+        ]
+    )
