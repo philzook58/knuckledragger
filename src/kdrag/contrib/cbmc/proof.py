@@ -100,7 +100,7 @@ def pc_assertions(
 def block_cases(
     program: Program,
     function: Function,
-    claim: smt.BoolRef,
+    claim: smt.BoolRef | Callable[[Block], smt.BoolRef],
     before: smt.ExprRef,
     event: smt.ExprRef,
     after: smt.ExprRef,
@@ -110,10 +110,11 @@ def block_cases(
     """Prove ``claim`` separately at each block of ``function``.
 
     Each case assumes the active frame is at that block and uses ``step_at``
-    together with ``by(block)``. Two more cover ``RETURNED_PC`` and
-    ``STOPPED_PC``, which have no step. Pass
-    the results to ``auto``, together with the facts that restrict which
-    PCs are possible.
+    together with ``by(block)``. ``claim`` may depend on the block, so that
+    a case assumes only the facts at its own PC; small contexts are much
+    faster. Two more cases cover ``RETURNED_PC`` and ``STOPPED_PC``, which
+    have no step. Pass the results to ``auto``, together with the facts that
+    restrict which PCs are possible.
     """
     frame = program.State.frame(before)
     cases = [
@@ -125,13 +126,15 @@ def block_cases(
         try:
             cases.append(
                 kd.prove(
-                    smt.Implies(guard, claim),
+                    smt.Implies(
+                        guard, claim if isinstance(claim, smt.BoolRef) else claim(block)
+                    ),
                     by=[step_at(program, function, block)(before, event, after)]
                     + by(block),
                     timeout=timeout,
                 )
             )
-        except kd.kernel.LemmaError as exc:
+        except (kd.kernel.LemmaError, TimeoutError) as exc:
             exc.add_note(f"in the case for block {block.name} (PC {block.pc})")
             raise
     return cases

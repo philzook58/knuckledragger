@@ -102,28 +102,15 @@ def prove_bump(program: Program, statement: BoolRef) -> kd.Proof:
 
     # The original body, called from the wrapper's call block.
     body_pcs = sorted(pc for pc in original.blocks if pc >= 0)
-    names = ("valid", "valid$1", "lb", "lb$1", "ub", "ub$1")
 
     def original_facts(s):
         f, w = frame(s), world(s)
         running = And(unchanged(w, old), rw_ok(w), stored_p(w, f, original))
-        # CBMC's assigns check compares the written range *p with the
-        # assignable ranges it recorded (the __car_* locals).
-        car = {n: original.locals[f"bump::__car_{n}"](f) for n in names}
-        ranges = And(
-            car["valid"] == (obj != 0),
-            car["valid$1"] == (obj != 0),
-            car["lb"] == p,
-            car["lb$1"] == p,
-            car["ub"] == pointer_plus(program, p, 4),
-            car["ub$1"] == pointer_plus(program, p, 4),
-        )
         return {
             original.entry_pc: And(
                 unchanged(w, old), rw_ok(w), original.locals["bump::p"](f) == p
             ),
-            **{pc: running for pc in body_pcs[:2]},
-            **{pc: And(running, ranges) for pc in body_pcs[2:-1]},
+            **{pc: running for pc in body_pcs[:-1]},
             body_pcs[-1]: And(unchanged(w, old + 1), rw_ok(w)),
         }
 
@@ -187,10 +174,6 @@ def prove_bump(program: Program, statement: BoolRef) -> kd.Proof:
         )
     )
     s, e, t = preserve.fixes()
-    claim = Implies(
-        And(invariant(s), program.step(s, e, t)),
-        And(Implies(requires, Not(e > 0)), invariant(t)),
-    )
 
     def unfold_at(fn, block):
         """The block's equation, its own facts, and the facts where it can go."""
@@ -203,17 +186,36 @@ def prove_bump(program: Program, statement: BoolRef) -> kd.Proof:
         if block.callee is not None:
             targets = [(original, original.entry_pc)]
         if fn is original and block.pc == body_pcs[-1]:
-            targets = [(wrapper, call + 1)]
+            targets = [(wrapper, pc) for pc in wrapper.blocks[call].successors]
         targets = [(g, pc) for g, pc in targets if (g.name, pc) in at]
         return by + [at[g.name, pc].defn(t) for g, pc in targets]
 
-    cases = [
-        case
-        for fn in (wrapper, original)
-        for case in block_cases(
-            program, fn, claim, s, e, t, lambda b, fn=fn: unfold_at(fn, b)
+    # Prove each block safe, and that it keeps the invariant, assuming only
+    # the facts at its own PC. With the whole invariant as the hypothesis,
+    # z3 took seconds per block to find them.
+    def facts(fn, block):
+        here = at[fn.name, block.pc](s)
+        if fn is original:
+            return And(here, called(stack(s)))
+        return And(here, Length(stack(s)) == 0)
+
+    def safe(fn):
+        return lambda b: Implies(
+            And(facts(fn, b), requires, program.step(s, e, t)), Not(e > 0)
         )
-    ]
+
+    def keeps(fn):
+        return lambda b: Implies(And(facts(fn, b), program.step(s, e, t)), invariant(t))
+
+    cases = []
+    for fn in (wrapper, original):
+        # Safety needs the block's equation and its own facts; keeping the
+        # invariant also needs the facts where the block can go.
+        own = lambda b, fn=fn: unfold_at(fn, b)[:2]  # noqa: E731
+        cases += block_cases(program, fn, safe(fn), s, e, t, own)
+        cases += block_cases(
+            program, fn, keeps(fn), s, e, t, lambda b, fn=fn: unfold_at(fn, b)
+        )
     preserve.auto(by=cases)
     step = preserve.qed()
 

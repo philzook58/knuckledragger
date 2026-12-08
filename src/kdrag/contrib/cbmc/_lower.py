@@ -217,7 +217,7 @@ class Lowering:
         # IDs 0 and 1 are NULL and invalid; wrapping around to them means the
         # IDs ran out.
         st.capacity_guards.append(
-            smt.And(smt.UGE(obj, 2), smt.Not(st.memory["live"][obj]))
+            (smt.And(smt.UGE(obj, 2), smt.Not(st.memory["live"][obj])), st.event)
         )
         address = smt.Concat(obj, smt.BitVecVal(0, ctx.offset_bits))
         st.memory["next_object"] = obj + 1

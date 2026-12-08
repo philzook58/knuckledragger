@@ -8,7 +8,7 @@ declarations and each `*_spec` value is a quantified formula.
 - [Copy bytes, copy an integer, and copy via a scratch buffer](memcpy_spec.py),
   with [proof](memcpy_proof.py)
 - [A C contract checked through CBMC's instrumentation](bump_spec.py),
-  with [proof](bump_proof.py). It is slow (about 30s).
+  with [proof](bump_proof.py) (about 6s).
 
 The statement modules call the proof functions and check each returned
 `kd.Proof` against its declared formula. The supporting definitions live in

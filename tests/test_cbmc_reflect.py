@@ -90,24 +90,26 @@ def test_pretty_function_includes_every_block(program):
     assert "Check (failure event" in overview and "assertion i == n" in overview
     assert "(before," not in overview
     (site,) = f.properties.values()
-    selected = f.pretty(pc=site.location_number)
-    assert "assert_l" in selected and "loop_head" not in selected
+    # The assertion sits in the loop's exit block.
+    selected = f.pretty(pc=f.block_at(site.location_number).pc)
+    assert "assert(i == n)" in selected and "loop_head" not in selected
     caller = program.functions["call_case"].pretty(show_equations=False)
     assert "Calls update" in caller and "Resumes at: PC" in caller
 
 
-def test_scalar_blocks_update_only_the_pc(program):
+def test_scalar_blocks_update_only_the_frame(program):
     f = program.functions["count_up"]
     (head,) = f.loop_heads
     (site,) = f.properties.values()
-    for pc in (head, site.location_number):
+    for pc in (head, f.block_at(site.location_number).pc):
         declarations = kd.utils.decls(f.blocks[pc].step.defn.thm)
         fields = {
             decl.params()[0]
             for decl in declarations
             if decl.kind() == Z3_OP_DT_UPDATE_FIELD
         }
-        assert fields == {program.State.frame, f.pc}
+        # Only the frame changes: never the world or the call stack.
+        assert fields <= {program.State.frame, f.pc, f.return_value}
         assert program.World.mk not in declarations
 
 
@@ -249,8 +251,8 @@ def test_handwritten_loop_invariant():
     assert str(loop.step.name()).endswith(loop.name)
     exit_, body = loop.successors
     (back,) = f.blocks[body].successors
-    (assertion_site,) = f.properties.values()
-    assertion = assertion_site.location_number
+    (assertion,) = f.properties.values()
+    assert f.block_at(assertion.location_number).pc == exit_
     n_slot, i_slot = (f.locals[name] for name in ("count_up::n", "count_up::1::i"))
 
     def invariant(state):
@@ -263,7 +265,6 @@ def test_handwritten_loop_invariant():
             back: smt.ULE(i, n),
             body: smt.ULT(i, n),
             exit_: i == n,
-            assertion: i == n,
         }
         return smt.And(
             smt.Length(p.State.call_stack(state)) == 0,

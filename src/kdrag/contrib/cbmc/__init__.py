@@ -91,6 +91,13 @@ class Function:
             self, width=width, show_goto=show_goto, show_equations=show_equations, pc=pc
         )
 
+    def block_at(self, location_number: int) -> Block:
+        """The block containing the instruction at ``location_number``."""
+        for block in self.blocks.values():
+            if any(i.location_number == location_number for i in block.instructions):
+                return block
+        raise KeyError(location_number)
+
     def _entry_frame(self, arguments):
         args = dict(zip(self.parameters, arguments))
         values = [
@@ -227,6 +234,13 @@ def _r_ok(live, object_size, pointer, size, object_bits):
         offset >= 0,
         smt.ULE(_resize(offset, w) + _resize(size, w), _resize(object_size[obj], w)),
     )
+
+
+def _first_failure(failed, then):
+    """``failed`` if an assertion already failed (nonzero), else ``then``."""
+    if smt.is_int_value(failed) and failed.as_long() == 0:
+        return then
+    return smt.If(failed != 0, failed, then)
 
 
 def _zero(sort):
@@ -384,8 +398,9 @@ class _Reflector:
         if not instrs:
             raise UnsupportedGoto(f"empty body for {name}")
         # A basic block ends at a jump target or around any instruction with
-        # its own edge (branch, call, assertion, assumption, return).
-        terminators = {cp.ASSERT, cp.ASSUME, cp.GOTO, cp.FUNCTION_CALL, cp.END_FUNCTION}
+        # its own edges (branch, call, assumption, return). Assertions stay
+        # inside a block; its event is the first one that fails.
+        terminators = {cp.ASSUME, cp.GOTO, cp.FUNCTION_CALL, cp.END_FUNCTION}
         basic_blocks = []
         previous = None
         for ins in instrs:
@@ -651,13 +666,23 @@ class _Reflector:
         )
 
     def block(self, info, pc, bb, s, e, t, st, edges):
-        body = smt.And(*st.capacity_guards, smt.Or(*edges))
-        if st.capacity_guards:
-            # Out of object IDs: emit event -1 and stop at a terminal PC.
+        guards = [g for g, _ in st.capacity_guards]
+        body = smt.And(*guards, smt.Or(*edges))
+        if guards:
+            # Out of object IDs at the j-th allocation: stop at a terminal PC
+            # with event -1, unless an assertion before it already failed.
             stopped = st.state_term(st.frame_at(STOPPED_PC), world=self.State.world(s))
             body = smt.Or(
                 body,
-                smt.And(smt.Not(smt.And(*st.capacity_guards)), e == -1, t == stopped),
+                *(
+                    smt.And(
+                        *guards[:j],
+                        smt.Not(g),
+                        e == _first_failure(failed, smt.IntVal(-1)),
+                        t == stopped,
+                    )
+                    for j, (g, failed) in enumerate(st.capacity_guards)
+                ),
             )
         body = smt.Exists(st.nondets, body) if st.nondets else body
         fn = info.fn
@@ -736,14 +761,7 @@ class _Reflector:
                 property = self.instruction(info.fn.name, ins)
                 self.properties[event_id] = info.fn.properties[event_id] = property
                 guard = low.convert(st, ins.condition())
-                return [
-                    st.edge(
-                        after,
-                        event,
-                        self.successor(info, ins),
-                        label=smt.If(guard, 0, event_id),
-                    )
-                ]
+                st.event = _first_failure(st.event, smt.If(guard, 0, event_id))
             case cp.ASSUME:
                 guard = low.convert(st, ins.condition())
                 return [
@@ -793,7 +811,7 @@ class _Reflector:
         stack = smt.Concat(st.call_stack, smt.Unit(saved))
         return [
             smt.And(
-                event == 0,
+                event == st.event,
                 after == st.state_term(callee._entry_frame(args), call_stack=stack),
             )
         ]
@@ -813,6 +831,7 @@ class _Reflector:
             resume.globals = st.globals.copy()
             resume.call_stack = smt.SubSeq(st.call_stack, 0, depth - 1)
             resume.nondets = st.nondets
+            resume.event = st.event
             if ins.call_lhs().is_not_nil():
                 if st.return_value is None:
                     raise UnsupportedGoto("void call with a result destination")
@@ -855,7 +874,8 @@ class _SymexState:
         self.memory = {n: acc(world) for n, acc in ctx.memory_fields.items()}
         self.globals = {n: acc(world) for n, acc in ctx.global_fields.items()}
         self.nondets = []
-        self.capacity_guards = []
+        self.capacity_guards = []  # (guard, event so far)
+        self.event = smt.IntVal(0)  # the first failed assertion so far, or 0
 
     def nondet(self, sort, name):
         v = smt.FreshConst(sort, prefix=name)
@@ -926,7 +946,7 @@ class _SymexState:
         ]
         return _update_fields(self.before, fields)
 
-    def edge(self, after, event, pc, guard=True, label=0):
+    def edge(self, after, event, pc, guard=True):
         return smt.And(
-            guard, event == label, after == self.state_term(self.frame_at(pc))
+            guard, event == self.event, after == self.state_term(self.frame_at(pc))
         )
