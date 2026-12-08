@@ -273,6 +273,14 @@ class _Printer:
                     or smt.is_accessor(expr)
                 ):
                     decls.setdefault(expr.decl(), str(expr.decl().name()))
+                elif (
+                    expr.decl().kind() == smt.Z3_OP_DT_UPDATE_FIELD
+                    or smt.is_recognizer(expr)
+                ):
+                    params = expr.decl().params()
+                    if params and isinstance(params[0], smt.FuncDeclRef):
+                        member = params[0]
+                        decls.setdefault(member, str(member.name()))
                 pending.extend((arg, depth + 1) for arg in reversed(expr.children()))
         raw = set(decls.values())
         # Counter suffixes (x!12) number by value, hashed ones (x!herb3fa29c01) by first appearance
@@ -286,7 +294,10 @@ class _Printer:
             (base, suffix): str(i).translate(_SUBSCRIPT)
             for base, found in suffixes.items()
             for i, suffix in enumerate(
-                sorted(found, key=lambda s: (0, int(s)) if s.isdigit() else (1, found.index(s)))
+                sorted(
+                    found,
+                    key=lambda s: (0, int(s)) if s.isdigit() else (1, found.index(s)),
+                )
             )
         }
         self.names: dict[smt.FuncDeclRef, str] = {}
@@ -358,6 +369,14 @@ class _Printer:
             ]
             clauses.append(("else ", child(default, 1)))
             return wrap(_Group(_join(_Break(), clauses)), 0)
+        if smt.is_recognizer(decl):
+            params = decl.params()
+            if params and isinstance(params[0], smt.FuncDeclRef):
+                name = self.names[params[0]]
+                test = f"is_{name}"
+                if not name.isidentifier() or test in self.used:
+                    test = f"is_[{name}]"
+                return (child(args[0], 9), ".", test)
         builtin = _INFIX.get(kind)
         if len(args) == 2 and smt.is_distinct(expr):
             builtin = _Infix("≠", 4)
@@ -384,6 +403,23 @@ class _Printer:
             return wrap((child(args[0], 9), _POSTFIX[kind]), 9)
         if smt.is_accessor(decl):
             return (child(args[0], 9), ".", self.names[decl])
+        if kind == smt.Z3_OP_DT_UPDATE_FIELD:
+            base = expr
+            updates: list[_Doc] = []
+            while smt.is_app_of(base, kind):
+                (field,) = base.decl().params()
+                base, value = base.children()
+                updates.append((self.names[field], " := ", child(value)))
+            updates.reverse()
+            return _Group(
+                (
+                    "{ ",
+                    child(base, 1),
+                    " with",
+                    _Nest((_Break(), _join((",", _Break()), updates))),
+                    " }",
+                )
+            )
         if smt.is_select(expr):
             return (
                 child(args[0], 9),
