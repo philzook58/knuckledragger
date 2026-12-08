@@ -87,7 +87,9 @@ tables. Given both buffer preconditions, it establishes `no_bad` and
 `within_capacity`. Any normal top-level return preserves the initial
 world and returns the combined sum modulo `2**32`. The concrete
 `example()` in the C fixture exercises the same wrapper with two
-initialized arrays.
+initialized arrays. Read the
+[standalone theorem](../../../../tests/cbmc_sum_statement.py) for the
+statement and its assumptions.
 
 ## Coverage and correspondence
 
