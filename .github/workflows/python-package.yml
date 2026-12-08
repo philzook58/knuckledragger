@@ -21,6 +21,18 @@ jobs:
       # Standalone Linux solver binaries are covered by the build job below.
       - run: uv run --no-sync python -m pytest tests src/kdrag/theories --ignore=tests/test_solver.py
 
+  # Seed sweeps re-check whole proof modules in subprocesses and assert each
+  # solver check is under 0.5s, so they get their own job (core deps only).
+  seed-sweeps:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - run: uv sync --locked
+      - run: uv run --no-sync python -m pytest -o addopts= tests/test_zf_contrib.py tests/test_real_cont.py -n 2
+
   build:
     runs-on: ubuntu-latest
     strategy:
@@ -80,7 +92,7 @@ jobs:
         #continue-on-error: true
       - name: Test with pytest
         run: |
-          uv run python -m pytest -m ""
+          uv run python -m pytest -m "" -n 4 --ignore=tests/test_zf_contrib.py --ignore=tests/test_real_cont.py
           #KNUCKLE_SOLVER=cvc5 pytest
       - name: Run perf
         run: |
