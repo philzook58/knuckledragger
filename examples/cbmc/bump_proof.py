@@ -3,7 +3,7 @@
 import kdrag as kd
 from kdrag import smt
 from kdrag.contrib.cbmc import RETURNED_PC, STOPPED_PC, Program
-from kdrag.contrib.cbmc.memory import load_bytes, pointer_plus
+from kdrag.contrib.cbmc.memory import load_bytes, memory_lemmas
 from kdrag.contrib.cbmc.proof import (
     block_cases,
     discharge_call_safety,
@@ -175,9 +175,11 @@ def prove_bump(program: Program, statement: BoolRef) -> kd.Proof:
     )
     s, e, t = preserve.fixes()
 
+    memory = memory_lemmas(program)
+
     def unfold_at(fn, block):
         """The block's equation, its own facts, and the facts where it can go."""
-        by = [block.step.defn(s, e, t), at[fn.name, block.pc].defn(s)]
+        by = [block.step.defn(s, e, t), at[fn.name, block.pc].defn(s), *memory]
         if block.callee is not None:
             by.append(called.defn(stack(t)))
         if fn is original and block.pc == body_pcs[-1]:
@@ -211,7 +213,7 @@ def prove_bump(program: Program, statement: BoolRef) -> kd.Proof:
     for fn in (wrapper, original):
         # Safety needs the block's equation and its own facts; keeping the
         # invariant also needs the facts where the block can go.
-        own = lambda b, fn=fn: unfold_at(fn, b)[:2]  # noqa: E731
+        own = lambda b, fn=fn: unfold_at(fn, b)[: 2 + len(memory)]  # noqa: E731
         cases += block_cases(program, fn, safe(fn), s, e, t, own)
         cases += block_cases(
             program, fn, keeps(fn), s, e, t, lambda b, fn=fn: unfold_at(fn, b)

@@ -45,7 +45,10 @@ def concrete_trace(program, function, *args, world=None):
         pc = smt.simplify(f.pc(active)).as_long()
         if pc not in blocks:  # returned, or stopped out of object IDs
             return trace
-        formula = kd.rewrite.unfold(blocks[pc].step(state, event, out))
+        # Unfold the block and the memory operations it uses.
+        formula = blocks[pc].step(state, event, out)
+        while kd.utils.defined_decls(formula):
+            formula = kd.rewrite.unfold(formula)
         solver = smt.Solver()
         solver.set(timeout=5000)
         goal = smt.Goal()

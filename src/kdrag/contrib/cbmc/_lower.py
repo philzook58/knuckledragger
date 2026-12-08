@@ -224,27 +224,57 @@ class Lowering:
         st.memory["object_size"] = smt.Store(st.memory["object_size"], obj, size)
         st.memory["live"] = smt.Store(st.memory["live"], obj, True)
         st.memory["dynamic"] = smt.Store(st.memory["dynamic"], obj, dynamic)
-        old_bytes = st.memory["heap"]
-        initial = st.nondet(old_bytes.sort(), "object_bytes")
-        a = smt.FreshConst(ctx.ptr, "byte_address")
-        st.memory["heap"] = smt.Lambda(
-            [a],
-            smt.If(
-                self.pointer_object(a) == obj,
-                smt.If(zero, smt.BitVecVal(0, 8), initial[a]),
-                old_bytes[a],
-            ),
-        )
+        heap = st.memory["heap"]
+        initial = st.nondet(heap.sort(), "object_bytes")
+        if zero is not False and not smt.is_false(zero):
+            initial = smt.If(zero, smt.K(ctx.ptr, smt.BitVecVal(0, 8)), initial)
+        st.memory["heap"] = self.memory_op("fresh")(heap, obj, initial)
         return address
+
+    def memory_op(self, name):
+        """The defined heap operation ``load<n>``, ``store<n>`` or ``fresh``.
+
+        Multi-byte accesses and allocations are definitions, so that block
+        equations stay small and proofs can use ``memory.memory_lemmas``.
+        """
+        ops = self.ctx.memory_ops
+        if name in ops:
+            return ops[name]
+        ctx = self.ctx
+        heap = smt.Const("heap", smt.ArraySort(ctx.ptr, smt.BitVecSort(8)))
+        p = smt.Const("p", ctx.ptr)
+        if name == "fresh":
+            obj, contents = (
+                smt.Const("obj", ctx.obj),
+                smt.Const("contents", heap.sort()),
+            )
+            a = smt.Const("a", ctx.ptr)
+            body = smt.Lambda(
+                [a], smt.If(self.pointer_object(a) == obj, contents[a], heap[a])
+            )
+            ops[name] = ctx.define("fresh", [heap, obj, contents], body)
+        elif name.startswith("load"):
+            n = int(name[4:])
+            body = _join([heap[self.pointer_plus(p, i)] for i in reversed(range(n))])
+            ops[name] = ctx.define(name, [heap, p], body)
+        else:
+            n = int(name[5:])
+            v = smt.BitVec("v", 8 * n)
+            body = heap
+            for i in range(n):
+                body = smt.Store(
+                    body, self.pointer_plus(p, i), smt.Extract(8 * i + 7, 8 * i, v)
+                )
+            ops[name] = ctx.define(name, [heap, p, v], body)
+        return ops[name]
 
     def load(self, st, address, typ):
         size = self.nbytes(typ)
-        image = _join(
-            [
-                st.memory["heap"][self.pointer_plus(address, i)]
-                for i in reversed(range(size))
-            ]
-        )
+        heap = st.memory["heap"]
+        if size == 1:
+            image = heap[self.pointer_plus(address, 0)]
+        else:
+            image = self.memory_op(f"load{size}")(heap, address)
         # As in CBMC, an access does not depend on whether it is valid; the
         # assertions goto_check_c adds before it say that.
         return self.from_bits(image, typ)
@@ -255,13 +285,10 @@ class Lowering:
         if image.size() != size * 8:
             raise UnsupportedGoto(f"layout size differs from bit image of {typ}")
         heap = st.memory["heap"]
-        for i in range(size):
-            heap = smt.Store(
-                heap,
-                self.pointer_plus(address, i),
-                smt.Extract(8 * i + 7, 8 * i, image),
-            )
-        st.memory["heap"] = heap
+        if size == 1:
+            st.memory["heap"] = smt.Store(heap, self.pointer_plus(address, 0), image)
+        else:
+            st.memory["heap"] = self.memory_op(f"store{size}")(heap, address, image)
 
     def in_memory(self, st, expr):
         cp = self.cp

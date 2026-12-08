@@ -18,9 +18,73 @@ def pointer_plus(program: Program, pointer, i: int) -> smt.BitVecRef:
 def load_bytes(program: Program, world, pointer, n: int) -> smt.BitVecRef:
     """The ``n`` little-endian bytes at ``pointer``, as a reflected load reads them."""
     heap = program.World.heap(world)
+    if n > 1 and f"load{n}" in program.memory_ops:
+        return program.memory_ops[f"load{n}"](heap, pointer)
     return smt.Concat(
         *(heap[pointer_plus(program, pointer, i)] for i in reversed(range(n)))
     )
+
+
+_lemmas: dict = {}
+
+
+def memory_lemmas(program: Program) -> list[kd.Proof]:
+    """Facts about the program's defined heap operations, proved once.
+
+    For each ``load<m>`` and ``store<n>``: a load reads back what the same
+    store wrote, and a load from another object ignores a store or a fresh
+    allocation. Pass them in ``by=``; they keep memory steps small.
+    """
+    key = program.step
+    if key in _lemmas:
+        return _lemmas[key]
+    ops = program.memory_ops
+    heap = smt.Const("heap", program.World.heap.range())
+    p, q = smt.Consts("p q", heap.sort().domain())
+    obj = program.pointer_object
+    loads = {int(n[4:]): f for n, f in ops.items() if n.startswith("load")}
+    stores = {int(n[5:]): f for n, f in ops.items() if n.startswith("store")}
+    lemmas = []
+    for n, store in stores.items():
+        v = smt.BitVec("v", 8 * n)
+        if n in loads:
+            lemmas.append(
+                kd.prove(
+                    smt.ForAll([heap, p, v], loads[n](store(heap, p, v), p) == v),
+                    unfold=[loads[n], store],
+                )
+            )
+        for load in loads.values():
+            lemmas.append(
+                kd.prove(
+                    smt.ForAll(
+                        [heap, p, q, v],
+                        smt.Implies(
+                            obj(p) != obj(q),
+                            load(store(heap, q, v), p) == load(heap, p),
+                        ),
+                    ),
+                    unfold=[load, store],
+                )
+            )
+    if "fresh" in ops:
+        o = smt.Const("obj", program.World.next_object.range())
+        contents = smt.Const("contents", heap.sort())
+        for load in loads.values():
+            lemmas.append(
+                kd.prove(
+                    smt.ForAll(
+                        [heap, o, contents, p],
+                        smt.Implies(
+                            obj(p) != o,
+                            load(ops["fresh"](heap, o, contents), p) == load(heap, p),
+                        ),
+                    ),
+                    unfold=[load, ops["fresh"]],
+                )
+            )
+    _lemmas[key] = lemmas
+    return lemmas
 
 
 def allocated(program: Program, world, pointer) -> smt.BoolRef:

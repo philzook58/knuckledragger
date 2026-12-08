@@ -135,6 +135,7 @@ class Program:
     reach: smt.FuncDeclRef
     no_fail: smt.FuncDeclRef
     within_capacity: smt.FuncDeclRef
+    memory_ops: dict[str, smt.FuncDeclRef] = field(default_factory=dict)
 
     def pointer_object(self, pointer):
         """``__CPROVER_POINTER_OBJECT``: the high ``object_bits`` of a pointer."""
@@ -331,6 +332,7 @@ class _Reflector:
         self.call_sites = {}
         self.address_taken = set()
         self.global_types = {}
+        self.memory_ops = {}
         self.pointer_bits = self.arch("pointer_width")
         if self.arch("endianness") != 1:
             raise UnsupportedGoto("expected a little-endian CBMC target")
@@ -663,6 +665,7 @@ class _Reflector:
             reach,
             no_fail,
             within_capacity,
+            self.memory_ops,
         )
 
     def block(self, info, pc, bb, s, e, t, st, edges):
