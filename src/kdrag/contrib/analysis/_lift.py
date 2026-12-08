@@ -69,8 +69,8 @@ def lift_lemma(
     """
 
     def build(new_var) -> tuple[list[ExprRef], list[Proof], BoolRef]:
-        """Walk `e`, naming the point and each assumed value by `new_var()`."""
-        p = new_var()
+        """Walk `e`, naming the point and each assumed value by `new_var(prefix)`."""
+        p = new_var("p")
         nvals = pred.arity() - 2
         lemmas: list[Proof] = []
         hyps: list[BoolRef] = []
@@ -101,7 +101,7 @@ def lift_lemma(
             for f1, at1, vals in assumed:
                 if f1.eq(f) and at1.eq(at):
                     return vals
-            vals = [new_var() for _ in range(nvals)]
+            vals = [new_var("D") for _ in range(nvals)]
             assumed.append((f, at, vals))
             return vals
 
@@ -193,12 +193,11 @@ def lift_lemma(
         concl = pred(fn(e), *vals, p)
         if prems:
             concl = Implies(prems[0] if len(prems) == 1 else And(prems), concl)
-            vs = [p] + [v for _, _, vs in assumed for v in vs]
-            return vs, lemmas, concl
+        return [p] + [v for _, _, vs in assumed for v in vs], lemmas, concl
 
     # The first pass states the theorem; the second proves it at herb constants.
-    vs, _, concl = build(lambda: smt.FreshConst(smt.RealSort(), prefix="p"))
+    vs, _, concl = build(lambda prefix: smt.FreshConst(smt.RealSort(), prefix=prefix))
     cs, herb_lemma = kernel.herb(ForAll(vs, concl))
     supply = iter(cs)
-    _, lemmas, body = build(lambda: next(supply))
+    _, lemmas, body = build(lambda _: next(supply))
     return kernel.modus(herb_lemma, prove(body, by=lemmas))
