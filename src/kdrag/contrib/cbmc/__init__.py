@@ -6,6 +6,7 @@ Prepare and instrument the model with CBMC before calling :func:`reflect`.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from itertools import count
 from pathlib import Path
@@ -187,6 +188,45 @@ class Program:
         f = self.functions[function]
         frame = self.State.active(state)
         return smt.And(f.recognizer(frame), f.pc(frame) == 0)
+
+    def safe_call(
+        self,
+        function: str,
+        *arguments,
+        world=None,
+        requires: smt.BoolRef | bool = True,
+        on_return: Callable[[smt.ExprRef | None, smt.ExprRef], smt.BoolRef | bool],
+    ) -> smt.BoolRef:
+        """Build a safety and normal-return specification for a direct call.
+
+        Under ``requires``, no reachable step fails an assertion or exhausts
+        object capacity. Every normal return satisfies
+        ``on_return(result, final_world)``, with ``None`` for a void result.
+        The formula makes no termination claim. Quantify symbolic inputs
+        outside this call. World initialization is the same as for ``entry``.
+        """
+        initial = self.entry(function, *arguments, world=world)
+        final = smt.FreshConst(self.State, prefix="final")
+        result = self.functions[function].result
+        value = None if result is None else result(self.State.active(final))
+        normal_return = smt.And(
+            self.reach(initial, final),
+            self.returned(function, final),
+            smt.Length(self.State.callers(final)) == 0,
+        )
+        return smt.Implies(
+            requires,
+            smt.And(
+                self.no_bad(initial),
+                self.within_capacity(initial),
+                smt.ForAll(
+                    [final],
+                    smt.Implies(
+                        normal_return, on_return(value, self.State.world(final))
+                    ),
+                ),
+            ),
+        )
 
 
 def _zero(sort):

@@ -77,15 +77,30 @@ block equations and proves per-step preservation. `block_dispatch` in
 and PC. `reachable_invariant` lifts a user-proved initial and preservation
 fact to every reachable state by induction over finite traces.
 
+`program.safe_call` builds a statement for a direct call. If the precondition
+holds, it requires both `no_bad` and `within_capacity`, and applies the
+postcondition to every normal return. Its callback receives the C result
+(`None` for void) and the final world. Quantify symbolic inputs explicitly.
+
+```python
+from kdrag import smt
+
+n = smt.BitVec("n", 32)
+count_up_spec = smt.ForAll(
+    [n],
+    program.safe_call("count_up", n, on_return=lambda result, world: result == n),
+)
+```
+
 The [byte-sum contract](../../../../tests/test_cbmc_sum_contract.py) uses
 these lemmas with a symbolic buffer, length, and call stack. It checks
 that each callee step is safe, preserves the world, and either stays in
 the callee or resumes the caller with the sum modulo `2**32`.
 `sum_two(p, n, q, m)` uses this contract twice. Its theorem quantifies
-over both buffers and lengths, the initial world, and two ghost prefix
-tables. Given both buffer preconditions, it establishes `no_bad` and
-`within_capacity`. Any normal top-level return preserves the initial
-world and returns the combined sum modulo `2**32`. The concrete
+over both buffers and lengths and the initial world. Given both buffer
+preconditions, it establishes `no_bad` and `within_capacity`. Any normal
+top-level return preserves the initial world and returns the combined
+byte sum modulo `2**32`. The concrete
 `example()` in the C fixture exercises the same wrapper with two
 initialized arrays. Read the
 [standalone theorem](../../../../tests/cbmc_sum_statement.py) for the

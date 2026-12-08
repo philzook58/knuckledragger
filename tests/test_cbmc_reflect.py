@@ -114,6 +114,14 @@ def test_failure_survives_assumption(program):
     assert not smt.is_true(
         smt.simplify(program.returned("fails_before_assume", trace[-1][1]))
     )
+    start = program.entry("fails_before_assume")
+
+    def on_return(result, world):
+        assert result is None
+        return True
+
+    contract = program.safe_call("fails_before_assume", on_return=on_return)
+    kd.prove(smt.Implies(smt.Not(program.no_bad(start)), smt.Not(contract)))
 
 
 def test_object_capacity_is_a_distinct_event():
