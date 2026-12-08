@@ -231,10 +231,10 @@ def prove_copy():
     branches = []
     for block in f.blocks.values():
         guard = And(f.recognizer(frame), pc == block.pc)
+        equation = block.relation.defn(s, event, t)
         by = [
             inv_def,
             block_dispatch(program, f, block)(s, event, t),
-            block.relation.defn(s, event, t),
         ]
         if block.pc == ret:
             by.append(
@@ -247,15 +247,42 @@ def prove_copy():
         if block.pc == decl:
             by.append(copy_zero(initial_world, dst, src))
         if block.pc in body[:-1] and block.pc != write:
-            by.extend([copy_at_i, pre_def])
+            by.extend([copy_at_i, pre_def, *accesses])
         if block.pc == write:
+            # Resolve the raw load and store guards before proving the prefix update.
+            write_effect = kd.prove(
+                Implies(
+                    And(inv, block.relation(s, event, t)),
+                    And(
+                        event == 0,
+                        callers(t) == callers(s),
+                        active(t)
+                        == frame.update_field(f.pc, IntVal(body[-1])).update_field(
+                            index, i + 1
+                        ),
+                        world(t)
+                        == prefix_world.update_field(
+                            bytes_at,
+                            Store(
+                                bytes_at(prefix_world),
+                                dst + i,
+                                bytes_at(prefix_world)[src + i],
+                            ),
+                        ),
+                    ),
+                ),
+                by=[inv_def, equation, *accesses],
+                timeout=5000,
+            )
             by.extend(
                 [
-                    *accesses,
+                    write_effect,
                     copy_step(initial_world, dst, src, i),
                     read_original(initial_world, dst, src, size, i),
                 ]
             )
+        else:
+            by.append(equation)
         try:
             branches.append(
                 kd.prove(
