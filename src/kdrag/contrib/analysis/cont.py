@@ -1,6 +1,6 @@
 """Pointwise real limits, congruence, and continuity of compositions."""
 
-from kdrag import Theorem, define
+from kdrag import Proof, Theorem, define
 from kdrag.smt import (
     And,
     Const,
@@ -11,7 +11,9 @@ from kdrag.smt import (
     IntVal,
     Lambda,
     Not,
+    ExprRef,
     ForAll,
+    Real,
     RealVal,
     Reals,
     Store,
@@ -28,6 +30,7 @@ from kdrag.theories.real import (
     abs_pos_iff,
     abs_triangle,
     cont_at,
+    fmul,
     has_lim_at,
     icc,
     max,
@@ -40,9 +43,14 @@ from kdrag.theories.real import (
     sqrt_zero,
 )
 from kdrag.theories.real.cont import (
+    cont_at_add,
+    cont_at_mul,
     cont_at_update_of_has_lim_at,
+    continuous_at_const,
+    continuous_at_id,
     has_lim_at_of_cont_at_update,
 )
+from kdrag.contrib.analysis._lift import lift_lemma
 from kdrag.theories.real.rseq import a as seq_a, has_lim, n
 
 f, g = Consts("f g", RFun)
@@ -122,6 +130,31 @@ def cont_at_comp(l):
     d2, _ = l.obtain(w)
     l.exists(d2)
     l.auto()
+
+
+def cont_lemma(e: ExprRef, x: ExprRef, by: list[Proof] = []) -> Proof:
+    """
+    Prove `cont_at(Lambda(x, e), p)` at every point `p` from continuity of its parts.
+
+    Recurse through sums, differences, products, numeral powers and
+    compositions. Facts in `by` such as `ForAll(q, cont_at(Lambda(s, cos(s)), q))`
+    handle applications `cos(u)`. Every other atom becomes a premise.
+
+    >>> cont_lemma(x**3 + x - 1, x)
+    |= ForAll(p!..., cont_at(Lambda(x, x**3 + x - 1), p!...))
+    >>> cont_lemma(2 * g[x * x], x)
+    |= ForAll(p!...,
+           Implies(cont_at(g, p!...*p!...),
+                   cont_at(Lambda(x, 2*g[x*x]), p!...)))
+    """
+    rules = {
+        "const": continuous_at_const,
+        "id": continuous_at_id,
+        "add": cont_at_add,
+        "mul": cont_at_mul,
+        "comp": cont_at_comp,
+    }
+    return lift_lemma(cont_at, rules, e, x, by=by, defns=[fmul.defn])
 
 
 @Theorem(ForAll([p], has_lim_at(Lambda(x, x), p, p)))
@@ -626,3 +659,52 @@ def exists_interval_bounds_of_cont_within_at(l):
                 abs_neg(f[sample] - f[p]),
             ]
         )
+
+
+d = Real("d")
+
+
+@Theorem(
+    ForAll(
+        [f, g, p, L, d],
+        d > 0,
+        ForAll(x, RealVal(0) < abs(x - p), abs(x - p) < d, f[x] == g[x]),
+        has_lim_at(f, p, L),
+        has_lim_at(g, p, L),
+    )
+)
+def has_lim_at_congr_near(l):
+    """A limit at p only depends on values near p."""
+    f, g, p, L, d = l.fixes()
+    _, same, hf = l.intros()
+    l.unfold(has_lim_at)
+    eps = l.fix()
+    l.intro()
+    positive = l.have(RealVal(0) < eps, by=[])
+    delta, near = l.obtain(
+        l.specialize(exists_limit_radius, f, p, L, eps, hf, positive)
+    )
+    # Inside both radii, g agrees with f, which is close to L.
+    l.exists(min(delta, d))
+    l.auto(by=[min.defn(delta, d)])
+
+
+@Theorem(
+    ForAll(
+        [f, p],
+        cont_at(f, p),
+        f[p] != 0,
+        Exists(d, d > 0, ForAll(x, abs(x - p) < d, f[x] != 0)),
+    )
+)
+def exists_ne_zero_near(l):
+    """A function continuous and nonzero at p is nonzero near p."""
+    f, p = l.fixes()
+    h, _ = l.intros()
+    l.unfold(cont_at, at=h)
+    h = l.ctx[0]
+    # Within |f(p)| of f(p), f can't reach 0.
+    positive = l.have(abs(f[p]) > 0, by=[abs.defn])
+    d, near = l.obtain(l.specialize(h, abs(f[p]), positive))
+    l.exists(d)
+    l.auto(by=[abs.defn])

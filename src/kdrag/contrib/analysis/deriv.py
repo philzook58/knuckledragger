@@ -5,7 +5,7 @@ the value at p (the quotient is 0/0 there). The chain rule goes through
 Carathéodory's characterisation, which avoids dividing by f(x) - f(p).
 """
 
-from kdrag import Theorem, define, prove
+from kdrag import Proof, Theorem, define, prove
 import kdrag.smt as smt
 from kdrag.smt import (
     And,
@@ -13,6 +13,7 @@ from kdrag.smt import (
     Consts,
     Eq,
     Exists,
+    ExprRef,
     ForAll,
     If,
     Implies,
@@ -34,10 +35,14 @@ from kdrag.theories.real import (
     has_lim_at,
     min,
 )
+from kdrag.contrib.analysis._lift import lift_lemma
 from kdrag.contrib.analysis.cont import (
     cont_at_comp,
+    exists_ne_zero_near,
     has_lim_at_congr,
+    has_lim_at_congr_near,
     has_lim_at_const,
+    has_lim_at_div,
     has_lim_at_id,
     has_lim_at_unique,
 )
@@ -610,3 +615,169 @@ def has_deriv_at_sq(l):
     l.intro()
     l.have(y * y - x * x - 2 * x * (y - x) == (y - x) * (y - x), by=[])
     l.auto(by=[abs.defn(y - x), abs.defn((y - x) * (y - x)), abs_mul(y - x, y - x)])
+
+
+_inv_quot_eq = prove(
+    ForAll(
+        [u, v, t],
+        u != 0,
+        v != 0,
+        t != 0,
+        (1 / u - 1 / v) / t == ((-1 * u - -1 * v) / t) / (u * v),
+    )
+)
+
+
+@Theorem(
+    ForAll(
+        [g, b, p],
+        has_deriv_at(g, b, p),
+        g[p] != 0,
+        has_deriv_at(Lambda(x, 1 / g[x]), -b / (g[p] * g[p]), p),
+    )
+)
+def has_deriv_at_inv(l):
+    """Reciprocal rule: (1/g)' = -g'/g^2 where g is nonzero."""
+    g, b, p = l.fixes()
+    hg, nonzero = l.intros()
+    # g stays nonzero on an interval around p.
+    l.have(cont_at(g, p), by=[cont_at_of_has_deriv_at(g, p, b)])
+    r, near = l.obtain(
+        Exists(d, d > 0, ForAll(x, abs(x - p) < d, g[x] != 0)),
+        by=[exists_ne_zero_near(g, p)],
+    )
+    l.split(at=near)
+    _, near = near.children()
+    # The difference quotient of 1/g is N/M off p, with N -> -b and M -> g(p)^2.
+    neg = Lambda(x, -1 * g[x])
+    N = quot(neg, p)
+    l.have(
+        has_lim_at(N, p, -1 * b),
+        by=[has_deriv_at_const_mul(-1, g, p, b), has_deriv_at.defn(neg, -1 * b, p)],
+    )
+    K = Lambda(x, g[p])
+    M = fmul(g, K)
+    l.have(
+        has_lim_at(M, p, g[p] * g[p]),
+        by=[
+            has_lim_at_mul(g, K, p, g[p], g[p]),
+            has_lim_at_of_cont_at(g, p),
+            has_lim_at_const(g[p], p),
+        ],
+    )
+    l.have(g[p] * g[p] != 0, by=[])
+    ratio = Lambda(x, N[x] / M[x])
+    limit = -1 * b / (g[p] * g[p])
+    l.have(
+        has_lim_at(ratio, p, limit), by=[has_lim_at_div(N, M, p, -1 * b, g[p] * g[p])]
+    )
+    inv = Lambda(x, 1 / g[x])
+    l.have(
+        ForAll(x, RealVal(0) < abs(x - p), abs(x - p) < r, ratio[x] == quot(inv, p)[x])
+    )
+    with l:
+        z = l.fix()
+        l.intros()
+        l.specialize(near, z)
+        l.auto(by=[_inv_quot_eq(g[z], g[p], z - p), fmul.defn(g, K), abs.defn(z - p)])
+    l.unfold(has_deriv_at)
+    l.auto(by=[has_lim_at_congr_near(ratio, quot(inv, p), p, limit, r)])
+
+
+@Theorem(
+    ForAll(
+        [f, g, a, p, d],
+        d > 0,
+        ForAll(x, abs(x - p) < d, f[x] == g[x]),
+        has_deriv_at(f, a, p),
+        has_deriv_at(g, a, p),
+    )
+)
+def has_deriv_at_congr_near(l):
+    """A derivative at p only depends on values near p."""
+    f, g, a, p, d = l.fixes()
+    l.intros()
+    l.have(
+        ForAll(
+            x, RealVal(0) < abs(x - p), abs(x - p) < d, quot(f, p)[x] == quot(g, p)[x]
+        )
+    )
+    with l:
+        l.fix()
+        l.intros()
+        l.auto(by=[abs.defn(0)])
+    l.unfold(has_deriv_at)
+    l.auto(
+        by=[
+            has_deriv_at.defn(f, a, p),
+            has_lim_at_congr_near(quot(f, p), quot(g, p), p, a, d),
+        ]
+    )
+
+
+@Theorem(
+    ForAll(
+        [f, g, p, a, b],
+        has_deriv_at(f, a, p),
+        has_deriv_at(g, b, p),
+        g[p] != 0,
+        has_deriv_at(Lambda(x, f[x] / g[x]), (a * g[p] - f[p] * b) / (g[p] * g[p]), p),
+    )
+)
+def has_deriv_at_div(l):
+    """Quotient rule, from the product rule for f * (1/g) near p."""
+    f, g, p, a, b = l.fixes()
+    l.intros()
+    inv = Lambda(x, 1 / g[x])
+    dinv = -b / (g[p] * g[p])
+    l.have(has_deriv_at(inv, dinv, p), by=[has_deriv_at_inv(g, b, p)])
+    prod = fmul(f, inv)
+    dprod = a * inv[p] + f[p] * dinv
+    l.have(has_deriv_at(prod, dprod, p), by=[has_deriv_at_mul(f, inv, p, a, dinv)])
+    # f * (1/g) agrees with f / g wherever g is nonzero, which holds near p.
+    l.have(cont_at(g, p), by=[cont_at_of_has_deriv_at(g, p, b)])
+    r, near = l.obtain(
+        Exists(d, d > 0, ForAll(x, abs(x - p) < d, g[x] != 0)),
+        by=[exists_ne_zero_near(g, p)],
+    )
+    l.split(at=near)
+    quotient = Lambda(x, f[x] / g[x])
+    l.have(ForAll(x, abs(x - p) < r, prod[x] == quotient[x]), by=[fmul.defn(f, inv)])
+    l.have(dprod == (a * g[p] - f[p] * b) / (g[p] * g[p]), by=[])
+    l.auto(by=[has_deriv_at_congr_near(prod, quotient, dprod, p, r)])
+
+
+def deriv_lemma(e: ExprRef, x: ExprRef, by: list[Proof] = []) -> Proof:
+    """
+    Prove `has_deriv_at(Lambda(x, e), d, p)` at every point `p`, computing `d`.
+
+    Recurse through sums, differences, constant multiples, products,
+    quotients (with the side condition that the denominator is nonzero at
+    `p`), numeral powers and compositions. Facts in `by` such as
+    `ForAll(q, has_deriv_at(Lambda(s, h(s)), d(q), q))` handle applications
+    `h(u)`; their premises become side conditions. Every other atom and every
+    function variable gets a premise with a fresh derivative.
+
+    >>> x = smt.Real("x")
+    >>> deriv_lemma(3 * x**2 + 5 * x - 7, x)
+    |= ForAll(p!..., has_deriv_at(Lambda(x, 3*x**2 + 5*x - 7), 5 + 6*p!..., p!...))
+    >>> deriv_lemma(1 / x, x)
+    |= ForAll(p!...,
+           Implies(p!... != 0,
+                   has_deriv_at(Lambda(x, 1/x), -1/(p!...*p!...), p!...)))
+    >>> deriv_lemma(g[x * x], x)
+    |= ForAll([p!..., D!...],
+           Implies(has_deriv_at(g, D!..., p!...*p!...),
+                   has_deriv_at(Lambda(x, g[x*x]), 2*D!...*p!..., p!...)))
+    """
+    rules = {
+        "const": has_deriv_at_const,
+        "id": has_deriv_at_id,
+        "add": has_deriv_at_add,
+        "sub": has_deriv_at_sub,
+        "smul": has_deriv_at_const_mul,
+        "mul": has_deriv_at_mul,
+        "comp": has_deriv_at_comp,
+        "div": has_deriv_at_div,
+    }
+    return lift_lemma(has_deriv_at, rules, e, x, by=by, defns=[fmul.defn])

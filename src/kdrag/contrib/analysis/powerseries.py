@@ -79,6 +79,17 @@ def pownat_nonneg(l):
     l.auto(by=[real.pownat_succ(x, k)])
 
 
+@Theorem(ForAll([x, n], x > 0, n >= 0, real.pownat(x, n) > 0))
+def pownat_pos(l):
+    x, n = l.fixes()
+    l.intros()
+    l.induct(n, using=int_.induct_nat)
+    l.auto(by=[real.pownat_zero(x)])
+    k = l.fix()
+    l.intros()
+    l.auto(by=[real.pownat_succ(x, k)])
+
+
 @Theorem(
     ForAll(
         [x, y, n],
