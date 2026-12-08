@@ -3,9 +3,11 @@
 from dataclasses import dataclass
 
 import kdrag as kd
+from kdrag.contrib.cbmc import Program
 from kdrag.smt import (
     And,
     BitVec,
+    BoolRef,
     BoolVal,
     Const,
     Consts,
@@ -30,14 +32,6 @@ from kdrag.contrib.cbmc.proof import (
     suspended_caller,
 )
 
-from examples.cbmc.sum_two_spec import (
-    byte_sum,
-    check_proof,
-    program,
-    sum_two_spec,
-    valid_bytes,
-)
-
 
 @dataclass(frozen=True)
 class SumContract:
@@ -47,7 +41,9 @@ class SumContract:
     advance: kd.Proof
 
 
-def prove_sum_bytes() -> SumContract:
+def prove_sum_bytes(
+    program: Program, byte_sum: FuncDeclRef, valid_bytes: FuncDeclRef
+) -> SumContract:
     f = program.functions["sum_bytes"]
     result = f.result
     assert result is not None
@@ -202,7 +198,13 @@ def prove_sum_bytes() -> SumContract:
     return SumContract(running, resume, enter, advance.qed())
 
 
-def prove_sum_two(contract: SumContract) -> kd.Proof:
+def prove_sum_two(
+    program: Program,
+    statement: BoolRef,
+    byte_sum: FuncDeclRef,
+    valid_bytes: FuncDeclRef,
+) -> kd.Proof:
+    contract = prove_sum_bytes(program, byte_sum, valid_bytes)
     f = program.functions["sum_two"]
     result = f.result
     assert result is not None
@@ -214,7 +216,7 @@ def prove_sum_two(contract: SumContract) -> kd.Proof:
     p_slot, n_slot, q_slot, m_slot, first, tmp1, _, tmp2 = f.locals.values()
     s, t = Consts("before after", program.State)
     e = Int("event")
-    theorem = kd.Lemma(sum_two_spec)
+    theorem = kd.Lemma(statement)
     ptr1, n1, ptr2, n2, initial_world = theorem.fixes()
     pre = theorem.intro()
     args1, args2 = (ptr1, n1), (ptr2, n2)
@@ -350,14 +352,3 @@ def no_terminal_step(program, f, s, e, t):
             *(b.relation.defn(s, e, t) for b in program.blocks_by_pc.values()),
         ],
     )
-
-
-def main() -> kd.Proof:
-    pf = prove_sum_two(prove_sum_bytes())
-    check_proof(pf)
-    return pf
-
-
-if __name__ == "__main__":
-    main()
-    print("Proved sum_two.")

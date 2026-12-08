@@ -8,6 +8,7 @@ from kdrag.contrib.cbmc import reflect
 from kdrag.smt import BitVecs, BoolRef, Const, ForAll
 
 from examples.cbmc.sum_spec import sum_definitions
+from examples.cbmc.sum_two import prove_sum_two
 
 source = Path(__file__).with_name("sum_bytes.c")
 goto = cbmcpy.initialize_goto_model([str(source)], {"function": "example"})
@@ -38,9 +39,12 @@ sum_two_spec: BoolRef = ForAll(
 )
 
 
-def check_proof(pf: kd.Proof) -> None:
+def main() -> kd.Proof:
+    pf = prove_sum_two(program, sum_two_spec, byte_sum, valid_bytes)
     assert pf.thm.eq(sum_two_spec)
+    return pf
 
 
 if __name__ == "__main__":
-    print(kd.pretty_expr(sum_two_spec))
+    main()
+    print("Proved sum_two.")
