@@ -73,13 +73,13 @@ def choose_fun(
 
     >>> x, y = smt.Ints("x y")
     >>> choose_fun([x], smt.Exists([y], y * y == x))
-    ([f!...], |= ForAll(x!..., ...))
+    ([y!choose...], |= ForAll(x!b..., ...))
     """
     assert isinstance(ex, smt.QuantifierRef) and ex.is_exists()
-    ys = [smt.FreshConst(ex.var_sort(i), prefix=ex.var_name(i)) for i in range(ex.num_vars())]
+    ys, body = kd.kernel.open_binder(ex)
     # ∀vs ∃ys. (∃ys. P) → P holds by kernel rules alone: open the ∀ (herb),
     # take witnesses of the ∃ (obtain), and reintroduce the outer ∃ (forget).
-    goal = smt.ForAll(vs, smt.Exists(ys, smt.Implies(ex, smt.substitute_body(ex, *ys))))
+    goal = smt.ForAll(vs, smt.Exists(ys, smt.Implies(ex, body)))
     _, herb_lemma = kd.kernel.herb(goal)
     inner = herb_lemma.thm.arg(0)
     assert isinstance(inner, smt.QuantifierRef)
@@ -1288,8 +1288,8 @@ class ProofState:
         >>> _x, fact = l.obtain(0)
         >>> fact.eq(_x * _x == y)
         True
-        >>> l
-        [...] ; [...*... == y] ?|= y >= 0
+        >>> l # doctest: +NORMALIZE_WHITESPACE
+        [...]; [...*... == y] ?|= y >= 0
         >>> l = Lemma(smt.Implies(smt.Exists([x], x * x == y), y >= 0))
         >>> _ = l.intro()
         >>> _x, _ = l.obtain(smt.Exists([x], x * x == y))

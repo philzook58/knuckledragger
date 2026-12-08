@@ -1,7 +1,7 @@
 """Subsequences of real sequences and the Bolzano–Weierstrass theorem."""
 
 import kdrag as kd
-from kdrag import Theorem, define
+from kdrag import Theorem, define, kernel
 from kdrag.smt import (
     And,
     Exists,
@@ -76,8 +76,16 @@ _is_late_level = define(
 )
 def _exists_upper_tail_of_not_is_late_level(l):
     """A level that is not exceeded arbitrarily late bounds the tail."""
-    l.fixes()
+    a0, t0 = l.fixes()
     l.unfold(_is_late_level)
+    l.intro()
+    # herb gives the cutoff m0 that refutes "every cutoff is exceeded":
+    # |= (∃k > m0, t0 < a0[k]) → ∀m, ∃k > m, t0 < a0[k]
+    (m0,), refutes = kernel.herb(ForAll(m, Exists(k, k > m, t0 < a0[k])))
+    l.have(Not(Exists(k, k > m0, t0 < a0[k])), by=[refutes])
+    l.exists(m0)
+    l.fix()
+    l.intro()
     l.auto()
 
 

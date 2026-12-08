@@ -16,7 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Move `FreshVar`, `FreshVars`, `generalize`, `ForAllI`, and `substitute_fresh_vars` out of the kernel into `kdrag.contrib.junk_drawer.freshvar`, and remove `Proof.forall`. State the ∀ first with `thm.by` or `thm.fun`. `herb` + `generalize` over a FreshVar in the herbed formula derived `False`; `obtain` no longer makes skolem functions of free schema variables.
 - Add `kd.tactics.choose_fun(vs, ex)` for definitions by choice, proved from kernel rules without a solver call. `rseq.lim`, `zf.pick`, `contrib.analysis.integral`, and the choice helpers in `contrib.analysis` use it.
-- `herb` and `obtain` name their constants `x!herb{hash}` / `x!obtain{hash}` from z3's structural hash of the formula, instead of a global counter. The hash ignores binder names and AST ids, so the same goal opens to the same names regardless of what ran before. Alpha equivalent formulas share constants; a reused name for a formula that is not alpha equivalent raises. `utils.alpha_eq` now compares binder sorts.
+- `herb` and `obtain` name their constants `x!herb{hash}` / `x!obtain{hash}` from a hash of the formula, instead of a global counter. Alpha equivalent formulas share constants; a reused name for a formula that is not alpha equivalent raises. `utils.alpha_eq` now compares binder sorts.
+- Add `kernel.structural_hash(e)`, a digest of a term's structure that ignores binder names and AST ids. Unlike z3's `hash()`, it does not depend on how many uninterpreted sorts were declared earlier, so the same formula gets the same digest in every run. `herb`, `obtain`, `open_binder` (`x!b{hash}`) and `choose` (`y!choose{hash}`) name their constants and functions from it. Opening the same binder twice now gives the same constants.
 
 ## [0.5.0] - 2026-12-06
 

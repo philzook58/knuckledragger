@@ -7,6 +7,7 @@ import kdrag.smt as smt
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Sequence
 from . import config
+import hashlib
 import tempfile
 import time
 
@@ -355,21 +356,85 @@ def fresh_const(q: smt.QuantifierRef, prefixes=None) -> list[smt.ExprRef]:
         ]
 
 
+def structural_hash(e: smt.ExprRef) -> str:
+    """
+    A hex digest of `e` that depends only on its structure: declaration names and sorts,
+    literals, bound variable indices and quantifier kinds, but not binder names or AST ids.
+    Unlike z3's `hash()`, it does not depend on how many sorts were declared before,
+    so the same formula gets the same digest in every run.
+
+    >>> x, y = smt.Ints("x y")
+    >>> structural_hash(smt.ForAll([x], x > 0)) == structural_hash(smt.ForAll([y], y > 0))
+    True
+    >>> structural_hash(smt.ForAll([x], x > 0)) == structural_hash(smt.ForAll([x], x > 1))
+    False
+    """
+    memo: dict[int, bytes] = {}
+
+    def worker(e: smt.ExprRef) -> bytes:
+        key = e.get_id()
+        if key in memo:
+            return memo[key]
+        if isinstance(e, smt.QuantifierRef):
+            kind = "lambda" if e.is_lambda() else "forall" if e.is_forall() else "exists"
+            sorts = " ".join(e.var_sort(i).sexpr() for i in range(e.num_vars()))
+            parts = [kind.encode(), sorts.encode(), worker(e.body())]
+        elif smt.is_var(e):
+            parts = [b"var", str(smt.get_var_index(e)).encode(), e.sort().sexpr().encode()]
+        elif e.num_args() == 0:
+            # Constants and literals print faithfully. Compound terms do not (nested And flattens).
+            parts = [b"leaf", e.sexpr().encode(), e.sort().sexpr().encode()]
+        else:
+            parts = [b"app", e.decl().sexpr().encode(), e.sort().sexpr().encode()]
+            parts.extend(worker(c) for c in e.children())
+        h = hashlib.blake2b(digest_size=16)
+        for part in parts:
+            h.update(len(part).to_bytes(4, "little"))
+            h.update(part)
+        memo[key] = h.digest()
+        return memo[key]
+
+    return worker(e).hex()
+
+
+def _hashed_names(q: smt.QuantifierRef, tag: str, prefixes=None) -> list[str]:
+    """Names `x!{tag}{hash}` for the binders of `q`, from `structural_hash(q)`."""
+    bases = (
+        [q.var_name(i).split("!")[0] for i in range(q.num_vars())]
+        if prefixes is None
+        else prefixes.split()
+    )
+    assert len(bases) == q.num_vars()
+    h = structural_hash(q)[:12]
+    if q.num_vars() == 1:
+        return [f"{bases[0]}!{tag}{h}"]
+    return [f"{base}!{tag}{h}_{i}" for i, base in enumerate(bases)]
+
+
 _hashed_consts: dict[str, tuple[smt.QuantifierRef, int]] = {}
 """
-Name of each constant made by `hashed_const`, with the formula and binder it was made for.
-Reusing a name for a formula that is not alpha equivalent is a hash collision.
+Name of each constant or function made by `hashed_const` or `choose`, with the formula
+and binder it was made for. Reusing a name for a formula that is not alpha equivalent
+is a hash collision.
 """
+
+
+def _claim(name: str, q: smt.QuantifierRef, i: int) -> str:
+    """Record `name` as made for binder `i` of `q`. Raise if it was made for something else."""
+    prev = _hashed_consts.setdefault(name, (q, i))
+    if prev[1] != i or not (prev[0].eq(q) or kd.utils.alpha_eq(prev[0], q)):
+        raise ValueError("Hash collision for fresh constant", name, prev[0], q)
+    return name
 
 
 def hashed_const(
     q: smt.QuantifierRef, tag: str, prefixes=None
 ) -> list[smt.ExprRef]:
     """
-    Constants for the binders of `q`, named `x!{tag}{hash}` by z3's structural hash of `q`.
-    The hash ignores binder names and AST ids, so the same formula gets the same
-    constants in every run, and alpha equivalent formulas share them.
-    Raise on a hash collision between formulas that are not alpha equivalent.
+    Constants for the binders of `q`, named `x!{tag}{hash}` by `structural_hash(q)`.
+    The same formula gets the same constants in every run, and alpha equivalent
+    formulas share them. Raise on a hash collision between formulas that are not
+    alpha equivalent.
 
     >>> x, y = smt.Ints("x y")
     >>> cs = hashed_const(smt.ForAll([x], x > 0), "herb")
@@ -378,43 +443,28 @@ def hashed_const(
     >>> hashed_const(smt.ForAll([y], y > 0), "herb", "x")[0].eq(cs[0])
     True
     """
-    names = (
-        [q.var_name(i).split("!")[0] for i in range(q.num_vars())]
-        if prefixes is None
-        else prefixes.split()
-    )
-    assert len(names) == q.num_vars()
-    # z3's structural hash: names, sorts and structure, but not binder names or AST ids
-    h = format(q.hash(), "08x")
-    cs = []
-    for i, base in enumerate(names):
-        name = f"{base}!{tag}{h}" if q.num_vars() == 1 else f"{base}!{tag}{h}_{i}"
-        prev = _hashed_consts.setdefault(name, (q, i))
-        if prev[1] != i or not (prev[0].eq(q) or kd.utils.alpha_eq(prev[0], q)):
-            raise ValueError("Hash collision for fresh constant", name, prev[0], q)
-        cs.append(smt.Const(name, q.var_sort(i)))
-    return cs
+    names = _hashed_names(q, tag, prefixes)
+    return [smt.Const(_claim(name, q, i), q.var_sort(i)) for i, name in enumerate(names)]
 
 
-# TODO: deduplicate open_binder vs fresh consts?
 def open_binder(lam: smt.QuantifierRef) -> tuple[list[smt.ExprRef], smt.ExprRef]:
     """
-    Open a quantifier with fresh variables. This achieves the locally nameless representation
+    Open a quantifier with constants named `x!b{hash}` by `structural_hash(lam)`.
+    This achieves the locally nameless representation
     https://chargueraud.org/research/2009/ln/main.pdf
     where it is harder to go wrong.
 
+    The constants cannot occur in `lam`, and they are the same in every run.
+    Opening the same binder twice gives the same constants, so to get two
+    independent instances, rename one of them.
+
     >>> x = smt.Int("x")
     >>> open_binder(smt.ForAll([x], x > 0))
-    ([x!...], x!... > 0)
+    ([x!b...], x!b... > 0)
     """
     assert isinstance(lam, smt.QuantifierRef)
-    vs = [
-        smt.FreshConst(
-            lam.var_sort(i),
-            prefix=lam.var_name(i).split("!")[0],
-        )
-        for i in range(lam.num_vars())
-    ]
+    names = _hashed_names(lam, "b")
+    vs = [smt.Const(name, lam.var_sort(i)) for i, name in enumerate(names)]
     return vs, smt.substitute_body(lam, *vs)
 
 
@@ -731,7 +781,7 @@ def choose(pf: Proof) -> tuple[list[smt.FuncDeclRef], Proof]:
     >>> x,y,z = smt.Ints("x y z")
     >>> pf = kd.prove(smt.ForAll([x], smt.Exists([y], y >= x)))
     >>> choose(pf)
-    ([f!...], |= ForAll(x!..., f!...(x!...) >= x!...))
+    ([y!choose...], |= ForAll(x!b..., y!choose...(x!b...) >= x!b...))
     """
     assert isinstance(pf, Proof)
     thm = pf.thm
@@ -743,7 +793,12 @@ def choose(pf: Proof) -> tuple[list[smt.FuncDeclRef], Proof]:
         isinstance(body, smt.QuantifierRef) and body.is_exists()
     ), "Only support forall exists theorems"
     evs, inner = open_binder(body)
-    skolems = [smt.FreshFunction(*[v.sort() for v in avs], ev.sort()) for ev in evs]
+    # Named by the theorem like herb's constants: the same theorem gives the same functions
+    names = _hashed_names(body, "choose")
+    skolems = [
+        smt.Function(_claim(name, thm, i), *[v.sort() for v in avs], ev.sort())
+        for i, (name, ev) in enumerate(zip(names, evs))
+    ]
     ts = [skolem(*avs) for skolem in skolems]
     return skolems, axiom(
         smt.ForAll(avs, smt.substitute(inner, *zip(evs, ts))),

@@ -11,6 +11,8 @@ import kdrag.theories.algebra.group as group
 import kdrag.theories as datatypes
 import kdrag.theories.logic.axioms as axioms
 import re
+import subprocess
+import sys
 
 if smt.solver != smt.VAMPIRESOLVER:
     import kdrag.theories.real.interval
@@ -524,3 +526,44 @@ def test_hashed_const_collision():
             kd.kernel.herb(q1)
     finally:
         kd.kernel._hashed_consts[c.decl().name()] = (q1, 0)
+
+
+def test_structural_hash_ignores_sort_declaration_order():
+    # z3's hash of an uninterpreted sort counts the sorts declared before it
+    code = """
+import sys
+import kdrag.smt as smt
+import kdrag.kernel as kernel
+for i in range(int(sys.argv[1])):
+    smt.DeclareSort(f"HashOrderOther{i}")
+S = smt.DeclareSort("HashOrderS")
+x = smt.Const("x", S)
+print(kernel.herb(smt.ForAll([x], x == x))[0][0])
+"""
+    names = {
+        subprocess.run(
+            [sys.executable, "-c", code, str(n)], capture_output=True, text=True, check=True
+        ).stdout
+        for n in (0, 3)
+    }
+    assert len(names) == 1
+
+
+def test_structural_hash_nested_and():
+    # sexpr prints both as (and a b c)
+    a, b, c = smt.Bools("a b c")
+    t1, t2 = smt.And(a, b, c), smt.And(a, smt.And(b, c))
+    assert t1.sexpr() == t2.sexpr()
+    assert kd.kernel.structural_hash(t1) != kd.kernel.structural_hash(t2)
+
+
+def test_open_binder_and_choose_deterministic():
+    x, y = smt.Ints("x y")
+    q = smt.ForAll([x], smt.Exists([y], y > x))
+    vs1, body1 = kd.kernel.open_binder(q)
+    vs2, body2 = kd.kernel.open_binder(q)
+    assert vs1[0].eq(vs2[0]) and body1.eq(body2)
+    pf = kd.prove(q)
+    (f1,), pf1 = kd.kernel.choose(pf)
+    (f2,), pf2 = kd.kernel.choose(pf)
+    assert f1 == f2 and pf1.thm.eq(pf2.thm)
