@@ -38,5 +38,9 @@ sum_two_spec: BoolRef = ForAll(
 )
 
 
+def check_proof(pf: kd.Proof) -> None:
+    assert pf.thm.eq(sum_two_spec)
+
+
 if __name__ == "__main__":
     print(kd.pretty_expr(sum_two_spec))

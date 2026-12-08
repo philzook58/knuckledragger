@@ -32,6 +32,7 @@ from kdrag.contrib.cbmc.proof import (
 
 from examples.cbmc.sum_two_spec import (
     byte_sum,
+    check_proof,
     program,
     sum_two_spec,
     valid_bytes,
@@ -353,7 +354,7 @@ def no_terminal_step(program, f, s, e, t):
 
 def main() -> kd.Proof:
     pf = prove_sum_two(prove_sum_bytes())
-    assert pf.thm.eq(sum_two_spec)
+    check_proof(pf)
     return pf
 
 
