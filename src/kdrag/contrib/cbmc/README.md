@@ -106,6 +106,14 @@ initialized arrays. Read the
 [standalone theorem](../../../../tests/cbmc_sum_statement.py) for the
 statement and its assumptions.
 
+The [AutoCorres copy example](../../../../tests/cbmc_memcpy_statement.py)
+specifies a byte copy over live, disjoint ranges, including disjoint
+interior slices of one object. Its postcondition describes the whole
+world with only the destination bytes replaced. The
+[proof](../../../../tests/test_cbmc_memcpy.py) checks the loop once and
+uses that result at the call in `memcpy_int`, where it also proves
+equality of the four-byte integer images.
+
 ## Coverage and correspondence
 
 The fragment includes fixed-width integers, fixed arrays and packed
