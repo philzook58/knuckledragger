@@ -20,6 +20,7 @@ from kdrag.smt import (
     SeqSort,
     ULE,
     ULT,
+    ZeroExt,
     simplify,
 )
 from kdrag.contrib.cbmc.proof import (
@@ -30,7 +31,6 @@ from kdrag.contrib.cbmc.proof import (
 )
 
 from examples.cbmc.sum_two_spec import (
-    byte_at,
     byte_sum,
     program,
     sum_two_spec,
@@ -67,17 +67,20 @@ def prove_sum_bytes() -> SumContract:
     sum_zero = kd.prove(
         ForAll([world, ptr], byte_sum(world, ptr, 0) == 0), unfold=[byte_sum]
     )
-    sum_next = kd.prove(
+    next_sum = kd.Lemma(
         ForAll(
             [world, ptr, j],
             Implies(
                 j != -1,
                 byte_sum(world, ptr, j + 1)
-                == byte_sum(world, ptr, j) + byte_at(world, ptr, j),
+                == byte_sum(world, ptr, j)
+                + ZeroExt(24, program.World.bytes(world)[ptr + ZeroExt(32, j)]),
             ),
-        ),
-        unfold=[byte_sum],
+        )
     )
+    w_j, ptr_j, i_j = next_sum.fixes()
+    next_sum.auto(by=[byte_sum.defn(w_j, ptr_j, i_j + 1)])
+    sum_next = next_sum.qed()
 
     (head_location,) = f.loop_heads
     head = f.blocks[head_location]

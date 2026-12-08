@@ -8,13 +8,11 @@ from kdrag.smt import (
     And,
     BitVecs,
     BoolRef,
-    Concat,
     Const,
     Extract,
     ForAll,
+    Function,
     If,
-    RecAddDefinition,
-    RecFunction,
     ZeroExt,
 )
 from kdrag.contrib.cbmc import reflect
@@ -30,23 +28,18 @@ n, m = BitVecs("n m", 32)
 memory = Const("memory", program.World)
 
 
-def byte_at(world, ptr, i):
-    # valid_bytes requires a base pointer. The index fits in the offset.
-    address = Concat(Extract(63, 56, ptr), ZeroExt(24, i))
-    return ZeroExt(24, program.World.bytes(world)[address])
-
-
 # The recursive branch strictly decreases the unsigned count.
-total = RecFunction(
-    f"{program.State}.byte_sum.rec", program.World, p.sort(), n.sort(), n.sort()
-)
-RecAddDefinition(
-    total,
+name = f"{program.State}.byte_sum"
+byte_sum = Function(name, program.World, p.sort(), n.sort(), n.sort())
+byte_sum = kd.define(
+    name,
     [memory, p, n],
-    If(n == 0, 0, total(memory, p, n - 1) + byte_at(memory, p, n - 1)),
-)
-byte_sum = kd.kernel.define_simple(
-    f"{program.State}.byte_sum", [memory, p, n], total(memory, p, n)
+    If(
+        n == 0,
+        0,
+        byte_sum(memory, p, n - 1)
+        + ZeroExt(24, program.World.bytes(memory)[p + ZeroExt(32, n - 1)]),
+    ),
 )
 valid_bytes = kd.kernel.define_simple(
     f"{program.State}.valid_bytes",
