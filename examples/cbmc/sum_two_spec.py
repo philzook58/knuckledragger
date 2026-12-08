@@ -1,5 +1,6 @@
 """Contract for summing two byte ranges."""
 
+from argparse import ArgumentParser
 from pathlib import Path
 
 import cbmcpy
@@ -46,5 +47,12 @@ def main() -> kd.Proof:
 
 
 if __name__ == "__main__":
-    main()
-    print("Proved sum_two.")
+    parser = ArgumentParser(description="Check the reflected sum_two theorem.")
+    parser.add_argument(
+        "--show-spec", action="store_true", help="print the checked theorem"
+    )
+    args = parser.parse_args()
+    proof = main()
+    print(f"Proved sum_two_spec for {source.name}")
+    if args.show_spec:
+        print(kd.pretty_expr(proof.thm))

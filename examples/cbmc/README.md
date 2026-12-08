@@ -20,4 +20,5 @@ python -m examples.cbmc.sum_two_spec
 python -m examples.cbmc.memcpy
 ```
 
+Add `--show-spec` to the sum command to print the checked theorem.
 Run `python -m examples.cbmc.memcpy_spec` to print the copy formulas.
