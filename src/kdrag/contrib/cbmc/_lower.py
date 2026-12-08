@@ -585,10 +585,21 @@ class Lowering:
             case cp.ID_pointer_offset:
                 return _resize(self.pointer_offset(values[0]), self.sort(typ).size())
             case cp.ID_object_size:
-                # One size per object, as in CBMC, even for unallocated IDs.
+                # As in CBMC: an allocated object (including a dead one) has its
+                # size; the size of an ID never allocated is unconstrained.
                 obj = self.pointer_object(values[0])
-                size = st.memory["object_size"][obj]
-                return _resize(size, self.sort(typ).size())
+                sort = self.sort(typ)
+                # IDs are allocated in order; once next_object wraps to the
+                # reserved IDs 0 and 1, every other ID has been allocated.
+                nxt = st.memory["next_object"]
+                known = smt.And(
+                    smt.UGE(obj, 2), smt.Or(smt.ULT(obj, nxt), smt.ULT(nxt, 2))
+                )
+                return smt.If(
+                    known,
+                    _resize(st.memory["object_size"][obj], sort.size()),
+                    st.nondet(sort, "unknown_size"),
+                )
             case cp.ID_is_invalid_pointer:
                 return self.pointer_object(values[0]) == 1
             case cp.ID_is_dynamic_object:
