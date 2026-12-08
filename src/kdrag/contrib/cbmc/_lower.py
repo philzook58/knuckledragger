@@ -3,6 +3,7 @@
 from functools import reduce
 import operator
 
+import kdrag as kd
 from kdrag import smt
 
 from . import (
@@ -14,6 +15,9 @@ from . import (
     _resize,
     _zero,
 )
+
+
+_memory_ops: dict[tuple[int, int], dict] = {}
 
 
 class Lowering:
@@ -236,10 +240,18 @@ class Lowering:
 
         Multi-byte accesses and allocations are definitions, so that block
         equations stay small and proofs can use ``memory.memory_lemmas``.
+        They depend only on the pointer layout, so programs with the same
+        layout share them, and their lemmas.
         """
-        ops = self.ctx.memory_ops
-        if name in ops:
-            return ops[name]
+        ctx = self.ctx
+        layout = (ctx.pointer_bits, ctx.object_bits)
+        shared = _memory_ops.setdefault(layout, {})
+        if name not in shared:
+            shared[name] = self._define_memory_op(name, "cbmc.memory%d_%d" % layout)
+        ctx.memory_ops[name] = shared[name]
+        return shared[name]
+
+    def _define_memory_op(self, name, prefix):
         ctx = self.ctx
         heap = smt.Const("heap", smt.ArraySort(ctx.ptr, smt.BitVecSort(8)))
         p = smt.Const("p", ctx.ptr)
@@ -252,11 +264,11 @@ class Lowering:
             body = smt.Lambda(
                 [a], smt.If(self.pointer_object(a) == obj, contents[a], heap[a])
             )
-            ops[name] = ctx.define("fresh", [heap, obj, contents], body)
+            return kd.define(f"{prefix}.fresh", [heap, obj, contents], body)
         elif name.startswith("load"):
             n = int(name[4:])
             body = _join([heap[self.pointer_plus(p, i)] for i in reversed(range(n))])
-            ops[name] = ctx.define(name, [heap, p], body)
+            return kd.define(f"{prefix}.{name}", [heap, p], body)
         else:
             n = int(name[5:])
             v = smt.BitVec("v", 8 * n)
@@ -265,8 +277,7 @@ class Lowering:
                 body = smt.Store(
                     body, self.pointer_plus(p, i), smt.Extract(8 * i + 7, 8 * i, v)
                 )
-            ops[name] = ctx.define(name, [heap, p, v], body)
-        return ops[name]
+            return kd.define(f"{prefix}.{name}", [heap, p, v], body)
 
     def load(self, st, address, typ):
         size = self.nbytes(typ)
