@@ -1,6 +1,7 @@
 """Proof lemmas for the reflected block and finite-trace definitions."""
 
 from collections.abc import Callable
+from functools import cache
 from typing import cast
 
 import kdrag as kd
@@ -45,16 +46,52 @@ def block_dispatch(program: Program, function: CFunction, block: Block) -> kd.Pr
     """Under the frame and PC guard, ``step`` is this block's relation.
 
     Instantiate the returned proof with before, event, and after.
+    Dispatch uses checked guards and leaves the block effects opaque.
     """
+    return _prove_step_case(program, function, block)
+
+
+def terminal_has_no_step(program: Program, function: CFunction) -> kd.Proof:
+    """A frame of this function at the terminal PC has no outgoing step."""
+    return _prove_step_case(program, function, None)
+
+
+@cache
+def _block_guard(
+    active: smt.FuncDeclRef,
+    recognizer: smt.FuncDeclRef,
+    pc: smt.FuncDeclRef,
+    block: Block,
+) -> kd.Proof:
+    s, t = smt.Consts("before after", active.domain(0))
+    e = smt.Int("event")
+    frame = active(s)
+    return kd.prove(
+        smt.ForAll(
+            [s, e, t],
+            smt.Implies(
+                block.relation(s, e, t),
+                smt.And(recognizer(frame), pc(frame) == block.pc),
+            ),
+        ),
+        unfold=[block.relation],
+    )
+
+
+def _prove_step_case(
+    program: Program, function: CFunction, block: Block | None
+) -> kd.Proof:
     s, t = smt.Consts("before after", program.State)
     e = smt.Int("event")
     frame = program.State.active(s)
+    pc = 0 if block is None else block.pc
+    relation = smt.BoolVal(False) if block is None else block.relation(s, e, t)
     goal = kd.Lemma(
         smt.ForAll(
             [s, e, t],
             smt.Implies(
-                smt.And(function.recognizer(frame), function.pc(frame) == block.pc),
-                program.step(s, e, t) == block.relation(s, e, t),
+                smt.And(function.recognizer(frame), function.pc(frame) == pc),
+                program.step(s, e, t) == relation,
             ),
         )
     )
@@ -62,11 +99,57 @@ def block_dispatch(program: Program, function: CFunction, block: Block) -> kd.Pr
     goal.auto(
         by=[
             program.step.defn(s, e, t),
-            *(b.relation.defn(s, e, t) for b in program.blocks_by_pc.values()),
+            *(
+                _block_guard(program.State.active, f.recognizer, f.pc, b)(s, e, t)
+                for f in program.functions.values()
+                for b in f.blocks.values()
+            ),
         ],
-        timeout=5000,
     )
     return goal.qed()
+
+
+def return_summary(
+    program: Program, function: CFunction, block: Block
+) -> smt.FuncDeclRef:
+    """Describe a non-void return with a given stack, world, and result.
+
+    The caller-pop branch uses the return equation on a representative
+    frame. A callee proof must establish the summary for its real return
+    states, including any effects of local cleanup.
+    """
+    result = function.result
+    if result is None:
+        raise ValueError("return_summary expects a non-void function")
+    if (
+        block not in function.blocks.values()
+        or not block.sites
+        or block.sites[-1].kind != "END_FUNCTION"
+    ):
+        raise ValueError("expected an END_FUNCTION block of the given function")
+    stack = smt.Const("stack", smt.SeqSort(program.Frame))
+    world, value, after = (
+        smt.Const("world", program.World),
+        smt.Const("value", result.range()),
+        smt.Const("after", program.State),
+    )
+    frame = function._entry_frame(()).update_field(function.pc, smt.IntVal(block.pc))
+    frame = frame.update_field(result, value)
+    before = program.State.mk(frame, stack, world)
+    return kd.kernel.define_simple(
+        f"{program.State}.{function.name}.resume",
+        [stack, world, value, after],
+        smt.If(
+            smt.Length(stack) == 0,
+            smt.And(
+                program.returned(function.name, after),
+                smt.Length(program.State.callers(after)) == 0,
+                result(program.State.active(after)) == value,
+                program.State.world(after) == world,
+            ),
+            smt.simplify(kd.rewrite.unfold(block.relation(before, 0, after))),
+        ),
+    )
 
 
 def reachable_invariant(

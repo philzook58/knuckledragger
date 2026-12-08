@@ -14,23 +14,22 @@ from kdrag.smt import (
     Consts,
     ForAll,
     FuncDeclRef,
-    If,
     Implies,
     Int,
     Length,
-    Not,
     Or,
     SeqSort,
     ULE,
     ULT,
     ZeroExt,
-    simplify,
 )
 from kdrag.contrib.cbmc.proof import (
     block_dispatch,
     discharge_call_safety,
     reachable_invariant,
+    return_summary,
     suspended_caller,
+    terminal_has_no_step,
 )
 
 
@@ -53,7 +52,6 @@ def prove_sum_bytes(
     s, t = Consts("s t", program.State)
     stack = Const("stack", SeqSort(program.Frame))
     e = Int("event")
-    value = BitVec("value", 32)
     active, callers, world_of = (
         program.State.active,
         program.State.callers,
@@ -127,21 +125,7 @@ def prove_sum_bytes(
         ),
         unfold=[running],
     )
-    # Specialize the actual return edge to its externally visible inputs.
-    # The proof of advance below checks that the other locals are irrelevant.
-    exit_frame = f.constructor(ret, 0, 0, 0, 0, value)
-    exit_state = program.State.mk(exit_frame, stack, world)
-    exit_block = program.blocks_by_pc[ret]
-    exit_body = kd.rewrite.unfold(exit_block.relation(exit_state, 0, t))
-    resume = kd.define(
-        f"{program.State}.sum_bytes.resume",
-        [stack, world, value, t],
-        If(
-            Length(stack) == 0,
-            And(program.returned(f.name, t), result(active(t)) == value),
-            simplify(exit_body),
-        ),
-    )
+    resume = return_summary(program, f, program.blocks_by_pc[ret])
 
     def preservation(s, e, t):
         return And(
@@ -336,7 +320,7 @@ def prove_sum_two(
                 ],
             )
         )
-    by.append(no_terminal_step(program, f, s0, e0, t0))
+    by.append(terminal_has_no_step(program, f)(s0, e0, t0))
     preserve.auto(by=by)
     step = preserve.qed()
     reachable = reachable_invariant(
@@ -348,13 +332,3 @@ def prove_sum_two(
     final = theorem.fix()
     theorem.auto(by=[reachable(final)])
     return theorem.qed()
-
-
-def no_terminal_step(program, f, s, e, t):
-    return kd.prove(
-        Implies(program.returned(f.name, s), Not(program.step(s, e, t))),
-        by=[
-            program.step.defn(s, e, t),
-            *(b.relation.defn(s, e, t) for b in program.blocks_by_pc.values()),
-        ],
-    )

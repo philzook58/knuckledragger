@@ -14,7 +14,6 @@ from kdrag.smt import (
     Ext,
     ForAll,
     FuncDeclRef,
-    If,
     Implies,
     Int,
     IntVal,
@@ -25,7 +24,6 @@ from kdrag.smt import (
     Store,
     ULE,
     ULT,
-    simplify,
 )
 from kdrag.contrib.cbmc import Program
 from kdrag.contrib.cbmc.memory import indexed_byte_access, valid_byte_range
@@ -33,7 +31,9 @@ from kdrag.contrib.cbmc.proof import (
     block_dispatch,
     discharge_call_safety,
     reachable_invariant,
+    return_summary,
     suspended_caller,
+    terminal_has_no_step,
 )
 from kdrag.datatype import datatype_replace
 
@@ -196,26 +196,7 @@ def prove_copy(program: Program, valid_copy: FuncDeclRef, copied_world: FuncDecl
         timeout=15000,
     )
 
-    value = BitVec("value", 64)
-    finished = Const("copied_world", program.World)
-    exit_state = program.State.mk(
-        f.constructor(ret, 0, 0, 0, 0, 0, 0, value), stack, finished
-    )
-    exit_block = program.blocks_by_pc[ret]
-    resume = kd.kernel.define_simple(
-        f"{program.State}.copy_resume",
-        [stack, finished, value, t],
-        If(
-            Length(stack) == 0,
-            And(
-                program.returned(f.name, t),
-                Length(callers(t)) == 0,
-                result(active(t)) == value,
-                world(t) == finished,
-            ),
-            simplify(kd.rewrite.unfold(exit_block.relation(exit_state, 0, t))),
-        ),
-    )
+    resume = return_summary(program, f, program.blocks_by_pc[ret])
 
     def progress(s, e, t):
         return And(
@@ -496,14 +477,7 @@ def prove_calls(program, name, statement, valid_copy, copied_world, contract):
         )
     )
     s0, event, t = preserve.fixes()
-    terminal = kd.prove(
-        Implies(program.returned(name, s0), Not(program.step(s0, event, t))),
-        by=[
-            program.step.defn(s0, event, t),
-            *(b.relation.defn(s0, event, t) for b in program.blocks_by_pc.values()),
-        ],
-    )
-    branches = [terminal]
+    branches = [terminal_has_no_step(program, f)(s0, event, t)]
     for site, copy in calls.items():
         branches.append(
             kd.prove(

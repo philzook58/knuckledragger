@@ -74,7 +74,8 @@ prefixes. Write the invariant and proof as ordinary Knuckledragger code. The
 [handwritten loop proof](../../../../tests/test_cbmc_reflect.py) unfolds the
 block equations and proves per-step preservation. `block_dispatch` in
 `kdrag.contrib.cbmc.proof` identifies the applicable block at a known frame
-and PC. `reachable_invariant` lifts a user-proved initial and preservation
+and PC. It shares cached block guard proofs with `terminal_has_no_step`.
+`reachable_invariant` lifts a user-proved initial and preservation
 fact to every reachable state by induction over finite traces.
 
 `program.safe_call` builds a statement for a direct call. If the precondition
@@ -124,6 +125,9 @@ world. Reuse its instances at byte operations. The proof module also
 provides `suspended_caller` to identify a saved call-site frame and
 `discharge_call_safety` to use a checked invariant for the two safety
 clauses of an opened `safe_call` goal.
+`return_summary` builds a continuation relation from the reflected return
+equation. The callee proof establishes that its reachable return frames
+satisfy this summary.
 
 ## Coverage and correspondence
 
