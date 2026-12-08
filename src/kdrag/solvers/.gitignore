@@ -20,3 +20,4 @@ tla2tools.jar
 *.zip
 verus
 apalache
+*.part
