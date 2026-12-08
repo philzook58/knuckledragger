@@ -63,7 +63,8 @@ def block_dispatch(program: Program, function: CFunction, block: Block) -> kd.Pr
         by=[
             program.step.defn(s, e, t),
             *(b.relation.defn(s, e, t) for b in program.blocks_by_pc.values()),
-        ]
+        ],
+        timeout=5000,
     )
     return goal.qed()
 

@@ -6,12 +6,14 @@ from kdrag.smt import (
     BitVec,
     BitVecVal,
     BitVecs,
+    BoolRef,
     Const,
     Consts,
     DatatypeRef,
     Empty,
     Ext,
     ForAll,
+    FuncDeclRef,
     If,
     Implies,
     Int,
@@ -25,6 +27,7 @@ from kdrag.smt import (
     ULT,
     simplify,
 )
+from kdrag.contrib.cbmc import Program
 from kdrag.contrib.cbmc.memory import indexed_byte_access, valid_byte_range
 from kdrag.contrib.cbmc.proof import (
     block_dispatch,
@@ -34,17 +37,8 @@ from kdrag.contrib.cbmc.proof import (
 )
 from kdrag.datatype import datatype_replace
 
-from examples.cbmc.memcpy_spec import (
-    copied_world,
-    memcpy_int_spec,
-    memcpy_seq_spec,
-    memcpy_spec,
-    program,
-    valid_copy,
-)
 
-
-def prove_copy():
+def prove_copy(program: Program, valid_copy: FuncDeclRef, copied_world: FuncDeclRef):
     f = program.functions["memcpy"]
     result = f.result
     assert result is not None
@@ -141,9 +135,9 @@ def prove_copy():
         ),
     )
 
-    def store_next(memory, dst, src, count):
-        previous_image = bytes_at(copied_world(memory, dst, src, count))
-        return Store(previous_image, dst + count, bytes_at(memory)[src + count])
+    def store_next(before, dst, src, count):
+        previous_image = bytes_at(copied_world(before, dst, src, count))
+        return Store(previous_image, dst + count, bytes_at(before)[src + count])
 
     copy_at = kd.Lemma(
         ForAll(
@@ -162,6 +156,7 @@ def prove_copy():
             copied_world.defn(w, d, r, count + 1),
             range_step(count, j),
         ],
+        timeout=5000,
     )
     copy_step_goal = kd.Lemma(
         ForAll(
@@ -185,6 +180,7 @@ def prove_copy():
             copied_world.defn(w, d, r, count + 1),
             copy_at.qed()(w, d, r, count, witness - d),
         ],
+        timeout=5000,
     )
     copy_step = copy_step_goal.qed()
     read_original = kd.prove(
@@ -340,7 +336,12 @@ def prove_copy():
     return running, resume, enter, proof.qed()
 
 
-def main():
+def prove_memcpy(
+    program: Program,
+    specs: dict[str, BoolRef],
+    valid_copy: FuncDeclRef,
+    copied_world: FuncDeclRef,
+) -> dict[str, kd.Proof]:
     # Check that the premises admit disjoint interior slices of one object.
     empty = program.empty_world
     assert isinstance(empty, DatatypeRef)
@@ -360,16 +361,14 @@ def main():
     )
     kd.prove(Not(valid_copy(live_world, base + 2, base + 1, 2)), unfold=[valid_copy])
     kd.prove(valid_copy(empty, 0, 0, 0), unfold=[valid_copy])
-    contract = prove_copy()
-    for name, statement in (
-        ("memcpy", memcpy_spec),
-        ("memcpy_int", memcpy_int_spec),
-        ("memcpy_seq", memcpy_seq_spec),
-    ):
-        prove_calls(contract, name, statement)
+    contract = prove_copy(program, valid_copy, copied_world)
+    return {
+        name: prove_calls(program, name, statement, valid_copy, copied_world, contract)
+        for name, statement in specs.items()
+    }
 
 
-def prove_calls(contract, name, statement):
+def prove_calls(program, name, statement, valid_copy, copied_world, contract):
     running, resume, enter, advance = contract
     f = program.functions[name]
     result = f.result
@@ -380,10 +379,10 @@ def prove_calls(contract, name, statement):
         program.State.world,
     )
     theorem = kd.Lemma(statement)
-    *arguments, memory = theorem.fixes()
+    *arguments, initial_world = theorem.fixes()
     dst = arguments[0]
     pre = theorem.intro()
-    initial = program.entry(name, *arguments, world=memory)
+    initial = program.entry(name, *arguments, world=initial_world)
     s, t = Consts("before after", program.State)
     event = Int("event")
     empty_stack = Empty(SeqSort(program.Frame))
@@ -391,15 +390,15 @@ def prove_calls(contract, name, statement):
     match name:
         case "memcpy_seq":
             _, scratch, src, size = arguments
-            middle = copied_world(memory, scratch, src, size)
-            copies = [(scratch, src, size, memory), (dst, scratch, size, middle)]
+            middle = copied_world(initial_world, scratch, src, size)
+            copies = [(scratch, src, size, initial_world), (dst, scratch, size, middle)]
         case "memcpy_int":
             _, src = arguments
             size = BitVecVal(4, 64)
-            copies = [(dst, src, size, memory)]
+            copies = [(dst, src, size, initial_world)]
         case _:
             _, src, size = arguments
-            copies = [(dst, src, size, memory)]
+            copies = [(dst, src, size, initial_world)]
 
     def effect(copy):
         dest, source, count, before = copy
@@ -427,7 +426,7 @@ def prove_calls(contract, name, statement):
         # expected at each block and to associate each call with its contract.
         at_pc = {}
         pending = iter(copies)
-        pc, expected_world = f.entry_pc, memory
+        pc, expected_world = f.entry_pc, initial_world
         while pc:
             at_pc[pc] = expected_world
             block = program.blocks_by_pc[pc]
@@ -560,7 +559,7 @@ def prove_calls(contract, name, statement):
     if direct:
         by.append(running.defn(*copies[0], final))
     elif name == "memcpy_int":
-        by.append(copied_world.defn(memory, dst, src, size))
+        by.append(copied_world.defn(initial_world, dst, src, size))
     else:
         i = BitVec("offset", 64)
         image = program.World.bytes
@@ -570,19 +569,14 @@ def prove_calls(contract, name, statement):
                     [i],
                     Implies(
                         ULT(i, size),
-                        image(final_world)[dst + i] == image(memory)[src + i],
+                        image(final_world)[dst + i] == image(initial_world)[src + i],
                     ),
                 ),
                 by=[
-                    copied_world.defn(memory, scratch, src, size),
+                    copied_world.defn(initial_world, scratch, src, size),
                     copied_world.defn(middle, dst, scratch, size),
                 ],
             )
         )
     theorem.auto(by=by, timeout=5000)
     return theorem.qed()
-
-
-if __name__ == "__main__":
-    main()
-    print("Proved memcpy, memcpy_int, and memcpy_seq.")

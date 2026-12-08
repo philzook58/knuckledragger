@@ -110,7 +110,7 @@ The [AutoCorres copy example](../../../../examples/cbmc/memcpy_spec.py)
 specifies a byte copy over live, disjoint ranges, including disjoint
 interior slices of one object. Its postcondition describes the whole
 world with only the destination bytes replaced. The
-[proof](../../../../examples/cbmc/memcpy.py) checks the loop once. It
+[proof](../../../../examples/cbmc/memcpy_proof.py) checks the loop once. It
 uses that result in `memcpy_int` to prove equality of the four-byte
 integer images, and twice in `memcpy_seq` to copy via an intermediate
 buffer. The two calls each need disjoint ranges. The original source

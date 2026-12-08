@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 import kdrag as kd
 from kdrag.contrib.cbmc import Program
+from kdrag.contrib.cbmc.memory import indexed_byte_access
 from kdrag.smt import (
     And,
     BitVec,
@@ -165,6 +166,9 @@ def prove_sum_bytes(
     inv = running(ptr, length, s)
     frame = active(s)
     pc = f.pc(frame)
+    access = indexed_byte_access(program)(
+        world_of(s), ptr, ZeroExt(32, length), ZeroExt(32, i_slot(frame))
+    )
     by = []
     for b in f.blocks.values():
         guard = And(f.recognizer(frame), pc == b.pc)
@@ -184,7 +188,7 @@ def prove_sum_bytes(
         if b.pc in (decl, loop_body[-1]) or any(
             site.kind == "ASSERT" for site in b.sites
         ):
-            reasons.append(pre.defn(world_of(s), ptr, length))
+            reasons.extend([pre.defn(world_of(s), ptr, length), access])
         if b.pc == decl:
             reasons.append(sum_zero(world_of(s), ptr))
         if b.pc == loop_body[-1]:

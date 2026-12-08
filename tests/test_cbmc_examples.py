@@ -8,7 +8,11 @@ pytest.importorskip("cbmcpy")
 
 
 @pytest.mark.parametrize(
-    "example", [pytest.param("sum_two_spec", id="sum_two"), "memcpy"]
+    "example",
+    [
+        pytest.param("sum_two_spec", id="sum_two"),
+        pytest.param("memcpy_spec", id="memcpy"),
+    ],
 )
 def test_cbmc_example(example):
     import_module(f"examples.cbmc.{example}").main()

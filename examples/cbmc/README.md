@@ -6,19 +6,19 @@ declarations and each `*_spec` value is a quantified formula.
 
 - [Sum two byte ranges](sum_two_spec.py), with [proof](sum_two_proof.py)
 - [Copy bytes, copy an integer, and copy via a scratch buffer](memcpy_spec.py),
-  with [proof](memcpy.py)
+  with [proof](memcpy_proof.py)
 
-The sum statement module calls the proof function and checks the returned
-`kd.Proof` against `sum_two_spec`. The supporting byte-sum and buffer definitions live
-in [sum_two_model.py](sum_two_model.py).
+The statement modules call the proof functions and check each returned
+`kd.Proof` against its declared formula. The supporting definitions live in
+[sum_two_model.py](sum_two_model.py) and [memcpy_model.py](memcpy_model.py).
 
 From the repository root, with Knuckledragger and the optional
 [`cbmcpy` bindings](https://github.com/philzook58/cbmcpy) installed, run
 
 ```sh
 python -m examples.cbmc.sum_two_spec
-python -m examples.cbmc.memcpy
+python -m examples.cbmc.memcpy_spec
 ```
 
-Add `--show-spec` to the sum command to print the checked theorem.
-Run `python -m examples.cbmc.memcpy_spec` to print the copy formulas.
+Add `--show-spec` to either command to print the checked formulas.
+The copy example also accepts a function name, e.g. `--show-spec memcpy_seq`.
