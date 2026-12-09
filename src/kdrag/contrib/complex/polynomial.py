@@ -259,4 +259,9 @@ def has_deriv_at_eval(l):
         point = l.fix()
         l.specialize(eval_sub_eq_divided_difference, n, nonnegative, a, x, point)
         l.auto()
-    l.auto(by=[has_deriv_at_of_factorization(polynomial, factor, x)])
+    l.auto(
+        by=[
+            cont_on.defn(factor, plane),
+            has_deriv_at_of_factorization(polynomial, factor, x),
+        ]
+    )

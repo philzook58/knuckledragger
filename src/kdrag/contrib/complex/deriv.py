@@ -1,16 +1,21 @@
 """Complex differentiation by the punctured difference-quotient limit."""
 
-from kdrag import ComplexP as plane, Theorem, complex_div, define
-from kdrag.smt import Exists, ForAll, Lambda
-from kdrag.contrib.complex.basic import mul, norm_sq, norm_sq_nonneg, sub
+from kdrag import Complex, ComplexP as plane, Theorem, complex_div, define
+from kdrag.smt import Consts, Exists, ForAll, Lambda, Store
+from kdrag.contrib.complex.basic import add, mul, norm_sq, norm_sq_nonneg, sub
 from kdrag.contrib.complex.cont import (
     cont_on,
+    cont_on_const,
     cont_within_at,
+    cont_within_at_add,
+    cont_within_at_mul,
     exists_continuity_radius,
     f,
     g,
 )
-from kdrag.contrib.complex.topology import dist, eps, r, x, y, z, zero
+from kdrag.contrib.complex.topology import dist, dist_eq_zero, eps, r, x, y, z, zero
+
+c, d, e, p, q, s, t, u, v = Consts("c d e p q s t u v", Complex)
 
 div = complex_div
 
@@ -101,7 +106,7 @@ def has_lim_at_of_cont(l):
 @Theorem(
     ForAll(
         [f, g, x],
-        cont_on(g, plane),
+        cont_within_at(g, plane, x),
         ForAll(y, f[y] - f[x] == g[y] * (y - x)),
         has_deriv_at(f, g[x], x),
     )
@@ -110,9 +115,7 @@ def has_deriv_at_of_factorization(l):
     """An exact continuous factor of the increment gives the derivative."""
     f, g, x = l.fixes()
     _, factorization = l.intros()
-    l.have(
-        has_lim_at(g, x, g[x]), by=[cont_on.defn(g, plane), has_lim_at_of_cont(g, x)]
-    )
+    l.have(has_lim_at(g, x, g[x]), by=[has_lim_at_of_cont(g, x)])
     quotient = quot(f, x)
     l.have(ForAll(y, y != x, quotient[y] == g[y]))
     with l:
@@ -123,3 +126,268 @@ def has_deriv_at_of_factorization(l):
         l.auto(by=[mul_div_cancel(g[point], point - x)])
     l.unfold(has_deriv_at)
     l.auto(by=[has_lim_at_congr(quotient, g, x, g[x])])
+
+
+# Carathéodory: f has derivative d at x iff f(y) - f(x) = s(y) (y - x) for a
+# slope s continuous at x with s(x) = d. Bak & Newman's Proposition 2.5 rules
+# then reduce to continuity of sums and products of slopes.
+
+
+def slope(f, x, d):
+    """The difference quotient of f at x, patched to d at x."""
+    return Store(quot(f, x), x, d)
+
+
+@Theorem(ForAll([u, v], v != zero, (u / v) * v == u))
+def div_mul_cancel(l):
+    u, v = l.fixes()
+    l.intro()
+    size = norm_sq(v)
+    l.have(size > 0, by=[norm_sq.defn(v), norm_sq_nonneg(v)])
+    # Unfold the quotient, then clear the common denominator |v|².
+    q = u / v
+    denominator = l.have(v.re**2 + v.im**2 == size, by=[norm_sq.defn(v)])
+    re_quot = l.have(
+        q.re == (u.re * v.re + u.im * v.im) / (v.re**2 + v.im**2), by=[div.defn(u, v)]
+    )
+    im_quot = l.have(
+        q.im == (u.im * v.re - u.re * v.im) / (v.re**2 + v.im**2), by=[div.defn(u, v)]
+    )
+    l.have(q.re * size == u.re * v.re + u.im * v.im, by=[])
+    l.have(q.im * size == u.im * v.re - u.re * v.im, by=[])
+    for fact in (denominator, re_quot, im_quot):
+        l.clear(fact)
+    product = q * v
+    l.have(product.re * size == u.re * size, by=[mul.defn(q, v), norm_sq.defn(v)])
+    l.have(product.im * size == u.im * size, by=[mul.defn(q, v), norm_sq.defn(v)])
+    # Cancel the positive factor; a record is determined by its fields.
+    l.have(product.re == u.re, by=[])
+    l.have(product.im == u.im, by=[])
+    l.auto()
+
+
+@Theorem(ForAll([f, x, d, y], f[y] - f[x] == slope(f, x, d)[y] * (y - x)))
+def sub_eq_slope_mul(l):
+    f, x, d, y = l.fixes()
+    l.cases(y == x)
+    with l:
+        # Both sides vanish at the base point.
+        l.auto(by=[sub.defn(f[x], f[x]), sub.defn(x, x), mul.defn(d, x - x)])
+    with l:
+        l.have(y - x != zero, by=[sub.defn(y, x)])
+        l.auto(by=[div_mul_cancel(f[y] - f[x], y - x)])
+
+
+@Theorem(
+    ForAll([g, x, z], has_lim_at(g, x, z), cont_within_at(Store(g, x, z), plane, x))
+)
+def cont_within_at_update_of_has_lim_at(l):
+    g, x, z = l.fixes()
+    l.unfold(has_lim_at)
+    limit = l.intro()
+    l.unfold(cont_within_at)
+    eps = l.fix()
+    positive = l.intro()
+    radius, witness = l.obtain(l.specialize(limit, eps, positive))
+    _, close = l.andE(witness)
+    l.exists(radius)
+    l.split()
+    l.auto()
+    y = l.fix()
+    l.intros()
+    # The patched value at x is the limit itself.
+    l.cases(y == x)
+    with l:
+        l.auto(by=[dist_eq_zero(z, z)])
+    with l:
+        l.specialize(close, y)
+        l.auto()
+
+
+@Theorem(
+    ForAll([f, d, x], has_deriv_at(f, d, x), cont_within_at(slope(f, x, d), plane, x))
+)
+def cont_within_at_slope_of_has_deriv_at(l):
+    f, d, x = l.fixes()
+    l.intro()
+    l.auto(
+        by=[
+            has_deriv_at.defn(f, d, x),
+            cont_within_at_update_of_has_lim_at(quot(f, x), x, d),
+        ]
+    )
+
+
+@Theorem(ForAll(x, cont_on(Lambda(y, y - x), plane)))
+def cont_on_sub_const(l):
+    x = l.fix()
+    l.unfold(cont_on).unfold(cont_within_at)
+    point = l.fix()
+    l.intro()
+    eps = l.fix()
+    l.intro()
+    l.exists(eps)
+    l.split()
+    l.auto()
+    y = l.fix()
+    l.intros()
+    # Translation does not change distances.
+    l.have((y - x) - (point - x) == y - point, by=[sub.defn])
+    l.auto(by=[dist.defn(y - x, point - x), dist.defn(y, point)])
+
+
+@Theorem(ForAll([f, d, x], has_deriv_at(f, d, x), cont_within_at(f, plane, x)))
+def cont_within_at_of_has_deriv_at(l):
+    """A complex-differentiable function is continuous."""
+    f, d, x = l.fixes()
+    l.intro()
+    sf = slope(f, x, d)
+    constant, linear = Lambda(y, f[x]), Lambda(y, y - x)
+    product = Lambda(y, sf[y] * linear[y])
+    # f(y) = f(x) + s(y) (y - x), a sum of continuous functions.
+    l.have(
+        cont_within_at(sf, plane, x), by=[cont_within_at_slope_of_has_deriv_at(f, d, x)]
+    )
+    l.have(
+        cont_within_at(linear, plane, x),
+        by=[cont_on_sub_const(x), cont_on.defn(linear, plane)],
+    )
+    l.have(
+        cont_within_at(constant, plane, x),
+        by=[cont_on_const(plane, f[x]), cont_on.defn(constant, plane)],
+    )
+    l.have(
+        cont_within_at(product, plane, x),
+        by=[cont_within_at_mul(sf, linear, plane, x)],
+    )
+    total = Lambda(y, constant[y] + product[y])
+    l.have(
+        cont_within_at(total, plane, x),
+        by=[cont_within_at_add(constant, product, plane, x)],
+    )
+    l.have(ForAll(y, total[y] == f[y]))
+    with l:
+        point = l.fix()
+        l.have(
+            f[point] - f[x] == sf[point] * (point - x),
+            by=[sub_eq_slope_mul(f, x, d, point)],
+        )
+        l.auto(by=[add.defn, sub.defn])
+    l.have(total == f, by=[])
+    l.auto()
+
+
+@Theorem(
+    ForAll(
+        [f, g, d, e, x],
+        has_deriv_at(f, d, x),
+        has_deriv_at(g, e, x),
+        has_deriv_at(Lambda(y, f[y] + g[y]), d + e, x),
+    )
+)
+def has_deriv_at_add(l):
+    """Bak & Newman Proposition 2.5, sums."""
+    f, g, d, e, x = l.fixes()
+    l.intros()
+    sf, sg = slope(f, x, d), slope(g, x, e)
+    total = Lambda(y, sf[y] + sg[y])
+    l.have(
+        cont_within_at(total, plane, x),
+        by=[
+            cont_within_at_slope_of_has_deriv_at(f, d, x),
+            cont_within_at_slope_of_has_deriv_at(g, e, x),
+            cont_within_at_add(sf, sg, plane, x),
+        ],
+    )
+    # The increment of f + g factors through the sum of the slopes.
+    l.have(ForAll(y, (f[y] + g[y]) - (f[x] + g[x]) == total[y] * (y - x)))
+    with l:
+        point = l.fix()
+        l.have(
+            f[point] - f[x] == sf[point] * (point - x),
+            by=[sub_eq_slope_mul(f, x, d, point)],
+        )
+        l.have(
+            g[point] - g[x] == sg[point] * (point - x),
+            by=[sub_eq_slope_mul(g, x, e, point)],
+        )
+        l.auto(by=[add.defn, sub.defn, mul.defn])
+    l.have(total[x] == d + e, by=[])
+    l.auto(by=[has_deriv_at_of_factorization(Lambda(y, f[y] + g[y]), total, x)])
+
+
+# Ring identities for the product rule, proved on coordinates without the
+# increment hypotheses in context.
+_regroup = ForAll([s, t, c, v, p], (s * v + p * t) * c == (s * c) * v + p * (t * c)).by(
+    add.defn, mul.defn
+)
+_expand = ForAll([u, p, v, q], (u - p) * v + p * (v - q) == u * v - p * q).by(
+    add.defn, sub.defn, mul.defn
+)
+
+
+@Theorem(
+    ForAll(
+        [s, t, c, u, v, p, q],
+        u - p == s * c,
+        v - q == t * c,
+        u * v - p * q == (s * v + p * t) * c,
+    )
+)
+def _sub_mul_sub(l):
+    s, t, c, u, v, p, q = l.fixes()
+    l.intros()
+    # (s v + p t) c = (s c) v + p (t c) = (u - p) v + p (v - q) = u v - p q.
+    l.auto(by=[_regroup(s, t, c, v, p), _expand(u, p, v, q)])
+
+
+@Theorem(
+    ForAll(
+        [f, g, d, e, x],
+        has_deriv_at(f, d, x),
+        has_deriv_at(g, e, x),
+        has_deriv_at(Lambda(y, f[y] * g[y]), d * g[x] + f[x] * e, x),
+    )
+)
+def has_deriv_at_mul(l):
+    """Bak & Newman Proposition 2.5, products."""
+    f, g, d, e, x = l.fixes()
+    l.intros()
+    sf, sg = slope(f, x, d), slope(g, x, e)
+    left, right = Lambda(y, sf[y] * g[y]), Lambda(y, f[x] * sg[y])
+    total = Lambda(y, left[y] + right[y])
+    # The slope s_f(y) g(y) + f(x) s_g(y) is continuous at x.
+    l.have(
+        cont_within_at(sf, plane, x), by=[cont_within_at_slope_of_has_deriv_at(f, d, x)]
+    )
+    l.have(
+        cont_within_at(sg, plane, x), by=[cont_within_at_slope_of_has_deriv_at(g, e, x)]
+    )
+    l.have(cont_within_at(g, plane, x), by=[cont_within_at_of_has_deriv_at(g, e, x)])
+    constant = Lambda(y, f[x])
+    l.have(
+        cont_within_at(constant, plane, x),
+        by=[cont_on_const(plane, f[x]), cont_on.defn(constant, plane)],
+    )
+    l.have(cont_within_at(left, plane, x), by=[cont_within_at_mul(sf, g, plane, x)])
+    l.have(
+        cont_within_at(right, plane, x), by=[cont_within_at_mul(constant, sg, plane, x)]
+    )
+    l.have(
+        cont_within_at(total, plane, x), by=[cont_within_at_add(left, right, plane, x)]
+    )
+    # The increment of f g factors through that slope.
+    l.have(ForAll(y, f[y] * g[y] - f[x] * g[x] == total[y] * (y - x)))
+    with l:
+        point = l.fix()
+        l.auto(
+            by=[
+                sub_eq_slope_mul(f, x, d, point),
+                sub_eq_slope_mul(g, x, e, point),
+                _sub_mul_sub(
+                    sf[point], sg[point], point - x, f[point], g[point], f[x], g[x]
+                ),
+            ]
+        )
+    l.have(total[x] == d * g[x] + f[x] * e, by=[])
+    l.auto(by=[has_deriv_at_of_factorization(Lambda(y, f[y] * g[y]), total, x)])

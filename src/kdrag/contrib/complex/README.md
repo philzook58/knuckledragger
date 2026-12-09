@@ -79,6 +79,20 @@ give a coordinate bijection and prove convergence at the north pole.
 The circle equation uses a squared radius, and the metric circle
 statement takes its square root when that squared radius is nonnegative.
 
+## Chapter 2. Functions of the Complex Variable z
+
+| Bak & Newman | Knuckledragger | mathlib / Isabelle |
+| --- | --- | --- |
+| §2.1, Definitions 2.1–2.2 and Proposition 2.3, analytic polynomials and P_y = i P_x | Gap. | |
+| §2.1, Definition 2.4 | `deriv.has_deriv_at(f, d, x)` is the punctured limit `has_lim_at` of the difference quotient, with the derivative value before the base point as in `contrib.analysis.deriv`. | Mathlib [`hasDerivAt_iff_tendsto_slope`](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Analysis/Calculus/Deriv/Slope.html#hasDerivAt_iff_tendsto_slope). Isabelle `field_differentiable`. |
+| §2.1, slopes | `slope(f, x, d)` patches the difference quotient to `d` at `x`. `sub_eq_slope_mul` factors every increment through it, `cont_within_at_slope_of_has_deriv_at` makes it continuous, and `has_deriv_at_of_factorization` is the converse. `cont_within_at_of_has_deriv_at` follows. | Mathlib [`HasDerivAt.continuousAt`](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Analysis/Calculus/Deriv/Basic.html#HasDerivAt.continuousAt). Isabelle `CARAT_DERIV`, `field_differentiable_caratheodory_at`, `field_differentiable_imp_continuous_at`. |
+| §2.1, Proposition 2.5 | `has_deriv_at_add` and `has_deriv_at_mul` add or combine the slopes and use `cont.cont_within_at_add` and `cont_within_at_mul`. The quotient rule is open. | Mathlib [`HasDerivAt.add`, `HasDerivAt.mul`, `HasDerivAt.div`](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Analysis/Calculus/Deriv/Mul.html). Isabelle `field_differentiable_add`, `field_differentiable_mult`. |
+| §2.1, Proposition 2.6 | `polynomial.has_deriv_at_eval` factors the increment by Horner divided differences. The derivative is `divided_difference(a, n, z, z)`; the explicit formula α₁ + 2α₂z + ⋯ is open. | Mathlib [`Polynomial.hasDerivAt`](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Analysis/Calculus/Deriv/Polynomial.html#Polynomial.hasDerivAt). |
+
+The derivative proofs never divide inside a limit. The slope form turns
+each rule into continuity of a sum or product of slopes, and the only
+division lemma, `div_mul_cancel`, clears the denominator |v|² coordinatewise.
+
 ## Roadmap
 
 Later chapters, with the targets each one needs from real analysis. Names in
@@ -87,7 +101,7 @@ written.
 
 | Bak & Newman | Plan | mathlib / Isabelle |
 | --- | --- | --- |
-| Ch. 2, analytic polynomials, power series, uniqueness of power series | Complex series via `has_lim_iff_re_im` and `contrib.analysis.series`; radius of convergence by comparison with `has_sum_geom`. | `FormalMultilinearSeries.radius`, `HasFPowerSeriesOnBall`; Isabelle `Powser`. |
+| §§2.2–2.3, power series, radius of convergence, differentiability and uniqueness | Complex series via `cseries` and `contrib.analysis.series`; radius of convergence by comparison with `has_sum_geom`. The book uses lim sup \|C_k\|^{1/k}. | `FormalMultilinearSeries.radius`, `HasFPowerSeriesOnBall`; Isabelle `Powser`. |
 | Ch. 3, analyticity and Cauchy–Riemann; eᶻ, sin z, cos z | `has_deriv_at` for ℂ → ℂ as a punctured `has_lim_at` of the difference quotient, mirroring `contrib.analysis.deriv`. Cauchy–Riemann as a theorem relating it to partial derivatives of the coordinate functions. `exp` from `contrib.analysis` exp/sin/cos via `exp(x + iy) = eˣ(cos y + i sin y)`. | `HasDerivAt.real_of_complex`, `HasDerivAt.complexToReal_fderiv`, `Complex.exp_add`, `Complex.exp_ne_zero`, `Complex.norm_exp`; Isabelle `exp_add`. |
 | Ch. 4, line integrals; closed curve theorem for entire functions | Integral along a C¹ path as a pair of real integrals from `contrib.analysis.integral`; `ftc` gives ∫ f′ = f(end) − f(start). Rectangle/triangle version first. | `circleIntegral`, `circleIntegral_eq_zero_of_differentiable_on_off_countable`; Isabelle `Cauchy_theorem_triangle`, `Morera_triangle`. |
 | Ch. 5, Cauchy integral formula, Liouville, fundamental theorem of algebra | | `two_pi_I_inv_smul_circleIntegral_sub_inv_smul_of_differentiable_on_off_countable`, `Differentiable.apply_eq_apply_of_bounded`, `Complex.exists_root`; Isabelle `Cauchy_integral_formula_weak`, `Liouville_theorem`, `fundamental_theorem_of_algebra`. |

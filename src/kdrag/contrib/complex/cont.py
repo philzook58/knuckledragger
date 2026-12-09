@@ -209,23 +209,23 @@ def dist_add_le(l):
 
 
 @Theorem(
-    ForAll([f, g, A], cont_on(f, A), cont_on(g, A), cont_on(Lambda(x, f[x] + g[x]), A))
+    ForAll(
+        [f, g, A, x],
+        cont_within_at(f, A, x),
+        cont_within_at(g, A, x),
+        cont_within_at(Lambda(y, f[y] + g[y]), A, x),
+    )
 )
-def cont_on_add(l):
-    f, g, A = l.fixes()
-    l.unfold(cont_on).unfold(cont_within_at)
+def cont_within_at_add(l):
+    f, g, A, x = l.fixes()
+    l.unfold(cont_within_at)
     continuous_f, continuous_g = l.intros()
-    x = l.fix()
-    member = l.intro()
     eps = l.fix()
     l.intro()
+    # Give each summand half the tolerance and take the smaller radius.
     positive = l.have(eps / 2 > 0, by=[])
-    radius_f, witness_f = l.obtain(
-        l.specialize(continuous_f, x, member, eps / 2, positive)
-    )
-    radius_g, witness_g = l.obtain(
-        l.specialize(continuous_g, x, member, eps / 2, positive)
-    )
+    radius_f, witness_f = l.obtain(l.specialize(continuous_f, eps / 2, positive))
+    radius_g, witness_g = l.obtain(l.specialize(continuous_g, eps / 2, positive))
     _, close_f = l.andE(witness_f)
     _, close_g = l.andE(witness_g)
     l.exists(If(radius_f <= radius_g, radius_f, radius_g))
@@ -236,6 +236,48 @@ def cont_on_add(l):
     l.specialize(close_f, y, inside)
     l.specialize(close_g, y, inside)
     l.auto(by=[dist_add_le(f[y], g[y], f[x], g[x])])
+
+
+@Theorem(
+    ForAll([f, g, A], cont_on(f, A), cont_on(g, A), cont_on(Lambda(x, f[x] + g[x]), A))
+)
+def cont_on_add(l):
+    f, g, A = l.fixes()
+    l.unfold(cont_on)
+    continuous_f, continuous_g = l.intros()
+    x = l.fix()
+    member = l.intro()
+    l.specialize(continuous_f, x, member)
+    l.specialize(continuous_g, x, member)
+    l.auto(by=[cont_within_at_add(f, g, A, x)])
+
+
+@Theorem(
+    ForAll(
+        [f, g, A, x],
+        cont_within_at(f, A, x),
+        cont_within_at(g, A, x),
+        cont_within_at(Lambda(y, f[y] * g[y]), A, x),
+    )
+)
+def cont_within_at_mul(l):
+    """Pointwise products preserve continuity at a point."""
+    f, g, A, x = l.fixes()
+    continuous_f, continuous_g = l.intros()
+    l.rw(cont_within_at_iff_seq(Lambda(y, f[y] * g[y]), A, x))
+    a = l.fix()
+    inside, limit = l.intros()
+    # Along every approaching sequence, multiply the two sequence limits.
+    for function, continuous in ((f, continuous_f), (g, continuous_g)):
+        l.rw(cont_within_at_iff_seq(function, A, x), at=continuous)
+        l.specialize(_seq_cont_within_at(function, A, x), a, inside, limit)
+    l.auto(
+        by=[
+            cseq.has_lim_mul(
+                Lambda(cseq.n, f[a[cseq.n]]), Lambda(cseq.n, g[a[cseq.n]]), f[x], g[x]
+            )
+        ]
+    )
 
 
 @Theorem(
@@ -251,22 +293,8 @@ def cont_on_mul(l):
     f, g, A = l.fixes()
     l.unfold(cont_on)
     continuous_f, continuous_g = l.intros()
-    point = l.fix()
+    x = l.fix()
     member = l.intro()
-    l.rw(cont_within_at_iff_seq(Lambda(x, f[x] * g[x]), A, point))
-    a = l.fix()
-    inside, limit = l.intros()
-    for function, continuous in ((f, continuous_f), (g, continuous_g)):
-        at_point = l.specialize(continuous, point, member)
-        l.rw(cont_within_at_iff_seq(function, A, point), at=at_point)
-        l.specialize(_seq_cont_within_at(function, A, point), a, inside, limit)
-    l.auto(
-        by=[
-            cseq.has_lim_mul(
-                Lambda(cseq.n, f[a[cseq.n]]),
-                Lambda(cseq.n, g[a[cseq.n]]),
-                f[point],
-                g[point],
-            )
-        ]
-    )
+    l.specialize(continuous_f, x, member)
+    l.specialize(continuous_g, x, member)
+    l.auto(by=[cont_within_at_mul(f, g, A, x)])
