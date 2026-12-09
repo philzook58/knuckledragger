@@ -2,9 +2,8 @@
 
 This guide maps results in Joseph Bak and Donald J. Newman, *Complex Analysis*
 (third edition, Springer UTM, 2010) to Knuckledragger declarations, with the
-corresponding mathlib and Isabelle/HOL names alongside. The section numbers
-were written from memory of the table of contents and still need checking
-against a copy.
+corresponding mathlib and Isabelle/HOL names alongside. Chapter 1 section
+numbers follow the third edition.
 
 The development reuses real analysis rather than redoing it. A complex number
 is the `kdrag.Complex` record of two reals, and limits are reduced to limits
@@ -20,19 +19,65 @@ Isabelle: [`HOL/Complex.thy`](https://isabelle.in.tum.de/library/HOL/HOL/Complex
 
 | Bak & Newman | Knuckledragger | mathlib / Isabelle |
 | --- | --- | --- |
-| §1.2, the field ℂ | `kdrag.Complex` with `+`, `*`, `/` in `kdrag`; `basic.neg`, `basic.sub` add the missing operations. `kdrag.theories.real.complex` has the commutative ring laws. | `Complex.ext_iff`; Isabelle `complex_eq_iff`. |
-| §1.3, conjugate and modulus | `basic.conj`, `basic.norm_sq`, `basic.norm` (`= √norm_sq`). `mul_conj`, `norm_sq_mul`, `norm_mul`, `norm_conj`. `norm_eq_of_mul_self` characterizes the modulus as the nonnegative root, so later proofs never unfold `√`. | `Complex.normSq`, `Complex.norm_def`, `Complex.mul_conj`, `Complex.normSq_mul`, `norm_mul`, `Complex.norm_conj`; Isabelle `cmod`, `cmod_power2`, `norm_mult`, `complex_mod_cnj`. |
-| §1.3, coordinate bounds | `abs_re_le_norm`, `abs_im_le_norm`, `norm_le_abs_re_add_abs_im`. These are the two inequalities behind every reduction to real analysis below. | `Complex.abs_re_le_norm`, `Complex.abs_im_le_norm`, `Complex.norm_le_abs_re_add_abs_im`; Isabelle `abs_Re_le_cmod`, `abs_Im_le_cmod`. |
-| §1.3, triangle inequality | `norm_add_le`. Cauchy–Schwarz `re_mul_conj_le_norm_mul_norm` is proved as Re(z w̄) ≤ \|z w̄\| = \|z\|\|w\|, then the square of \|z + w\| is expanded. | `norm_add_le` (general normed groups); Isabelle `norm_triangle_ineq`. |
-| §1.4, the cubic | Gap. | |
-| §1.5, topology of ℂ: sequences | `cseq.has_lim` uses the modulus. `has_lim_iff_re_im` reduces it to `rseq.has_lim` of both coordinates. `has_lim_mul` then follows from the real product, sum, and difference rules in `contrib.analysis.rseq`. | mathlib works through `Complex.equivRealProdCLM : ℂ ≃L[ℝ] ℝ × ℝ`; Isabelle `tendsto_Complex`. |
-| §1.5, open sets, compactness, connectedness | Gap. The real versions are in `contrib.analysis.topology`, `compact`, `connected`. | |
-| §1.6, stereographic projection, ∞ | `kdrag.theories.real.complex.RSphere` declares ℂ ∪ {∞}; no theorems yet. | `OnePoint ℂ`. |
+| §1.1, the field ℂ | `kdrag.Complex` with `+`, `*`, `/` in `kdrag`; `basic.neg`, `basic.sub` add the missing operations. `kdrag.theories.real.complex` has the commutative ring laws. | `Complex.ext_iff`; Isabelle `complex_eq_iff`. |
+| §1.2, conjugate and modulus | `basic.conj`, `basic.norm_sq`, `basic.norm` (`= √norm_sq`). `mul_conj`, `norm_sq_mul`, `norm_mul`, `norm_conj`. `norm_eq_of_mul_self` characterizes the modulus as the nonnegative root, so later proofs never unfold `√`. | `Complex.normSq`, `Complex.norm_def`, `Complex.mul_conj`, `Complex.normSq_mul`, `norm_mul`, `Complex.norm_conj`; Isabelle `cmod`, `cmod_power2`, `norm_mult`, `complex_mod_cnj`. |
+| §1.2, coordinate bounds | `abs_re_le_norm`, `abs_im_le_norm`, `norm_le_abs_re_add_abs_im`. These are the two inequalities behind every reduction to real analysis below. | `Complex.abs_re_le_norm`, `Complex.abs_im_le_norm`, `Complex.norm_le_abs_re_add_abs_im`; Isabelle `abs_Re_le_cmod`, `abs_Im_le_cmod`, `cmod_le`. |
+| §1.2, triangle inequality | `norm_add_le`. Cauchy–Schwarz `re_mul_conj_le_norm_mul_norm` is proved as Re(z w̄) ≤ \|z w̄\| = \|z\|\|w\|, then the square of \|z + w\| is expanded. | `norm_add_le` (general normed groups); Isabelle `norm_triangle_ineq`. |
+| §1.2, polar form | `polar.cis` reuses `kdrag.theories.real.complex.expi`. `cis_mul` and `rcis_mul` add the angles under multiplication. `norm_cis` and `norm_rcis` compute the modulus. `exists_rcis` gives an angle in (−π, π] with radius `norm(z)`, including the zero case. | Mathlib uses `Complex.exp (↑θ * Complex.I)` through [`Complex.exp_mul_I`](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Analysis/Complex/Trigonometric.html#Complex.exp_mul_I). Its [`Complex.norm_mul_exp_arg_mul_I`](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Analysis/SpecialFunctions/Complex/Arg.html#Complex.norm_mul_exp_arg_mul_I) uses the principal `Complex.arg`. Isabelle has `cis`, `rcis`, `norm_cis`, `complex_mod_rcis`, `cis_mult`, `rcis_mult`, and `rcis_cmod_Arg`. |
+| §1.2, polar division, powers and roots | The general formulas are open. `cubic.exists_complex_cube_root` proves existence for degree three. | Isabelle `rcis_divide`, `DeMoivre2`, `cis_power_int`, `bij_betw_roots_unity`. |
+| §1.3, the cubic | `cubic.cubic_reduction` removes the quadratic term. `cardano_nonneg` and `cardano_neg` characterize all real roots of the depressed cubic. `exists_real_cubic_root` covers every real cubic with nonzero leading coefficient. `three_distinct_real_roots_iff` proves the book's discriminant criterion, and `bombelli` gives the three roots of x³ − 15x = 4. | Mathlib [`Theorems100.cubic_depressed_eq_zero_iff` and `cubic_eq_zero_iff`](https://leanprover-community.github.io/mathlib4_docs/Archive/Wiedijk100Theorems/SolutionOfCubicQuartic.html), [`Cubic.discr`](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Algebra/CubicDiscriminant.html#Cubic.discr). Isabelle [`ccbrt`, `cubic_reduction`, `cubic_basic`, and `cubic`](https://isabelle.in.tum.de/library/HOL/HOL-ex/Cubic_Quartic.html). |
+| §1.4, topology of ℂ: sequences | `cseq.has_lim` uses the modulus. `has_lim_iff_re_im` reduces it to `rseq.has_lim` of both coordinates. `has_lim_mul` then follows from the real product, sum, and difference rules in `contrib.analysis.rseq`. | mathlib works through `Complex.equivRealProdCLM : ℂ ≃L[ℝ] ℝ × ℝ`; Isabelle `tendsto_complex_iff`. |
+| §1.4 I, Proposition 1.4 | `cseq.is_cauchy_iff_re_im` and `cseq.is_cauchy_iff_exists_has_lim` reduce completeness to the real Cauchy criterion. | Mathlib [`CauchySeq`, `cauchySeq_tendsto_of_complete`](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Topology/UniformSpace/Cauchy.html). Isabelle [`Cauchy_convergent_iff`](https://isabelle.in.tum.de/library/HOL/HOL/Series.html). |
+| §1.4 I, series | `cseries.has_sum` uses ordered partial sums. `has_sum_add`, `has_sum_sub`, `has_lim_zero_of_has_sum`, and `is_summable_of_norm` cover the three series properties in the text. | Mathlib [`SummationFilter.conditional ℕ`](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Topology/Algebra/InfiniteSum/SummationFilter.html#SummationFilter.conditional_filter_eq_map_range) and [`Summable.of_norm`](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Analysis/Normed/Group/InfiniteSum.html#Summable.of_norm) for absolute convergence. Isabelle [`sums`, `summable_Cauchy`, `summable_LIMSEQ_zero`, `summable_norm_cancel`](https://isabelle.in.tum.de/library/HOL/HOL/Series.html). |
+| §1.4 II, discs, closed sets and closure | `topology.ball`, `closed_ball`, `sphere`, `is_open`, `is_closed`, `closure`, and `boundary`. Closure is the union of the set and its boundary, and `is_closed_iff_seq_limits` gives the sequential criterion. | Mathlib [`mem_closure_iff_seq_limit`](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Topology/Sequences.html#mem_closure_iff_seq_limit). Isabelle [`closed_sequentially`](https://isabelle.in.tum.de/library/HOL/HOL-Analysis/Elementary_Metric_Spaces.html). |
+| §1.4 II, compact sets | `compact.bolzano_weierstrass` extracts a convergent subsequence in two coordinate steps. `is_compact_iff_is_closed_and_bounded` connects the sequential definition to the textbook definition. | Mathlib [`Metric.isCompact_iff_isClosed_bounded`](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Topology/MetricSpace/Bounded.html#Metric.isCompact_iff_isClosed_bounded). Isabelle [`compact_eq_bounded_closed`, `compact_eq_seq_compact_metric`](https://isabelle.in.tum.de/library/HOL/HOL-Analysis/Elementary_Metric_Spaces.html). |
+| §1.4 II, Proposition 1.7 | `connected.is_polygonally_connected_of_is_region` joins two points by a finite sequence of vertices whose successive straight segments are contained in the region. | Mathlib [`IsOpen.isConnected_iff_isPathConnected`](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Topology/Connected/LocallyPathConnected.html#IsOpen.isConnected_iff_isPathConnected). Isabelle [`connected_open_path_connected`](https://isabelle.in.tum.de/library/HOL/HOL-Analysis/Path_Connected.html). These counterparts use continuous paths. |
+| §1.4 III, Definition 1.8 | `cont.cont_within_at_iff_seq` equates the ε–δ and sequence definitions. `cont_on_add` and `cont_on_mul` prove continuity of sums and products. | Mathlib [`tendsto_nhds_iff_seq_tendsto`](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Topology/Sequences.html#tendsto_nhds_iff_seq_tendsto), applied on the subtype for points of the domain. Isabelle [`continuous_on_sequentially`](https://isabelle.in.tum.de/library/HOL/HOL-Analysis/Elementary_Metric_Spaces.html). |
+| §1.4 III, Theorem 1.9 | `funseries.weierstrass_m_test` proves uniform convergence from a summable norm majorant. `continuous_uniform_sum_of_majorant` also gives continuity of the pointwise sum. | Mathlib [`tendstoUniformlyOn_tsum_nat` and `continuousOn_tsum`](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Analysis/Normed/Group/FunctionSeries.html). Isabelle [`Weierstrass_m_test` and `uniform_limit_theorem`](https://isabelle.in.tum.de/library/HOL/HOL-Analysis/Uniform_Limit.html). |
+| §1.4 III, Theorem 1.10 | `partial.eq_of_zero_partials_on_region` applies the real mean value theorem on a horizontal and a vertical segment in each disc, then uses connectedness to propagate the resulting local constancy. | Related full-derivative statements are mathlib [`IsOpen.is_const_of_fderiv_eq_zero`](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Analysis/Calculus/MeanValue.html#IsOpen.is_const_of_fderiv_eq_zero) and Isabelle [`has_derivative_zero_unique_connected`](https://isabelle.in.tum.de/library/HOL/HOL-Analysis/Derivative.html). |
+| §1.5, stereographic projection, ∞ | `stereographic.embed` and `project` are inverse on the punctured sphere. `from_extended` and `to_extended` extend the bijection using `RSphereSort`, with infinity at the north pole. `tends_to_infinity_iff_embed_tends_to_north` proves the sequence criterion in Definition 1.11. | Mathlib [`stereographic`, `stereo_left_inv`, `stereo_right_inv`](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Geometry/Manifold/Instances/Sphere.html) and [`onePointHyperplaneHomeoUnitSphere`](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Topology/Compactification/OnePoint/Sphere.html#onePointHyperplaneHomeoUnitSphere). Isabelle [`homeomorphic_punctured_sphere_affine`](https://isabelle.in.tum.de/library/HOL/HOL-Analysis/Homeomorphism.html). |
+| §1.5, Proposition 1.12 | `plane_section_equation` gives equation (4). Sections through the north pole give line equations, and sections away from it give circle equations. `line_is_projected_plane_section` and `circle_is_projected_plane_section` prove the converse. | |
 
 For a short read-through, start with `norm_eq_of_mul_self`, then follow
 `norm_mul` and `re_mul_conj_le_norm_mul_norm` to see how the square root is
 kept out of solver queries. Then read `has_lim_iff_re_im`: each direction is
 one coordinate inequality plus `eventually_mono`.
+
+`exists_rcis` uses `acos (Re z / |z|)` and chooses the sign that recovers
+`Im z`. The proof keeps π when the angle is π, matching the principal range
+of `Complex.arg` and Isabelle's `Arg`. A named argument function and its
+uniqueness theorem are still open.
+
+For the book's convention x³ + px = q, the Cardano radicand is
+Δ = q² + 4p³/27. The usual polynomial discriminant, as in mathlib's
+`Cubic.discr`, is −27Δ for x³ + px − q. The mathlib and Isabelle
+radical formulas scale the depressed equation to y³ + 3Py − 2Q = 0,
+so P = p/3 and Q = q/2 turn their radicand Q² + P³ into Δ/4.
+Knuckledragger proves real cube-root existence by the intermediate value
+theorem and obtains a complex cube root by dividing the polar angle by
+three. For Δ < 0 the three real roots come from pairing each cube root
+with its conjugate.
+
+Complex series use prefixes 0 through n − 1, as in the real series
+library. On natural indices this agrees with mathlib's `HasSum f s
+(SummationFilter.conditional ℕ)` and Isabelle's `f sums s`. The absolute
+convergence proof applies the real comparison test to each coordinate.
+The real and complex M-tests share
+`contrib.analysis.series.uniform_cauchy_tail_of_summable_majorant`.
+The complex proof applies that same cutoff to both coordinate series
+with half the requested error.
+
+The connectedness predicate uses disjointness relative to the set and
+includes the empty set, as does mathlib's `IsPreconnected`. For a region, intersecting the two open sets in a separation with the region
+gives disjoint open subsets of the plane as in the book. Polygonal lines
+are represented by a sequence of vertices with a finite final index.
+
+The stereographic model uses the book's radius-1/2 sphere centered at
+(0, 0, 1/2), with the projection plane at height zero. Mathlib uses the
+unit sphere and a hyperplane through its center. The Knuckledragger maps
+give a coordinate bijection and prove convergence at the north pole.
+The circle equation uses a squared radius, and the metric circle
+statement takes its square root when that squared radius is nonnegative.
 
 ## Roadmap
 

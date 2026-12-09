@@ -1,15 +1,32 @@
 """Limits of complex sequences, reduced to their real and imaginary parts.
 
-Bak & Newman §1.5 defines convergence with the modulus. `has_lim_iff_re_im`
+Bak & Newman §1.4 defines convergence with the modulus. `has_lim_iff_re_im`
 turns that into convergence of the two real coordinate sequences, so the
 limit algebra of `kdrag.contrib.analysis.rseq` carries over.
 """
 
 from kdrag import Complex, Theorem, define
-from kdrag.smt import And, ArraySort, Consts, Eq, ForAll, IntSort, Ints, Lambda, Reals
+from kdrag.smt import (
+    And,
+    ArraySort,
+    Consts,
+    Eq,
+    Exists,
+    ForAll,
+    If,
+    IntSort,
+    Ints,
+    Lambda,
+    Reals,
+)
 from kdrag.theories.real.rseq import eventually, eventually_and, eventually_mono
 import kdrag.theories.real.rseq as rseq
 import kdrag.contrib.analysis.rseq as arseq
+from kdrag.contrib.analysis.cauchy import (
+    exists_cauchy_cutoff,
+    is_cauchy_iff_exists_has_lim as real_cauchy_criterion,
+    is_cauchy_of_has_lim as real_cauchy_of_has_lim,
+)
 from kdrag.contrib.complex.basic import (
     abs_im_le_norm,
     abs_re_le_norm,
@@ -22,7 +39,7 @@ from kdrag.contrib.complex.basic import (
 CSeq = ArraySort(IntSort(), Complex)
 a, b = Consts("a b", CSeq)
 y, w = Consts("y w", Complex)
-n = Ints("n")[0]
+n, m, cutoff = Ints("n m cutoff")
 eps = Reals("eps")[0]
 
 
@@ -137,3 +154,85 @@ def has_lim_mul(l):
             mul.defn(y, w),
         ]
     )
+
+
+is_cauchy = define(
+    "CSeq.is_cauchy",
+    [a],
+    ForAll(
+        eps,
+        eps > 0,
+        Exists(cutoff, ForAll([n, m], n > cutoff, m > cutoff, norm(a[n] - a[m]) < eps)),
+    ),
+)
+
+
+@Theorem(
+    ForAll(
+        a,
+        Eq(is_cauchy(a), And(rseq.is_cauchy(re(a)), rseq.is_cauchy(im(a)))),
+    )
+)
+def is_cauchy_iff_re_im(l):
+    """A complex sequence is Cauchy iff its two coordinate sequences are."""
+    a = l.fix()
+    l.split()
+    with l:
+        l.unfold(is_cauchy)
+        complex_tail = l.intro()
+        l.unfold(rseq.is_cauchy)
+        l.split()
+        for bound in (abs_re_le_norm, abs_im_le_norm):
+            with l:
+                eps = l.fix()
+                positive = l.intro()
+                cutoff, close = l.obtain(l.specialize(complex_tail, eps, positive))
+                l.exists(cutoff)
+                n, m = l.fixes()
+                l.intros()
+                l.specialize(close, n, m)
+                l.auto(by=[bound(a[n] - a[m]), sub.defn(a[n], a[m])])
+    with l:
+        re_cauchy, im_cauchy = l.andE(l.intro())
+        l.unfold(is_cauchy)
+        eps = l.fix()
+        l.intro()
+        positive = l.have(eps / 2 > 0, by=[])
+        re_cutoff, re_close = l.obtain(
+            l.specialize(exists_cauchy_cutoff, re(a), eps / 2, re_cauchy, positive)
+        )
+        im_cutoff, im_close = l.obtain(
+            l.specialize(exists_cauchy_cutoff, im(a), eps / 2, im_cauchy, positive)
+        )
+        l.exists(If(re_cutoff <= im_cutoff, im_cutoff, re_cutoff))
+        n, m = l.fixes()
+        l.intros()
+        l.specialize(re_close, n, m)
+        l.specialize(im_close, n, m)
+        l.auto(by=[norm_le_abs_re_add_abs_im(a[n] - a[m]), sub.defn(a[n], a[m])])
+
+
+@Theorem(ForAll(a, Eq(is_cauchy(a), Exists(y, has_lim(a, y)))))
+def is_cauchy_iff_exists_has_lim(l):
+    """Completeness of the complex plane (Bak & Newman Proposition 1.4)."""
+    a = l.fix()
+    l.rw(is_cauchy_iff_re_im(a))
+    l.split()
+    with l:
+        l.rw(real_cauchy_criterion(re(a)))
+        l.rw(real_cauchy_criterion(im(a)))
+        re_limit, im_limit = l.andE(l.intro())
+        x, _ = l.obtain(re_limit)
+        y, _ = l.obtain(im_limit)
+        z = Complex.C(x, y)
+        l.exists(z)
+        l.auto(by=[has_lim_iff_re_im(a, z)])
+    with l:
+        z, _ = l.obtain(l.intro())
+        l.auto(
+            by=[
+                has_lim_iff_re_im(a, z),
+                real_cauchy_of_has_lim(re(a), z.re),
+                real_cauchy_of_has_lim(im(a), z.im),
+            ]
+        )

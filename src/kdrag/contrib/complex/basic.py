@@ -1,6 +1,6 @@
 """The complex plane: conjugate, modulus, and the triangle inequality.
 
-Bak & Newman §§1.2–1.3. A complex number is the `kdrag.Complex` record of its
+Bak & Newman §1.2. A complex number is the `kdrag.Complex` record of its
 real and imaginary parts; the field operations come from `kdrag`. The modulus
 is `norm`, following mathlib's `‖z‖`, and its square without the root is
 `norm_sq` (mathlib `Complex.normSq`, Isabelle `(cmod z)²`).
@@ -127,7 +127,7 @@ def re_mul_conj_le_norm_mul_norm(l):
 
 @Theorem(ForAll([z, w], norm(z + w) <= norm(z) + norm(w)))
 def norm_add_le(l):
-    """The triangle inequality (Bak & Newman §1.3)."""
+    """The triangle inequality (Bak & Newman §1.2)."""
     z, w = l.fixes()
     s, u, v = norm(z), norm(w), norm(z + w)
     # Expand |z + w|² and bound the cross term by Cauchy–Schwarz.
