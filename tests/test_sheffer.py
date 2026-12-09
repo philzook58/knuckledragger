@@ -146,7 +146,8 @@ def test_sheffer():
     l.intro()
     l.have(~~_a == ~~_b, by=[])
     l.rw(dne, at=-1)
-    l.auto(by=dne(_a))
+    l.rw(dne, at=-1)
+    l.auto()
     inv_elim = l.qed()
 
     l = kd.Lemma(kd.QForAll([a, b], sup(a, ~b) == top, inf(a, ~b) == bot, a == b))

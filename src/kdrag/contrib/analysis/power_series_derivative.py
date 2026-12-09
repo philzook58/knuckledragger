@@ -300,20 +300,17 @@ def has_deriv_at_pownat_succ(l):
     l.intro()
     l.induct(n, using=int_.induct_nat)
     with l:
-        l.have(Lambda(y, real.pownat(y, 0 + 1)) == Lambda(y, y))
-        l.ext()
-        z = l.fix()
-        l.auto(by=[real.pownat_zero(z), real.pownat_succ(z, 0)])
+        # Under the lambda, y^(0+1) = y * y^0 = y * 1.
+        l.rw(real.pownat_succ, by=[])
+        l.rw(real.pownat_zero)
+        l.simp()
         l.auto(by=[has_deriv_at_id(p), real.pownat_zero(p)])
     with l:
         k = l.fix()
         l.intros()
+        # Under the lambda, y^(k+2) = y * y^(k+1).
+        l.rw(real.pownat_succ, by=[])
         lower = Lambda(y, real.pownat(y, k + 1))
-        l.have(Lambda(y, real.pownat(y, (k + 1) + 1)) == Lambda(y, y * lower[y]))
-        with l:
-            l.ext()
-            z = l.fix()
-            l.auto(by=[real.pownat_succ(z, k + 1)])
         l.auto(
             by=[
                 has_deriv_at_id_mul(lower, p, ToReal(k + 1) * real.pownat(p, k)),

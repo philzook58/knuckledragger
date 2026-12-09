@@ -420,44 +420,13 @@ def rewrite_of_expr(
     )
 
 
-def decl_index(rules: list[RewriteRule]) -> dict[smt.FuncDeclRef, RewriteRule]:
-    """Build a dictionary of rules indexed by their lhs head function declaration."""
-    return {rule.lhs.decl(): rule for rule in rules}
-
-
-def rewrite_slow(
-    t: smt.ExprRef,
-    rules: list[smt.BoolRef | smt.QuantifierRef | kd.kernel.Proof],
-    trace=None,
-) -> smt.ExprRef:
-    """
-    Repeat rewrite until no more rewrites are possible.
-
-    >>> x,y,z = smt.Reals("x y z")
-    >>> unit = kd.prove(smt.ForAll([x], x + 0 == x))
-    >>> x + 0 + 0 + 0 + 0
-    x + 0 + 0 + 0 + 0
-    >>> rewrite(x + 0 + 0 + 0 + 0, [unit])
-    x
-    """
-    rules1 = [
-        rule if isinstance(rule, RewriteRule) else rewrite_of_expr(rule)
-        for rule in rules
-    ]
-    while True:
-        t1 = rewrite_once(t, rules1, trace=trace)
-        if t1.eq(t):
-            return t1
-        t = t1
-
-
 def rewrite(
     t: smt.ExprRef,
     rules: Sequence[smt.BoolRef | smt.QuantifierRef | kd.kernel.Proof | RewriteRule],
     trace=None,
 ) -> smt.ExprRef:
     """
-    Repeat rewrite until no more rewrites are possible.
+    Repeat rewrite until no more rewrites are possible. Goes under binders.
 
     >>> x,y,z = smt.Reals("x y z")
     >>> unit = kd.prove(smt.ForAll([x], x + 0 == x))
@@ -465,6 +434,8 @@ def rewrite(
     x + 0 + 0 + 0 + 0
     >>> rewrite(x + 0 + 0 + 0 + 0, [unit])
     x
+    >>> rewrite(smt.Lambda([y], y + 0), [unit])
+    Lambda(y, y)
     """
     rules1 = [
         rule if isinstance(rule, RewriteRule) else rewrite_of_expr(rule)
@@ -477,7 +448,9 @@ def rewrite(
     # @functools.cache
     def worker(e):
         while True:
-            if smt.is_app(e):
+            if isinstance(e, smt.QuantifierRef):
+                return utils.map_body(e, lambda _, body: worker(body))
+            elif smt.is_app(e):
                 decl = e.decl()
                 children = [worker(c) for c in e.children()]
                 e = decl(*children)
@@ -495,6 +468,69 @@ def rewrite(
                 return e
 
     return worker(t)
+
+
+class Redex(NamedTuple):
+    """
+    Where `rewrite_first` rewrote. `old` is the closed subterm that changed and `new`
+    its rewritten form. A match using bound variables isn't closed, so then `old` is the
+    outermost binder around it, and `bound` the constants it and inner binders were
+    opened with.
+    """
+
+    old: smt.ExprRef
+    new: smt.ExprRef
+    subst: dict[smt.ExprRef, smt.ExprRef]
+    bound: list[smt.ExprRef]
+
+
+def rewrite_first(
+    t: smt.ExprRef, vs: list[smt.ExprRef], lhs: smt.ExprRef, rhs: smt.ExprRef
+) -> Optional[Redex]:
+    """
+    Rewrite the first subterm of `t` matching `lhs`, searching left to right and outside in,
+    also under binders. Other occurrences of the matched term in its scope are rewritten too.
+
+    >>> x, y = smt.Ints("x y")
+    >>> f = smt.Function("f", smt.IntSort(), smt.IntSort())
+    >>> rewrite_first(f(x + 0) + f(x + 0), [y], y + 0, y).new
+    x
+    >>> r = rewrite_first(smt.Lambda([x], f(x + 0)), [y], y + 0, y)
+    >>> r.old, r.new, r.subst
+    (Lambda(x, f(x + 0)), Lambda(x, f(x)), {y: x!...})
+    """
+    found = None
+    top = None
+
+    def worker(e, bound):
+        nonlocal found, top
+        if found is None:
+            subst = utils.pmatch(vs, lhs, e)
+            if subst is not None:
+                found = (e, smt.substitute(rhs, *subst.items()), subst, bound)
+        if found is not None and e.eq(found[0]):
+            return found[1]
+        if isinstance(e, smt.QuantifierRef):
+            before = found
+            e1 = utils.map_body(e, lambda xs, body: worker(body, bound + list(xs)))
+            if not bound and before is None and found is not None:
+                top = (e, e1)
+            return e1
+        elif smt.is_app(e) and e.num_args() > 0:
+            children = [worker(c, bound) for c in e.children()]
+            if all(c.eq(c1) for c, c1 in zip(e.children(), children)):
+                return e
+            return e.decl()(*children)
+        return e
+
+    worker(t, [])
+    if found is None:
+        return None
+    lhs1, rhs1, subst, bound = found
+    if not bound or utils.free_in(bound, lhs1):  # closed, so rewrite it everywhere
+        return Redex(lhs1, rhs1, subst, [])
+    assert top is not None
+    return Redex(top[0], top[1], subst, bound)
 
 
 def all_narrow(
