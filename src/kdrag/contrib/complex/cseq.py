@@ -5,7 +5,7 @@ turns that into convergence of the two real coordinate sequences, so the
 limit algebra of `kdrag.contrib.analysis.rseq` carries over.
 """
 
-from kdrag import Complex, Theorem, define
+from kdrag import Complex, Theorem, complex_div as div, define
 from kdrag.smt import (
     And,
     ArraySort,
@@ -154,6 +154,73 @@ def has_lim_mul(l):
             mul.defn(y, w),
         ]
     )
+
+
+_inv_coords = ForAll(
+    y,
+    And(
+        (Complex.C(1, 0) / y).re == y.re / (y.re * y.re + y.im * y.im),
+        (Complex.C(1, 0) / y).im == -y.im / (y.re * y.re + y.im * y.im),
+    ),
+).by(div.defn)
+
+
+@Theorem(
+    ForAll(
+        [a, y],
+        has_lim(a, y),
+        y != Complex.C(0, 0),
+        has_lim(Lambda(n, Complex.C(1, 0) / a[n]), Complex.C(1, 0) / y),
+    )
+)
+def has_lim_inv(l):
+    a, y = l.fixes()
+    ha, nonzero = l.intros()
+    one = Complex.C(1, 0)
+    inv = Lambda(n, one / a[n])
+    l.rw(has_lim_iff_re_im(inv, one / y))
+    l.rw(has_lim_iff_re_im(a, y), at=ha)
+    # 1/a = (Re a, -Im a) / |a|², so the real quotient rule applies to each part.
+    ra, ia = re(a), im(a)
+    size, limit = ra * ra + ia * ia, y.re * y.re + y.im * y.im
+    l.have(limit != 0, by=[])
+    l.have(
+        rseq.has_lim(ra * ra, y.re * y.re), by=[arseq.has_lim_mul(ra, ra, y.re, y.re)]
+    )
+    l.have(
+        rseq.has_lim(ia * ia, y.im * y.im), by=[arseq.has_lim_mul(ia, ia, y.im, y.im)]
+    )
+    l.have(
+        rseq.has_lim(size, limit),
+        by=[rseq.has_lim_add(ra * ra, ia * ia, y.re * y.re, y.im * y.im)],
+    )
+    l.have(rseq.has_lim(-ia, -y.im), by=[rseq.has_lim_neg(ia, y.im)])
+    l.have(
+        rseq.has_lim(ra / size, y.re / limit),
+        by=[arseq.has_lim_div(ra, size, y.re, limit)],
+    )
+    l.have(
+        rseq.has_lim(-ia / size, -y.im / limit),
+        by=[arseq.has_lim_div(-ia, size, -y.im, limit)],
+    )
+    # Identify the coordinate sequences pointwise, then extensionally.
+    for part, value in ((re(inv), ra / size), (im(inv), -ia / size)):
+        l.have(ForAll(n, part[n] == value[n]))
+        with l:
+            k = l.fix()
+            l.auto(
+                by=[
+                    _inv_coords(a[k]),
+                    rseq.div.defn(ra, size),
+                    rseq.div.defn(-ia, size),
+                    rseq.neg.defn(ia),
+                    rseq.add.defn(ra * ra, ia * ia),
+                    rseq.mul.defn(ra, ra),
+                    rseq.mul.defn(ia, ia),
+                ]
+            )
+        l.have(part == value, by=[])
+    l.auto(by=[div.defn(one, y)])
 
 
 is_cauchy = define(

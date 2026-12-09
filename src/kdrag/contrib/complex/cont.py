@@ -11,6 +11,7 @@ from kdrag.contrib.complex.topology import (
     dist,
     dist_comm,
     dist_eq_zero,
+    dist_nonneg,
     exists_seq_of_mem_closure,
     x,
     y,
@@ -298,3 +299,53 @@ def cont_on_mul(l):
     l.specialize(continuous_f, x, member)
     l.specialize(continuous_g, x, member)
     l.auto(by=[cont_within_at_mul(f, g, A, x)])
+
+
+@Theorem(
+    ForAll(
+        [g, A, x],
+        cont_within_at(g, A, x),
+        g[x] != Complex.C(0, 0),
+        cont_within_at(Lambda(y, Complex.C(1, 0) / g[y]), A, x),
+    )
+)
+def cont_within_at_inv(l):
+    """Reciprocals preserve continuity where the function is nonzero."""
+    g, A, x = l.fixes()
+    continuous, nonzero = l.intros()
+    one = Complex.C(1, 0)
+    l.rw(cont_within_at_iff_seq(Lambda(y, one / g[y]), A, x))
+    a = l.fix()
+    inside, limit = l.intros()
+    l.rw(cont_within_at_iff_seq(g, A, x), at=continuous)
+    l.specialize(_seq_cont_within_at(g, A, x), a, inside, limit)
+    l.auto(by=[cseq.has_lim_inv(Lambda(cseq.n, g[a[cseq.n]]), g[x])])
+
+
+@Theorem(
+    ForAll(
+        [g, A, x],
+        cont_within_at(g, A, x),
+        g[x] != Complex.C(0, 0),
+        Exists(r, r > 0, ForAll(y, A[y], dist(y, x) < r, g[y] != Complex.C(0, 0))),
+    )
+)
+def exists_ne_zero_radius(l):
+    """A continuous function stays nonzero near a point where it is nonzero."""
+    g, A, x = l.fixes()
+    continuous, nonzero = l.intros()
+    zero = Complex.C(0, 0)
+    # Within distance |g(x)| of g(x), the value 0 is excluded.
+    gap = dist(zero, g[x])
+    positive = l.have(gap > 0, by=[dist_eq_zero(zero, g[x]), dist_nonneg(zero, g[x])])
+    radius, witness = l.obtain(
+        l.specialize(exists_continuity_radius, g, A, x, gap, continuous, positive)
+    )
+    _, close = l.andE(witness)
+    l.exists(radius)
+    l.split()
+    l.auto()
+    y = l.fix()
+    l.intros()
+    l.specialize(close, y)
+    l.auto()

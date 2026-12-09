@@ -1,23 +1,32 @@
 """Complex differentiation by the punctured difference-quotient limit."""
 
-from kdrag import Complex, ComplexP as plane, Theorem, complex_div, define
-from kdrag.smt import Consts, Exists, ForAll, Lambda, Store
-from kdrag.contrib.complex.basic import add, mul, norm_sq, norm_sq_nonneg, sub
+from kdrag import Complex, ComplexP as plane, Theorem, define
+from kdrag.smt import Consts, Exists, ForAll, If, Lambda, Store
+from kdrag.contrib.complex.basic import add, mul, neg, sub
 from kdrag.contrib.complex.cont import (
     cont_on,
     cont_on_const,
     cont_within_at,
     cont_within_at_add,
+    cont_within_at_inv,
     cont_within_at_mul,
     exists_continuity_radius,
+    exists_ne_zero_radius,
     f,
     g,
+)
+from kdrag.contrib.complex.field import (
+    div_eq_mul_inv,
+    div_mul_cancel,
+    eq_div_of_mul_eq,
+    inv_sub_inv,
+    mul_div_cancel,
+    mul_ne_zero,
 )
 from kdrag.contrib.complex.topology import dist, dist_eq_zero, eps, r, x, y, z, zero
 
 c, d, e, p, q, s, t, u, v = Consts("c d e p q s t u v", Complex)
 
-div = complex_div
 
 has_lim_at = define(
     "CFun.has_lim_at",
@@ -36,25 +45,6 @@ def quot(f, x):
 
 # Match the real analysis interface: derivative value first, then the base point.
 has_deriv_at = define("CFun.has_deriv_at", [f, z, x], has_lim_at(quot(f, x), x, z))
-
-
-@Theorem(ForAll([x, y], y != zero, (x * y) / y == x))
-def mul_div_cancel(l):
-    """Cancel a nonzero factor in the complex quotient."""
-    x, y = l.fixes()
-    l.intro()
-    product = x * y
-    size = norm_sq(y)
-    l.have(size > 0, by=[norm_sq.defn(y), norm_sq_nonneg(y)])
-    l.have(
-        product.re * y.re + product.im * y.im == x.re * size,
-        by=[mul.defn(x, y), norm_sq.defn(y)],
-    )
-    l.have(
-        product.im * y.re - product.re * y.im == x.im * size,
-        by=[mul.defn(x, y), norm_sq.defn(y)],
-    )
-    l.auto(by=[div.defn(product, y), norm_sq.defn(y)])
 
 
 @Theorem(
@@ -136,34 +126,6 @@ def has_deriv_at_of_factorization(l):
 def slope(f, x, d):
     """The difference quotient of f at x, patched to d at x."""
     return Store(quot(f, x), x, d)
-
-
-@Theorem(ForAll([u, v], v != zero, (u / v) * v == u))
-def div_mul_cancel(l):
-    u, v = l.fixes()
-    l.intro()
-    size = norm_sq(v)
-    l.have(size > 0, by=[norm_sq.defn(v), norm_sq_nonneg(v)])
-    # Unfold the quotient, then clear the common denominator |v|².
-    q = u / v
-    denominator = l.have(v.re**2 + v.im**2 == size, by=[norm_sq.defn(v)])
-    re_quot = l.have(
-        q.re == (u.re * v.re + u.im * v.im) / (v.re**2 + v.im**2), by=[div.defn(u, v)]
-    )
-    im_quot = l.have(
-        q.im == (u.im * v.re - u.re * v.im) / (v.re**2 + v.im**2), by=[div.defn(u, v)]
-    )
-    l.have(q.re * size == u.re * v.re + u.im * v.im, by=[])
-    l.have(q.im * size == u.im * v.re - u.re * v.im, by=[])
-    for fact in (denominator, re_quot, im_quot):
-        l.clear(fact)
-    product = q * v
-    l.have(product.re * size == u.re * size, by=[mul.defn(q, v), norm_sq.defn(v)])
-    l.have(product.im * size == u.im * size, by=[mul.defn(q, v), norm_sq.defn(v)])
-    # Cancel the positive factor; a record is determined by its fields.
-    l.have(product.re == u.re, by=[])
-    l.have(product.im == u.im, by=[])
-    l.auto()
 
 
 @Theorem(ForAll([f, x, d, y], f[y] - f[x] == slope(f, x, d)[y] * (y - x)))
@@ -391,3 +353,284 @@ def has_deriv_at_mul(l):
         )
     l.have(total[x] == d * g[x] + f[x] * e, by=[])
     l.auto(by=[has_deriv_at_of_factorization(Lambda(y, f[y] * g[y]), total, x)])
+
+
+# Reciprocals and quotients are only well behaved near a point where the
+# denominator is nonzero, so these rules use local versions of congruence and
+# factorization.
+
+
+@Theorem(
+    ForAll(
+        [f, g, x, z, r],
+        has_lim_at(g, x, z),
+        r > 0,
+        ForAll(y, y != x, dist(y, x) < r, f[y] == g[y]),
+        has_lim_at(f, x, z),
+    )
+)
+def has_lim_at_congr_near(l):
+    f, g, x, z, r = l.fixes()
+    l.unfold(has_lim_at)
+    limit, positive, agreement = l.intros()
+    eps = l.fix()
+    tolerance = l.intro()
+    radius, witness = l.obtain(l.specialize(limit, eps, tolerance))
+    _, close = l.andE(witness)
+    # Stay inside both the limit radius and the agreement radius.
+    l.exists(If(radius <= r, radius, r))
+    l.split()
+    l.auto()
+    y = l.fix()
+    l.intros()
+    l.specialize(agreement, y)
+    l.specialize(close, y)
+    l.auto()
+
+
+@Theorem(
+    ForAll(
+        [f, g, d, x, r],
+        has_deriv_at(g, d, x),
+        r > 0,
+        ForAll(y, dist(y, x) < r, f[y] == g[y]),
+        has_deriv_at(f, d, x),
+    )
+)
+def has_deriv_at_congr_near(l):
+    """Derivatives only depend on values near the point."""
+    f, g, d, x, r = l.fixes()
+    derivative, positive, agreement = l.intros()
+    l.have(f[x] == g[x], by=[dist_eq_zero(x, x)])
+    l.have(ForAll(y, y != x, dist(y, x) < r, quot(f, x)[y] == quot(g, x)[y]))
+    with l:
+        point = l.fix()
+        l.intros()
+        l.specialize(agreement, point)
+        l.auto()
+    l.unfold(has_deriv_at, at=derivative)
+    l.unfold(has_deriv_at)
+    l.auto(by=[has_lim_at_congr_near(quot(f, x), quot(g, x), x, d, r)])
+
+
+@Theorem(
+    ForAll(
+        [f, g, x, r],
+        cont_within_at(g, plane, x),
+        r > 0,
+        ForAll(y, dist(y, x) < r, f[y] - f[x] == g[y] * (y - x)),
+        has_deriv_at(f, g[x], x),
+    )
+)
+def has_deriv_at_of_factorization_near(l):
+    """A continuous factor of the increment near x gives the derivative."""
+    f, g, x, r = l.fixes()
+    continuous, positive, factorization = l.intros()
+    l.have(has_lim_at(g, x, g[x]), by=[has_lim_at_of_cont(g, x)])
+    quotient = quot(f, x)
+    l.have(ForAll(y, y != x, dist(y, x) < r, quotient[y] == g[y]))
+    with l:
+        point = l.fix()
+        l.intros()
+        l.specialize(factorization, point)
+        l.have(point - x != zero, by=[sub.defn(point, x)])
+        l.auto(by=[mul_div_cancel(g[point], point - x)])
+    l.unfold(has_deriv_at)
+    l.auto(by=[has_lim_at_congr_near(quotient, g, x, g[x], r)])
+
+
+one = Complex.C(1, 0)
+minus_one = Complex.C(-1, 0)
+
+# More coordinate ring identities, stated without hypotheses.
+_neg_one_mul = ForAll(u, minus_one * u == -u).by(mul.defn, neg.defn)
+_neg_sub = ForAll([u, v], v - u == minus_one * (u - v)).by(mul.defn, sub.defn)
+_reassoc = ForAll(
+    [p, q, s, c], p * (q * (minus_one * (s * c))) == (p * (q * (minus_one * s))) * c
+).by(mul.defn)
+_square_reassoc = ForAll(
+    [p, u, v], (p * (p * v)) * (u * u) == (p * u) * ((p * u) * v)
+).by(mul.defn)
+_one_one = ForAll(v, one * (one * v) == v).by(mul.defn)
+
+
+@Theorem(
+    ForAll(
+        [p, s, u, v, c],
+        u != zero,
+        v != zero,
+        u - v == s * c,
+        p == one / u,
+        p - one / v == (p * ((one / v) * (minus_one * s))) * c,
+    )
+)
+def _inv_increment(l):
+    """1/g(y) - 1/g(x) factors through -s_g(y) / (g(y) g(x))."""
+    p, s, u, v, c = l.fixes()
+    l.intros()
+    l.have(
+        one / u - one / v == (one / u) * ((one / v) * (v - u)), by=[inv_sub_inv(u, v)]
+    )
+    l.have(v - u == minus_one * (s * c), by=[_neg_sub(u, v)])
+    l.auto(by=[_reassoc(one / u, one / v, s, c)])
+
+
+@Theorem(
+    ForAll([v, e], v != zero, (one / v) * ((one / v) * (minus_one * e)) == -e / (v * v))
+)
+def _inv_deriv_value(l):
+    v, e = l.fixes()
+    l.intro()
+    w = minus_one * e
+    # Multiply through by v², which is nonzero.
+    l.have(v * v != zero, by=[mul_ne_zero(v, v)])
+    l.have((one / v) * v == one, by=[div_mul_cancel(one, v)])
+    l.have(
+        ((one / v) * ((one / v) * w)) * (v * v) == w,
+        by=[_square_reassoc(one / v, v, w), _one_one(w)],
+    )
+    l.have(w == -e, by=[_neg_one_mul(e)])
+    l.auto(by=[eq_div_of_mul_eq(v * v, (one / v) * ((one / v) * w), -e)])
+
+
+@Theorem(
+    ForAll(
+        [g, e, x],
+        has_deriv_at(g, e, x),
+        g[x] != zero,
+        has_deriv_at(Lambda(y, one / g[y]), -e / (g[x] * g[x]), x),
+    )
+)
+def has_deriv_at_inv(l):
+    """Bak & Newman Proposition 2.5, reciprocals."""
+    g, e, x = l.fixes()
+    derivative, nonzero = l.intros()
+    sg = slope(g, x, e)
+    reciprocal, c = Lambda(y, one / g[y]), one / g[x]
+    scaled = Lambda(y, c * (minus_one * sg[y]))
+    total = Lambda(y, reciprocal[y] * scaled[y])
+    # The slope (1/g(y)) (1/g(x)) (-s_g(y)) is continuous at x ...
+    continuous = l.have(
+        cont_within_at(g, plane, x), by=[cont_within_at_of_has_deriv_at(g, e, x)]
+    )
+    l.have(cont_within_at(reciprocal, plane, x), by=[cont_within_at_inv(g, plane, x)])
+    l.have(
+        cont_within_at(sg, plane, x), by=[cont_within_at_slope_of_has_deriv_at(g, e, x)]
+    )
+    for k in (minus_one, c):
+        l.have(
+            cont_within_at(Lambda(y, k), plane, x),
+            by=[cont_on_const(plane, k), cont_on.defn(Lambda(y, k), plane)],
+        )
+    negated = Lambda(y, minus_one * sg[y])
+    l.have(
+        cont_within_at(negated, plane, x),
+        by=[cont_within_at_mul(Lambda(y, minus_one), sg, plane, x)],
+    )
+    l.have(
+        cont_within_at(scaled, plane, x),
+        by=[cont_within_at_mul(Lambda(y, c), negated, plane, x)],
+    )
+    l.have(
+        cont_within_at(total, plane, x),
+        by=[cont_within_at_mul(reciprocal, scaled, plane, x)],
+    )
+    # ... and factors the increment wherever g stays nonzero.
+    radius, witness = l.obtain(
+        l.specialize(exists_ne_zero_radius, g, plane, x, continuous, nonzero)
+    )
+    positive, near = l.andE(witness)
+    l.have(
+        ForAll(
+            y, dist(y, x) < radius, reciprocal[y] - reciprocal[x] == total[y] * (y - x)
+        )
+    )
+    with l:
+        point = l.fix()
+        l.intro()
+        l.specialize(near, point)
+        l.auto(
+            by=[
+                sub_eq_slope_mul(g, x, e, point),
+                _inv_increment(one / g[point], sg[point], g[point], g[x], point - x),
+            ]
+        )
+    l.have(total[x] == -e / (g[x] * g[x]), by=[_inv_deriv_value(g[x], e)])
+    l.auto(by=[has_deriv_at_of_factorization_near(reciprocal, total, x, radius)])
+
+
+_div_value_ring = ForAll(
+    [d, p, q, u, v], (d * p + q * u) * (v * v) == (d * (p * v)) * v + q * (u * (v * v))
+).by(add.defn, mul.defn)
+_div_value_finish = ForAll([d, q, e, v], (d * one) * v + q * -e == d * v - q * e).by(
+    add.defn, sub.defn, mul.defn, neg.defn
+)
+
+
+@Theorem(
+    ForAll(
+        [d, e, q, v],
+        v != zero,
+        d * (one / v) + q * (-e / (v * v)) == (d * v - q * e) / (v * v),
+    )
+)
+def _div_deriv_value(l):
+    d, e, q, v = l.fixes()
+    l.intro()
+    iv, w = one / v, -e / (v * v)
+    # Multiply through by v², which is nonzero.
+    l.have(v * v != zero, by=[mul_ne_zero(v, v)])
+    l.have(iv * v == one, by=[div_mul_cancel(one, v)])
+    l.have(w * (v * v) == -e, by=[div_mul_cancel(-e, v * v)])
+    l.have(
+        (d * iv + q * w) * (v * v) == d * v - q * e,
+        by=[_div_value_ring(d, iv, q, w, v), _div_value_finish(d, q, e, v)],
+    )
+    l.auto(by=[eq_div_of_mul_eq(v * v, d * iv + q * w, d * v - q * e)])
+
+
+@Theorem(
+    ForAll(
+        [f, g, d, e, x],
+        has_deriv_at(f, d, x),
+        has_deriv_at(g, e, x),
+        g[x] != zero,
+        has_deriv_at(Lambda(y, f[y] / g[y]), (d * g[x] - f[x] * e) / (g[x] * g[x]), x),
+    )
+)
+def has_deriv_at_div(l):
+    """Bak & Newman Proposition 2.5, quotients."""
+    f, g, d, e, x = l.fixes()
+    _, derivative, nonzero = l.intros()
+    reciprocal = Lambda(y, one / g[y])
+    product = Lambda(y, f[y] * reciprocal[y])
+    # f / g is f times 1/g, differentiated by the product rule ...
+    l.have(
+        has_deriv_at(reciprocal, -e / (g[x] * g[x]), x), by=[has_deriv_at_inv(g, e, x)]
+    )
+    l.have(
+        has_deriv_at(product, d * reciprocal[x] + f[x] * (-e / (g[x] * g[x])), x),
+        by=[has_deriv_at_mul(f, reciprocal, d, -e / (g[x] * g[x]), x)],
+    )
+    l.have(
+        d * reciprocal[x] + f[x] * (-e / (g[x] * g[x]))
+        == (d * g[x] - f[x] * e) / (g[x] * g[x]),
+        by=[_div_deriv_value(d, e, f[x], g[x])],
+    )
+    # ... and the two agree wherever g stays nonzero.
+    continuous = l.have(
+        cont_within_at(g, plane, x), by=[cont_within_at_of_has_deriv_at(g, e, x)]
+    )
+    radius, witness = l.obtain(
+        l.specialize(exists_ne_zero_radius, g, plane, x, continuous, nonzero)
+    )
+    positive, near = l.andE(witness)
+    quotient = Lambda(y, f[y] / g[y])
+    l.have(ForAll(y, dist(y, x) < radius, quotient[y] == product[y]))
+    with l:
+        point = l.fix()
+        l.intro()
+        l.specialize(near, point)
+        l.auto(by=[div_eq_mul_inv(f[point], g[point])])
+    value = (d * g[x] - f[x] * e) / (g[x] * g[x])
+    l.auto(by=[has_deriv_at_congr_near(quotient, product, value, x, radius)])
