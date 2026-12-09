@@ -88,6 +88,13 @@ the original asserts that it is assignable. `replace_calls` and
 `apply_loop_contracts` likewise replace calls and loops by their
 contracts. These need a cbmcpy with `code_contractst`.
 
+Before proving, ask CBMC about the same model:
+`kdrag.contrib.cbmc.check.cbmc_properties(model, "bump")` writes the
+instrumented model, runs the `cbmc` bundled with cbmcpy on it (with
+`--no-standard-checks`, so only the model's own assertions count), and
+returns each property's status. A wrong contract shows up in
+milliseconds. Pass `"--unwind", "N"` for code with loops.
+
 `program.entry(name, *args, world=w)` is a direct call with a shared world.
 To get initialized globals, run `__CPROVER_initialize` from
 `program.zero_world`.

@@ -1,6 +1,5 @@
 """Proof and concrete regressions against the actual reflected equations."""
 
-import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -19,6 +18,15 @@ if not hasattr(cp, "code_contractst"):
     pytest.skip("cbmcpy is too old", allow_module_level=True)
 SOURCE = Path(__file__).parent / "fixtures/cbmc_reflect.c"
 CONTRACTS = SOURCE.with_name("cbmc_contract.c")
+
+
+def cbmc_verdicts(model, function):
+    from kdrag.contrib.cbmc.check import cbmc_properties
+
+    try:
+        return cbmc_properties(model, function)
+    except FileNotFoundError:
+        raise pytest.skip.Exception("no cbmc binary")
 
 
 def load(entries, **kwargs):
@@ -204,30 +212,16 @@ def test_native_trace(program, tmp_path, compiler, optimization):
             )
 
 
-def test_cbmc_assertion_outcomes(program):
-    exe = shutil.which("cbmc")
-    if exe is None or "6.11.0" not in subprocess.check_output(
-        [exe, "--version"], text=True
-    ):
-        raise pytest.skip.Exception("requires CBMC 6.11.0")
-    result = subprocess.run(
-        [exe, str(SOURCE), "--function", "fails_before_assume", "--json-ui"],
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-    properties = {
-        p["description"]: p["status"]
-        for msg in json.loads(result.stdout)
-        for p in msg.get("result", [])
-    }
-    trace = concrete_trace(program, "fails_before_assume")
-    failed = {program.properties[label].comment for label, _ in trace[1:] if label}
-    assert result.returncode == 10
-    assert failed == {
-        desc for desc, status in properties.items() if status == "FAILURE"
-    }
-    assert properties["unreachable"] == "SUCCESS"
+def test_cbmc_assertion_outcomes():
+    # CBMC checks the same instrumented model that is reflected.
+    model = cp.initialize_goto_model([str(SOURCE)], {"function": "fails_before_assume"})
+    cp.goto_check_c({"pointer-check": True, "bounds-check": True}, model)
+    p = reflect(model, entries=("fails_before_assume",))
+    results = cbmc_verdicts(model, "fails_before_assume")
+    trace = concrete_trace(p, "fails_before_assume")
+    failed = {p.properties[label].comment for label, _ in trace[1:] if label}
+    assert failed == {r["description"] for r in results if r["status"] == "FAILURE"}
+    assert {r["description"]: r["status"] for r in results}["unreachable"] == "SUCCESS"
 
 
 def test_unsupported_call_has_location(tmp_path):
@@ -345,14 +339,15 @@ def test_stack_and_aggregate_cases(name, argument, expected):
     assert_result(p, name, trace[-1][1], expected)
 
 
-def enforce(name):
+def enforce(name, *, with_model=False):
     """Instrument ``name`` with its C contract, as goto-instrument does."""
     model = cp.initialize_goto_model([str(CONTRACTS)], {"function": name})
     cp.remove_function_pointers(model)
     cp.ensure_one_backedge_per_target(model)
     cp.code_contractst(model, cp.loop_contract_configt()).enforce_contracts({name})
     cp.goto_check_c({"pointer-check": True}, model)
-    return reflect(model, entries=(name,))
+    program = reflect(model, entries=(name,))
+    return (model, program) if with_model else program
 
 
 @pytest.mark.parametrize(
@@ -364,7 +359,7 @@ def enforce(name):
     ],
 )
 def test_enforced_c_contract(name, pointers, failures):
-    p = enforce(name)
+    model, p = enforce(name, with_model=True)
     W = p.World
     # Objects 2 and 3 are live four-byte objects; the int at object 2 is 41.
     w = p.zero_world
@@ -381,3 +376,7 @@ def test_enforced_c_contract(name, pointers, failures):
     final = trace[-1][1]
     assert smt.is_true(smt.simplify(p.returned(name, final)))
     assert smt.simplify(W.heap(p.State.world(final))[2 << 56]).as_long() == 42
+    # CBMC, checking every input, finds exactly these contract violations.
+    results = cbmc_verdicts(model, name)
+    found = {r["description"] for r in results if r["status"] == "FAILURE"}
+    assert found == set(failures)
