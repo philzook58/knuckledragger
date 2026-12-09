@@ -42,6 +42,17 @@ to_extended = define(
 )
 
 
+_ox, _oy, _oz, _px, _py, _pz = Reals("_ox _oy _oz _px _py _pz")
+_centered = ForAll(
+    [_ox, _oy, _oz, _px, _py, _pz],
+    _ox == _px,
+    _oy == _py,
+    _oz == _pz - RealVal("1/2"),
+    _ox * _ox + _oy * _oy + _oz * _oz
+    == _px * _px + _py * _py + _pz * _pz - _pz + RealVal("1/4"),
+).by()
+
+
 @Theorem(
     ForAll(
         p,
@@ -55,14 +66,24 @@ def on_sphere_iff_centered_norm_sq(l):
     p = l.fix()
     center = vec3.Vec3(0, 0, RealVal("1/2"))
     offset = p - center
+    # Name the offset coordinates, then expand both squared norms.
+    l.have(
+        And(offset.x == p.x, offset.y == p.y, offset.z == p.z - RealVal("1/2")),
+        by=[vec3.sub.defn(p, center)],
+    )
+    l.have(
+        vec3.norm2(offset)
+        == offset.x * offset.x + offset.y * offset.y + offset.z * offset.z,
+        by=[vec3.norm2.defn(offset), vec3.dot.defn(offset, offset)],
+    )
+    l.have(
+        vec3.norm2(p) == p.x * p.x + p.y * p.y + p.z * p.z,
+        by=[vec3.norm2.defn(p), vec3.dot.defn(p, p)],
+    )
     l.auto(
         by=[
             on_sphere.defn(p),
-            vec3.norm2.defn(p),
-            vec3.dot.defn(p, p),
-            vec3.norm2.defn(offset),
-            vec3.dot.defn(offset, offset),
-            vec3.sub.defn(p, center),
+            _centered(offset.x, offset.y, offset.z, p.x, p.y, p.z),
         ]
     )
 
@@ -108,6 +129,13 @@ def embed_height_gap(l):
 
 
 _cancel = ForAll([a, d], d > 0, d * (a / d) == a).by()
+_g, _u, _v, _x, _y = Reals("_g _u _v _x _y")
+_scaled_sq = ForAll(
+    [_g, _u, _v, _x, _y],
+    _g * _u == _x,
+    _g * _v == _y,
+    _g * _g * (_u * _u + _v * _v) == _x * _x + _y * _y,
+).by()
 
 
 @Theorem(
@@ -189,9 +217,12 @@ def norm_sq_project(l):
     gap = 1 - p.z
     z = project(p)
     l.have(gap > 0, by=[height_gap_pos(p)])
+    # Clear the denominators of the two coordinates, then square.
+    l.have(gap * z.re == p.x, by=[project.defn(p), _cancel(p.x, gap)])
+    l.have(gap * z.im == p.y, by=[project.defn(p), _cancel(p.y, gap)])
     l.have(
         gap * gap * norm_sq(z) == p.x * p.x + p.y * p.y,
-        by=[project.defn(p), norm_sq.defn(z)],
+        by=[norm_sq.defn(z), _scaled_sq(gap, z.re, z.im, p.x, p.y)],
     )
     l.have(
         p.x * p.x + p.y * p.y == p.z * gap,

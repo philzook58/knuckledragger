@@ -183,13 +183,27 @@ def cardano_nonneg(l):
     l.auto()
 
 
+_ra, _ia = Reals("_ra _ia")
+# The coordinates of z^3 as real polynomial identities; proved inside the
+# complex goal the same identity timed out under some seeds.
+_cube_coords = ForAll(
+    [_ra, _ia],
+    And(
+        (_ra * _ra - _ia * _ia) * _ra - (_ra * _ia + _ia * _ra) * _ia
+        == _ra * _ra * _ra - 3 * _ra * _ia * _ia,
+        (_ra * _ra - _ia * _ia) * _ia + (_ra * _ia + _ia * _ra) * _ra
+        == _ia * (3 * _ra * _ra - _ia * _ia),
+    ),
+).by()
+
+
 @Theorem(ForAll([z], cube(z).re == cube(z.re) - 3 * z.re * z.im * z.im))
 def cube_re(l):
     z = l.fix()
     square = z * z
     l.rw(mul.defn(square, z))
     l.rw(mul.defn(z, z))
-    l.auto()
+    l.auto(by=[_cube_coords(z.re, z.im)])
 
 
 @Theorem(ForAll([z], cube(z).im == z.im * (3 * z.re * z.re - z.im * z.im)))
@@ -198,7 +212,7 @@ def cube_im(l):
     square = z * z
     l.rw(mul.defn(square, z))
     l.rw(mul.defn(z, z))
-    l.auto()
+    l.auto(by=[_cube_coords(z.re, z.im)])
 
 
 def _complex_radicand(p, q):

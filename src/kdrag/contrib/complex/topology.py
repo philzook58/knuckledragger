@@ -58,15 +58,43 @@ closure = define(
 boundary = define("CSet.boundary", [A], Lambda(x, And(closure(A)[x], closure(~A)[x])))
 
 
+_ra, _ia, _s, _rb, _ib = Reals("_ra _ia _s _rb _ib")
+_sq_congr = ForAll(
+    [_ra, _ia, _rb, _ib],
+    _ra == _rb,
+    _ia == _ib,
+    _ra * _ra + _ia * _ia == _rb * _rb + _ib * _ib,
+).by()
+_sum_sq_eq_zero = ForAll(
+    [_ra, _ia], Eq(_ra * _ra + _ia * _ia == 0, And(_ra == 0, _ia == 0))
+).by()
+_eq_zero_of_mul_self = ForAll(
+    [_s, _ra], _s >= 0, _s * _s == _ra, Eq(_s == 0, _ra == 0)
+).by()
+
+
 @Theorem(ForAll([x, y], Eq(dist(x, y) == 0, x == y)))
 def dist_eq_zero(l):
     x, y = l.fixes()
     d = x - y
+    # Name the coordinates of d before squaring them.
+    l.have(d.re == x.re - y.re, by=[sub.defn(x, y)])
+    l.have(d.im == x.im - y.im, by=[sub.defn(x, y)])
     l.have(
         norm_sq(d) == (x.re - y.re) * (x.re - y.re) + (x.im - y.im) * (x.im - y.im),
-        by=[norm_sq.defn(d), sub.defn(x, y)],
+        by=[norm_sq.defn(d), _sq_congr(d.re, d.im, x.re - y.re, x.im - y.im)],
     )
-    l.auto(by=[dist.defn(x, y), norm_mul_self_eq_norm_sq(d)])
+    # |d| = 0 iff |d|^2 = 0 iff both coordinate differences vanish.
+    l.have(
+        Eq(dist(x, y) == 0, norm_sq(d) == 0),
+        by=[
+            dist.defn(x, y),
+            norm_mul_self_eq_norm_sq(d),
+            norm_nonneg(d),
+            _eq_zero_of_mul_self(norm(d), norm_sq(d)),
+        ],
+    )
+    l.auto(by=[_sum_sq_eq_zero(x.re - y.re, x.im - y.im)])
 
 
 @Theorem(ForAll([x, y], dist(x, y) >= 0))
