@@ -445,8 +445,8 @@ def inter_union_distr(l):
     l.fix()
     l.rw(elem_inter)
     l.rw(elem_union)
-    l.rw(elem_inter)
     l.rw(elem_union)
+    l.rw(elem_inter)
     l.rw(elem_inter)
     l.auto()
 

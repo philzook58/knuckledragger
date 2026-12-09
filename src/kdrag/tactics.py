@@ -408,6 +408,63 @@ def simp(t: smt.ExprRef, by: list[kd.kernel.Proof] = [], **kwargs) -> kd.kernel.
     return prove(smt.Eq(t, t1), by=by, **kwargs)
 
 
+def cong(t: smt.ExprRef, a: smt.ExprRef, b: smt.ExprRef) -> kd.kernel.Proof:
+    """
+    Congruence: prove `a == b -> t == t[a := b]`, replacing every occurrence of `a`.
+
+    The solver only sees fresh constants in place of `a` and `b`. Asking it directly
+    is unreliable when `a` and `b` are lambdas (#129).
+
+    >>> x = smt.Int("x")
+    >>> F, G = smt.Lambda([x], x + 1), smt.Lambda([x], 1 + x)
+    >>> f = smt.Function("f", F.sort(), smt.IntSort())
+    >>> cong(f(F) + 2, F, G)
+    |= Implies((Lambda(x, x + 1)) == (Lambda(x, 1 + x)),
+            f(Lambda(x, x + 1)) + 2 == f(Lambda(x, 1 + x)) + 2)
+    """
+    x, y = smt.FreshConst(a.sort(), prefix="a"), smt.FreshConst(a.sort(), prefix="b")
+    ctx = smt.substitute(t, (a, x))
+    q = smt.ForAll(
+        [x, y], smt.Implies(x == y, smt.Eq(ctx, smt.substitute(ctx, (x, y))))
+    )
+    cs, herb = kd.kernel.herb(q)
+    body = smt.substitute_body(q, *cs)
+    assert isinstance(body, smt.BoolRef)
+    pf = kd.kernel.modus(herb, kd.kernel.prove(body))
+    return kd.kernel.instan([a, b], pf)
+
+
+def _rw_step(
+    t: smt.BoolRef,
+    old: smt.ExprRef,
+    new: smt.ExprRef,
+    hyps: list[smt.BoolRef],
+    by: list[kd.kernel.Proof],
+) -> tuple[smt.ExprRef, kd.kernel.Proof]:
+    """
+    Rewrite `old` to `new` in `t` and prove `hyps -> t == t[old := new]`, like `kernel.subst`. The solver proves only `hyps -> old == new`,
+    which is small; substitution, or `cong` under hypotheses, puts it back into `t`.
+    Asking the solver for `t == t[old := new]` directly timed out on large goals.
+    """
+    eq = smt.Eq(old, new)
+    if not hyps:
+        local = by[0] if by and by[0].thm.eq(eq) else kd.kernel.prove(eq, by=by)
+        return kd.kernel.subst(t, [local])
+    hyp = hyps[0] if len(hyps) == 1 else smt.And(hyps)
+    local = kd.kernel.prove(smt.Implies(hyp, eq), by=by)
+    step = kd.kernel.compose(local, cong(t, old, new))
+    return step.thm.arg(1).arg(1), step
+
+
+def _forall_named(xs: list[smt.ExprRef], body: smt.BoolRef) -> smt.QuantifierRef:
+    """`ForAll(xs, body)` over fresh constants, binding `x!12` as `x` when that can't capture."""
+    names = [smt.Const(x.decl().name().split("!")[0], x.sort()) for x in xs]
+    distinct = len({n.decl().name() for n in names}) == len(names)
+    if distinct and kd.utils.free_in(names, body):
+        return smt.ForAll(names, smt.substitute(body, *zip(xs, names)))
+    return smt.ForAll(xs, body)
+
+
 def subst(
     pf: kd.kernel.Proof, vs: list[smt.ExprRef], subst: list[smt.ExprRef]
 ) -> kd.kernel.Proof:
@@ -1639,7 +1696,14 @@ class ProofState:
         **kwargs,
     ) -> "ProofState":
         """
-        `rewrite` allows you to apply rewrite rule (which may either be a Proof or an index into the context) to the goal or to the context.
+        Rewrite the goal, or the hypothesis `at`, with the equation `rule`: a proof or a
+        hypothesis, possibly universally quantified and with premises. `rev` rewrites right to left.
+
+        The first match is searched left to right, outside in, also under binders. Other
+        occurrences of the matched term are rewritten too. The rule's premises become a new
+        goal, as in `have`, so keyword arguments like `by=[]` prove them right away. Under
+        binders they are quantified over the bound variables and may assume the `If`
+        conditions and `Implies` premises around the match.
         With `beta`, beta normalize the rewritten formula afterward, as `unfold` does.
 
         >>> x = smt.Real("x")
@@ -1651,12 +1715,21 @@ class ProofState:
         [x >= 0] ?|= ((x + 2)**(1/2))**2 == x + 2
         >>> l.rw(pf,by=[])
         [x >= 0, x + 2 >= 0] ?|= x + 2 == x + 2
+        >>> f = smt.Function("f", smt.ArraySort(smt.RealSort(), smt.RealSort()), smt.BoolSort())
+        >>> l = Lemma(f(smt.Lambda([x], smt.If(x > 1, smt.Sqrt(x) ** 2, 0))))
+        >>> l.rw(pf)
+        [] ?|= ForAll(x, Implies(x > 1, x >= 0))
+        >>> _ = l.auto()
+        >>> l
+        [ForAll(x, Implies(x > 1, x >= 0))] ?|= f(Lambda(x, If(x > 1, x, 0)))
         """
         goalctx = self.top_goal()
-        ctx, goal = goalctx.ctx, goalctx.goal
-        if at is not None:
-            (at, hyp) = goalctx.ctx_find(at)
-        if isinstance(rule, int) or isinstance(rule, smt.BoolRef):
+        ctx = goalctx.ctx
+        if at is None:
+            target = goalctx.goal
+        else:
+            at, target = goalctx.ctx_find(at)
+        if isinstance(rule, (int, smt.BoolRef)):
             _, rulethm = goalctx.ctx_find(rule)
         elif kd.kernel.is_proof(rule):
             rulethm = rule.thm
@@ -1664,70 +1737,72 @@ class ProofState:
             raise ValueError(
                 "Rewrite tactic failed. Not a proof or context index", rule
             )
-        if isinstance(rulethm, smt.QuantifierRef) and rulethm.is_forall():
-            vs, body = kd.utils.open_binder(rulethm)
-        else:
-            vs = []
-            body = rulethm
-        conditions = []
-        while smt.is_implies(body):
-            premise, body = body.children()
-            conditions.append(premise)
-        cond = None
-        if conditions:
-            cond = conditions[0] if len(conditions) == 1 else smt.And(conditions)
-        if smt.is_eq(body):
-            lhs, rhs = body.arg(0), body.arg(1)
-            if rev:
-                lhs, rhs = rhs, lhs
-        else:
+        r = kd.rewrite.rule_of_expr(rulethm)
+        if not smt.is_eq(r.conc):
             raise ValueError(f"Rewrite tactic failed. Not an equality {rulethm}")
-        if at is None:
-            target = goal
-        else:
-            at, target = goalctx.ctx_find(at)
-        t_subst = kd.utils.pmatch_rec(vs, lhs, target)
-        if t_subst is None:
+        lhs, rhs = r.conc.children()
+        if rev:
+            lhs, rhs = rhs, lhs
+        unbound = [v for v in r.vs if kd.utils.free_in([v], lhs)]
+        if unbound:
+            raise ValueError(
+                f"Rewrite tactic failed. Matching {lhs} does not determine {unbound}; "
+                f"instantiate them first, e.g. rule(...)"
+            )
+        redex = kd.rewrite.rewrite_first(target, r.vs, lhs, rhs)
+        if redex is None:
             raise ValueError(
                 f"Rewrite tactic failed to apply lemma {rulethm} to target {target}"
             )
+        old, new, subst, bound, guards = redex
+        lhs1 = smt.substitute(lhs, *subst.items())
+        if not old.eq(lhs1) and not bound:
+            # Only for alpha equivalence: pmatch ignores binder names, so `old` can be
+            # the rule's instance with other names, e.g. `Image(f, E)` built twice. Rename
+            # to the rule's instance so later steps are syntactic. Drop once z3's
+            # `ignore_binder_names` (z3 PR #11916) is in the z3 kdrag requires.
+            target, alpha = kd.kernel.subst(
+                target, [kd.kernel.prove(smt.Eq(old, lhs1))]
+            )
+            self.add_lemma(alpha)
+            old = lhs1
+        cond = None
+        if not smt.is_true(r.hyp):
+            # Under binders, the premises must hold for all bound values the guards allow
+            cond = smt.substitute(r.hyp, *subst.items())
+            if guards:
+                cond = smt.Implies(
+                    guards[0] if len(guards) == 1 else smt.And(guards), cond
+                )
+            xs = [b for b in bound if not kd.utils.free_in([b], cond)]
+            if xs:
+                cond = _forall_named(xs, cond)
+        # The step assumes the rule if it is a hypothesis, and the rule's premise.
+        # A proved rule is instead given to the solver, instantiated off binders.
+        if isinstance(rule, kd.kernel.Proof):
+            hyps = [cond] if cond is not None else []
+            by = [rule(*[subst[v] for v in r.vs]) if not bound else rule]
         else:
-            lhs1, subst = t_subst
-            rhs1 = smt.substitute(rhs, *[(v, t) for v, t in subst.items()])
-            rewritten: smt.BoolRef = smt.substitute(target, (lhs1, rhs1))
-            lemmas = []
-            if isinstance(rulethm, smt.QuantifierRef) and rulethm.is_forall():
-                lemmas.append(kd.kernel.specialize([subst[v] for v in vs], rulethm))
-            if isinstance(rule, kd.kernel.Proof):
-                lemmas.append(rule)
-            if isinstance(rule, (int, smt.BoolRef)) and not target.eq(rewritten):
-                # Z3 proves the congruence here. Later tactics can erase either
-                # formula, so keep both visible for matching during reconstruction.
-                equality = smt.Eq(rhs1, lhs1) if rev else smt.Eq(lhs1, rhs1)
-                lemmas.append(
-                    kd.kernel.prove(
-                        smt.Implies(equality, smt.Eq(target, rewritten)),
-                        solver=smt.Z3Solver,
-                    )
-                )
-            self.pop_goal()
-            for lemma in lemmas:
-                self.add_lemma(lemma)
-            if at is None:
-                self.push_goals(goalctx._replace(goal=rewritten))
-            else:
-                self.push_goals(
-                    goalctx._replace(ctx=ctx[:at] + [rewritten] + ctx[at + 1 :])
-                )
-            # Rewriting with a rule about a lambda-valued argument, like
-            # `x ∈ sep(A, P) == (x ∈ A ∧ P[x])`, leaves `(λy. ...)[x]` behind.
-            if beta and kd.rewrite.has_beta_redex(rewritten):
-                self.beta(at=at)
-            if cond is not None:
-                self.have(
-                    smt.substitute(cond, *[(v, t) for v, t in subst.items()]), **kwargs
-                )
-            return self
+            hyps = [rulethm] + ([cond] if cond is not None else [])
+            by = []
+        assert isinstance(target, smt.BoolRef)
+        rewritten, step = _rw_step(target, old, new, hyps, by)
+        assert isinstance(rewritten, smt.BoolRef)
+        self.pop_goal()
+        self.add_lemma(step)
+        if at is None:
+            self.push_goals(goalctx._replace(goal=rewritten))
+        else:
+            self.push_goals(
+                goalctx._replace(ctx=ctx[:at] + [rewritten] + ctx[at + 1 :])
+            )
+        # Rewriting with a rule about a lambda-valued argument, like
+        # `x ∈ sep(A, P) == (x ∈ A ∧ P[x])`, leaves `(λy. ...)[x]` behind.
+        if beta and kd.rewrite.has_beta_redex(rewritten):
+            self.beta(at=at)
+        if cond is not None:
+            self.have(cond, **kwargs)
+        return self
 
     def symm(self):
         """

@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `ProofState.rw` rewrites under binders (`ForAll`, `Exists`, `Lambda`). The rewrite step is proved without asking the solver to lift a lambda equality through its context (#100, #129). When a rule with premises matches at bound variables, the side goal is quantified over them and may assume the `If` conditions and `Implies` premises around the match.
+- `ProofState.rw` searches left to right, like Lean's `rw`, instead of right to left. Proofs that rely on the old order, like `zf.inter_union_distr`, need their steps reordered.
+- `ProofState.rw` with a rule whose variables the matched side doesn't determine (e.g. `rev=True` on `v == truncr(n, ...)`) raises a `ValueError` naming them, instead of a `KeyError`.
+- `kd.rewrite.rewrite` goes under binders. Add `kd.rewrite.rewrite_first` and `tactics.cong`. Remove the unused `rewrite_slow` and `decl_index`.
 - Move `FreshVar`, `FreshVars`, `generalize`, `ForAllI`, and `substitute_fresh_vars` out of the kernel into `kdrag.contrib.junk_drawer.freshvar`, and remove `Proof.forall`. State the ∀ first with `thm.by` or `thm.fun`. `herb` + `generalize` over a FreshVar in the herbed formula derived `False`; `obtain` no longer makes skolem functions of free schema variables.
 - Add `kd.tactics.choose_fun(vs, ex)` for definitions by choice, proved from kernel rules without a solver call. `rseq.lim`, `zf.pick`, `contrib.analysis.integral`, and the choice helpers in `contrib.analysis` use it.
 - `herb` and `obtain` name their constants `x!herb{hash}` / `x!obtain{hash}` from z3's structural hash of the formula, instead of a global counter. The hash ignores binder names and AST ids, so the same goal opens to the same names regardless of what ran before. Alpha equivalent formulas share constants; a reused name for a formula that is not alpha equivalent raises. `utils.alpha_eq` now compares binder sorts.
