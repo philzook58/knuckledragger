@@ -52,6 +52,9 @@ _div_mul_coords = ForAll(
 ).by()
 
 
+_clear = ForAll([ur, vr, a], vr != 0, a == ur / vr, a * vr == ur).by()
+
+
 @Theorem(ForAll(v, v != zero, v.re**2 + v.im**2 != 0))
 def _size_ne_zero(l):
     v = l.fix()
@@ -73,7 +76,15 @@ def _div_coords_mul(l):
     """Clear the denominator of each coordinate of a quotient."""
     u, v = l.fixes()
     l.intro()
-    l.auto(by=[_size_ne_zero(v), div.defn(u, v)])
+    size = v.re**2 + v.im**2
+    l.have(size != 0, by=[_size_ne_zero(v)])
+    l.auto(
+        by=[
+            div.defn(u, v),
+            _clear(u.re * v.re + u.im * v.im, size, (u / v).re),
+            _clear(u.im * v.re - u.re * v.im, size, (u / v).im),
+        ]
+    )
 
 
 @Theorem(ForAll([x, y], y != zero, (x * y) / y == x))

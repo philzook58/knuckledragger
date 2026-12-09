@@ -441,6 +441,24 @@ def circle_radius_sq(normal, d):
     return norm_sq(circle_center(normal, d)) + d / (normal.z - d)
 
 
+kr, cr, ci, nx, ny, zr, zi, sq, X, Y, S, D, q = Reals(
+    "kr cr ci nx ny zr zi sq X Y S D q"
+)
+# Expanding |z - c|^2 against the center equations, as a standalone real
+# identity: with those equations in the proof context the same step took up
+# to 0.36s on some seeds; alone it is under 1ms.
+_circle_scale = ForAll(
+    [kr, cr, ci, nx, ny, zr, zi, sq],
+    2 * kr * cr == -nx,
+    2 * kr * ci == -ny,
+    kr * (sq - 2 * (zr * cr + zi * ci)) == kr * sq + nx * zr + ny * zi,
+).by()
+
+_fold_radius = ForAll(
+    [kr, X, Y, S, D, q], kr * (X - Y) == S, kr * q == D, kr * (X - (Y + q)) == S - D
+).by()
+
+
 @Theorem(
     ForAll(
         [normal, d, z],
@@ -466,11 +484,17 @@ def plane_section_circle_equation(l):
     )
     l.rw(plane_section_equation(normal, d, z))
     source = k * norm_sq(z) + normal.x * z.re + normal.y * z.im
-    scaled = l.have(k * (norm_sq(offset) - norm_sq(c)) == source, by=[])
+    scaled = l.have(
+        k * (norm_sq(offset) - norm_sq(c)) == source,
+        by=[_circle_scale(k, c.re, c.im, normal.x, normal.y, z.re, z.im, norm_sq(z))],
+    )
     for fact in (not_north, real_center, imag_center, expanded):
         l.clear(fact)
     radius_term = l.have(k * (d / k) == d, by=[])
-    l.have(k * (norm_sq(offset) - circle_radius_sq(normal, d)) == source - d, by=[])
+    l.have(
+        k * (norm_sq(offset) - circle_radius_sq(normal, d)) == source - d,
+        by=[_fold_radius(k, norm_sq(offset), norm_sq(c), source, d, d / k)],
+    )
     l.clear(scaled)
     l.clear(radius_term)
     l.auto()
