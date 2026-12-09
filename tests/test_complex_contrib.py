@@ -23,6 +23,7 @@ import kdrag.contrib.analysis.ivt
 import kdrag.contrib.analysis.mvt
 import kdrag.contrib.analysis.funseries
 import kdrag.contrib.analysis.series
+import kdrag.contrib.analysis.limsup
 
 config.timing = True
 import kdrag.contrib.complex.cseq
@@ -35,6 +36,7 @@ import kdrag.contrib.complex.partial
 import kdrag.contrib.complex.stereographic
 import kdrag.contrib.complex.polynomial
 import kdrag.contrib.complex.cauchy_riemann
+import kdrag.contrib.complex.powerseries
 solves = [(thm, elapsed) for tag, thm, elapsed in config.perf_log
           if tag == "solver.check"]
 assert solves

@@ -60,6 +60,18 @@ def exists_of_eventually_of_frequently(l):
     l.auto()
 
 
+@Theorem(ForAll([P, Q], frequently(P), ForAll(n, P[n], Q[n]), frequently(Q)))
+def frequently_mono(l):
+    P, Q = l.fixes()
+    l.unfold(frequently)
+    often, implies = l.intros()
+    cutoff = l.fix()
+    index, witness = l.obtain(l.specialize(often, cutoff))
+    l.exists(index)
+    l.specialize(implies, index)
+    l.auto()
+
+
 def below(L, c):
     """L < c in the extended reals, for a real c."""
     return Or(And(L.is_Real, L.val < c), L.is_NegInf)

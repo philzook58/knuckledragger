@@ -107,16 +107,24 @@ def embed_height_gap(l):
     l.auto(by=[embed.defn(z), embed_denominator_pos(z)])
 
 
+_cancel = ForAll([a, d], d > 0, d * (a / d) == a).by()
+
+
 @Theorem(
     ForAll(z, vec3.smul(1 + norm_sq(z), embed(z)) == vec3.Vec3(z.re, z.im, norm_sq(z)))
 )
 def scaled_embed(l):
     z = l.fix()
+    k = 1 + norm_sq(z)
+    # Cancel the common denominator in each coordinate separately.
     l.auto(
         by=[
             embed.defn(z),
             embed_denominator_pos(z),
-            vec3.smul.defn(1 + norm_sq(z), embed(z)),
+            vec3.smul.defn(k, embed(z)),
+            _cancel(z.re, k),
+            _cancel(z.im, k),
+            _cancel(norm_sq(z), k),
         ]
     )
 

@@ -144,3 +144,11 @@ def norm_add_le(l):
     l.have(v * v <= (s + u) * (s + u), by=[re_mul_conj_le_norm_mul_norm(z, w)])
     # Compare nonnegative reals through their squares.
     l.auto(by=[norm_nonneg(z), norm_nonneg(w), norm_nonneg(z + w)])
+
+
+@Theorem(ForAll(z, z != Complex.C(0, 0), norm(z) > 0))
+def norm_pos(l):
+    z = l.fix()
+    l.intro()
+    # A zero modulus forces both coordinates to vanish.
+    l.auto(by=[norm_nonneg(z), norm_mul_self_eq_norm_sq(z), norm_sq.defn(z)])
