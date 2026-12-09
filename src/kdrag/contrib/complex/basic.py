@@ -152,3 +152,38 @@ def norm_pos(l):
     l.intro()
     # A zero modulus forces both coordinates to vanish.
     l.auto(by=[norm_nonneg(z), norm_mul_self_eq_norm_sq(z), norm_sq.defn(z)])
+
+
+@Theorem(ForAll([z, w], norm(z - w) == norm(w - z)))
+def norm_sub_rev(l):
+    z, w = l.fixes()
+    l.have(norm_sq(z - w) == norm_sq(w - z), by=[norm_sq.defn, sub.defn])
+    l.auto(
+        by=[
+            norm_eq_of_mul_self(w - z, norm(z - w)),
+            norm_nonneg(z - w),
+            norm_mul_self_eq_norm_sq(z - w),
+        ]
+    )
+
+
+@Theorem(ForAll([z, w], real.abs(norm(z) - norm(w)) <= norm(z - w)))
+def abs_norm_sub_norm_le(l):
+    """The reverse triangle inequality."""
+    z, w = l.fixes()
+    # |z| <= |z - w| + |w| and |w| <= |w - z| + |z|.
+    l.have((z - w) + w == z, by=[add.defn, sub.defn])
+    l.have((w - z) + z == w, by=[add.defn, sub.defn])
+    l.auto(
+        by=[
+            norm_add_le(z - w, w),
+            norm_add_le(w - z, z),
+            norm_sub_rev(z, w),
+            real.abs.defn(norm(z) - norm(w)),
+        ]
+    )
+
+
+@Theorem(norm(Complex.C(0, 0)) == 0)
+def norm_zero(l):
+    l.auto(by=[norm_eq_of_mul_self(Complex.C(0, 0), 0), norm_sq.defn(Complex.C(0, 0))])

@@ -28,6 +28,8 @@ from kdrag.contrib.analysis.cauchy import (
     is_cauchy_of_has_lim as real_cauchy_of_has_lim,
 )
 from kdrag.contrib.complex.basic import (
+    abs_norm_sub_norm_le,
+    add,
     abs_im_le_norm,
     abs_re_le_norm,
     mul,
@@ -154,6 +156,159 @@ def has_lim_mul(l):
             mul.defn(y, w),
         ]
     )
+
+
+def _coordinate_seqs(l, s, parts):
+    """Prove re(s) and im(s) equal the given real sequences, pointwise then extensionally."""
+    for part, value, facts in parts:
+        l.have(part(s) == value)
+        with l:
+            l.ext()
+            j = l.fix()
+            l.auto(by=facts(j))
+
+
+@Theorem(ForAll(y, has_lim(Lambda(n, y), y)))
+def has_lim_const(l):
+    y = l.fix()
+    const = Lambda(n, y)
+    l.rw(has_lim_iff_re_im(const, y))
+    _coordinate_seqs(
+        l,
+        const,
+        [
+            (re, rseq.const(y.re), lambda j: [rseq.const.defn(y.re)]),
+            (im, rseq.const(y.im), lambda j: [rseq.const.defn(y.im)]),
+        ],
+    )
+    l.auto(by=[rseq.has_lim_const(y.re), rseq.has_lim_const(y.im)])
+
+
+@Theorem(
+    ForAll(
+        [a, b, y, w],
+        has_lim(a, y),
+        has_lim(b, w),
+        has_lim(Lambda(n, a[n] + b[n]), y + w),
+    )
+)
+def has_lim_add(l):
+    a, b, y, w = l.fixes()
+    ha, hb = l.intros()
+    total = Lambda(n, a[n] + b[n])
+    l.rw(has_lim_iff_re_im(total, y + w))
+    l.rw(has_lim_iff_re_im(a, y), at=ha)
+    l.rw(has_lim_iff_re_im(b, w), at=hb)
+    ra, ia, rb, ib = re(a), im(a), re(b), im(b)
+    _coordinate_seqs(
+        l,
+        total,
+        [
+            (re, ra + rb, lambda j: [add.defn(a[j], b[j]), rseq.add.defn(ra, rb)]),
+            (im, ia + ib, lambda j: [add.defn(a[j], b[j]), rseq.add.defn(ia, ib)]),
+        ],
+    )
+    l.auto(
+        by=[
+            rseq.has_lim_add(ra, rb, y.re, w.re),
+            rseq.has_lim_add(ia, ib, y.im, w.im),
+            add.defn(y, w),
+        ]
+    )
+
+
+@Theorem(
+    ForAll(
+        [a, b, y, w],
+        has_lim(a, y),
+        has_lim(b, w),
+        has_lim(Lambda(n, a[n] - b[n]), y - w),
+    )
+)
+def has_lim_sub(l):
+    a, b, y, w = l.fixes()
+    ha, hb = l.intros()
+    diff = Lambda(n, a[n] - b[n])
+    l.rw(has_lim_iff_re_im(diff, y - w))
+    l.rw(has_lim_iff_re_im(a, y), at=ha)
+    l.rw(has_lim_iff_re_im(b, w), at=hb)
+    ra, ia, rb, ib = re(a), im(a), re(b), im(b)
+    _coordinate_seqs(
+        l,
+        diff,
+        [
+            (re, ra - rb, lambda j: [sub.defn(a[j], b[j]), rseq.sub.defn(ra, rb)]),
+            (im, ia - ib, lambda j: [sub.defn(a[j], b[j]), rseq.sub.defn(ia, ib)]),
+        ],
+    )
+    l.auto(
+        by=[
+            rseq.has_lim_sub(ra, rb, y.re, w.re),
+            rseq.has_lim_sub(ia, ib, y.im, w.im),
+            sub.defn(y, w),
+        ]
+    )
+
+
+@Theorem(ForAll([a, y], has_lim(a, y), has_lim(Lambda(n, a[n + 1]), y)))
+def has_lim_succ(l):
+    """Dropping the first term keeps the limit."""
+    a, y = l.fixes()
+    ha = l.intro()
+    later = Lambda(n, a[n + 1])
+    l.rw(has_lim_iff_re_im(later, y))
+    l.rw(has_lim_iff_re_im(a, y), at=ha)
+    ra, ia = re(a), im(a)
+    _coordinate_seqs(
+        l,
+        later,
+        [
+            (re, rseq.shift(ra, -1), lambda j: [rseq.shift.defn(ra, -1)]),
+            (im, rseq.shift(ia, -1), lambda j: [rseq.shift.defn(ia, -1)]),
+        ],
+    )
+    l.auto(by=[arseq.has_lim_shift(ra, y.re, -1), arseq.has_lim_shift(ia, y.im, -1)])
+
+
+@Theorem(
+    ForAll(
+        [a, b, y],
+        has_lim(a, y),
+        ForAll(n, n >= 0, a[n] == b[n]),
+        has_lim(b, y),
+    )
+)
+def has_lim_congr_nonneg(l):
+    """Sequences that agree at nonnegative indices have the same limits."""
+    a, b, y = l.fixes()
+    ha, agree = l.intros()
+    l.rw(has_lim_iff_re_im(b, y))
+    l.rw(has_lim_iff_re_im(a, y), at=ha)
+    l.auto(
+        by=[
+            arseq.has_lim_congr_nonneg(re(a), re(b), y.re),
+            arseq.has_lim_congr_nonneg(im(a), im(b), y.im),
+        ]
+    )
+
+
+@Theorem(ForAll([a, y], has_lim(a, y), rseq.has_lim(Lambda(n, norm(a[n])), norm(y))))
+def has_lim_norm(l):
+    """The modulus is continuous along sequences."""
+    a, y = l.fixes()
+    l.intro()
+    sizes = Lambda(n, norm(a[n]))
+    l.rw(rseq.has_lim_iff(sizes, norm(y)))
+    e = l.fix()
+    l.intro()
+    P, Q = near(a, y, e), rseq.near(sizes, norm(y), e)
+    l.have(eventually(P), by=[eventually_near(a, y, e)])
+    l.have(ForAll(n, P[n], Q[n]))
+    with l:
+        j = l.fix()
+        l.intro()
+        l.auto(by=[abs_norm_sub_norm_le(a[j], y)])
+    l.auto(by=[eventually_mono(P, Q)])
 
 
 _inv_coords = ForAll(
