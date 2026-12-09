@@ -434,6 +434,28 @@ def cong(t: smt.ExprRef, a: smt.ExprRef, b: smt.ExprRef) -> kd.kernel.Proof:
     return kd.kernel.instan([a, b], pf)
 
 
+def _rw_step(
+    t: smt.BoolRef,
+    old: smt.ExprRef,
+    new: smt.ExprRef,
+    hyps: list[smt.BoolRef],
+    by: list[kd.kernel.Proof],
+) -> tuple[smt.ExprRef, kd.kernel.Proof]:
+    """
+    Rewrite `old` to `new` in `t` and prove `hyps -> t == t[old := new]`, like `kernel.subst`. The solver proves only `hyps -> old == new`,
+    which is small; substitution, or `cong` under hypotheses, puts it back into `t`.
+    Asking the solver for `t == t[old := new]` directly timed out on large goals.
+    """
+    eq = smt.Eq(old, new)
+    if not hyps:
+        local = by[0] if by and by[0].thm.eq(eq) else kd.kernel.prove(eq, by=by)
+        return kd.kernel.subst(t, [local])
+    hyp = hyps[0] if len(hyps) == 1 else smt.And(hyps)
+    local = kd.kernel.prove(smt.Implies(hyp, eq), by=by)
+    step = kd.kernel.compose(local, cong(t, old, new))
+    return step.thm.arg(1).arg(1), step
+
+
 def subst(
     pf: kd.kernel.Proof, vs: list[smt.ExprRef], subst: list[smt.ExprRef]
 ) -> kd.kernel.Proof:
@@ -1695,10 +1717,8 @@ class ProofState:
             target = goalctx.goal
         else:
             at, target = goalctx.ctx_find(at)
-        hyps = []  # what the rewrite step assumes
         if isinstance(rule, (int, smt.BoolRef)):
             _, rulethm = goalctx.ctx_find(rule)
-            hyps.append(rulethm)
         elif kd.kernel.is_proof(rule):
             rulethm = rule.thm
         else:
@@ -1734,10 +1754,6 @@ class ProofState:
             )
             self.add_lemma(alpha)
             old = lhs1
-        # Off binders, instantiate the rule ourselves. Under them, z3 instantiates it.
-        by = []
-        if isinstance(rule, kd.kernel.Proof):
-            by = [rule(*[subst[v] for v in r.vs]) if not bound else rule]
         cond = None
         if not smt.is_true(r.hyp):
             cond = smt.substitute(r.hyp, *subst.items())
@@ -1747,20 +1763,16 @@ class ProofState:
                     f"around the match; rewrite with an equation proved under the binder, "
                     f"e.g. l.rw(ForAll(i, old_i == new_i).by(...))"
                 )
-            hyps.append(cond)
-        # |= hyps -> old == new, then lift it into the target. The solver only sees
-        # `old` and `new`, never their context: it can't lift lambda equalities (#129).
-        eq = smt.Eq(old, new)
-        if not hyps and by and by[0].thm.eq(eq):
-            local = by[0]
+        # The step assumes the rule if it is a hypothesis, and the rule's premise.
+        # A proved rule is instead given to the solver, instantiated off binders.
+        if isinstance(rule, kd.kernel.Proof):
+            hyps = [cond] if cond is not None else []
+            by = [rule(*[subst[v] for v in r.vs]) if not bound else rule]
         else:
-            hyp = smt.And(hyps) if len(hyps) > 1 else hyps[0] if hyps else None
-            local = kd.kernel.prove(eq if hyp is None else smt.Implies(hyp, eq), by=by)
-        if hyps:
-            step = kd.kernel.compose(local, cong(target, old, new))
-            rewritten = step.thm.arg(1).arg(1)
-        else:
-            rewritten, step = kd.kernel.subst(target, [local])
+            hyps = [rulethm] + ([cond] if cond is not None else [])
+            by = []
+        assert isinstance(target, smt.BoolRef)
+        rewritten, step = _rw_step(target, old, new, hyps, by)
         assert isinstance(rewritten, smt.BoolRef)
         self.pop_goal()
         self.add_lemma(step)
