@@ -50,6 +50,7 @@ from kdrag.contrib.analysis.series import (
     has_sum_smul,
     is_summable_of_eventually_abs_le,
 )
+from kdrag.theories.real.complex import mul_assoc, mul_comm, mul_one, mul_zero
 from kdrag.contrib.complex import cseq
 from kdrag.contrib.complex.basic import (
     mul,
@@ -417,7 +418,6 @@ def shift(C):
 
 
 _comm_assoc = ForAll([z, w, c0], w * (z * c0) == z * (w * c0)).by(mul.defn)
-_mul_one = ForAll(z, z * one == z).by(mul.defn)
 
 
 @Theorem(
@@ -491,7 +491,7 @@ def has_sum_terms_shift(l):
         cseries_has_sum(Lambda(k, full[k + 1]), w - full[0]),
         by=[has_sum_shift_c(full, w)],
     )
-    l.have(full[0] == D[0], by=[cpow.defn(z, 0), _mul_one(D[0])])
+    l.have(full[0] == D[0], by=[cpow.defn(z, 0), mul_one(D[0])])
     l.have(ForAll(k, k >= 0, Lambda(k, full[k + 1])[k] == scaled[k]))
     with l:
         j = l.fix()
@@ -630,11 +630,6 @@ def first_coeff_eq_zero(l):
     l.auto()
 
 
-_mul_zero = ForAll(z, z * zero == zero).by(mul.defn)
-_assoc = ForAll([z, w, c0], (z * w) * c0 == z * (w * c0)).by(mul.defn)
-_one_mul = ForAll(z, one * z == z).by(mul.defn)
-
-
 @Theorem(
     ForAll(
         [D, z],
@@ -658,13 +653,15 @@ def has_sum_shift_eq_zero(l):
         cseries_has_sum(Lambda(k, inv * scaled[k]), inv * zero),
         by=[has_sum_mul_left(scaled, inv, zero)],
     )
-    l.have(inv * zero == zero, by=[_mul_zero(inv)])
+    l.have(inv * zero == zero, by=[mul_zero(inv)])
     l.have(inv * z == one, by=[div_mul_cancel(one, z)])
     l.have(ForAll(k, k >= 0, Lambda(k, inv * scaled[k])[k] == rest[k]))
     with l:
         j = l.fix()
         l.intro()
-        l.auto(by=[_assoc(inv, z, rest[j]), _one_mul(rest[j])])
+        l.auto(
+            by=[mul_assoc(inv, z, rest[j]), mul_comm(one, rest[j]), mul_one(rest[j])]
+        )
     l.auto(by=[has_sum_congr_nonneg_c(Lambda(k, inv * scaled[k]), rest, zero)])
 
 

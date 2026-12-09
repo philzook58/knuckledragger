@@ -6,6 +6,7 @@ denominator once, so later proofs use `u / v` only through cancellation.
 
 from kdrag import Complex, Theorem, complex_div as div
 from kdrag.smt import And, Consts, ForAll, Reals
+from kdrag.theories.real.complex import mul_assoc, mul_one
 from kdrag.contrib.complex.basic import (
     sub,
     mul,
@@ -138,8 +139,6 @@ def mul_right_cancel(l):
 
 
 # Ring identities, proved on coordinates.
-_mul_one = ForAll(u, u * one == u).by(mul.defn)
-_assoc = ForAll([u, v, w], (u * v) * w == u * (v * w)).by(mul.defn)
 
 
 @Theorem(ForAll([u, v], v != zero, u / v == u * (one / v)))
@@ -148,7 +147,7 @@ def div_eq_mul_inv(l):
     l.intro()
     # Both sides times v give u.
     l.have((one / v) * v == one, by=[div_mul_cancel(one, v)])
-    l.have((u * (one / v)) * v == u, by=[_assoc(u, one / v, v), _mul_one(u)])
+    l.have((u * (one / v)) * v == u, by=[mul_assoc(u, one / v, v), mul_one(u)])
     l.auto(by=[div_mul_cancel(u, v), mul_right_cancel(v, u / v, u * (one / v))])
 
 
@@ -179,4 +178,4 @@ def inv_sub_inv(l):
     iu, iv = one / u, one / v
     l.have(iu * u == one, by=[div_mul_cancel(one, u)])
     l.have(iv * v == one, by=[div_mul_cancel(one, v)])
-    l.auto(by=[_inv_sub_inv_ring(iu, iv, u, v), _mul_one(iu), _mul_one(iv)])
+    l.auto(by=[_inv_sub_inv_ring(iu, iv, u, v), mul_one(iu), mul_one(iv)])

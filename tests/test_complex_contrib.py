@@ -34,6 +34,7 @@ import kdrag.contrib.complex.compact
 import kdrag.contrib.complex.funseries
 import kdrag.contrib.complex.partial
 import kdrag.contrib.complex.stereographic
+import kdrag.contrib.complex.circles
 import kdrag.contrib.complex.polynomial
 import kdrag.contrib.complex.cauchy_riemann
 import kdrag.contrib.complex.powerseries

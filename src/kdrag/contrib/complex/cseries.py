@@ -5,6 +5,7 @@ from kdrag.smt import And, Consts, Eq, Exists, ForAll, Lambda, Reals
 from kdrag.contrib.analysis.finsum import finsum_sub
 from kdrag.contrib.analysis.rseq import has_lim_shift
 from kdrag.contrib.analysis.series import is_summable_of_eventually_abs_le
+from kdrag.theories.real.complex import mul_zero
 from kdrag.contrib.complex import cseq
 from kdrag.contrib.complex.basic import (
     abs_im_le_norm,
@@ -232,7 +233,6 @@ bb = Consts("bb", rseq.RSeq)[0]
 _add_sub_add = ForAll([u, v, q], (u - q) + v == (u + v) - q).by(add.defn, sub.defn)
 _zero_add_sub = ForAll(u, (zero + u) - u == zero).by(add.defn, sub.defn)
 _mul_add = ForAll([u, v, q], q * u + q * v == q * (u + v)).by(add.defn, mul.defn)
-_mul_zero = ForAll(q, q * zero == zero).by(mul.defn)
 
 
 @Theorem(
@@ -340,7 +340,7 @@ def cumsum_mul_left(l):
     l.intro()
     scaled = Lambda(n, q * a[n])
     l.induct(k, using=int_.induct_nat)
-    l.auto(by=[cumsum_zero(scaled), cumsum_zero(a), _mul_zero(q)])
+    l.auto(by=[cumsum_zero(scaled), cumsum_zero(a), mul_zero(q)])
     j = l.fix()
     l.intros()
     l.auto(
