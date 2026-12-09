@@ -6,6 +6,7 @@ from kdrag.contrib.analysis.finsum import abs_cumsum_sub_le, finsum_diff, finsum
 from kdrag.contrib.analysis.rseq import (
     abs_sub_le_of_has_lim,
     has_lim_congr_nonneg,
+    has_lim_shift,
     lim_lemma,
 )
 from kdrag.smt import (
@@ -24,7 +25,7 @@ from kdrag.smt import (
 )
 import kdrag.theories.int as int_
 import kdrag.theories.real as real
-from kdrag.theories.real import RSeq, rset
+from kdrag.theories.real import RSeq, rseq, rset
 from kdrag.theories.real.rseq import (
     abs as seq_abs,
     abs_ext,
@@ -644,3 +645,70 @@ def summable_of_ratio_test(l):
             real.abs_pos,
         ]
     )
+
+
+_s, _c = Real("_s"), Real("_c")
+
+
+@Theorem(ForAll([a, _c, _s], has_sum(a, _s), has_sum(rseq.smul(_c, a), _c * _s)))
+def has_sum_smul(l):
+    a, c, s = l.fixes()
+    l.intro()
+    l.unfold(has_sum)
+    l.auto(
+        by=[
+            has_sum.defn(a, s),
+            rseq.cumsum_smul(a, c),
+            rseq.has_lim_smul(cumsum(a), s, c),
+        ]
+    )
+
+
+@Theorem(
+    ForAll(
+        [a, n],
+        n >= 0,
+        cumsum(Lambda(n, a[n + 1]))[n] == cumsum(a)[n + 1] - a[0],
+    )
+)
+def cumsum_shift(l):
+    a, k = l.fixes()
+    l.intro()
+    later = Lambda(n, a[n + 1])
+    l.induct(k, using=int_.induct_nat)
+    l.auto(by=[cumsum.defn(later), cumsum_succ(a, 0), cumsum.defn(a)])
+    j = l.fix()
+    l.intros()
+    l.auto(by=[cumsum_succ(later, j), cumsum_succ(a, j + 1)])
+
+
+@Theorem(ForAll([a, _s], has_sum(a, _s), has_sum(Lambda(n, a[n + 1]), _s - a[0])))
+def has_sum_shift(l):
+    """Dropping the first term subtracts it from the sum."""
+    a, s = l.fixes()
+    l.intro()
+    l.unfold(has_sum)
+    later = rseq.shift(cumsum(a), -1)
+    shifted = later - rseq.const(a[0])
+    l.have(has_lim(later, s), by=[has_sum.defn(a, s), has_lim_shift(cumsum(a), s, -1)])
+    l.have(
+        has_lim(shifted, s - a[0]),
+        by=[
+            rseq.has_lim_const(a[0]),
+            rseq.has_lim_sub(later, rseq.const(a[0]), s, a[0]),
+        ],
+    )
+    target = cumsum(Lambda(n, a[n + 1]))
+    l.have(ForAll(n, n >= 0, shifted[n] == target[n]))
+    with l:
+        j = l.fix()
+        l.intro()
+        l.auto(
+            by=[
+                cumsum_shift(a, j),
+                rseq.sub.defn(later, rseq.const(a[0])),
+                rseq.shift.defn(cumsum(a), -1),
+                rseq.const.defn(a[0]),
+            ]
+        )
+    l.auto(by=[has_lim_congr_nonneg(shifted, target, s - a[0])])
