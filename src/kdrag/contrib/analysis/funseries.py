@@ -7,9 +7,7 @@ from kdrag.smt import (
     Eq,
     Exists,
     ForAll,
-    If,
     Ints,
-    IntVal,
     Lambda,
     RealVal,
     Reals,
@@ -18,7 +16,6 @@ import kdrag.theories.int as int_
 import kdrag.theories.real as real
 from kdrag.theories.real import rseq
 
-from .cauchy import exists_cauchy_cutoff
 from .cont import cont_on, cont_within_at
 from .deriv import has_deriv_at, has_deriv_at_add, has_deriv_at_const
 from .diff_limit import (
@@ -38,7 +35,7 @@ from .funseq import (
     uniform_cauchy_on_iff_exists_has_uniform_lim_on,
     x,
 )
-from .series import is_summable_iff_is_cauchy_cumsum
+from .series import uniform_cauchy_tail_of_summable_majorant
 
 i, m, n = Ints("i m n")
 M = Const("M", rseq.RSeq)
@@ -321,34 +318,24 @@ def abs_partial_sum_sub_le(l):
 def weierstrass_m_test(l):
     """Abbott 6.4.5. Summable real majorants give a uniform sum."""
     F, M, A = l.fixes()
-    _, dominates = l.intros()
-    sums = rseq.cumsum(M)
-    cauchy = l.have(rseq.is_cauchy(sums), by=[is_summable_iff_is_cauchy_cumsum(M)])
+    summable, dominates = l.intros()
     l.rw(uniform_cauchy_iff_exists_has_uniform_sum_on(F, A), rev=True)
     l.unfold(uniform_cauchy_on)
     eps = l.fix()
     positive = l.intro()
     cutoff, small = l.obtain(
-        l.specialize(exists_cauchy_cutoff, sums, eps, cauchy, positive)
+        l.specialize(
+            uniform_cauchy_tail_of_summable_majorant, M, eps, summable, positive
+        )
     )
-    l.exists(If(cutoff >= 0, cutoff, IntVal(0)))
+    l.exists(cutoff)
     m, n = l.fixes()
     l.intros()
     x = l.fix()
     member = l.intro()
     l.specialize(dominates, x, member)
-    l.specialize(small, m, n)
-    l.cases(m <= n, n < m)
-    with l.case(m <= n):
-        l.auto(
-            by=[
-                abs_partial_sum_sub_le(F, M, x, m, n),
-                real.abs_neg(sums[m] - sums[n]),
-                real.abs.defn(sums[n] - sums[m]),
-                real.abs_neg(partial_sums(F)[m][x] - partial_sums(F)[n][x]),
-            ]
-        )
-    with l.case(n < m):
-        l.auto(
-            by=[abs_partial_sum_sub_le(F, M, x, n, m), real.abs.defn(sums[m] - sums[n])]
-        )
+    terms = Lambda(i, F[i][x])
+    bound = l.have(ForAll(i, i >= 0, real.abs(terms[i]) <= M[i]), by=[])
+    l.specialize(small, terms, bound, n, m)
+    l.unfold(partial_sums)
+    l.auto()

@@ -255,6 +255,60 @@ def is_summable_iff_cauchy_tails(l):
 
 @Theorem(
     ForAll(
+        [b, eps],
+        is_summable(b),
+        eps > 0,
+        Exists(
+            start,
+            ForAll(
+                a,
+                ForAll(i, i >= 0, real.abs(a[i]) <= b[i]),
+                ForAll(
+                    [m, n],
+                    m >= start,
+                    n >= start,
+                    real.abs(cumsum(a)[n] - cumsum(a)[m]) < eps,
+                ),
+            ),
+        ),
+    )
+)
+def uniform_cauchy_tail_of_summable_majorant(l):
+    """One tail cutoff works for every real sequence dominated by the majorant."""
+    b, eps = l.fixes()
+    _, positive = l.intros()
+    tails = l.have(_cauchy_tails(b), by=[is_summable_iff_cauchy_tails(b)])
+    start, witness = l.obtain(l.specialize(tails, eps, positive))
+    _, small = l.andE(witness)
+    l.exists(start)
+    a = l.fix()
+    dominates = l.intro()
+    m, n = l.fixes()
+    l.intros()
+    l.cases(m <= n)
+    for lo, hi in ((m, n), (n, m)):
+        with l:
+            within = l.have(
+                ForAll(i, lo <= i, i < lo + (hi - lo), real.abs(a[i]) <= b[i])
+            )
+            with l:
+                j = l.fix()
+                l.intros()
+                l.specialize(dominates, j)
+                l.auto()
+            l.specialize(small, lo, hi, keep=True)
+            length_nonneg = l.have(hi - lo >= 0, by=[])
+            l.specialize(abs_cumsum_sub_le, a, b, lo, hi - lo, length_nonneg, within)
+            l.auto(
+                by=[
+                    real.abs.defn(cumsum(b)[hi] - cumsum(b)[lo]),
+                    real.abs_neg(cumsum(a)[n] - cumsum(a)[m]),
+                ]
+            )
+
+
+@Theorem(
+    ForAll(
         [a, b, start],
         ForAll(n, n >= start, real.abs(a[n]) <= b[n]),
         is_summable(b),
