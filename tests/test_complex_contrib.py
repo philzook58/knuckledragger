@@ -24,6 +24,7 @@ import kdrag.contrib.analysis.mvt
 import kdrag.contrib.analysis.funseries
 import kdrag.contrib.analysis.series
 import kdrag.contrib.analysis.limsup
+import kdrag.contrib.analysis.root
 
 config.timing = True
 import kdrag.contrib.complex.cseq

@@ -44,6 +44,7 @@ from kdrag.contrib.analysis.powerseries import (
     pownat_nonneg,
     pownat_one,
 )
+from kdrag.contrib.analysis.root import root, root_spec
 from kdrag.contrib.analysis.series import (
     has_sum_geom,
     has_sum_shift,
@@ -246,6 +247,21 @@ def root_test_divergence(l):
 C = Consts("C", cseq.CSeq)[0]
 L = Consts("L", EReal)[0]
 d, x0 = Reals("d x0")
+
+
+def roots(C):
+    """The k-th roots |C_k|^(1/k) of the coefficient moduli."""
+    return Lambda(k, root(norm(C[k]), k))
+
+
+@Theorem(ForAll(C, is_root_seq(roots(C), Lambda(k, norm(C[k])))))
+def is_root_seq_roots(l):
+    """`roots(C)` discharges the `is_root_seq` hypothesis of Theorem 2.8."""
+    C = l.fix()
+    l.unfold(is_root_seq)
+    j = l.fix()
+    l.intro()
+    l.auto(by=[root_spec(norm(C[j]), j), norm_nonneg(C[j])])
 
 
 def terms(C, z):
