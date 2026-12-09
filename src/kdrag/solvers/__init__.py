@@ -460,6 +460,34 @@ class CVC5Solver(BaseSolver):
         return smt.unknown
 
 
+class BitwuzlaSolver(BaseSolver):
+    """
+    Bitwuzla through its Python bindings (`pip install bitwuzla`).
+    Strong on bit-vectors, arrays, and floating point; no arithmetic, so `fp.to_real` is out.
+
+    >>> x, y = smt.FPs("x y", smt.Float16())
+    >>> solver = BitwuzlaSolver()
+    >>> solver.add(smt.fpAdd(smt.RNE(), x, y) != smt.fpAdd(smt.RNE(), y, x))
+    >>> solver.check()
+    unsat
+    """
+
+    def check(self):
+        import bitwuzla  # type: ignore  # compiled module, no stubs
+
+        opts = bitwuzla.Options()
+        if "timeout" in self.options:
+            opts.set(bitwuzla.Option.TIME_LIMIT_PER, self.options["timeout"])
+        parser = bitwuzla.Parser(bitwuzla.TermManager(), opts)
+        parser.parse(self.sexpr(), True, False)
+        res = parser.bitwuzla().check_sat()
+        if res == bitwuzla.Result.UNSAT:
+            return smt.unsat
+        elif res == bitwuzla.Result.SAT:
+            return smt.sat
+        return smt.unknown
+
+
 class VampireTHFSolver(VampireSolver):
     def __init__(self):
         super().__init__()

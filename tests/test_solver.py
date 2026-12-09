@@ -17,6 +17,7 @@ import kdrag.theories.real as real
 import shutil
 from kdrag.solvers.egglog import EgglogSolver
 import kdrag.solvers.gappa as gappa
+from fractions import Fraction
 import kdrag.solvers.aprove
 import kdrag.solvers.kb as kb
 import kdrag.rewrite as rw
@@ -291,15 +292,17 @@ def test_gappa_translation():
 
 
 @pytest.mark.skipif(
-    shutil.which(solvers.binpath("gappa/src/gappa")) is None,
+    shutil.which(solvers.binpath("gappa/src/gappa")) is None
+    and shutil.which("gappa") is None,
     reason="Gappa binary is not installed",
 )
 def test_gappa():
     x = smt.Real("x")
     s = gappa.GappaSolver()
-    s.add(smt.Implies(smt.And(x <= 2, x >= -1 / 128), x * x <= 4))
+    s.add(smt.And(x <= 2, x >= 1 / 128))
     s.check()
-    s.bound(x * x)
+    lo, hi = s.bound(x * x)
+    assert lo <= Fraction(1, 128**2) and hi >= 4
 
 
 import re

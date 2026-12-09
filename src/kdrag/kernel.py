@@ -163,7 +163,7 @@ def prove(
         thm (smt.BoolRef): The theorem to prove.
         by (list[Proof]): A list of previously proved lemmas.
         admit     (bool): If True, admit the theorem without proof.
-        solver: A solver factory or "z3", "cvc5", "vampire", "eprover".
+        solver: A solver factory or "z3", "bitwuzla", "cvc5", "vampire", "eprover".
             None uses the configured default.
 
     Returns:
@@ -182,10 +182,16 @@ def prove(
     else:
         if isinstance(solver, str):
             # Vampire and E prover translations are less reliable than the direct Z3 path.
-            from .solvers import VampireSolver, EProverSolver, CVC5Solver
+            from .solvers import (
+                BitwuzlaSolver,
+                CVC5Solver,
+                EProverSolver,
+                VampireSolver,
+            )
 
             solvers: dict[str, Callable[[], Any]] = {
                 "z3": smt.Z3Solver,
+                "bitwuzla": BitwuzlaSolver,
                 "cvc5": CVC5Solver,
                 "vampire": VampireSolver,
                 "eprover": EProverSolver,
