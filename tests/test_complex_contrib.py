@@ -18,8 +18,22 @@ import kdrag.smt as smt
 smt.set_param("smt.random_seed", int(sys.argv[1]))
 import kdrag.contrib.analysis.rseq
 
+config.admit_enabled = False
+import kdrag.contrib.analysis.ivt
+import kdrag.contrib.analysis.mvt
+import kdrag.contrib.analysis.funseries
+import kdrag.contrib.analysis.series
+
 config.timing = True
 import kdrag.contrib.complex.cseq
+import kdrag.contrib.complex.polar
+import kdrag.contrib.complex.cubic
+import kdrag.contrib.complex.cseries
+import kdrag.contrib.complex.compact
+import kdrag.contrib.complex.funseries
+import kdrag.contrib.complex.partial
+import kdrag.contrib.complex.stereographic
+import kdrag.contrib.complex.polynomial
 solves = [(thm, elapsed) for tag, thm, elapsed in config.perf_log
           if tag == "solver.check"]
 assert solves
