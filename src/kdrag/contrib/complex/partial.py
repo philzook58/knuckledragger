@@ -80,6 +80,15 @@ def _eq_of_zero_deriv_between(l):
             )
 
 
+_dr, _di, _xr, _xi, _yr, _yi = Reals("_dr _di _xr _xi _yr _yi")
+_sq_flip = ForAll(
+    [_dr, _di, _xr, _xi, _yr, _yi],
+    _dr == _xr - _yr,
+    _di == _xi - _yi,
+    _dr * _dr + _di * _di == (_yr - _xr) * (_yr - _xr) + (_yi - _xi) * (_yi - _xi),
+).by()
+
+
 @Theorem(
     ForAll(
         [x, y],
@@ -90,14 +99,15 @@ def _eq_of_zero_deriv_between(l):
 def _dist_mul_self(l):
     x, y = l.fixes()
     d = x - y
-    # Unfold to the coordinates of x - y, then flip the signs inside the squares.
     l.have(
         dist(x, y) * dist(x, y) == norm_sq(d),
         by=[dist.defn(x, y), norm_mul_self_eq_norm_sq(d)],
     )
+    # Name the coordinates of x - y before squaring them.
     l.have(d.re == x.re - y.re, by=[sub.defn(x, y)])
     l.have(d.im == x.im - y.im, by=[sub.defn(x, y)])
-    l.auto(by=[norm_sq.defn(d)])
+    l.have(norm_sq(d) == d.re * d.re + d.im * d.im, by=[norm_sq.defn(d)])
+    l.auto(by=[_sq_flip(d.re, d.im, x.re, x.im, y.re, y.im)])
 
 
 @Theorem(

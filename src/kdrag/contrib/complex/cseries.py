@@ -18,6 +18,7 @@ from kdrag.contrib.complex.basic import (
     sub,
 )
 import kdrag.theories.int as int_
+from kdrag.tactics import choose_fun
 import kdrag.theories.real as real
 import kdrag.theories.real.rseq as rseq
 
@@ -425,3 +426,48 @@ def norm_le_of_has_sum(l):
         l.intro()
         l.auto(by=[norm_cumsum_le(a, bb, j)])
     l.auto(by=[rseq.le_of_has_lim_of_has_lim(sizes, rseq.cumsum(bb), norm(y), B)])
+
+
+@Theorem(ForAll([a, y, w], has_sum(a, y), has_sum(a, w), y == w))
+def has_sum_unique(l):
+    a, y, w = l.fixes()
+    first, second = l.intros()
+    l.rw(has_sum_iff_re_im(a, y), at=first)
+    l.rw(has_sum_iff_re_im(a, w), at=second)
+    re_sums, im_sums = rseq.cumsum(cseq.re(a)), rseq.cumsum(cseq.im(a))
+    # Real limits are unique in each coordinate.
+    l.auto(
+        by=[
+            rseq.has_sum.defn(cseq.re(a), y.re),
+            rseq.has_sum.defn(cseq.re(a), w.re),
+            rseq.has_sum.defn(cseq.im(a), y.im),
+            rseq.has_sum.defn(cseq.im(a), w.im),
+            rseq.lim_unique(re_sums, y.re, w.re),
+            rseq.lim_unique(im_sums, y.im, w.im),
+        ]
+    )
+
+
+(_tsum,), _tsum_spec = choose_fun([a], Exists(y, has_sum(a, y)))
+tsum = define("CSeq.tsum", [a], _tsum(a))
+
+
+@Theorem(ForAll(a, is_summable(a), has_sum(a, tsum(a))))
+def has_sum_tsum(l):
+    """A summable series sums to its `tsum`."""
+    a = l.fix()
+    l.intro()
+    l.auto(by=[is_summable.defn(a), _tsum_spec(a), tsum.defn(a)])
+
+
+@Theorem(ForAll([a, y], has_sum(a, y), tsum(a) == y))
+def tsum_eq(l):
+    a, y = l.fixes()
+    l.intro()
+    l.auto(
+        by=[
+            is_summable.defn(a),
+            has_sum_tsum(a),
+            has_sum_unique(a, tsum(a), y),
+        ]
+    )

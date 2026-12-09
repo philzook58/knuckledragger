@@ -712,3 +712,69 @@ def has_sum_shift(l):
             ]
         )
     l.auto(by=[has_lim_congr_nonneg(shifted, target, s - a[0])])
+
+
+@Theorem(ForAll([a, _s], has_sum(Lambda(n, a[n + 1]), _s), has_sum(a, _s + a[0])))
+def has_sum_of_shift(l):
+    """Putting the first term back adds it to the sum."""
+    a, s = l.fixes()
+    l.intro()
+    later = Lambda(n, cumsum(a)[n + 1])
+    shifted = cumsum(Lambda(n, a[n + 1]))
+    lifted = shifted + rseq.const(a[0])
+    l.have(has_lim(shifted, s), by=[has_sum.defn(Lambda(n, a[n + 1]), s)])
+    l.have(
+        has_lim(lifted, s + a[0]),
+        by=[
+            rseq.has_lim_const(a[0]),
+            rseq.has_lim_add(shifted, rseq.const(a[0]), s, a[0]),
+        ],
+    )
+    # cumsum(a)[n + 1] agrees with the shifted partial sums plus a_0 ...
+    l.have(ForAll(n, n >= 0, lifted[n] == later[n]))
+    with l:
+        j = l.fix()
+        l.intro()
+        l.auto(
+            by=[
+                cumsum_shift(a, j),
+                rseq.add.defn(shifted, rseq.const(a[0])),
+                rseq.const.defn(a[0]),
+            ]
+        )
+    l.have(has_lim(later, s + a[0]), by=[has_lim_congr_nonneg(lifted, later, s + a[0])])
+    # ... and cumsum(a) is that sequence delayed by one.
+    l.have(rseq.shift(later, 1) == cumsum(a))
+    with l:
+        l.ext()
+        j = l.fix()
+        l.auto(by=[rseq.shift.defn(later, 1)])
+    l.unfold(has_sum)
+    l.auto(by=[has_lim_shift(later, s + a[0], 1)])
+
+
+@Theorem(
+    ForAll(
+        [a, b, _s],
+        has_sum(a, _s),
+        ForAll(n, n >= 0, a[n] == b[n]),
+        has_sum(b, _s),
+    )
+)
+def has_sum_congr_nonneg(l):
+    """Sums only depend on the terms at nonnegative indices."""
+    a, b, s = l.fixes()
+    _, agree = l.intros()
+    l.have(ForAll(n, n >= 0, cumsum(a)[n] == cumsum(b)[n]))
+    with l:
+        j = l.fix()
+        l.intro()
+        l.induct(j, using=int_.induct_nat)
+        l.auto(by=[cumsum.defn(a), cumsum.defn(b)])
+        i = l.fix()
+        l.intros()
+        l.specialize(agree, i)
+        l.auto(by=[cumsum_succ(a, i), cumsum_succ(b, i)])
+        l.auto()
+    l.unfold(has_sum)
+    l.auto(by=[has_sum.defn(a, s), has_lim_congr_nonneg(cumsum(a), cumsum(b), s)])

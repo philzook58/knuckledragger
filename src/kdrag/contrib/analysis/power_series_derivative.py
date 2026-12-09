@@ -75,6 +75,9 @@ from .funseries import (
     partial_sums,
 )
 from .series import (
+    has_sum_congr_nonneg,
+    has_sum_of_shift,
+    has_sum_smul,
     geom_power_bound,
     has_sum_geom,
     is_summable_of_abs,
@@ -901,3 +904,54 @@ def power_series_iterated_derivatives(l):
     )
     l.specialize(current, farther)
     l.auto(by=[has_deriv_at_power_series_sum(coeffs[k], p, farther)])
+
+
+@Theorem(
+    ForAll(
+        [a, x, y],
+        real.abs(x) < real.abs(y),
+        rseq.is_summable(power_series_at(a, y)),
+        rseq.is_summable(Lambda(n, ToReal(n) * a[n] * real.pownat(x, n))),
+    )
+)
+def is_summable_mul_n_of_lt(l):
+    """Inside the radius, sum n a_n x^n converges as well."""
+    a, x, y = l.fixes()
+    l.intros()
+    differentiated = power_series_at(deriv_coefficients(a), x)
+    l.have(
+        rseq.is_summable(differentiated),
+        by=[differentiated_power_series_summable(a, x, y)],
+    )
+    total, sums = l.obtain(
+        l.have(
+            Exists(c, rseq.has_sum(differentiated, c)),
+            by=[rseq.is_summable.defn(differentiated)],
+        )
+    )
+    # x (n + 1) a_(n+1) x^n = (n + 1) a_(n+1) x^(n+1), the shifted target.
+    target = Lambda(n, ToReal(n) * a[n] * real.pownat(x, n))
+    scaled = rseq.smul(x, differentiated)
+    l.have(rseq.has_sum(scaled, x * total), by=[has_sum_smul(differentiated, x, total)])
+    l.have(ForAll(n, n >= 0, scaled[n] == Lambda(n, target[n + 1])[n]))
+    with l:
+        j = l.fix()
+        l.intro()
+        l.auto(
+            by=[
+                rseq.smul.defn(x, differentiated),
+                deriv_coefficients.defn(a),
+                real.pownat_succ(x, j),
+            ]
+        )
+    l.have(
+        rseq.has_sum(Lambda(n, target[n + 1]), x * total),
+        by=[has_sum_congr_nonneg(scaled, Lambda(n, target[n + 1]), x * total)],
+    )
+    l.have(
+        rseq.has_sum(target, x * total + target[0]),
+        by=[has_sum_of_shift(target, x * total)],
+    )
+    l.unfold(rseq.is_summable)
+    l.exists(x * total + target[0])
+    l.auto()
