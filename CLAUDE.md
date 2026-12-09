@@ -107,7 +107,7 @@ Tactics are methods on `ProofState` (returned by `kd.Lemma` or passed to `@Theor
 **Manipulating context/goal:**
 
 - `l.have(thm, by=[...])` - add lemma to context (must be implied by context)
-- `l.rw(rule, at=None, rev=False, beta=True)` - rewrite using equality `rule` (at goal or hyp index), then beta normalize. Finds the first match left to right, also under binders; premises become a side goal (`by=` proves it) and can't mention variables bound around the match. To pick a specific occurrence, rewrite with an explicit equation, e.g. `l.rw((old == new).by(...))` or `l.rw(ForAll(i, old_i == new_i).by(...))` under a binder.
+- `l.rw(rule, at=None, rev=False, beta=True)` - rewrite using equality `rule` (at goal or hyp index), then beta normalize. Finds the first match left to right, also under binders; premises become a side goal (`by=` proves it), quantified over bound variables and assuming surrounding `If`/`Implies` guards. To pick a specific occurrence, rewrite with an explicit equation, e.g. `l.rw((old == new).by(...))` or `l.rw(ForAll(i, old_i == new_i).by(...))` under a binder.
 - `l.unfold(*decls, at=None)` - unfold definitions
 - `l.split()` - split `∧` in goal or `∨` in hypotheses
 - `l.apply(n)` - apply implication from hypothesis `n`

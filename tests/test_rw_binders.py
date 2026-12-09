@@ -28,11 +28,25 @@ def test_rw_under_exists():
     l.qed()
 
 
-def test_rw_premise_on_bound_variable_raises():
+def test_rw_premise_under_lambda_assumes_guard():
     G = smt.Function("G", smt.ArraySort(I, I), smt.BoolSort())
-    l = kd.Lemma(G(Lambda(i, absi(i) + 1)) == G(Lambda(i, i + 1)))
-    with pytest.raises(ValueError, match="bound around the match"):
-        l.rw(abs_of_nonneg)
+    gen = lambda f: Lambda(i, If(And(0 <= i, i < n), f(i), 0))
+    l = kd.Lemma(G(gen(lambda i: absi(i) + 1)) == G(gen(lambda i: i + 1)))
+    l.rw(abs_of_nonneg)
+    assert l.goal.eq(ForAll(i, Implies(And(i >= 0, i < n), i >= 0)))
+    l.auto()
+    l.auto()
+    l.qed()
+
+
+def test_rw_premise_under_lambda_on_bound_variable():
+    G = smt.Function("G", smt.ArraySort(I, I), smt.BoolSort())
+    l = kd.Lemma(G(Lambda(i, absi(i * i) + 1)) == G(Lambda(i, i * i + 1)))
+    l.rw(abs_of_nonneg)
+    assert l.goal.eq(ForAll(i, i * i >= 0))
+    l.auto()
+    l.auto()
+    l.qed()
 
 
 def test_rw_closed_premise_under_lambda():

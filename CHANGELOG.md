@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- `ProofState.rw` rewrites under binders (`ForAll`, `Exists`, `Lambda`). The rewrite step is proved without asking the solver to lift a lambda equality through its context (#100, #129). A rule's premises can't yet mention variables bound around the match.
+- `ProofState.rw` rewrites under binders (`ForAll`, `Exists`, `Lambda`). The rewrite step is proved without asking the solver to lift a lambda equality through its context (#100, #129). When a rule with premises matches at bound variables, the side goal is quantified over them and may assume the `If` conditions and `Implies` premises around the match.
 - `ProofState.rw` searches left to right, like Lean's `rw`, instead of right to left. Proofs that rely on the old order, like `zf.inter_union_distr`, need their steps reordered.
 - `ProofState.rw` with a rule whose variables the matched side doesn't determine (e.g. `rev=True` on `v == truncr(n, ...)`) raises a `ValueError` naming them, instead of a `KeyError`.
 - `kd.rewrite.rewrite` goes under binders. Add `kd.rewrite.rewrite_first` and `tactics.cong`. Remove the unused `rewrite_slow` and `decl_index`.

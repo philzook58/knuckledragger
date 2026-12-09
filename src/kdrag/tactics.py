@@ -456,6 +456,15 @@ def _rw_step(
     return step.thm.arg(1).arg(1), step
 
 
+def _forall_named(xs: list[smt.ExprRef], body: smt.BoolRef) -> smt.QuantifierRef:
+    """`ForAll(xs, body)` over fresh constants, binding `x!12` as `x` when that can't capture."""
+    names = [smt.Const(x.decl().name().split("!")[0], x.sort()) for x in xs]
+    distinct = len({n.decl().name() for n in names}) == len(names)
+    if distinct and kd.utils.free_in(names, body):
+        return smt.ForAll(names, smt.substitute(body, *zip(xs, names)))
+    return smt.ForAll(xs, body)
+
+
 def subst(
     pf: kd.kernel.Proof, vs: list[smt.ExprRef], subst: list[smt.ExprRef]
 ) -> kd.kernel.Proof:
@@ -1692,8 +1701,9 @@ class ProofState:
 
         The first match is searched left to right, outside in, also under binders. Other
         occurrences of the matched term are rewritten too. The rule's premises become a new
-        goal, as in `have`, so keyword arguments like `by=[]` prove them right away. They
-        can't mention variables bound around the match.
+        goal, as in `have`, so keyword arguments like `by=[]` prove them right away. Under
+        binders they are quantified over the bound variables and may assume the `If`
+        conditions and `Implies` premises around the match.
         With `beta`, beta normalize the rewritten formula afterward, as `unfold` does.
 
         >>> x = smt.Real("x")
@@ -1705,11 +1715,13 @@ class ProofState:
         [x >= 0] ?|= ((x + 2)**(1/2))**2 == x + 2
         >>> l.rw(pf,by=[])
         [x >= 0, x + 2 >= 0] ?|= x + 2 == x + 2
-        >>> y = smt.Real("y")
-        >>> add_zero = kd.prove(smt.ForAll([x], x + 0 == x))
         >>> f = smt.Function("f", smt.ArraySort(smt.RealSort(), smt.RealSort()), smt.BoolSort())
-        >>> Lemma(f(smt.Lambda([y], y + 0))).rw(add_zero)
-        [] ?|= f(Lambda(y, y))
+        >>> l = Lemma(f(smt.Lambda([x], smt.If(x > 1, smt.Sqrt(x) ** 2, 0))))
+        >>> l.rw(pf)
+        [] ?|= ForAll(x, Implies(x > 1, x >= 0))
+        >>> _ = l.auto()
+        >>> l
+        [ForAll(x, Implies(x > 1, x >= 0))] ?|= f(Lambda(x, If(x > 1, x, 0)))
         """
         goalctx = self.top_goal()
         ctx = goalctx.ctx
@@ -1742,7 +1754,7 @@ class ProofState:
             raise ValueError(
                 f"Rewrite tactic failed to apply lemma {rulethm} to target {target}"
             )
-        old, new, subst, bound = redex
+        old, new, subst, bound, guards = redex
         lhs1 = smt.substitute(lhs, *subst.items())
         if not old.eq(lhs1) and not bound:
             # Only for alpha equivalence: pmatch ignores binder names, so `old` can be
@@ -1756,13 +1768,15 @@ class ProofState:
             old = lhs1
         cond = None
         if not smt.is_true(r.hyp):
+            # Under binders, the premises must hold for all bound values the guards allow
             cond = smt.substitute(r.hyp, *subst.items())
-            if bound and not kd.utils.free_in(bound, cond):
-                raise ValueError(
-                    f"Rewrite tactic failed. The premise {cond} mentions variables bound "
-                    f"around the match; rewrite with an equation proved under the binder, "
-                    f"e.g. l.rw(ForAll(i, old_i == new_i).by(...))"
+            if guards:
+                cond = smt.Implies(
+                    guards[0] if len(guards) == 1 else smt.And(guards), cond
                 )
+            xs = [b for b in bound if not kd.utils.free_in([b], cond)]
+            if xs:
+                cond = _forall_named(xs, cond)
         # The step assumes the rule if it is a hypothesis, and the rule's premise.
         # A proved rule is instead given to the solver, instantiated off binders.
         if isinstance(rule, kd.kernel.Proof):

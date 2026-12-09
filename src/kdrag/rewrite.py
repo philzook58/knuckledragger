@@ -473,15 +473,25 @@ def rewrite(
 class Redex(NamedTuple):
     """
     Where `rewrite_first` rewrote. `old` is the closed subterm that changed and `new`
-    its rewritten form. A match using bound variables isn't closed, so then `old` is the
-    outermost binder around it, and `bound` the constants it and inner binders were
-    opened with.
+    its rewritten form. When the match uses bound variables, `old` is the outermost
+    binder around it, `bound` the constants it and inner binders were opened with,
+    and `guards` the `If` conditions and `Implies` premises between it and the match.
     """
 
     old: smt.ExprRef
     new: smt.ExprRef
     subst: dict[smt.ExprRef, smt.ExprRef]
     bound: list[smt.ExprRef]
+    guards: list[smt.BoolRef]
+
+
+def _guards(e: smt.ExprRef) -> list[list[smt.BoolRef]]:
+    """What may be assumed while rewriting each child of `e`."""
+    if smt.is_if(e):
+        return [[], [e.arg(0)], [smt.Not(e.arg(0))]]
+    elif smt.is_implies(e):
+        return [[], [e.arg(0)]]
+    return [[] for _ in e.children()]
 
 
 def rewrite_first(
@@ -495,42 +505,45 @@ def rewrite_first(
     >>> f = smt.Function("f", smt.IntSort(), smt.IntSort())
     >>> rewrite_first(f(x + 0) + f(x + 0), [y], y + 0, y).new
     x
-    >>> r = rewrite_first(smt.Lambda([x], f(x + 0)), [y], y + 0, y)
-    >>> r.old, r.new, r.subst
-    (Lambda(x, f(x + 0)), Lambda(x, f(x)), {y: x!...})
+    >>> r = rewrite_first(smt.Lambda([x], smt.If(x > 0, f(x + 0), 0)), [y], y + 0, y)
+    >>> r.new, r.subst, r.guards
+    (Lambda(x, If(x > 0, f(x), 0)), {y: x!...}, [x!... > 0])
     """
     found = None
     top = None
 
-    def worker(e, bound):
+    def worker(e, bound, guards):
         nonlocal found, top
         if found is None:
             subst = utils.pmatch(vs, lhs, e)
             if subst is not None:
-                found = (e, smt.substitute(rhs, *subst.items()), subst, bound)
+                found = (e, smt.substitute(rhs, *subst.items()), subst, bound, guards)
         if found is not None and e.eq(found[0]):
             return found[1]
         if isinstance(e, smt.QuantifierRef):
             before = found
-            e1 = utils.map_body(e, lambda xs, body: worker(body, bound + list(xs)))
+            e1 = utils.map_body(
+                e, lambda xs, body: worker(body, bound + list(xs), guards)
+            )
             if not bound and before is None and found is not None:
                 top = (e, e1)
             return e1
         elif smt.is_app(e) and e.num_args() > 0:
-            children = [worker(c, bound) for c in e.children()]
+            gs = _guards(e) if bound else [[] for _ in e.children()]
+            children = [worker(c, bound, guards + g) for c, g in zip(e.children(), gs)]
             if all(c.eq(c1) for c, c1 in zip(e.children(), children)):
                 return e
             return e.decl()(*children)
         return e
 
-    worker(t, [])
+    worker(t, [], [])
     if found is None:
         return None
-    lhs1, rhs1, subst, bound = found
+    lhs1, rhs1, subst, bound, guards = found
     if not bound or utils.free_in(bound, lhs1):  # closed, so rewrite it everywhere
-        return Redex(lhs1, rhs1, subst, [])
+        return Redex(lhs1, rhs1, subst, [], [])
     assert top is not None
-    return Redex(top[0], top[1], subst, bound)
+    return Redex(top[0], top[1], subst, bound, guards)
 
 
 def all_narrow(
