@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Add `kdrag.contrib.float`, a Flocq-style theory of radix-2 floating and fixed point: rounding relations, `FIX`/`FLX`/`FLT` formats, the nearest-rounding error bounds (`relative_error_N_FLX`, why3 `round_bound_ne`), Sterbenz's lemma, and bit-vector fixed-point add/multiply proved to be exact or correctly rounded.
+- Add `solvers.BitwuzlaSolver` and `prove(..., solver="bitwuzla")` through the `bitwuzla` Python bindings. On floating-point problems it is several times faster than z3. `bitwuzla`, `numpy`, `gmpy2`, `gfloat`, and `ml_dtypes` join the `solvers` extra.
 - Add `kd.Fun(thm, lambda x, y, goal: ...)`, a term-style ∀-introduction like Lean's `fun`: each parameter but the last opens one binder, the last receives the remaining goal, and the lambda returns its proof. It replaces the unexported `tactics.forallI`.
 - Add term-style methods on statements: `thm.by(l1, l2)` for `prove(thm, by=[l1, l2])`, `thm.exact(pf)` for `exact(thm, pf)`, and `thm.fun(cb)` for `Fun(thm, cb)`, also usable as a decorator.
 
@@ -17,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Prove continuity for the power-series sine and cosine in `kdrag.contrib.analysis`. Move the legacy real arithmetic wrappers and arithmetic abstraction to `kdrag.contrib.junk_drawer.theories.real.arithmetic`. Core real proofs use pointwise arithmetic.
 - Keep the least-upper-bound axiom in `kdrag.real.rset` and share it with `kdrag.real.completeness`. Move the other explicit real axioms and their dependent proofs to `kdrag.contrib.junk_drawer.theories.real.axioms`. The symbol declarations and definitions are available from `kdrag.real`.
 - Move integer arithmetic and induction to `kdrag.int`, the core real-number theories to `kdrag.real`, and the base ZF theory to `kdrag.zf`. The remaining theories, including the supplementary real modules, live under `kdrag.contrib.junk_drawer.theories`. P-code's bit-vector memory and population-count helpers live in `kdrag.contrib.pcode.bitvec`.
+- `GappaSolver` finds `gappa` on the PATH, writes to a temporary directory, and `bound` returns exact `(lo, hi)` fractions.
 - Move `FreshVar`, `FreshVars`, `generalize`, `ForAllI`, and `substitute_fresh_vars` out of the kernel into `kdrag.contrib.junk_drawer.freshvar`, and remove `Proof.forall`. State the ∀ first with `thm.by` or `thm.fun`. `herb` + `generalize` over a FreshVar in the herbed formula derived `False`; `obtain` no longer makes skolem functions of free schema variables.
 - Add `kd.tactics.choose_fun(vs, ex)` for definitions by choice, proved from kernel rules without a solver call. `rseq.lim`, `zf.pick`, `contrib.analysis.integral`, and the choice helpers in `contrib.analysis` use it.
 - `herb` and `obtain` name their constants `x!herb{hash}` / `x!obtain{hash}` from z3's structural hash of the formula, instead of a global counter. The hash ignores binder names and AST ids, so the same goal opens to the same names regardless of what ran before. Alpha equivalent formulas share constants; a reused name for a formula that is not alpha equivalent raises. `utils.alpha_eq` now compares binder sorts.
