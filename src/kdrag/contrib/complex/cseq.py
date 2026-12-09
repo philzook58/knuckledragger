@@ -167,6 +167,45 @@ _inv_coords = ForAll(
 
 @Theorem(
     ForAll(
+        a,
+        And(
+            re(Lambda(n, Complex.C(1, 0) / a[n]))
+            == re(a) / (re(a) * re(a) + im(a) * im(a)),
+            im(Lambda(n, Complex.C(1, 0) / a[n]))
+            == -im(a) / (re(a) * re(a) + im(a) * im(a)),
+        ),
+    )
+)
+def _inv_seq_coords(l):
+    """The coordinate sequences of 1/a, kept apart from any limit hypotheses."""
+    a = l.fix()
+    ra, ia = re(a), im(a)
+    size = ra * ra + ia * ia
+    inv = Lambda(n, Complex.C(1, 0) / a[n])
+    for part, value in ((re(inv), ra / size), (im(inv), -ia / size)):
+        l.have(ForAll(n, part[n] == value[n]))
+        with l:
+            k = l.fix()
+            l.have(
+                size[k] == a[k].re * a[k].re + a[k].im * a[k].im,
+                by=[
+                    rseq.add.defn(ra * ra, ia * ia),
+                    rseq.mul.defn(ra, ra),
+                    rseq.mul.defn(ia, ia),
+                ],
+            )
+            l.have((ra / size)[k] == a[k].re / size[k], by=[rseq.div.defn(ra, size)])
+            l.have(
+                (-ia / size)[k] == -a[k].im / size[k],
+                by=[rseq.div.defn(-ia, size), rseq.neg.defn(ia)],
+            )
+            l.auto(by=[_inv_coords(a[k])])
+        l.have(part == value, by=[])
+    l.auto()
+
+
+@Theorem(
+    ForAll(
         [a, y],
         has_lim(a, y),
         y != Complex.C(0, 0),
@@ -203,23 +242,8 @@ def has_lim_inv(l):
         rseq.has_lim(-ia / size, -y.im / limit),
         by=[arseq.has_lim_div(-ia, size, -y.im, limit)],
     )
-    # Identify the coordinate sequences pointwise, then extensionally.
-    for part, value in ((re(inv), ra / size), (im(inv), -ia / size)):
-        l.have(ForAll(n, part[n] == value[n]))
-        with l:
-            k = l.fix()
-            l.auto(
-                by=[
-                    _inv_coords(a[k]),
-                    rseq.div.defn(ra, size),
-                    rseq.div.defn(-ia, size),
-                    rseq.neg.defn(ia),
-                    rseq.add.defn(ra * ra, ia * ia),
-                    rseq.mul.defn(ra, ra),
-                    rseq.mul.defn(ia, ia),
-                ]
-            )
-        l.have(part == value, by=[])
+    l.have(re(inv) == ra / size, by=[_inv_seq_coords(a)])
+    l.have(im(inv) == -ia / size, by=[_inv_seq_coords(a)])
     l.auto(by=[div.defn(one, y)])
 
 

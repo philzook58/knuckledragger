@@ -26,25 +26,29 @@ def norm_sq_pos(l):
     l.auto(by=[norm_sq.defn(v), norm_sq_nonneg(v)])
 
 
-# Cancellation on coordinates. These real identities are instant for z3 on
-# their own; inside a complex goal the same arithmetic was seed-sensitive.
-ur, ui, vr, vi = Reals("ur ui vr vi")
+# Cancellation on coordinates, stated with the denominator already cleared.
+# With the quotients inside, the same identity had a heavy seed-dependent
+# tail (median 0.04s, up to 0.5s and occasional timeouts); cleared, it is
+# about 1ms on every seed.
+ur, ui, vr, vi, a, b, p1, p2 = Reals("ur ui vr vi a b p1 p2")
 _size = vr**2 + vi**2
+# p1, p2 stand for the coordinates of the product u v, so that instances
+# match the cleared quotient syntactically.
 _mul_div_coords = ForAll(
-    [ur, ui, vr, vi],
+    [ur, ui, vr, vi, a, b, p1, p2],
     _size != 0,
-    And(
-        ((ur * vr - ui * vi) * vr + (ur * vi + ui * vr) * vi) / _size == ur,
-        ((ur * vi + ui * vr) * vr - (ur * vr - ui * vi) * vi) / _size == ui,
-    ),
+    p1 == ur * vr - ui * vi,
+    p2 == ur * vi + ui * vr,
+    a * _size == p1 * vr + p2 * vi,
+    b * _size == p2 * vr - p1 * vi,
+    And(a == ur, b == ui),
 ).by()
 _div_mul_coords = ForAll(
-    [ur, ui, vr, vi],
+    [ur, ui, vr, vi, a, b],
     _size != 0,
-    And(
-        ((ur * vr + ui * vi) / _size) * vr - ((ui * vr - ur * vi) / _size) * vi == ur,
-        ((ur * vr + ui * vi) / _size) * vi + ((ui * vr - ur * vi) / _size) * vr == ui,
-    ),
+    a * _size == ur * vr + ui * vi,
+    b * _size == ui * vr - ur * vi,
+    And(a * vr - b * vi == ur, a * vi + b * vr == ui),
 ).by()
 
 
@@ -55,20 +59,38 @@ def _size_ne_zero(l):
     l.auto(by=[norm_sq_pos(v), norm_sq.defn(v)])
 
 
+@Theorem(
+    ForAll(
+        [u, v],
+        v != zero,
+        And(
+            (u / v).re * (v.re**2 + v.im**2) == u.re * v.re + u.im * v.im,
+            (u / v).im * (v.re**2 + v.im**2) == u.im * v.re - u.re * v.im,
+        ),
+    )
+)
+def _div_coords_mul(l):
+    """Clear the denominator of each coordinate of a quotient."""
+    u, v = l.fixes()
+    l.intro()
+    l.auto(by=[_size_ne_zero(v), div.defn(u, v)])
+
+
 @Theorem(ForAll([x, y], y != zero, (x * y) / y == x))
 def mul_div_cancel(l):
     """Cancel a nonzero factor in the complex quotient."""
     x, y = l.fixes()
     l.intro()
-    coords = [
+    q, xy = (x * y) / y, x * y
+    facts = [
         _size_ne_zero(y),
-        div.defn(x * y, y),
+        _div_coords_mul(xy, y),
         mul.defn(x, y),
-        _mul_div_coords(x.re, x.im, y.re, y.im),
+        _mul_div_coords(x.re, x.im, y.re, y.im, q.re, q.im, xy.re, xy.im),
     ]
-    # Compare coordinates; a record is determined by its fields.
-    l.have(((x * y) / y).re == x.re, by=coords)
-    l.have(((x * y) / y).im == x.im, by=coords)
+    l.have(q.re == x.re, by=facts)
+    l.have(q.im == x.im, by=facts)
+    # A record is determined by its fields.
     l.auto()
 
 
@@ -76,14 +98,15 @@ def mul_div_cancel(l):
 def div_mul_cancel(l):
     u, v = l.fixes()
     l.intro()
-    coords = [
+    q = u / v
+    facts = [
         _size_ne_zero(v),
-        div.defn(u, v),
-        mul.defn(u / v, v),
-        _div_mul_coords(u.re, u.im, v.re, v.im),
+        _div_coords_mul(u, v),
+        mul.defn(q, v),
+        _div_mul_coords(u.re, u.im, v.re, v.im, q.re, q.im),
     ]
-    l.have(((u / v) * v).re == u.re, by=coords)
-    l.have(((u / v) * v).im == u.im, by=coords)
+    l.have((q * v).re == u.re, by=facts)
+    l.have((q * v).im == u.im, by=facts)
     l.auto()
 
 

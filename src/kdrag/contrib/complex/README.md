@@ -83,7 +83,8 @@ statement takes its square root when that squared radius is nonnegative.
 
 | Bak & Newman | Knuckledragger | mathlib / Isabelle |
 | --- | --- | --- |
-| §2.1, Definitions 2.1–2.2 and Proposition 2.3, analytic polynomials and P_y = i P_x | Gap. | |
+| §2.1, Definition 2.2 and the Cauchy–Riemann equations (1) | Partial derivatives are real `contrib.analysis.deriv.has_deriv_at` of the real and imaginary parts along a line. `cauchy_riemann.has_deriv_at_along_line` restricts the complex quotient to the line z + t w for \|w\| = 1, giving directional derivative d w. `cauchy_riemann` takes w = 1 and w = i: f_x = d and f_y = i d, so u_x = v_y and u_y = −v_x. | Mathlib [`HasDerivAt.comp_ofReal`, `HasDerivAt.real_of_complex`, `HasDerivAt.complexToReal_fderiv`](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Analysis/Complex/RealDeriv.html). |
+| §2.1, Definition 2.1 and Proposition 2.3, analytic polynomials | Necessity follows from Proposition 2.6 and `cauchy_riemann`. Sufficiency, that P_y = i P_x forces a polynomial in x + iy, needs polynomials in two real variables and is open. | |
 | §2.1, Definition 2.4 | `deriv.has_deriv_at(f, d, x)` is the punctured limit `has_lim_at` of the difference quotient, with the derivative value before the base point as in `contrib.analysis.deriv`. | Mathlib [`hasDerivAt_iff_tendsto_slope`](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Analysis/Calculus/Deriv/Slope.html#hasDerivAt_iff_tendsto_slope). Isabelle `field_differentiable`. |
 | §2.1, slopes | `slope(f, x, d)` patches the difference quotient to `d` at `x`. `sub_eq_slope_mul` factors every increment through it, `cont_within_at_slope_of_has_deriv_at` makes it continuous, and `has_deriv_at_of_factorization` is the converse. `cont_within_at_of_has_deriv_at` follows. | Mathlib [`HasDerivAt.continuousAt`](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Analysis/Calculus/Deriv/Basic.html#HasDerivAt.continuousAt). Isabelle `CARAT_DERIV`, `field_differentiable_caratheodory_at`, `field_differentiable_imp_continuous_at`. |
 | §2.1, Proposition 2.5 | `has_deriv_at_add` and `has_deriv_at_mul` add or combine the slopes and use `cont.cont_within_at_add` and `cont_within_at_mul`. `has_deriv_at_inv` uses the slope (1/g(y))(1/g(x))(−s_g(y)), which factors the increment only where g ≠ 0, so it goes through `cont.exists_ne_zero_radius` and the local `has_deriv_at_of_factorization_near`. `has_deriv_at_div` is the product rule for f · (1/g) and `has_deriv_at_congr_near`. Continuity of 1/g is `cont.cont_within_at_inv`, from `cseq.has_lim_inv`. | Mathlib [`HasDerivAt.add`, `HasDerivAt.mul`, `HasDerivAt.inv`, `HasDerivAt.div`](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Analysis/Calculus/Deriv/Mul.html). Isabelle `field_differentiable_add`, `field_differentiable_mult`. |
@@ -92,7 +93,7 @@ statement takes its square root when that squared radius is nonnegative.
 The derivative proofs never divide inside a limit. The slope form turns
 each rule into continuity of a sum or product of slopes. Division is
 handled once in `field`: `mul_div_cancel` and `div_mul_cancel` instantiate
-real identities on the coordinates, and the remaining lemmas
+real coordinate identities stated with the denominator already cleared, and the remaining lemmas
 (`mul_right_cancel`, `eq_div_of_mul_eq`, `div_eq_mul_inv`, `inv_sub_inv`)
 only cancel. Equalities involving quotients are proved by multiplying
 through by the nonzero denominator.
