@@ -373,3 +373,153 @@ def fast2sum(l):
     # ... and y + t = x + y - rh is the representable error of the first addition, so re is exact
     l.have(F[x + y - rh], by=[plus_error(p, emin, x, y, rh)])
     l.auto(by=[rnd_n_pt_idempotent(F, y + t, re)])
+
+
+a, b, s, bp, v, dx, dy = Reals("a b s bp v dx dy")
+
+
+@Theorem(
+    ForAll(
+        [p, emin, a, b, s, bp],
+        p >= 1,
+        FLT_format(p, emin)[a],
+        FLT_format(p, emin)[b],
+        Abs(a) < b,
+        rnd_n_pt(FLT_format(p, emin), a + b, s),
+        rnd_n_pt(FLT_format(p, emin), s - a, bp),
+        And(FLT_format(p, emin)[s - bp], FLT_format(p, emin)[b - bp]),
+    )
+)
+def _twosum_core(l):
+    """For 0 <= |a| < b, s = RN(a + b), b' = RN(s - a): both s - b' and b - b' are representable."""
+    p, emin, a, b, s, bp = l.fixes()
+    l.intros()
+    F = FLT_format(p, emin)
+    l.have(
+        And(F[s], F[bp]), by=[rnd_n_pt.defn(F, a + b, s), rnd_n_pt.defn(F, s - a, bp)]
+    )
+    l.have(F[RealVal(0)], by=[flt_mem(p, emin, 0, emin), bpow_pos(p)])
+    l.cases(F[a + b], Not(F[a + b]))
+    with l.case(F[a + b]):
+        # exact sum: s = a + b, so s - a = b rounds to b
+        l.have(s == a + b, by=[rnd_n_pt_idempotent(F, a + b, s)])
+        l.have(bp == b, by=[rnd_n_pt_idempotent(F, s - a, bp)])
+        l.auto()
+    with l.case(Not(F[a + b])):
+        # an inexact sum is large: s >= 2^(p+emin), so s/2 and 2s are representable
+        l.have(Abs(a + b) > bpow(p + emin), by=[flt_add_small(p, emin, a, b)])
+        l.have(F[bpow(p + emin)], by=[flt_mem(p, emin, 1, p + emin), bpow_ge_succ(p)])
+        l.have(
+            bpow(p + emin) <= s, by=[rnd_n_pt_ge_of_mem(F, a + b, s, bpow(p + emin))]
+        )
+        l.have(And(F[2 * s], F[s / 2]), by=[flt_double_half(p, emin, s)])
+        l.have(F[2 * b], by=[flt_double_half(p, emin, b)])
+        l.cases(a >= 0, a < 0)
+        with l.case(a >= 0):
+            # b <= a + b < 2b, so b <= s <= 2b
+            l.have(b <= s, by=[rnd_n_pt_ge_of_mem(F, a + b, s, b)])
+            l.have(s <= 2 * b, by=[rnd_n_pt_le_of_mem(F, a + b, s, 2 * b)])
+            l.cases(2 * a >= s, 2 * a < s)
+            with l.case(2 * a >= s):
+                # s - a is exact (Sterbenz), so b' = s - a and b - b' is the rounding error of a + b
+                l.have(F[s - a], by=[sterbenz(p, emin, s, a)])
+                l.have(bp == s - a, by=[rnd_n_pt_idempotent(F, s - a, bp)])
+                l.auto(by=[plus_error(p, emin, a, b, s)])
+            with l.case(2 * a < s):
+                # s/2 <= s - a <= s, so s/2 <= b' <= s, and Sterbenz applies to s - b' and b - b'
+                l.have(s / 2 <= bp, by=[rnd_n_pt_ge_of_mem(F, s - a, bp, s / 2)])
+                l.have(bp <= s, by=[rnd_n_pt_le_of_mem(F, s - a, bp, s)])
+                l.auto(by=[sterbenz(p, emin, s, bp), sterbenz(p, emin, b, bp)])
+        with l.case(a < 0):
+            l.cases(-2 * a >= b, -2 * a < b)
+            with l.case(-2 * a >= b):
+                # a and b are opposite and within a factor 2: the sum would be exact (Sterbenz)
+                l.auto(by=[sterbenz(p, emin, b, -a), flt_neg(p, emin)])
+            with l.case(-2 * a < b):
+                # b/2 < a + b < b, so b/2 <= s <= b; and |a| <= s, so s <= s - a <= 2s
+                l.have(s <= b, by=[rnd_n_pt_le_of_mem(F, a + b, s, b)])
+                l.have(F[b / 2], by=[flt_double_half(p, emin, b)])
+                l.have(b / 2 <= s, by=[rnd_n_pt_ge_of_mem(F, a + b, s, b / 2)])
+                l.have(
+                    -a <= s, by=[flt_neg(p, emin), rnd_n_pt_ge_of_mem(F, a + b, s, -a)]
+                )
+                l.have(s <= bp, by=[rnd_n_pt_ge_of_mem(F, s - a, bp, s)])
+                l.have(bp <= 2 * s, by=[rnd_n_pt_le_of_mem(F, s - a, bp, 2 * s)])
+                l.auto(by=[sterbenz(p, emin, s, bp), sterbenz(p, emin, b, bp)])
+
+
+@Theorem(
+    ForAll(
+        [p, emin, a, b, s, bp],
+        p >= 1,
+        FLT_format(p, emin)[a],
+        FLT_format(p, emin)[b],
+        rnd_n_pt(FLT_format(p, emin), a + b, s),
+        rnd_n_pt(FLT_format(p, emin), s - a, bp),
+        And(FLT_format(p, emin)[s - bp], FLT_format(p, emin)[b - bp]),
+    )
+)
+def _twosum_mid(l):
+    """s - b' and b - b' are representable, whichever input is larger."""
+    p, emin, a, b, s, bp = l.fixes()
+    l.intros()
+    F = FLT_format(p, emin)
+    l.cases(Abs(b) <= Abs(a), Abs(a) < b, Abs(a) < -b)
+    with l.case(Abs(b) <= Abs(a)):
+        # Fast2Sum situation: s - a is exact, so b' = s - a
+        l.have(F[a - s], by=[_fast2sum_sub(p, emin, a, b, s)])
+        l.have(F[s - a], by=[flt_neg(p, emin)])
+        l.have(bp == s - a, by=[rnd_n_pt_idempotent(F, s - a, bp)])
+        l.auto(by=[plus_error(p, emin, a, b, s)])
+    with l.case(Abs(a) < b):
+        l.auto(by=[_twosum_core(p, emin, a, b, s, bp)])
+    with l.case(Abs(a) < -b):
+        # negate everything and use the positive case
+        l.have(
+            rnd_n_pt(F, -a + -b, -s), by=[rnd_n_pt_neg(F, a + b, s), flt_neg(p, emin)]
+        )
+        l.have(
+            rnd_n_pt(F, -s - -a, -bp), by=[rnd_n_pt_neg(F, s - a, bp), flt_neg(p, emin)]
+        )
+        l.have(
+            And(F[-s - -bp], F[-b - -bp]),
+            by=[_twosum_core(p, emin, -a, -b, -s, -bp), flt_neg(p, emin)],
+        )
+        l.auto(by=[flt_neg(p, emin)])
+
+
+@Theorem(
+    ForAll(
+        [p, emin, x, y, rh, t, v, dx, dy, re],
+        p >= 1,
+        FLT_format(p, emin)[x],
+        FLT_format(p, emin)[y],
+        rnd_n_pt(FLT_format(p, emin), x + y, rh),
+        rnd_n_pt(FLT_format(p, emin), rh - x, t),
+        rnd_n_pt(FLT_format(p, emin), rh - t, v),
+        rnd_n_pt(FLT_format(p, emin), x - v, dx),
+        rnd_n_pt(FLT_format(p, emin), y - t, dy),
+        rnd_n_pt(FLT_format(p, emin), dx + dy, re),
+        rh + re == x + y,
+    )
+)
+def twosum(l):
+    """
+    Theorem 5.7 (`TwoSum_correct`), with t for the book's x':
+    rh = RN(x + y), t = RN(rh - x), dx = RN(x - RN(rh - t)), dy = RN(y - t), re = RN(dx + dy)
+    give rh + re = x + y.
+    """
+    p, emin, x, y, rh, t, v, dx, dy, re = l.fixes()
+    l.intros()
+    F = FLT_format(p, emin)
+    # only t may be inexact: rh - t and y - t are representable ...
+    l.have(And(F[rh - t], F[y - t]), by=[_twosum_mid(p, emin, x, y, rh, t)])
+    l.have(v == rh - t, by=[rnd_n_pt_idempotent(F, rh - t, v)])
+    l.have(dy == y - t, by=[rnd_n_pt_idempotent(F, y - t, dy)])
+    # ... x - v = t - (rh - x) is the rounding error of t, hence representable
+    l.have(F[rh], by=[rnd_n_pt.defn(F, x + y, rh)])
+    l.have(F[rh + -x - t], by=[plus_error(p, emin, rh, -x, t), flt_neg(p, emin)])
+    l.have(dx == x - v, by=[flt_neg(p, emin), rnd_n_pt_idempotent(F, x - v, dx)])
+    # dx + dy = x + y - rh is the rounding error of rh
+    l.have(F[x + y - rh], by=[plus_error(p, emin, x, y, rh)])
+    l.auto(by=[rnd_n_pt_idempotent(F, dx + dy, re)])
