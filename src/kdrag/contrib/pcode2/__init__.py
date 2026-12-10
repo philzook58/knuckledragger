@@ -20,7 +20,7 @@ and defines, for a program named ``name``:
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import cache
 from typing import Any, cast
 
@@ -71,6 +71,17 @@ class Block:
     exec: smt.FuncDeclRef
     fault: smt.FuncDeclRef | None
 
+    @property
+    def successors(self) -> tuple[int, ...]:
+        """Constant addresses the block can continue at."""
+        last = self.instructions[-1]
+        return last.targets + ((last.next,) if last.falls_through else ())
+
+    @property
+    def indirect(self) -> bool:
+        """The block can also continue at a computed address."""
+        return self.instructions[-1].indirect
+
 
 @dataclass(frozen=True)
 class Program:
@@ -91,9 +102,19 @@ class Program:
     trace: smt.FuncDeclRef
     reach: smt.FuncDeclRef
     halted: smt.FuncDeclRef
+    symbols: dict[str, int] = field(default_factory=dict)
+    """Labels from the binary, for ``address``."""
 
     def __getitem__(self, register: str) -> smt.FuncDeclRef:
         return self.registers[register]
+
+    def address(self, label: str | int) -> int:
+        """The address of a label, such as ``".loop"``. Integers pass through."""
+        if isinstance(label, int):
+            return label
+        if label not in self.symbols:
+            raise KeyError(f"no label {label!r} in {self.name}")
+        return self.symbols[label]
 
     def at_block(self, addr: smt.ExprRef) -> smt.BoolRef:
         """``addr`` is the address of a reflected block."""
@@ -655,11 +676,12 @@ def pretty_op(op) -> str:
 def reflect(
     code: bytes | Mapping[int, bytes],
     langid: str,
-    entries: Iterable[int],
+    entries: Iterable[int | str],
     *,
     base: int = 0,
     name: str = "prog",
     registers: Iterable[str] = (),
+    symbols: Mapping[str, int] = {},
 ) -> Program:
     """Reflect the instructions reachable from ``entries``.
 
@@ -671,11 +693,19 @@ def reflect(
     ``x86:LE:64:default`` or ``RISCV:LE:64:default``.
 
     ``name`` prefixes every definition. Reflecting the same code under the
-    same name again returns the same ``Program``.
+    same name again returns the same ``Program``. ``symbols`` maps labels to
+    addresses, so that ``entries`` and proofs can name labels.
     """
     image = {base: code} if isinstance(code, bytes) else dict(code)
-    entries = list(entries)
-    key = (tuple(sorted(image.items())), langid, tuple(entries), tuple(registers))
+    symbols = dict(symbols)
+    entries = [symbols[e] if isinstance(e, str) else e for e in entries]
+    key = (
+        tuple(sorted(image.items())),
+        langid,
+        tuple(entries),
+        tuple(registers),
+        tuple(sorted(symbols.items())),
+    )
     if name in _reflected:
         old_key, program = _reflected[name]
         if old_key != key:
@@ -755,7 +785,7 @@ def reflect(
         for a, insns in _basic_blocks(instructions, entries).items()
     }
     program = _transition_system(
-        name, langid, State, accessors, pc, mem, lift, instructions, blocks
+        name, langid, State, accessors, pc, mem, lift, instructions, blocks, symbols
     )
     _reflected[name] = (key, program)
     return program
@@ -814,7 +844,7 @@ def _block(name, s, insns) -> Block:
 
 
 def _transition_system(
-    name, langid, State, accessors, pc, mem, lift, instructions, blocks
+    name, langid, State, accessors, pc, mem, lift, instructions, blocks, symbols
 ):
     s, t = smt.Consts("s t", State)
 
@@ -864,4 +894,5 @@ def _transition_system(
         trace,
         reach,
         halted,
+        symbols,
     )
