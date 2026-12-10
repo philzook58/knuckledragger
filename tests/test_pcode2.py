@@ -141,8 +141,13 @@ def test_faults():
 
 
 def test_memory_lemmas():
-    assert memory.load_store(64, 8).thm.is_forall()
-    assert memory.load_store_disjoint(64, 4, 1).thm.is_forall()
+    # the split proof keeps this fast: about 0.05 s rather than 6 s in one query
+    assert memory.load_store_disjoint(64, 8, 8).thm.is_forall()
+    assert memory.load_store_disjoint(64, 1, 8).thm.is_forall()
+    mem = smt.Array("mem", smt.BitVecSort(64), smt.BitVecSort(8))
+    sp = smt.BitVec("sp", 64)
+    found = memory.lemmas(memory.read(mem, sp, 4), memory.write(mem, sp, sp))
+    assert memory.load_store_disjoint(64, 4, 8) in found
 
 
 def test_bmc_finds_the_missing_length_check():
@@ -412,14 +417,6 @@ def test_prove_x86_calls_inline(tmp_path):
         pushed = memory.write(mem(s0), RSP(s0) - 8, smt.BitVecVal(ret, 64))
         return smt.And(RSP(s) == RSP(s0), mem(s) == pushed)
 
-    def hints(block, s0, s):
-        frame = smt.BitVecVal(-8, 64), smt.BitVecVal(r2, 64)
-        return [
-            memory.store_store(64, 8),  # the second push overwrites the first
-            memory.load_store(64, 8),  # each ret reads its push
-            memory.load_store_disjoint(64, 8, 8)(mem(s0), RSP(s0), *frame),
-        ]
-
     prove_valid_nf(
         p,
         requires=lambda s0: p.pc(s0) == p.address("caller"),
@@ -429,7 +426,6 @@ def test_prove_x86_calls_inline(tmp_path):
             ".ret1": lambda s0, s: smt.And(returned(s0, s, r1), RAX(s) == RDI(s0) + 1),
             ".ret2": lambda s0, s: smt.And(returned(s0, s, r2), RAX(s) == RDI(s0) + 2),
         },
-        hints=hints,
     )
 
 

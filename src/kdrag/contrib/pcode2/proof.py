@@ -17,11 +17,17 @@ import kdrag as kd
 from kdrag import smt
 from kdrag.tactics import Fun
 
-from . import Block, Program
+from . import Block, Program, memory
 
 type Fact = Callable[[smt.ExprRef, smt.ExprRef], smt.BoolRef]
 
 _specs = count()
+
+
+def _by(goal: smt.BoolRef, *pfs: kd.Proof, timeout: int) -> kd.Proof:
+    """``goal.by(*pfs)``, with read-over-write lemmas for the memory accesses."""
+    extra = memory.lemmas(goal, *(pf.thm for pf in pfs))
+    return kd.prove(goal, by=[*pfs, *extra], timeout=timeout)
 
 
 def unfolding(block: Block, s: smt.ExprRef) -> list[kd.Proof]:
@@ -285,7 +291,8 @@ def prove_valid_nf(
         return pfs
 
     def no_fault(block):
-        return lambda s0, s, goal: goal.by(
+        return lambda s0, s, goal: _by(
+            goal,
             pre.defn(s0),
             fact[block.address].defn(s0, s),
             *unfolding(block, s),
@@ -302,7 +309,8 @@ def prove_valid_nf(
                 ]
             else:  # the precondition already states it, folded
                 successors = []
-            return goal.by(
+            return _by(
+                goal,
                 pre.defn(s0),
                 fact[block.address].defn(s0, s),
                 inv.defn(s0, after),
@@ -331,8 +339,8 @@ def prove_valid_nf(
 
     # The initial state is at some block: establish its fact or precondition.
     def starts_at(a):
-        return lambda s0, goal: goal.by(
-            pre.defn(s0), *down_to_cuts(a, s0, s0), timeout=timeout
+        return lambda s0, goal: _by(
+            goal, pre.defn(s0), *down_to_cuts(a, s0, s0), timeout=timeout
         )
 
     starts = [

@@ -120,11 +120,16 @@ call still pays the model load.
 
 Judged by whether it makes proofs shorter, faster or more scalable:
 
-1. **Memory and stack lemmas.** The inline-call test spent its effort on
-   these: `store_store` for a second push, `load_store` for `ret`, and
-   `load_store_disjoint` for the caller's slot. That last generic lemma
-   costs 1.6 s. Cheaper same-base forms, used as default hints, would
-   shorten every proof with a call or a spill.
+1. **Memory with symbolic offsets.** Read-over-write lemmas are now
+   default hints (`memory.lemmas`). z3 instantiates them modulo the
+   equalities in the facts, so the inline-call test needs no memory hints
+   (0.8 s, down from 2.3 s with three hand-written instances). The disjoint
+   lemma's proof splits the bit-vector arithmetic from the arrays: 0.05 s
+   instead of 1.6 s. A syntactic rewriter did not work, because memory
+   terms are equal to stores only through hypotheses. Still open: a store
+   and a load whose offset is symbolic, as in a buffer loop like
+   `fill_u64`. There the pattern `a + d` does not match, and an instance
+   is needed. The test for that is item 3.
 2. **Calls by contract**, only once a callee has a loop or is reused.
    Loop-free callees already inline through the cut machinery, needing
    only a fact per return site (`test_prove_x86_calls_inline`, 0.6 s).

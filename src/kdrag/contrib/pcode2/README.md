@@ -125,10 +125,15 @@ invariant to every `run(n, s0)` by induction on `n`. Lemma instances for a block
 quantified recursive definition: the test port of asm_verify4's `sum_i32`
 passes `sum_i32.defn(p.mem(s), a0(s), t0(s), t1(s))`.
 
+Memory terms stay folded (`load64`, `store64`), and every block's query
+gets read-over-write lemmas for the widths it uses: reading back a store,
+a store overwriting one at the same address, and a store at a disjoint
+offset from the load. z3 instantiates them through the facts' equalities,
+so stack pushes and pops need no hints.
+
 Framing follows s2n-bignum. `p.unchanged(s0, t, may_change=[...])` states
 that every other register is preserved (`MAYCHANGE`).
-`memory.disjoint(a, n, b, m)` is `nonoverlapping`. `memory.load_store` and
-`memory.load_store_disjoint` are the read-over-write lemmas.
+`memory.disjoint(a, n, b, m)` is `nonoverlapping`.
 
 ## Validation
 
