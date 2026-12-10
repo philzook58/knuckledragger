@@ -12,7 +12,7 @@ pytest.importorskip("pypcode")
 import kdrag as kd  # noqa: E402
 from kdrag import smt  # noqa: E402
 from kdrag.contrib.pcode2 import memory, reflect  # noqa: E402
-from kdrag.contrib.pcode2.proof import bmc, prove_valid_nf, unfolding  # noqa: E402
+from kdrag.contrib.pcode2.proof import bmc, prove_valid_nf  # noqa: E402
 
 X86 = "x86:LE:64:default"
 RV64 = "RISCV:LE:64:default"
@@ -54,7 +54,7 @@ def value(e):
 def test_definitions_read_like_the_listing():
     p = x86("inc64")
     assert list(p.blocks) == [BASE]
-    assert set(p.registers) == {"RAX", "RSP", "RDI", "RIP"}
+    assert {"RAX", "RSP", "RDI", "RIP", "RBX"} <= set(p.registers)  # RBX: callee-saved
     text = p.pretty()
     assert "LEA RAX,[RDI + 0x1]" in text
     assert "RAX := s.RDI + #x0000000000000001" in text
@@ -447,131 +447,11 @@ def test_reflect_gcc_elf(tmp_path):
     assert value(p["RAX"](out)) == 9
 
 
-FILL = """
-#include <stdint.h>
-void fill_u64(uint64_t *a, uint64_t n, uint64_t v) {
-  for (uint64_t i = 0; i < n; i++) a[i] = v;
-}
-"""
-
-
-@pytest.mark.slow  # about 8 s
+@pytest.mark.slow  # about 10 s
 @pytest.mark.skipif(shutil.which("gcc") is None, reason="needs gcc")
 @native_x86
-def test_prove_gcc_fill_u64(tmp_path):
-    """gcc -O2 unrolls the loop twice. The spec is an accumulator, like the loop."""
-    from kdrag.contrib.pcode2.binary import load_binary
+def test_example_fill_u64():
+    """The spec and proof in examples/pcode2, for gcc -O2's fill_u64."""
+    from examples.pcode2.fill_u64_spec import main
 
-    (tmp_path / "fill.c").write_text(FILL)
-    exe = tmp_path / "fill"
-    subprocess.run(
-        [
-            "gcc",
-            "-O2",
-            "-fno-tree-vectorize",
-            "-fcf-protection=none",
-            "-nostdlib",
-            "-static",
-            "-Wl,-e,fill_u64",
-            tmp_path / "fill.c",
-            "-o",
-            exe,
-        ],
-        check=True,
-    )
-    p = load_binary(str(exe)).reflect(["fill_u64"], name="gcc.fill_u64")
-    RAX, RDI, RSI, RDX, RSP = (p[r] for r in ["RAX", "RDI", "RSI", "RDX", "RSP"])
-    mem = p.mem
-    BV = smt.BitVecSort(64)
-    m = smt.Array("m", BV, smt.BitVecSort(8))
-    q, k, v = smt.BitVecs("q k v", 64)
-    fill = smt.Function("fill", m.sort(), BV, BV, BV, m.sort())
-    fill = kd.define(
-        "fill",
-        [m, q, k, v],
-        smt.If(k == 0, m, fill(memory.write(m, q, v), q + 8, k - 1, v)),
-    )
-    loop = [a for a, b in p.blocks.items() if a in b.successors][0]  # the unrolled body
-
-    def ret(s):
-        return p.load(s, RSP(s), 8)
-
-    def requires(s0):  # the buffer lies below the return address, without wrapping
-        a, n, sp = RDI(s0), RSI(s0), RSP(s0)
-        return smt.And(
-            p.pc(s0) == p.address("fill_u64"),
-            smt.ULT(n, 2**60),
-            smt.ULE(a, a + 8 * n),
-            smt.ULE(a + 8 * n, sp),
-            smt.ULE(sp, -16),
-        )
-
-    def at_loop(s0, s):  # an even number of limbs left; fill them to finish
-        a, n, v = RDI(s0), RSI(s0), RDX(s0)
-        left = smt.LShR(RAX(s) - RDI(s), 3)
-        return smt.And(
-            RAX(s) == a + 8 * n,
-            RDX(s) == v,
-            RSP(s) == RSP(s0),
-            smt.ULE(a, RDI(s)),
-            smt.ULT(RDI(s), RAX(s)),
-            (RAX(s) - RDI(s)) & 15 == 0,
-            p.load(s, RSP(s0), 8) == ret(s0),
-            fill(mem(s), RDI(s), left, v) == fill(mem(s0), a, n, v),
-        )
-
-    def hints(block, s0, s):
-        a, n, v, sp = RDI(s0), RSI(s0), RDX(s0), RSP(s0)
-        apart = memory.load_store_disjoint(
-            64, 8, 8
-        )  # buffer stores miss the return slot
-        stores = [i for i in block.instructions if "qword ptr" in i.text]
-        if block.address == loop:  # two stores, then 16 bytes on
-            t, k = block.exec(s), smt.LShR(RAX(s) - RDI(s), 3)
-            once = memory.write(mem(s), RDI(s), RDX(s))
-            twice = memory.write(once, RDI(s) + 8, RDX(s))
-            return [
-                smt.And(mem(t) == twice, RDI(t) == RDI(s) + 16, RAX(t) == RAX(s)).by(
-                    *unfolding(block, s)
-                ),
-                smt.Implies(
-                    smt.And(smt.ULT(RDI(s), RAX(s)), (RAX(s) - RDI(s)) & 15 == 0),
-                    smt.And(
-                        k != 0, k - 1 != 0, smt.LShR(RAX(s) - (RDI(s) + 16), 3) == k - 2
-                    ),
-                ).by(),
-                fill.defn(mem(s), RDI(s), k, RDX(s)),
-                fill.defn(once, RDI(s) + 8, k - 1, RDX(s)),
-                fill.defn(twice, RDI(s) + 16, k - 2, RDX(s)),
-                apart(mem(s), sp, RDI(s) - sp, v),
-                apart(once, sp, RDI(s) + 8 - sp, v),
-            ]
-        if stores:  # odd n: one store before the loop
-            return [
-                fill.defn(mem(s0), a, n, v),
-                fill.defn(memory.write(mem(s0), a, v), a + 8, n - 1, v),
-                apart(mem(s0), sp, a - sp, v),
-            ]
-        if block.address == p.address("fill_u64"):  # n == 0 returns at once
-            return [fill.defn(mem(s0), a, n, v)]
-        # limbs left on entering the loop
-        return [
-            smt.Implies(
-                smt.ULT(n, 2**60),
-                smt.And(
-                    smt.LShR(a + 8 * n - a, 3) == n,
-                    smt.Implies(n != 0, smt.LShR(a + 8 * n - (a + 8), 3) == n - 1),
-                ),
-            ).by()
-        ]
-
-    prove_valid_nf(
-        p,
-        requires=requires,
-        ensures=lambda s0, t: smt.And(
-            mem(t) == fill(mem(s0), RDI(s0), RSI(s0), RDX(s0)), RSP(t) == RSP(s0) + 8
-        ),
-        exit=ret,
-        facts={loop: at_loop},
-        hints=hints,
-    )
+    main()

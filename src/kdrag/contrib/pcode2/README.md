@@ -73,6 +73,45 @@ halts. `p.state(RIP=..., RDI=..., mem={addr: bytes})` builds one.
 
 ## Specifications and proofs
 
+A specification is one formula, kept apart from its proof. It says what a
+caller sees, in s2n-bignum's vocabulary:
+
+- `abi.subroutine(p, entry, requires, ensures)`: the call returns to its
+  caller with the stack pointer restored and the callee-saved registers
+  unchanged (`ensures_subroutine`);
+- `abi.arguments(p, s)` and `abi.result(p, s)` (`C_ARGUMENTS`, `C_RETURN`);
+- `memory.disjoint` (`nonoverlapping`), `memory.within`, and
+  `memory.only_changed(m0, m1, a, n)` (`MAYCHANGE [memory :> bytes(a, n)]`).
+
+From [examples/pcode2/fill_u64_spec.py](../../../../examples/pcode2/fill_u64_spec.py),
+for gcc's `-O2` code:
+
+```python
+def requires(s0):
+    a, n, v = arguments(p, s0)[:3]
+    return And(
+        ULT(n, 2**60),  # 8 * n does not overflow
+        ULE(a, a + 8 * n),  # the buffer does not wrap around
+        memory.disjoint(a, 8 * n, RSP(s0), 8),  # nor overlap the return address
+    )
+
+
+def ensures(s0, t):
+    a, n, v = arguments(p, s0)[:3]
+    return And(
+        ForAll([i], Implies(ULT(i, n), memory.read(mem(t), a + 8 * i, 8) == v)),
+        memory.only_changed(mem(s0), mem(t), a, 8 * n),
+    )
+
+
+fill_u64_spec = subroutine(p, "fill_u64", requires, ensures)
+```
+
+Its proof, in [fill_u64_proof.py](../../../../examples/pcode2/fill_u64_proof.py),
+proves lemmas about a closed form of the partly filled buffer and passes
+one loop invariant and some lemma instances to `prove_valid_nf`.
+
+
 `p.valid_nf(requires, ensures, exit)` is partial correctness without
 failure, AutoCorres-style. Take every `s0` with `requires(s0)` and an
 `exit(s0)` outside the reflected blocks. Then every halted `run(n, s0)` is
@@ -84,7 +123,8 @@ specification.
 `Counterexample` of register values or `None`. It is a quick sanity check
 of a specification or of cut facts.
 
-`proof.prove_valid_nf` proves it from facts at cuts, as asm_verify's
+`proof.prove_valid_nf` is the main proof tool. It proves the statement
+from facts at cuts, as asm_verify's
 `kd_cut` does. A fact relates the initial state to the current one, like an
 assertion written on the listing. Every loop needs a fact on one of its
 blocks. Every other block gets its weakest precondition `wp_<addr>`,
