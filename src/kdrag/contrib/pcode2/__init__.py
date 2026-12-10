@@ -10,8 +10,9 @@ and defines, for a program named ``name``:
   ``name.fault_<addr>(s)``: p-code is undefined there (division by zero, or
   a ``CALLOTHER`` user-defined op such as ``syscall``).
 - ``name.block_<addr>(s)``: the instructions of a basic block, composed.
-- ``name.step(s, t)``: ``s`` is at a block that does not fault, and ``t`` is
-  its result. ``trace``, ``reach`` and ``halted`` are defined from ``step``.
+- ``name.next(s)``: the state after the block at ``s``'s PC. A state halts
+  when its PC is not at a block, or the block faults; then ``next(s) = s``.
+  ``run = kd.trans(next)`` takes ``n`` steps.
 
 ``Program.valid_nf`` states partial correctness without failure.
 ``kdrag.contrib.pcode2.proof`` proves it from facts at each block.
@@ -98,9 +99,9 @@ class Program:
     little_endian: bool
     instructions: dict[int, Instruction]
     blocks: dict[int, Block]
-    step: smt.FuncDeclRef
-    trace: smt.FuncDeclRef
-    reach: smt.FuncDeclRef
+    next: smt.FuncDeclRef
+    run: smt.FuncDeclRef
+    """``run(n, s)``: ``next`` applied ``n`` times (``kd.trans``)."""
     halted: smt.FuncDeclRef
     symbols: dict[str, int] = field(default_factory=dict)
     """Labels from the binary, for ``address``."""
@@ -148,22 +149,21 @@ class Program:
         """Partial correctness without failure (AutoCorres ``validNF``).
 
         For every initial state ``s0`` with ``requires(s0)`` and an ``exit(s0)``
-        outside the reflected blocks, every reachable state ``t`` that has no
-        step is at ``exit(s0)`` and satisfies ``ensures(s0, t)``. Faults, and
-        jumps to code that was not reflected, leave a state with no step at
-        another PC, so they violate it.
+        outside the reflected blocks, every halted state ``run(n, s0)`` is at
+        ``exit(s0)`` and satisfies ``ensures(s0, run(n, s0))``. Faults, and
+        jumps to code that was not reflected, halt at another PC, so they
+        violate it.
         """
-        s0 = smt.Const("s0", self.State)
-        t = smt.Const("t", self.State)
+        s0, n = smt.Const("s0", self.State), smt.Int("n")
+        t = self.run(n, s0)
         return smt.ForAll(
             [s0],
             smt.Implies(
                 smt.And(requires(s0), smt.Not(self.at_block(exit(s0)))),
                 smt.ForAll(
-                    [t],
+                    [n],
                     smt.Implies(
-                        smt.And(self.reach(s0, t), self.halted(t)),
-                        smt.And(self.pc(t) == exit(s0), ensures(s0, t)),
+                        self.halted(t), smt.And(self.pc(t) == exit(s0), ensures(s0, t))
                     ),
                 ),
             ),
@@ -187,7 +187,7 @@ class Program:
             raise KeyError(f"not a field of {self.State}: {sorted(fields)}")
         return self.State.constructor(0)(*values)
 
-    def run(self, s: smt.ExprRef, fuel: int = 1000) -> smt.ExprRef:
+    def execute(self, s: smt.ExprRef, fuel: int = 1000) -> smt.ExprRef:
         """Execute a concrete state by unfolding definitions until it halts.
 
         Raises ``RuntimeError`` if ``fuel`` blocks are not enough.
@@ -846,39 +846,20 @@ def _block(name, s, insns) -> Block:
 def _transition_system(
     name, langid, State, accessors, pc, mem, lift, instructions, blocks, symbols
 ):
-    s, t = smt.Consts("s t", State)
+    s = smt.Const("s", State)
 
     def runs(b, x):
         return _and(
             pc(x) == b.address, *([] if b.fault is None else [smt.Not(b.fault(x))])
         )
 
-    step = kd.define(
-        f"{name}.step",
-        [s, t],
-        smt.Or(*(smt.And(runs(b, s), t == b.exec(s)) for b in blocks.values())),
-    )
     halted = kd.define(
         f"{name}.halted", [s], smt.Not(smt.Or(*(runs(b, s) for b in blocks.values())))
     )
-    tr, i = smt.Const("states", smt.SeqSort(State)), smt.Int("i")
-    length = smt.Length(tr)
-    trace = kd.define(
-        f"{name}.trace",
-        [tr],
-        smt.And(
-            length > 0,
-            smt.ForAll(
-                [i],
-                smt.Implies(smt.And(i >= 0, i + 1 < length), step(tr[i], tr[i + 1])),
-            ),
-        ),
-    )
-    reach = kd.define(
-        f"{name}.reach",
-        [s, t],
-        smt.Exists([tr], smt.And(trace(tr), tr[0] == s, tr[length - 1] == t)),
-    )
+    after = s
+    for b in blocks.values():
+        after = smt.If(runs(b, s), b.exec(s), after)
+    next_ = kd.define(f"{name}.next", [s], after)
     return Program(
         name,
         langid,
@@ -890,9 +871,8 @@ def _transition_system(
         lift.le,
         instructions,
         blocks,
-        step,
-        trace,
-        reach,
+        next_,
+        kd.trans(next_),
         halted,
         symbols,
     )

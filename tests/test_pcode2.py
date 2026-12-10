@@ -12,7 +12,7 @@ pytest.importorskip("pypcode")
 import kdrag as kd  # noqa: E402
 from kdrag import smt  # noqa: E402
 from kdrag.contrib.pcode2 import memory, reflect  # noqa: E402
-from kdrag.contrib.pcode2.proof import prove_valid_nf  # noqa: E402
+from kdrag.contrib.pcode2.proof import bmc, prove_valid_nf  # noqa: E402
 
 X86 = "x86:LE:64:default"
 RV64 = "RISCV:LE:64:default"
@@ -30,6 +30,8 @@ RV64_CODE = {
     "inc64": "1305150067800000",
     "count64": "9302000063080500938212001305f5ffe31c05fe1385020067800000",
     "scan64": "93020000630c050003b30500b3e26200938585001305f5ffe31805fe1385020067800000",
+    # refine_assembly's mycpybad: a byte copy loop missing the len == 0 check
+    "mycpybad": "830205002380550013051500938515001306f6ffe31606fe67800000",
 }
 
 
@@ -68,13 +70,13 @@ def test_blocks_split_at_branch_targets():
 
 def test_rv64_concrete_runs():
     p = rv64("count64")
-    out = p.run(p.state(pc=BASE, a0=7, ra=0x2000))
+    out = p.execute(p.state(pc=BASE, a0=7, ra=0x2000))
     assert (value(p["a0"](out)), value(p.pc(out))) == (7, 0x2000)
 
     p = rv64("scan64")
     limbs = [0x10, 0x300, 0x8000000000000001]
     data = b"".join(x.to_bytes(8, "little") for x in limbs)
-    out = p.run(p.state(pc=BASE, a0=3, a1=0x4000, ra=0x2000, mem={0x4000: data}))
+    out = p.execute(p.state(pc=BASE, a0=3, a1=0x4000, ra=0x2000, mem={0x4000: data}))
     assert value(p["a0"](out)) == 0x8000000000000311
 
 
@@ -100,7 +102,7 @@ def _run_x86(p, *args):
     regs = dict(zip(["RDI", "RSI", "RDX", "RCX"], args))
     regs = {k: v for k, v in regs.items() if k in p.registers}
     ret = (0x9000).to_bytes(8, "little")
-    out = p.run(p.state(RIP=BASE, RSP=0x8000, mem={0x8000: ret}, **regs))
+    out = p.execute(p.state(RIP=BASE, RSP=0x8000, mem={0x8000: ret}, **regs))
     assert value(p.pc(out)) == 0x9000
     return value(p["RAX"](out))
 
@@ -141,6 +143,39 @@ def test_faults():
 def test_memory_lemmas():
     assert memory.load_store(64, 8).thm.is_forall()
     assert memory.load_store_disjoint(64, 4, 1).thm.is_forall()
+
+
+def test_bmc_finds_the_missing_length_check():
+    p = rv64("mycpybad")
+    a2 = p["a2"]
+    cex = bmc(
+        p,
+        requires=lambda s0: p.pc(s0) == BASE,
+        ensures=lambda s0, t: True,
+        exit=lambda s0: p["ra"](s0) & ~1,
+        steps=4,
+        facts={BASE: lambda s0, s: smt.ULE(a2(s), a2(s0))},  # len only decreases
+    )
+    assert cex is not None
+    assert (cex.steps, cex.initial["a2"], cex.final["a2"]) == (1, 0, 2**64 - 1)
+
+
+def test_bmc_checks_the_spec():
+    p = x86("count64")
+    RAX, RDI, RSP = p["RAX"], p["RDI"], p["RSP"]
+
+    def check(ensures):
+        return bmc(
+            p,
+            requires=lambda s0: smt.And(p.pc(s0) == BASE, smt.ULT(RDI(s0), 4)),
+            ensures=ensures,
+            exit=lambda s0: p.load(s0, RSP(s0), 8),
+            steps=8,
+        )
+
+    assert check(lambda s0, t: RAX(t) == RDI(s0)) is None
+    cex = check(lambda s0, t: RAX(t) == RDI(s0) + 1)
+    assert cex is not None and cex.final["RAX"] == cex.initial["RDI"]
 
 
 def test_prove_rv64_inc64():
@@ -360,7 +395,7 @@ def test_reflect_gcc_elf(tmp_path):
     )
     p = load_binary(str(exe)).reflect(["umax"], name="elf.umax")
     ret = (0x9000).to_bytes(8, "little")
-    out = p.run(
+    out = p.execute(
         p.state(RIP=p.address("umax"), RDI=3, RSI=9, RSP=0x8000, mem={0x8000: ret})
     )
     assert value(p["RAX"](out)) == 9
