@@ -378,6 +378,61 @@ def test_prove_rv32_sum_i32_from_object(tmp_path):
     )
 
 
+CALLS = """
+    .text
+    .globl caller
+caller:
+    call inc64
+.ret1:
+    mov %rax, %rdi
+    call inc64
+.ret2:
+    ret
+inc64:
+    lea 1(%rdi), %rax
+    ret
+"""
+
+
+@pytest.mark.skipif(
+    shutil.which("as") is None or platform.machine() != "x86_64",
+    reason="needs an x86-64 assembler",
+)
+def test_prove_x86_calls_inline(tmp_path):
+    """A loop-free callee needs no facts; each return site is a cut."""
+    from kdrag.contrib.pcode2.binary import load_binary
+
+    (tmp_path / "calls.s").write_text(CALLS)
+    subprocess.run(["as", tmp_path / "calls.s", "-o", tmp_path / "calls.o"], check=True)
+    p = load_binary(str(tmp_path / "calls.o")).reflect(["caller"], name="x86.calls")
+    RAX, RDI, RSP, mem = p["RAX"], p["RDI"], p["RSP"], p.mem
+    r1, r2 = p.address(".ret1"), p.address(".ret2")
+
+    def returned(s0, s, ret):  # the call's push is the only change to memory
+        pushed = memory.write(mem(s0), RSP(s0) - 8, smt.BitVecVal(ret, 64))
+        return smt.And(RSP(s) == RSP(s0), mem(s) == pushed)
+
+    def hints(block, s0, s):
+        frame = smt.BitVecVal(-8, 64), smt.BitVecVal(r2, 64)
+        return [
+            memory.store_store(64, 8),  # the second push overwrites the first
+            memory.load_store(64, 8),  # each ret reads its push
+            memory.load_store_disjoint(64, 8, 8)(mem(s0), RSP(s0), *frame),
+        ]
+
+    prove_valid_nf(
+        p,
+        requires=lambda s0: p.pc(s0) == p.address("caller"),
+        ensures=lambda s0, t: smt.And(RAX(t) == RDI(s0) + 2, RSP(t) == RSP(s0) + 8),
+        exit=lambda s0: p.load(s0, RSP(s0), 8),
+        facts={
+            ".ret1": lambda s0, s: smt.And(returned(s0, s, r1), RAX(s) == RDI(s0) + 1),
+            ".ret2": lambda s0, s: smt.And(returned(s0, s, r2), RAX(s) == RDI(s0) + 2),
+        },
+        hints=hints,
+    )
+
+
 @pytest.mark.skipif(shutil.which("gcc") is None, reason="needs gcc")
 @native_x86
 def test_reflect_gcc_elf(tmp_path):

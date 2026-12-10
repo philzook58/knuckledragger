@@ -78,6 +78,19 @@ def load_store(addr_bits: int, nbytes: int, le: bool = True) -> kd.Proof:
 
 
 @cache
+def store_store(addr_bits: int, nbytes: int, le: bool = True) -> kd.Proof:
+    """A store at the same address overwrites an earlier one, as a call's push does."""
+    mem = smt.Array("mem", smt.BitVecSort(addr_bits), smt.BitVecSort(8))
+    a = smt.BitVec("a", addr_bits)
+    v, w = smt.BitVecs("v w", 8 * nbytes)
+    st = store(addr_bits, nbytes, le)
+    return kd.prove(
+        smt.ForAll([mem, a, v, w], st(st(mem, a, v), a, w) == st(mem, a, w)),
+        by=[st.defn],
+    )
+
+
+@cache
 def load_store_disjoint(addr_bits: int, n: int, m: int, le: bool = True) -> kd.Proof:
     """A store of ``m`` bytes at ``a + d`` does not change a load of ``n`` bytes at ``a``.
 

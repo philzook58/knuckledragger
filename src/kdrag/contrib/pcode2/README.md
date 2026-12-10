@@ -80,18 +80,9 @@ at `exit(s0)` and satisfies `ensures(s0, run(n, s0))`. Faults, and jumps to
 code that was not reflected, halt somewhere else, so they violate the
 specification.
 
-Check a specification with `proof.bmc` before proving it. It takes the same
-arguments plus a number of blocks, and the cut facts as assertions. It
-returns `None`, or a `Counterexample` with the registers of the initial and
-the failing state. It finds refine_assembly's `mycpybad` bug, the missing
-length check, in one block:
-
-```python
-cex = bmc(p, requires=lambda s0: p.pc(s0) == 0x1000, ensures=lambda s0, t: True,
-          exit=lambda s0: ra(s0) & ~1, steps=4,
-          facts={0x1000: lambda s0, s: smt.ULE(a2(s), a2(s0))})
-# Counterexample(steps=1, initial={..., 'a2': 0}, final={..., 'a2': 0xffffffffffffffff})
-```
+`proof.bmc` takes the same arguments plus a depth, and returns a
+`Counterexample` of register values or `None`. It is a quick sanity check
+of a specification or of cut facts.
 
 `proof.prove_valid_nf` proves it from facts at cuts, as asm_verify's
 `kd_cut` does. A fact relates the initial state to the current one, like an
