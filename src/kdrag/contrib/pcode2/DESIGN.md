@@ -45,10 +45,10 @@ symbolic executor's output is too gnarly to debug and manipulate by hand.
 | Cuts as invariants; the cut CFG is a DAG, so the trace fragments are finite | `facts` are cuts; the other blocks get `wp_<addr>` definitions |
 | "Reg is never indirectly accessed. So I could keep it in unpacked form" | registers are struct fields |
 | fold `select32le`, fold `popcount`, a custom printer, `MayChange` | folded `load32`/`popcount`, `pretty`, `unchanged` |
-| one function per block label, live variables as arguments (Appel, SSA is functional programming) is the spec style that automates best | used in the `sum_i32` test. A decompiler could generate these functions; see next steps |
+| one function per block label, live variables as arguments (Appel, SSA is functional programming) is the spec style that automates best | used in the `sum_i32` test. Generating such functions (Myreen's decompilation) would not remove the invariants, only move them |
 | labels from `.o` files, `resolve_addr` | `load_binary`, `p.address(".loop")` |
 | refine_assembly: a functional `step` iterated by `kd.trans` | `next` and `run`, for the reasons above |
-| refine_assembly: `bisim(high_low, step)` against a reflected high-level `step` | not yet: the low side can now be the reflected blocks, so the square becomes a theorem |
+| refine_assembly: `bisim(high_low, step)` against a reflected high-level `step` | no. It answered unreadable low-level terms, which reflection fixes. It costs a second program plus invariants over it (about 60 lines for `mycpy`), against about 10 lines of cut facts for `sum_i32` |
 | bounded model checking first, splitting paths on the PC; countermodels in terms of named state | `bmc`, which also checks cut facts as assertions |
 | `kd_entry`/`kd_exit`/`kd_cut`/`kd_assert` macros, the `.asmspec` section, SMT-LIB specs, the CLI | dropped: specs are Python |
 | `kd_assign` ghost state | `s0` covers "old" values; general ghost state is not done |
@@ -118,12 +118,20 @@ call still pays the model load.
 
 ## Next steps, roughly by value
 
-1. **High-level models.** State refine_assembly's `high_low` simulation
-   against reflected blocks as a theorem, or generate the
-   one-function-per-block program from the block graph (Myreen's
-   decompilation into logic).
-2. **Calls by contract.** Replace a call block by its callee's proved
-   `valid_nf`. This was pcode-lean's next task.
+Judged by whether it makes proofs shorter, faster or more scalable:
+
+1. **Memory and stack lemmas.** The inline-call test spent its effort on
+   these: `store_store` for a second push, `load_store` for `ret`, and
+   `load_store_disjoint` for the caller's slot. That last generic lemma
+   costs 1.6 s. Cheaper same-base forms, used as default hints, would
+   shorten every proof with a call or a spill.
+2. **Calls by contract**, only once a callee has a loop or is reused.
+   Loop-free callees already inline through the cut machinery, needing
+   only a fact per return site (`test_prove_x86_calls_inline`, 0.6 s).
+   A looping callee's invariant would have to cover every call context;
+   a contract proves it once. It needs a composition argument, either
+   total correctness or the callee's invariant over its intermediate
+   states, so it is not small.
 3. **A memory example from `gcc -O2`.** `fill_u64`, a loop unrolled twice,
    reflects already. Its proof needs quantified `load64` facts and
    `load_store_disjoint`.
