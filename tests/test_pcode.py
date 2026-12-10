@@ -3,7 +3,7 @@ from kdrag.all import *
 from kdrag.contrib.pcode.asmspec import assemble_and_check_str, AsmSpec, run_all_paths, kd_macro, Debug
 import kdrag.contrib.pcode as pcode
 import kdrag.contrib.pcode.asmspec as asmspec
-import kdrag.theories.bitvec as bv
+from kdrag.contrib.pcode import bitvec as bv
 import pytest
 import subprocess
 from unittest.mock import Mock

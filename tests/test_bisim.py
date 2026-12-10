@@ -5,7 +5,7 @@ import kdrag.reflect
 from kdrag.contrib.pcode.asmspec import assemble_and_check_str, AsmSpec, run_all_paths, kd_macro, Debug
 import kdrag.contrib.pcode as pcode
 import kdrag.contrib.pcode.asmspec as asmspec
-import kdrag.theories.bitvec as bv
+import kdrag.contrib.junk_drawer.theories.bitvec as bv
 import pytest
 import subprocess
 

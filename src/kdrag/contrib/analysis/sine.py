@@ -11,9 +11,9 @@ from kdrag.contrib.analysis.series import (
     has_sum_error_of_geometric_decay,
 )
 from kdrag.smt import Exists, ForAll, Int, IntVal, Lambda, Real, RealVal, ToInt, ToReal
-from kdrag.theories.int import fact, fact_ge_1
-import kdrag.theories.real as real
-from kdrag.theories.real.rseq import cumsum, cumsum_succ, has_sum
+from kdrag.contrib.junk_drawer.theories.int import fact, fact_ge_1
+import kdrag.reals as real
+from kdrag.reals.rseq import cumsum, cumsum_succ, has_sum
 
 x, S = Real("x"), Real("S")
 n = Int("n")

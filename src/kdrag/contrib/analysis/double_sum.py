@@ -13,10 +13,10 @@ from kdrag.smt import (
     Lambda,
     RealVal,
 )
-import kdrag.theories.int as int_
-import kdrag.theories.real as real
-from kdrag.theories.real import rseq
-from kdrag.theories.real.rseq import finsum
+import kdrag.contrib.junk_drawer.theories.int as int_
+import kdrag.reals as real
+from kdrag.reals import rseq
+from kdrag.reals.rseq import finsum
 from .finsum import finsum_add_at, finsum_le_finsum
 
 Matrix = ArraySort(IntSort(), real.RSeq)

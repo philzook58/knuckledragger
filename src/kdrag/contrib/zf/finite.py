@@ -7,8 +7,8 @@ Correspondences are HOL functions `ZFSet → ZFSet` (`fun.bij_on`).
 
 from kdrag import Theorem, define, prove
 from kdrag.smt import And, ArraySort, Consts, Exists, ForAll, If, Lambda, Not
-import kdrag.theories.zf.zf as zf
-from kdrag.theories.zf.zf import ZFSet, bigunion, elem, le, sep, sing, succ, zero
+import kdrag.zf as zf
+from kdrag.zf import ZFSet, bigunion, elem, le, sep, sing, succ, zero
 from kdrag.contrib.zf.fun import (
     bigunion_sing,
     bij_on,

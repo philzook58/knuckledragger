@@ -7,7 +7,7 @@ so that you don't clobber old ones, a possible source of unsoundness.
 - Datatypes support accessor notation `l.is_cons`, `l.hd`, `l.tl` etc.
 - x._replace() syntax on single constructor datatypes
 
->>> import kdrag.theories.nat as nat
+>>> import kdrag.contrib.junk_drawer.theories.nat as nat
 >>> n = smt.Const("n", nat.Nat)
 >>> n.is_Z
 is(Z, n)
@@ -179,7 +179,7 @@ def pattern_match(
     A Symbolic execution of sorts of pattern matching.
     Returns the constraints and substitutions for variables
 
-    >>> import kdrag.theories.nat as nat
+    >>> import kdrag.contrib.junk_drawer.theories.nat as nat
     >>> n,m = smt.Consts("n m", nat.Nat)
     >>> pattern_match(n, nat.S(nat.S(m)))
     ([is(S, n), is(S, pred(n))], {m: pred(pred(n))})
@@ -243,7 +243,7 @@ def define_primrec(
     through their Python closures. Handlers receive recursive results for
     fields of the recursive sort, and the original values of other fields.
 
-    >>> import kdrag.theories.nat as nat
+    >>> import kdrag.contrib.junk_drawer.theories.nat as nat
     >>> n, m = smt.Consts("n m", nat.Nat)
     >>> myid = define_primrec("primrec_id", n, nat.Nat, Z=lambda: nat.Z, S=nat.S)
     >>> kd.prove(myid(nat.S(nat.Z)) == nat.S(nat.Z), by=[myid.defn])
@@ -287,7 +287,7 @@ def define_fun(eqs):
     """
     Define a function by pattern matching equations.
 
-    >>> import kdrag.theories.nat as nat
+    >>> import kdrag.contrib.junk_drawer.theories.nat as nat
     >>> n, m = smt.Consts("n m", nat.Nat)
     >>> myadd = smt.Function("myadd", nat.Nat, nat.Nat, nat.Nat)
     >>> myadd = define_fun([myadd(nat.Z, m)    == m,\
@@ -337,14 +337,14 @@ def datatype_match_(x, *cases, default=None):
     """
     Pattern matching for datatypes.
 
-    >>> import kdrag.theories.nat as nat
+    >>> import kdrag.contrib.junk_drawer.theories.nat as nat
     >>> x = smt.Const("x", nat.Nat)
     >>> x.match_((nat.S(x), nat.S(x)), (nat.one, nat.one), default=x)
     If(is(S, x),
        S(pred(x)),
        If(And(is(S, x), is(Z, pred(x))), S(Z), x))
 
-    >>> import kdrag.theories.list as list_
+    >>> import kdrag.contrib.junk_drawer.theories.list as list_
     >>> IntList = list_.List(smt.IntSort())
     >>> l = smt.Const("l", IntList.T)
     >>> x,y,z = smt.Ints("x y z")
@@ -532,7 +532,7 @@ def inj_lemmas(dt: smt.DatatypeSortRef) -> list[kd.kernel.Proof]:
     """
     Injectivity lemmas for a datatype. Z3 internally understands these, but can be useful to be explicit about them in some situations
 
-    >>> import kdrag.theories.nat as nat
+    >>> import kdrag.contrib.junk_drawer.theories.nat as nat
     >>> inj_lemmas(nat.Nat)[0]
     |= ForAll([x!..., y!...],
            (S(x!...) == S(y!...)) == And(x!... == y!...))
@@ -562,7 +562,7 @@ def inj_lemmas(dt: smt.DatatypeSortRef) -> list[kd.kernel.Proof]:
 def recognizer_lemmas(dt: smt.DatatypeSortRef) -> list[kd.kernel.Proof]:
     """
 
-    >>> import kdrag.theories.nat as nat
+    >>> import kdrag.contrib.junk_drawer.theories.nat as nat
     >>> recognizer_lemmas(nat.Nat)[0]
     |= is(Z, Z) == True
     """
@@ -588,7 +588,7 @@ def distinct_lemmas(dt: smt.DatatypeSortRef) -> list[kd.kernel.Proof]:
     """
     Constructors are distinct lemmas.
 
-    >>> import kdrag.theories.nat as nat
+    >>> import kdrag.contrib.junk_drawer.theories.nat as nat
     >>> distinct_lemmas(nat.Nat)[0]
     |= ForAll(x!..., S(x!...) != Z)
     """
@@ -615,7 +615,7 @@ def accessor_lemmas(dt: smt.DatatypeSortRef) -> list[kd.kernel.Proof]:
     """
     Accessor lemmas for a datatype.
 
-    >>> import kdrag.theories.nat as nat
+    >>> import kdrag.contrib.junk_drawer.theories.nat as nat
     >>> accessor_lemmas(nat.Nat)[0]
     |= ForAll(x!..., pred(S(x!...)) == x!...)
     """

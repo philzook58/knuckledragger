@@ -3,8 +3,8 @@ import kdrag.solvers.prolog as prolog
 import kdrag.parsers.tptp as tptp
 import kdrag.parsers.smtlib as smtlib
 import kdrag.parsers.microlean as microlean
-import kdrag.theories.real.rseq as rseq
-import kdrag.theories.nat as nat
+import kdrag.reals.rseq as rseq
+import kdrag.contrib.junk_drawer.theories.nat as nat
 import lark
 import kdrag.smt as smt
 import kdrag as kd

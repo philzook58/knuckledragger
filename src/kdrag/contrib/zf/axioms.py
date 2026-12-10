@@ -1,5 +1,5 @@
 """
-Every axiom `contrib.zf` adds to `kdrag.theories.zf.zf`, in one place.
+Every axiom `contrib.zf` adds to `kdrag.zf`, in one place.
 
 1. `infinity_ax` (Halmos §11): some set contains 0 and is closed under succ.
 2. `elem_repl`, the axiom of substitution (Replacement, Halmos §19): the image
@@ -24,8 +24,8 @@ consistent relative to ZFC with an inaccessible cardinal (take V_κ).
 
 from kdrag import axiom, define
 from kdrag.smt import And, ArraySort, BoolSort, Consts, Exists, ForAll, Function, Not
-import kdrag.theories.zf.zf as zf
-from kdrag.theories.zf.zf import ZFSet, bigunion, elem, succ, zero
+import kdrag.zf as zf
+from kdrag.zf import ZFSet, bigunion, elem, succ, zero
 from kdrag.contrib.zf.fun import app, is_func
 
 A, C, f, x, y = Consts("A C f x y", ZFSet)

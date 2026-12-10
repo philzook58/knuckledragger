@@ -3,8 +3,8 @@
 
 from kdrag import Enum, Theorem, inductive, ldefine
 from kdrag.smt import Empty, IntSort, SeqSort
-import kdrag.theories.nat as nat
-from kdrag.theories.int import even
+import kdrag.contrib.junk_drawer.theories.nat as nat
+from kdrag.contrib.junk_drawer.theories.int import even
 
 # --------------------------------------------------------------------
 # Collatz conjecture (using Int for now; Nat would need more infrastructure).

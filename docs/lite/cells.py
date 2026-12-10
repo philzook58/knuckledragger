@@ -18,7 +18,12 @@ HEADER = [
 ]
 SKIP_FILE = Path(__file__).with_name("skip.txt")
 # Packages listed in the theorem search, whose cells check_cells.py runs.
-PACKAGES = ["kdrag.theories", "kdrag.contrib.analysis"]
+PACKAGES = [
+    "kdrag.reals",
+    "kdrag.zf",
+    "kdrag.contrib.junk_drawer.theories",
+    "kdrag.contrib.analysis",
+]
 
 
 def theorem_modules() -> list[str]:

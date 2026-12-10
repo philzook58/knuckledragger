@@ -118,7 +118,7 @@ def prolog(
     """
     A small prolog interpreter. THis is a generator of solutions consisting of variable list, substitution pairs.
 
-    >>> import kdrag.theories.nat as nat
+    >>> import kdrag.contrib.junk_drawer.theories.nat as nat
     >>> x,y,z = smt.Consts("x y z", nat.Nat)
     >>> plus = smt.Function("plus", nat.Nat, nat.Nat, nat.Nat, smt.BoolSort())
     >>> rules = [\

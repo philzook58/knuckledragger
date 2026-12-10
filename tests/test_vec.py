@@ -1,4 +1,4 @@
-import kdrag.theories.real.vec as vec
+import kdrag.reals.vec as vec
 import kdrag.smt as smt
 import kdrag as kd
 

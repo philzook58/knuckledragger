@@ -27,8 +27,8 @@ from kdrag.smt import (
     Not,
     Or,
 )
-import kdrag.theories.zf.zf as zf
-from kdrag.theories.zf.zf import ZFSet, bigunion, elem, le, pow, sep, sing
+import kdrag.zf as zf
+from kdrag.zf import ZFSet, bigunion, elem, le, pow, sep, sing
 from kdrag.contrib.zf.choice import exists_choice_on, is_choice_on
 from kdrag.contrib.zf.fun import app, elem_sub
 from kdrag.contrib.zf.poset import (

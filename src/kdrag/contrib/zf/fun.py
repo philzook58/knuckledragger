@@ -15,8 +15,8 @@ from kdrag.smt import (
     Lambda,
     Not,
 )
-import kdrag.theories.zf.zf as zf
-from kdrag.theories.zf.zf import (
+import kdrag.zf as zf
+from kdrag.zf import (
     ZFSet,
     bigunion,
     elem,
@@ -33,7 +33,7 @@ from kdrag.theories.zf.zf import (
 A, B, X, Y, f, p, x, y, z = Consts("A B X Y f p x y z", ZFSet)
 F, G = Consts("F G", ArraySort(ZFSet, ZFSet))
 
-# Small set facts missing from theories.zf
+# Small set facts missing from kdrag.zf
 
 elem_sub = prove(
     ForAll([x, A, B], elem(x, A - B) == And(elem(x, A), Not(elem(x, B)))),
@@ -72,7 +72,7 @@ def pair_elem_prod(l):
 
 
 # Choice-free intersection, as in Mathlib's ZFSet.sInter. The intersection in
-# theories.zf separates from `pick(a)`, which uses global choice.
+# kdrag.zf separates from `pick(a)`, which uses global choice.
 sinter = define(
     "sinter", [A], sep(bigunion(A), Lambda(x, ForAll(B, elem(B, A), elem(x, B))))
 )
@@ -199,7 +199,7 @@ def bij_on_of_inverse(l):
 
 
 # Choice-free coordinates of an ordered pair (Kuratowski): ⋂(x, y) = {x}, so
-# ⋃⋂(x, y) = x. The fst/snd of theories.zf go through `pick`.
+# ⋃⋂(x, y) = x. The fst/snd of kdrag.zf go through `pick`.
 pfst = define("pfst", [x], bigunion(sinter(x)))
 
 

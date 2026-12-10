@@ -13,7 +13,7 @@ from kdrag.solvers import (
 )
 import kdrag.solvers as solvers
 import kdrag.smt as smt
-import kdrag.theories.real as real
+import kdrag.reals as real
 import shutil
 from kdrag.solvers.egglog import EgglogSolver
 import kdrag.solvers.gappa as gappa
@@ -475,7 +475,7 @@ def test_lean():
     assert s.check() == smt.unsat
 
     # Inductive Datatypes
-    #from kdrag.theories.nat import Nat
+    #from kdrag.contrib.junk_drawer.theories.nat import Nat
     MyNat = smt.Datatype("MyNat")
     MyNat.declare("Z")
     MyNat.declare("S", ("pred", MyNat))

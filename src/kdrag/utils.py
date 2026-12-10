@@ -1537,7 +1537,9 @@ def _format_lemma(name: str, proof: kd.kernel.Proof, mark: str = "- ") -> str:
     stmt = " ".join(kd.pretty_expr(proof.thm).split())
     if len(stmt) > 70:
         stmt = stmt[:67] + "..."
-    name = name.removeprefix("kdrag.theories.").removeprefix("__main__.")
+    name = name.removeprefix("kdrag.contrib.junk_drawer.theories.").removeprefix(
+        "__main__."
+    )
     return f"  {mark} {name}: {stmt}"
 
 
@@ -1568,18 +1570,19 @@ def prompt(prompt: str):
     """
     Ask an AI.
 
-    Get the root directory of the current package, find all .py files within
-    that directory, and concatenate their contents into a single string separated by `---`.
+    Concatenate the source of the real-number, ZF, and archived theories.
 
     Returns:
         str: A single string with all .py files concatenated, separated by `---`.
     """
-    excluded_subdirs = ["eprover"]
     current_file = inspect.getfile(inspect.currentframe())  # type: ignore      this is insanely hacky anyway
     root_dir = os.path.dirname(os.path.abspath(current_file))
 
-    py_files = glob.glob(
-        os.path.join(root_dir, "theories", "**", "*.py"), recursive=True
+    py_files = glob.glob(os.path.join(root_dir, "reals", "**", "*.py"), recursive=True)
+    py_files += glob.glob(os.path.join(root_dir, "zf", "**", "*.py"), recursive=True)
+    py_files += glob.glob(
+        os.path.join(root_dir, "contrib", "junk_drawer", "theories", "**", "*.py"),
+        recursive=True,
     )
 
     combined_content = [
@@ -1593,11 +1596,6 @@ def prompt(prompt: str):
     """
     ]
     for file_path in py_files:
-        if any(
-            excluded in os.path.relpath(file_path, root_dir).split(os.sep)
-            for excluded in excluded_subdirs
-        ):
-            continue
         with open(file_path, "r", encoding="utf-8") as file:
             combined_content += "\n\n\n---" + file_path + "\n\n\n"
             combined_content += file.read()

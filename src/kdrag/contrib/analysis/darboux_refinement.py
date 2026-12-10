@@ -17,8 +17,8 @@ from kdrag.smt import (
     Reals,
     Store,
 )
-import kdrag.theories.int as int_
-import kdrag.theories.real as real
+import kdrag.contrib.junk_drawer.theories.int as int_
+import kdrag.reals as real
 
 from ._darboux_partition import (
     _last_start,

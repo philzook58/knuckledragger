@@ -5,7 +5,7 @@ Knuckledragger declarations and to related proofs in
 [Isabelle/ZF](https://github.com/isabelle-prover/mirror-isabelle/tree/4cf09ad55c70/src/ZF)
 and mathlib. Use the section numbers to read along with the book.
 
-Sections 1–10 are the reviewed base `kdrag.theories.zf.zf`. Later sections are
+Sections 1–10 are the reviewed base `kdrag.zf`. Later sections are
 the exploratory `kdrag.contrib.zf`, listed module by module in its package
 docstring. Isabelle/ZF is the closest comparison: it is also untyped
 first-order ZF, with functions as sets of pairs. mathlib's
@@ -21,7 +21,7 @@ for `∅`. Halmos' "equivalent" and "dominated" are Isabelle's `eqpoll` (≈) an
 
 | Halmos | Knuckledragger | Related proofs |
 | --- | --- | --- |
-| §1, extension | `kdrag.theories.zf.zf.ext_ax` states equality as having the same elements. | [Isabelle/ZF's `extension`](https://github.com/isabelle-prover/mirror-isabelle/blob/4cf09ad55c70/src/ZF/ZF_Base.thy#L150) states it with two inclusions. [mathlib's `ZFSet.ext`](https://leanprover-community.github.io/mathlib4_docs/Mathlib/SetTheory/ZFC/Basic.html#ZFSet.ext) is a theorem of the model. |
+| §1, extension | `kdrag.zf.ext_ax` states equality as having the same elements. | [Isabelle/ZF's `extension`](https://github.com/isabelle-prover/mirror-isabelle/blob/4cf09ad55c70/src/ZF/ZF_Base.thy#L150) states it with two inclusions. [mathlib's `ZFSet.ext`](https://leanprover-community.github.io/mathlib4_docs/Mathlib/SetTheory/ZFC/Basic.html#ZFSet.ext) is a theorem of the model. |
 | §2, specification | `zf.sep` takes a HOL predicate, so the schema is a single axiom `elem_sep`. `zf.russell` proves that not every predicate is a set. | [Isabelle/ZF's `separation`](https://github.com/isabelle-prover/mirror-isabelle/blob/4cf09ad55c70/src/ZF/ZF_Base.thy#L513) is likewise one axiom over a meta-level predicate. [mathlib's `Class.univ_notMem_univ`](https://leanprover-community.github.io/mathlib4_docs/Mathlib/SetTheory/ZFC/Class.html#Class.univ_notMem_univ) is Russell's argument for classes. |
 | §3, unordered pairs | `zf.upair` with `elem_upair` and `upair_inj`. `zf.sing(x)` is `upair(x, x)`, with `elem_sing`. | [Isabelle/ZF's `Upair_iff`](https://github.com/isabelle-prover/mirror-isabelle/blob/4cf09ad55c70/src/ZF/upair.thy#L24) and [`singleton_iff`](https://github.com/isabelle-prover/mirror-isabelle/blob/4cf09ad55c70/src/ZF/upair.thy#L138). [mathlib's `ZFSet.mem_pair`](https://leanprover-community.github.io/mathlib4_docs/Mathlib/SetTheory/ZFC/Basic.html#ZFSet.mem_pair). |
 | §4, unions and intersections | `zf.bigunion_ax`, `elem_union`, `elem_inter`, and the algebra `union_comm`, `union_assoc`, `inter_union_distr`. `zf.biginter` separates from `pick(A)`, which uses global choice and leaves `biginter(emp)` unspecified. `kdrag.contrib.zf.fun.sinter` separates from `⋃A` instead, with `elem_sinter` for nonempty `A`. | [Isabelle/ZF's `Inter`](https://github.com/isabelle-prover/mirror-isabelle/blob/4cf09ad55c70/src/ZF/ZF_Base.thy#L92) and [mathlib's `ZFSet.sInter`](https://leanprover-community.github.io/mathlib4_docs/Mathlib/SetTheory/ZFC/Basic.html#ZFSet.sInter) both separate from the union, as `sinter` does. That makes [`ZFSet.sInter_empty`](https://leanprover-community.github.io/mathlib4_docs/Mathlib/SetTheory/ZFC/Basic.html#ZFSet.sInter_empty) provable. |

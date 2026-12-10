@@ -26,8 +26,8 @@ from kdrag.smt import (
     Ints,
     IntSort,
 )
-import kdrag.theories.int as int_
-from kdrag.theories.zf.zf import ZFSet, elem, succ, zero
+import kdrag.contrib.junk_drawer.theories.int as int_
+from kdrag.zf import ZFSet, elem, succ, zero
 from kdrag.contrib.zf.nat import (
     elem_succ,
     induct_omega,

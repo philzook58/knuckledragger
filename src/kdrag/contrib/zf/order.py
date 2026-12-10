@@ -8,8 +8,8 @@ set of natural numbers has a least element.
 
 from kdrag import Theorem, define, prove
 from kdrag.smt import And, Consts, Exists, ForAll, If, Not, Or
-import kdrag.theories.zf.zf as zf
-from kdrag.theories.zf.zf import ZFSet, elem, le, succ, zero
+import kdrag.zf as zf
+from kdrag.zf import ZFSet, elem, le, succ, zero
 from kdrag.contrib.zf.nat import (
     elem_succ,
     elem_succ_self,

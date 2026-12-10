@@ -8,16 +8,16 @@ import kdrag.smt as smt
 from kdrag.smt import *  # noqa: F403
 from kdrag import *  # noqa: F403
 
-# import kdrag.theories.real as real
+# import kdrag.reals as real
 import kdrag.solvers as solvers
-import kdrag.theories as thy
+import kdrag.contrib.junk_drawer.theories as thy
 import kdrag.rewrite as rw
 import kdrag.config as config
 
-import kdrag.theories.option as option
-import kdrag.theories.list as list_
-import kdrag.theories.set as set_
-import kdrag.theories.seq as seq_
+import kdrag.contrib.junk_drawer.theories.option as option
+import kdrag.contrib.junk_drawer.theories.list as list_
+import kdrag.contrib.junk_drawer.theories.set as set_
+import kdrag.contrib.junk_drawer.theories.seq as seq_
 import kdrag.printers.latex as latex
 
 config.strict_define = False

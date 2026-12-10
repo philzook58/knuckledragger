@@ -47,7 +47,7 @@
    {% endif %}
    {% endblock %}
 
-{% if fullname.startswith("kdrag.theories.") %}
+{% if fullname in ("kdrag.reals", "kdrag.zf") or fullname.startswith(("kdrag.reals.", "kdrag.zf.", "kdrag.contrib.junk_drawer.theories.")) %}
 .. theorem-index:: {{ fullname }}
 
 {% endif %}
@@ -64,5 +64,5 @@
 {% endif %}
 {% endblock %}
 
-.. literalinclude:: ../../{{ fullname | replace(".","/") }}.py
+.. literalinclude:: ../../src/{{ fullname | replace(".","/") }}{{ "/__init__" if modules else "" }}.py
    :language: python

@@ -17,9 +17,9 @@ from kdrag.smt import (
     Reals,
     ToReal,
 )
-import kdrag.theories.int as int_
-import kdrag.theories.real as real
-from kdrag.theories.real import rseq
+import kdrag.contrib.junk_drawer.theories.int as int_
+import kdrag.reals as real
+from kdrag.reals import rseq
 
 from .compact import (
     is_compact,

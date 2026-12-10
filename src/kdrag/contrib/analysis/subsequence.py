@@ -15,10 +15,10 @@ from kdrag.smt import (
     RealVal,
     Reals,
 )
-import kdrag.theories.int as int_
-import kdrag.theories.real as real
-from kdrag.theories.real import rset
-from kdrag.theories.real.rseq import (
+import kdrag.contrib.junk_drawer.theories.int as int_
+import kdrag.reals as real
+from kdrag.reals import rset
+from kdrag.reals.rseq import (
     F,
     a,
     dommap,

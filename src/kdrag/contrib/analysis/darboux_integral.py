@@ -13,9 +13,9 @@ from kdrag.smt import (
     RealVal,
     Reals,
 )
-import kdrag.theories.int as int_
-import kdrag.theories.real as real
-from kdrag.theories.real import rseq, rset
+import kdrag.contrib.junk_drawer.theories.int as int_
+import kdrag.reals as real
+from kdrag.reals import rseq, rset
 
 from .integral import (
     exists_tagged_partition_is_fine,

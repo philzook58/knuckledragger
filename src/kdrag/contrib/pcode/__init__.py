@@ -15,7 +15,7 @@ import archinfo
 
 import kdrag as kd
 import kdrag.smt as smt
-import kdrag.theories.bitvec as bv
+from kdrag.contrib.pcode import bitvec as bv
 import operator
 from dataclasses import dataclass
 from typing import Optional, NamedTuple, Callable
@@ -1131,7 +1131,7 @@ class BinaryContext:
         >>> ctx = BinaryContext()
         >>> ctx.unfold(x)
         x
-        >>> import kdrag.theories.bitvec as bv
+        >>> from kdrag.contrib.pcode import bitvec as bv
         >>> ram = smt.Array("ram", BV[64], BV[8])
         >>> smt.simplify(ctx.unfold(bv.select_concat(ram, x, 2)))
         Concat(ram[1 + x], ram[x])

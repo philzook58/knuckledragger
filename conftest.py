@@ -8,7 +8,7 @@ like ``-m fast`` would still pay that import cost.
 
 Skipped by ``--fast``:
 
-- doctests of ``kdrag.theories``, ``kdrag.contrib`` and ``kdrag.solvers``
+- doctests of ``kdrag.reals``, ``kdrag.zf``, ``kdrag.contrib`` and ``kdrag.solvers``
   (``--doctest-modules`` imports every module, which checks all library proofs);
 - the subprocess seed-sweep tests that re-check whole proof modules;
 - tests that shell out to external solvers (vampire, eprover, TLA+ tools, ...);
@@ -19,7 +19,8 @@ Use plain ``pytest`` (or ``pytest -n 8``) for the full suite.
 
 FAST_SKIP = {
     # Doctests of proof-heavy packages.
-    "src/kdrag/theories",
+    "src/kdrag/reals",
+    "src/kdrag/zf",
     "src/kdrag/contrib",
     "src/kdrag/solvers",
     # Subprocess seed sweeps over whole proof modules.

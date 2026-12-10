@@ -1,7 +1,7 @@
 import kdrag as kd
 from kdrag import smt
-from kdrag.theories.real import rseq
-from kdrag.theories.real import rset
+from kdrag.reals import rseq
+from kdrag.reals import rset
 
 
 def test_oriented_partial_sums_on_both_sides_of_zero():

@@ -35,7 +35,7 @@ assert (S - T).eq(SetDifference(S, T))
 assert (~S).eq(SetComplement(S))
 assert (S <= T).eq(IsSubset(S, T))
 assert (S >= T).eq(IsSubset(T, S))
-assert 'kdrag.theories.set' not in sys.modules
+assert 'kdrag.contrib.junk_drawer.theories.set' not in sys.modules
 """],
         check=True,
     )

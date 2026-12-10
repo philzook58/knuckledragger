@@ -7,7 +7,7 @@ iterates "add m" n times starting at 0. Both are instances of `nat_rec`.
 
 from kdrag import Theorem, define, prove
 from kdrag.smt import Consts, ForAll, Lambda
-from kdrag.theories.zf.zf import ZFSet, elem, succ, zero
+from kdrag.zf import ZFSet, elem, succ, zero
 from kdrag.contrib.zf.nat import induct_omega, omega, omega_succ, omega_zero
 from kdrag.contrib.zf.fun import app, app_elem, maps_to
 from kdrag.contrib.zf.rec import (

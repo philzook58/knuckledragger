@@ -2,9 +2,9 @@
 
 from kdrag import Theorem
 from kdrag.smt import And, ForAll, If, IntVal, RealVal, Reals
-import kdrag.theories.int as int_
-import kdrag.theories.real as real
-from kdrag.theories.real.rseq import (
+import kdrag.contrib.junk_drawer.theories.int as int_
+import kdrag.reals as real
+from kdrag.reals.rseq import (
     a,
     b,
     n,

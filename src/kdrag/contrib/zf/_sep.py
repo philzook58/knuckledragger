@@ -2,8 +2,8 @@
 
 import kdrag as kd
 from kdrag.smt import And, ExprRef, ForAll, Lambda
-import kdrag.theories.zf.zf as zf
-from kdrag.theories.zf.zf import elem, sep
+import kdrag.zf as zf
+from kdrag.zf import elem, sep
 
 
 def define_sep(name: str, args: list[ExprRef], A: ExprRef, x: ExprRef, P):
