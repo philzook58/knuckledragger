@@ -56,10 +56,43 @@ def test_datatype_cases():
     x = smt.Const("x", color)
     term = smt.If(color.is_red(x), 1, smt.If(color.is_blue(x), 2, 0))
     assert pretty_expr(term, width=25).splitlines() == [
-        "if is[red](x) then 1",
-        "else if is[blue](x) then 2",
+        "if x.is_red then 1",
+        "else if x.is_blue then 2",
         "else 0",
     ]
+
+
+def test_ambiguous_datatype_recognizer_names():
+    tag = smt.Datatype("Tag")
+    tag.declare("left.ready", ("is_ready", smt.BoolSort()))
+    tag.declare("right.ready")
+    tag = tag.create()
+    v = smt.Const("v", tag)
+    left, right = (tag.recognizer(i)(v) for i in range(2))
+    assert pretty_expr(smt.And(left, right)) == "v.is_[left.ready] ∧ v.is_[right.ready]"
+    assert (
+        pretty_expr(smt.And(left, tag.accessor(0, 0)(v)))
+        == "v.is_[left.ready] ∧ v.is_ready"
+    )
+
+
+def test_datatype_field_updates():
+    point = smt.Datatype("Point")
+    point.declare("mk_point", ("x", smt.IntSort()), ("y", smt.IntSort()))
+    point = point.create()
+    p = smt.Const("p", point)
+    updated = p.update_field(point.x, smt.IntVal(7))
+    assert pretty_expr(updated) == "{ p with x := 7 }"
+    assert pretty_expr(updated, width=14) == "{ p with\n  x := 7 }"
+    assert pretty_expr(point.y(updated)) == "{ p with x := 7 }.y"
+    both = updated.update_field(point.y, smt.IntVal(9))
+    assert pretty_expr(both) == "{ p with x := 7, y := 9 }"
+    assert pretty_expr(both, width=16) == "{ p with\n  x := 7,\n  y := 9 }"
+    repeated = both.update_field(point.x, point.y(both))
+    assert (
+        pretty_expr(repeated)
+        == "{ p with x := 7, y := 9, x := { p with x := 7, y := 9 }.y }"
+    )
 
 
 def test_fresh_names_follow_numeric_order():

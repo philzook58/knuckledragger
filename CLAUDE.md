@@ -239,7 +239,7 @@ def sum_append(pf):
 
 ## Commands
 
-- **Test**: `pytest`
+- **Test**: `pytest -n 8` (full suite; one worker per physical core, since more trips the 0.5s per-check limit in the seed sweeps); `pytest --fast` (~6s subset for iteration, see `conftest.py`)
 - **Lint**: `ruff check`
 - **Type Check**: `uvx ty check`
 
