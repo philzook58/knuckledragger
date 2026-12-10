@@ -14,8 +14,8 @@ a function `State → State` plus a fault predicate, and the program is
 function is the honest model, and substitution is what z3 is good at.
 
 The first version had a relational `step(s, t)` with `trace`/`reach` over
-sequences, as `contrib.cbmc` does. Replacing it with `next` and `run =
-kd.trans(next)` made the code shorter and the proofs faster:
+sequences, as `contrib.cbmc` does. Replacing it with `next` and `run(n, s)`,
+`next` iterated `n` times, made the code shorter and the proofs faster:
 - `run_invariant` is a plain induction on `n`, instead of an index
   induction plus an existential sequence witness;
 - `valid_nf` has no `∃ trace` inside;
@@ -47,7 +47,7 @@ symbolic executor's output is too gnarly to debug and manipulate by hand.
 | fold `select32le`, fold `popcount`, a custom printer, `MayChange` | folded `load32`/`popcount`, `pretty`, `unchanged` |
 | one function per block label, live variables as arguments (Appel, SSA is functional programming) is the spec style that automates best | used in the `sum_i32` test. Generating such functions (Myreen's decompilation) would not remove the invariants, only move them |
 | labels from `.o` files, `resolve_addr` | `load_binary`, `p.address(".loop")` |
-| refine_assembly: a functional `step` iterated by `kd.trans` | `next` and `run`, for the reasons above |
+| refine_assembly: a functional `step`, iterated | `next` and `run`, for the reasons above |
 | refine_assembly: `bisim(high_low, step)` against a reflected high-level `step` | no. It answered unreadable low-level terms, which reflection fixes. It costs a second program plus invariants over it (about 60 lines for `mycpy`), against about 10 lines of cut facts for `sum_i32` |
 | bounded model checking first, splitting paths on the PC; countermodels in terms of named state | `bmc`, which also checks cut facts as assertions |
 | `kd_entry`/`kd_exit`/`kd_cut`/`kd_assert` macros, the `.asmspec` section, SMT-LIB specs, the CLI | dropped: specs are Python |

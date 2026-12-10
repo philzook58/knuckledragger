@@ -66,7 +66,7 @@ p = load_binary("sum.o").reflect(["sum_i32"], name="sum_i32")
 - **`<name>.next(s)`** is the state after the block at `s`'s PC. A state
   halts when its PC is not a reflected block, or its block faults; then
   `next(s) = s`. `p.halted(s)` says so, and `p.run(n, s)` is `next` applied
-  `n` times (`kd.trans`).
+  `n` times.
 
 `p.execute(state)` runs a concrete state by unfolding definitions until it
 halts. `p.state(RIP=..., RDI=..., mem={addr: bytes})` builds one.
