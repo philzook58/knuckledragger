@@ -30,8 +30,8 @@ def _by(goal: smt.BoolRef, *pfs: kd.Proof, timeout: int) -> kd.Proof:
     The quantified memory lemmas are what stack and buffer reasoning needs,
     but they slow down queries that do not.
     """
-    try:
-        return kd.prove(goal, by=list(pfs), timeout=timeout)
+    try:  # the kernel's prove: no diagnostics on this expected failure
+        return kd.kernel.prove(goal, by=list(pfs), timeout=min(timeout, 300))
     except Exception:  # a countermodel or a timeout: retry with the lemmas
         extra = memory.lemmas(goal, *(pf.thm for pf in pfs))
         if not extra:
@@ -206,6 +206,11 @@ def run_invariant(
     return smt.ForAll([s0, n], pre(s0), inv(s0, run(n, s0))).fun(induction)
 
 
+def _conjuncts(e: smt.BoolRef) -> list[smt.BoolRef]:
+    """The conjuncts of nested ``And``s."""
+    return [c for x in e.children() for c in _conjuncts(x)] if smt.is_and(e) else [e]
+
+
 def _successors_first(program: Program, cuts, next_heads) -> list[int]:
     """Blocks without a cut, each after its successors. Every loop must be cut."""
     order, state = [], {}  # state: 1 on the DFS stack, 2 finished
@@ -260,6 +265,7 @@ def prove_valid_nf(
     if unknown:
         raise KeyError(f"no block at {sorted(map(hex, unknown))}")
     k = next(_specs)
+    calls = any(i.call for i in program.instructions.values())
     name = f"{program.name}.spec{k}"
     State, pc = program.State, program.pc
     s0, s, t = smt.Consts("s0 s t", State)
@@ -277,7 +283,11 @@ def prove_valid_nf(
             heads += [c for c in cuts if c not in heads]
         return list(dict.fromkeys(heads))
 
-    fact = {a: kd.define(f"{name}.fact_{a:x}", [s0, s], cuts[a](s0, s)) for a in cuts}
+    # A fact also says that the fields no instruction writes are unchanged.
+    def full(a, s0, s):
+        return smt.And(program.untouched(s0, s), cuts[a](s0, s))
+
+    fact = {a: kd.define(f"{name}.fact_{a:x}", [s0, s], full(a, s0, s)) for a in cuts}
     for a in _successors_first(program, cuts, next_heads):
         block = program.blocks[a]
         nxt = block.exec(s)
@@ -317,8 +327,7 @@ def prove_valid_nf(
         """
         goal = smt.Implies(smt.And(*hyps), fact[a](s0, s))
         if a in cuts:  # one query per conjunct of the fact
-            body = cuts[a](s0, s)
-            conjuncts = body.children() if smt.is_and(body) else [body]
+            conjuncts = [program.untouched(s0, s), *_conjuncts(cuts[a](s0, s))]
             parts = [
                 _by(smt.Implies(smt.And(*hyps), c), *pfs, timeout=timeout)
                 for c in conjuncts
@@ -342,12 +351,26 @@ def prove_valid_nf(
         t, eq = after_state(block, s)
         parts.append(eq)
         pfs = pfs + [eq]
+        if block.indirect and not calls:  # a return: prove where it goes once
+            returns = smt.Implies(smt.And(*runs), pc(t) == exit(s0))
+            lemmas = memory.lemmas(returns, *(pf.thm for pf in pfs))
+            try:
+                pfs.append(kd.kernel.prove(returns, by=pfs + lemmas, timeout=1000))
+            except Exception:
+                pass  # a computed jump inside the code; check each target
         heads = next_heads(block)
         for h in heads:
             parts.append(establish(h, s0, t, runs + [pc(t) == h], pfs))
-        others = [h for h in program.blocks if h not in heads]
-        rest = smt.And(*(pc(t) != h for h in others), outside(s0, t))
-        parts.append(_by(smt.Implies(smt.And(*runs), rest), *pfs, timeout=timeout))
+        left = smt.Not(program.at_block(pc(t)))
+        if not block.indirect and set(block.successors) <= set(program.blocks):
+            goals = [smt.Not(left)]  # a direct jump stays in the code
+        else:  # leaving the code: one query per conjunct of the postcondition
+            others = [h for h in program.blocks if h not in heads]
+            done = _conjuncts(smt.And(pc(t) == exit(s0), ensures(s0, t)))
+            goals = [pc(t) != h for h in others] + [smt.Implies(left, c) for c in done]
+        parts += [
+            _by(smt.Implies(smt.And(*runs), g), *pfs, timeout=timeout) for g in goals
+        ]
         return parts
 
     def no_fault(block):
@@ -422,22 +445,24 @@ def prove_valid_nf(
 
     # A halted state is outside the blocks: the facts there rule out faults.
     def halted_states(s0, goal):
-        n = smt.Int("n")
-        t = program.run(n, s0)
+        n, t = smt.Int("n"), smt.Const("t", State)
         done = smt.ForAll(
-            [n],
+            [n, t],
             pre(s0),
+            t == program.run(n, s0),
             program.halted(t),
             smt.And(pc(t) == exit(s0), ensures(s0, t)),
         ).fun(
-            lambda n, goal: goal.by(
+            lambda n, t, goal: goal.by(
                 reached(s0, n),
-                inv.defn(s0, program.run(n, s0)),
-                program.halted.defn(program.run(n, s0)),
-                *(pf(s0, program.run(n, s0)) for pf in safe.values()),
+                inv.defn(s0, t),
+                program.halted.defn(t),
+                *(pf(s0, t) for pf in safe.values()),
                 timeout=timeout,
             )
         )
-        return goal.by(done, pre.defn(s0), timeout=timeout)
+        return goal.by(
+            done, pre.defn(s0), program.in_code.defn(exit(s0)), timeout=timeout
+        )
 
     return Fun(program.valid_nf(requires, ensures, exit), halted_states)

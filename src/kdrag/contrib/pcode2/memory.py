@@ -96,16 +96,26 @@ def write(mem: smt.ExprRef, addr: smt.BitVecRef, value: smt.BitVecRef, le: bool 
     return store(addr.size(), nbytes, le)(mem, addr, value)
 
 
-def disjoint(a: smt.BitVecRef, n: int, b: smt.BitVecRef, m: int) -> smt.BoolRef:
+def disjoint(a: smt.BitVecRef, n, b: smt.BitVecRef, m) -> smt.BoolRef:
     """The byte ranges ``[a, a+n)`` and ``[b, b+m)`` do not overlap, modulo wraparound.
 
     Stated with subtraction, as s2n-bignum's ``nonoverlapping``: ``b - a``
-    is at least ``n`` and ``a - b`` is at least ``m``.
+    is at least ``n`` and ``a - b`` is at least ``m``. Lengths may be terms.
     """
-    w = a.size()
-    return smt.And(
-        smt.UGE(b - a, smt.BitVecVal(n, w)), smt.UGE(a - b, smt.BitVecVal(m, w))
-    )
+    return smt.And(smt.UGE(b - a, n), smt.UGE(a - b, m))
+
+
+def within(x: smt.BitVecRef, a: smt.BitVecRef, n) -> smt.BoolRef:
+    """Address ``x`` is in ``[a, a+n)``, modulo wraparound."""
+    return smt.ULT(x - a, n)
+
+
+def only_changed(
+    m0: smt.ArrayRef, m1: smt.ArrayRef, a: smt.BitVecRef, n
+) -> smt.BoolRef:
+    """``m1`` is ``m0`` outside ``[a, a+n)``: s2n-bignum's ``MAYCHANGE [memory :> bytes(a, n)]``."""
+    x = smt.Const("x", a.sort())
+    return smt.ForAll([x], smt.Implies(smt.Not(within(x, a, n)), m1[x] == m0[x]))
 
 
 @cache
@@ -133,7 +143,7 @@ def store_store(addr_bits: int, nbytes: int, le: bool = True) -> kd.Proof:
 
 
 @cache
-def _miss(addr_bits: int, m: int) -> kd.Proof:
+def read_past(addr_bits: int, m: int) -> kd.Proof:
     """Pure arrays: reading ``x`` past ``m`` stores at other indices reads ``mem``."""
     mem = smt.Array("mem", smt.BitVecSort(addr_bits), smt.BitVecSort(8))
     x = smt.BitVec("x", addr_bits)
@@ -178,7 +188,9 @@ def load_store_disjoint(addr_bits: int, n: int, m: int, le: bool = True) -> kd.P
         # the definition's store chain, in its order
         byte = [smt.Extract(8 * k + 7, 8 * k, v) for k in range(m)]
         stores = [at(a + d, i) for i in _bytes(m, le)]
-        misses = [_miss(addr_bits, m)(mem, at(a, i), *stores, *byte) for i in range(n)]
+        misses = [
+            read_past(addr_bits, m)(mem, at(a, i), *stores, *byte) for i in range(n)
+        ]
         defs = [store(addr_bits, m, le).defn(mem, a + d, v)] if m > 1 else []
         if n > 1:
             defs += [

@@ -12,7 +12,7 @@ and defines, for a program named ``name``:
 - ``name.block_<addr>(s)``: the instructions of a basic block, composed.
 - ``name.next(s)``: the state after the block at ``s``'s PC. A state halts
   when its PC is not at a block, or the block faults; then ``next(s) = s``.
-  ``run = kd.trans(next)`` takes ``n`` steps.
+  ``run(n, s)`` takes ``n`` steps.
 
 ``Program.valid_nf`` states partial correctness without failure.
 ``kdrag.contrib.pcode2.proof`` proves it from facts at each block.
@@ -32,7 +32,7 @@ import kdrag as kd
 from kdrag import smt
 from kdrag.printers.pretty import pretty_expr
 
-from . import memory
+from . import abi, memory
 
 
 class UnsupportedPcode(NotImplementedError):
@@ -57,6 +57,8 @@ class Instruction:
     call: bool
     userops: tuple[str, ...]
     """``CALLOTHER`` ops. They have no p-code semantics, so they fault."""
+    writes: frozenset[str]
+    """The fields it may change, including ``mem``."""
 
     @property
     def next(self) -> int:
@@ -101,13 +103,21 @@ class Program:
     blocks: dict[int, Block]
     next: smt.FuncDeclRef
     run: smt.FuncDeclRef
-    """``run(n, s)``: ``next`` applied ``n`` times (``kd.trans``)."""
+    """``run(n, s)``: ``next`` applied ``n`` times."""
     halted: smt.FuncDeclRef
+    in_code: smt.FuncDeclRef
+    """``in_code(addr)``: ``addr`` is the address of a reflected block."""
     symbols: dict[str, int] = field(default_factory=dict)
     """Labels from the binary, for ``address``."""
 
     def __getitem__(self, register: str) -> smt.FuncDeclRef:
         return self.registers[register]
+
+    def untouched(self, s0: smt.ExprRef, s: smt.ExprRef) -> smt.BoolRef:
+        """The fields no reflected instruction writes are as in ``s0``."""
+        written = set().union(*(i.writes for i in self.instructions.values()))
+        fields = {**self.registers, "mem": self.mem}
+        return smt.And(*(f(s) == f(s0) for n, f in fields.items() if n not in written))
 
     def address(self, label: str | int) -> int:
         """The address of a label, such as ``".loop"``. Integers pass through."""
@@ -154,17 +164,17 @@ class Program:
         jumps to code that was not reflected, halt at another PC, so they
         violate it.
         """
-        s0, n = smt.Const("s0", self.State), smt.Int("n")
-        t = self.run(n, s0)
+        s0, t = smt.Consts("s0 t", self.State)
+        n = smt.Int("n")
         return smt.ForAll(
             [s0],
             smt.Implies(
-                smt.And(requires(s0), smt.Not(self.at_block(exit(s0)))),
+                smt.And(requires(s0), smt.Not(self.in_code(exit(s0)))),
                 smt.ForAll(
-                    [n],
-                    smt.Implies(
-                        self.halted(t), smt.And(self.pc(t) == exit(s0), ensures(s0, t))
-                    ),
+                    [n, t],
+                    t == self.run(n, s0),
+                    self.halted(t),
+                    smt.And(self.pc(t) == exit(s0), ensures(s0, t)),
                 ),
             ),
         )
@@ -714,7 +724,9 @@ def reflect(
     lift = _Lifter(langid, image)
 
     # Decode everything reachable, and find the registers it uses.
-    decoded, todo, used = {}, list(entries), {lift.pc_name, *registers}
+    # The calling convention's registers get fields, so contracts can name them.
+    abi_regs = abi.registers(langid)
+    decoded, todo, used = {}, list(entries), {lift.pc_name, *registers, *abi_regs}
     while todo:
         addr = todo.pop()
         if addr in decoded:
@@ -751,6 +763,7 @@ def reflect(
         env.regs[lift.pc_name] = smt.BitVecVal(addr, lift.addr_bits)
         exits, faults = lift.execute(addr, length, ops, env)
         body = s  # When every path faults, the result is irrelevant.
+        writes = set()
         if exits:
             _, final = _merge([(c, e) for c, e, _ in exits])
             next_pc = exits[-1][2]
@@ -761,8 +774,10 @@ def reflect(
                 value = _bv(final.regs[n], f.range().size())
                 if not value.eq(f(s)):
                     body = body.update_field(f, value)
+                    writes.add(n)
             if not final.mem.eq(mem(s)):
                 body = body.update_field(mem, final.mem)
+                writes.add("mem")
         exec_ = kd.define(f"{name}.insn_{addr:x}", [s], body)
         fault = (
             kd.define(f"{name}.fault_{addr:x}", [s], smt.Or(*faults))
@@ -778,6 +793,7 @@ def reflect(
             fault,
             *flow,
             tuple(userops),
+            frozenset(writes),
         )
 
     blocks = {
@@ -860,6 +876,11 @@ def _transition_system(
     for b in blocks.values():
         after = smt.If(runs(b, s), b.exec(s), after)
     next_ = kd.define(f"{name}.next", [s], after)
+    n = smt.Int("n")
+    run = smt.Function(f"{name}.run", smt.IntSort(), State, State)
+    run = kd.define(f"{name}.run", [n, s], smt.If(n <= 0, s, next_(run(n - 1, s))))
+    addr = smt.Const("addr", pc.range())
+    in_code = kd.define(f"{name}.in_code", [addr], smt.Or(*(addr == a for a in blocks)))
     return Program(
         name,
         langid,
@@ -872,7 +893,8 @@ def _transition_system(
         instructions,
         blocks,
         next_,
-        kd.trans(next_),
+        run,
         halted,
+        in_code,
         symbols,
     )
