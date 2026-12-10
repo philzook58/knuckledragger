@@ -18,6 +18,7 @@ import kdrag.smt as smt
 smt.set_param("smt.random_seed", int(sys.argv[1]))
 config.timing = True
 import kdrag.contrib.float.flt as flt
+import kdrag.contrib.float.eft
 import kdrag.contrib.float.fixed as fixed
 for fmt in [flt.binary16, flt.binary32, flt.binary64]:
     flt.rnd_n_pt_error(fmt)
@@ -67,4 +68,38 @@ def test_bitwuzla_sterbenz_binary64():
         ),
         solver="bitwuzla",
         timeout=10_000,
+    )
+
+
+def test_bitwuzla_fast2sum_binary16():
+    """Bit-level twin of `eft.fast2sum`: both later operations of Fast2Sum are exact."""
+    pytest.importorskip("bitwuzla")
+    import kdrag as kd
+    import kdrag.smt as smt
+    from kdrag.smt import And, Implies, Or, RNE, RTN, RTP
+
+    def finite(z):
+        return Or(smt.fpIsNormal(z), smt.fpIsSubnormal(z), smt.fpIsZero(z))
+
+    def exact(op, *args):
+        return smt.fpEQ(op(RTN(), *args), op(RTP(), *args))
+
+    x, y = smt.FPs("x y", smt.Float16())
+    rh = smt.fpAdd(RNE(), x, y)
+    t = smt.fpSub(RNE(), x, rh)
+    kd.prove(
+        smt.ForAll(
+            [x, y],
+            Implies(
+                And(
+                    finite(x),
+                    finite(y),
+                    finite(rh),
+                    smt.fpLEQ(smt.fpAbs(y), smt.fpAbs(x)),
+                ),
+                And(exact(smt.fpSub, x, rh), exact(smt.fpAdd, y, t)),
+            ),
+        ),
+        solver="bitwuzla",
+        timeout=20_000,
     )
