@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Add `kdrag.contrib.float`, a Flocq-style theory of radix-2 floating and fixed point: rounding relations, `FIX`/`FLX`/`FLT` formats, the nearest-rounding error bounds (`relative_error_N_FLX`, why3 `round_bound_ne`), Sterbenz's lemma, and bit-vector fixed-point add/multiply proved to be exact or correctly rounded.
+- Add `kdrag.contrib.float`, a Flocq-style theory of radix-2 floating and fixed point: rounding relations, `FIX`/`FLX`/`FLT` formats, the nearest-rounding error bounds (`relative_error_N_FLX`, why3 `round_bound_ne`), Sterbenz's lemma, existence of roundings in FLX/FLT, Fast2Sum (`eft.fast2sum`), and bit-vector fixed-point add/multiply proved to be exact or correctly rounded.
 - Add `solvers.BitwuzlaSolver` and `prove(..., solver="bitwuzla")` through the `bitwuzla` Python bindings. On floating-point problems it is several times faster than z3. `bitwuzla`, `numpy`, `gmpy2`, `gfloat`, and `ml_dtypes` join the `solvers` extra.
 - Add `kd.Fun(thm, lambda x, y, goal: ...)`, a term-style ∀-introduction like Lean's `fun`: each parameter but the last opens one binder, the last receives the remaining goal, and the lambda returns its proof. It replaces the unexported `tactics.forallI`.
 - Add term-style methods on statements: `thm.by(l1, l2)` for `prove(thm, by=[l1, l2])`, `thm.exact(pf)` for `exact(thm, pf)`, and `thm.fun(cb)` for `Fun(thm, cb)`, also usable as a decorator.

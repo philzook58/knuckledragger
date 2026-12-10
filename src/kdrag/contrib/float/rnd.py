@@ -6,8 +6,8 @@ A format `F` is any set of reals; `rnd_dn_pt(F, x, f)` says f is x rounded down 
 No totality is assumed here: whether a rounding exists depends on the format.
 """
 
-from kdrag import define, prove
-from kdrag.smt import Abs, And, Const, ForAll, Or, RealSort, Reals, SetSort
+from kdrag import Theorem, define, prove
+from kdrag.smt import Abs, And, Const, Exists, ForAll, Or, RealSort, Reals, SetSort
 
 F = Const("F", SetSort(RealSort()))
 x, y, f, g, x1, x2, f1, f2, d, u = Reals("x y f g x1 x2 f1 f2 d u")
@@ -114,3 +114,49 @@ rnd_n_pt_refl = prove(ForAll([F, x], F[x], rnd_n_pt(F, x, x)), by=[rnd_n_pt.defn
 rnd_n_pt_idempotent = prove(
     ForAll([F, x, f], rnd_n_pt(F, x, f), F[x], f == x), by=[rnd_n_pt.defn]
 )
+
+
+def _symmetric(F):
+    return ForAll([y], F[y], F[-y])
+
+
+# Negation swaps rounding down and up, and preserves nearest points, in a symmetric format.
+rnd_up_pt_of_neg = prove(
+    ForAll([F, x, f], _symmetric(F), rnd_dn_pt(F, -x, f), rnd_up_pt(F, x, -f)),
+    by=[rnd_dn_pt.defn, rnd_up_pt.defn],
+)
+rnd_n_pt_neg = prove(
+    ForAll([F, x, f], _symmetric(F), rnd_n_pt(F, x, f), rnd_n_pt(F, -x, -f)),
+    by=[rnd_n_pt.defn],
+)
+
+# A point of the format on one side of x bounds a nearest point on that side.
+rnd_n_pt_ge_of_mem = prove(
+    ForAll([F, x, f, g], F[g], g <= x, rnd_n_pt(F, x, f), g <= f),
+    by=[rnd_n_pt.defn],
+)
+rnd_n_pt_le_of_mem = prove(
+    ForAll([F, x, f, g], F[g], x <= g, rnd_n_pt(F, x, f), f <= g),
+    by=[rnd_n_pt.defn],
+)
+
+
+@Theorem(
+    ForAll(
+        [F, x, d, u],
+        rnd_dn_pt(F, x, d),
+        rnd_up_pt(F, x, u),
+        Exists([f], rnd_n_pt(F, x, f)),
+    )
+)
+def exists_rnd_n_pt_of_dn_up(l):
+    """If x can be rounded down and up, it can be rounded to nearest: take the closer one."""
+    F_, x, d, u = l.fixes()
+    l.intros()
+    l.cases(x - d <= u - x, u - x <= x - d)
+    with l.case(x - d <= u - x):
+        l.exists(d)
+        l.auto(by=[rnd_n_pt_of_dn(F_, x, d, u)])
+    with l.case(u - x <= x - d):
+        l.exists(u)
+        l.auto(by=[rnd_n_pt_of_up(F_, x, d, u)])

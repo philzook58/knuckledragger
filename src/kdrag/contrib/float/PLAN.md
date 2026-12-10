@@ -253,7 +253,15 @@ M2 (part) done in `flt.py`:
 
 Totals: 338 solver calls, about 0.3 s, slowest 22 ms, over seeds 0–14.
 
+2026-12-10:
+- §3.2 finished for FLX/FLT: `rnd_dn_pt_flt/flx` and `rnd_up_pt_flt/flx` with explicit witnesses (floor/ceiling at the canonical exponent), `exists_rnd_n_pt_flt/flx`, `flt_neg`/`flx_neg`. The error theorems are now non-vacuous.
+- `rnd.py`: `rnd_up_pt_of_neg`, `rnd_n_pt_neg`, `rnd_n_pt_ge_of_mem`/`le_of_mem`, `exists_rnd_n_pt_of_dn_up`.
+- §5.1 in `eft.py`:
+  - `flt_add_small` (Lemma 5.5) and `rnd_n_pt_add_eq_zero` (Lemma 5.4);
+  - `rnd_n_pt_flt_mem_fix` (rounding keeps multiples of 2^c) and `plus_error` (Flocq);
+  - `fast2sum` (Theorem 5.6), for any tie-breaking. Its bit-level twin is checked by bitwuzla on binary16 in the tests.
+- Totals: 332 solver calls, about 0.23 s, slowest 23 ms over seeds 0–14 (float modules without the bit-vector schemas).
+
 Not yet:
-- existence of DN/UP/N roundings in FLX/FLT (the error theorems are about any nearest point, so existence is what makes them non-vacuous);
-- `ulp`, `generic_format`/`cexp` as definitions;
-- error-free transformations (M3).
+- 2Sum (Theorem 5.7). Its proof builds on Fast2Sum, but the case analysis is longer.
+- `ulp`; §5.2 Veltkamp/Dekker; overflow (FLT is unbounded above, as in Flocq, so these theorems assume no overflow).
