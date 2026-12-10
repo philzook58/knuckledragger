@@ -25,9 +25,18 @@ _specs = count()
 
 
 def _by(goal: smt.BoolRef, *pfs: kd.Proof, timeout: int) -> kd.Proof:
-    """``goal.by(*pfs)``, with read-over-write lemmas for the memory accesses."""
-    extra = memory.lemmas(goal, *(pf.thm for pf in pfs))
-    return kd.prove(goal, by=[*pfs, *extra], timeout=timeout)
+    """``goal.by(*pfs)``; if that fails, again with read-over-write lemmas.
+
+    The quantified memory lemmas are what stack and buffer reasoning needs,
+    but they slow down queries that do not.
+    """
+    try:
+        return kd.prove(goal, by=list(pfs), timeout=timeout)
+    except Exception:  # a countermodel or a timeout: retry with the lemmas
+        extra = memory.lemmas(goal, *(pf.thm for pf in pfs))
+        if not extra:
+            raise
+        return kd.prove(goal, by=[*pfs, *extra], timeout=timeout)
 
 
 def unfolding(block: Block, s: smt.ExprRef) -> list[kd.Proof]:
@@ -145,6 +154,26 @@ def _registers(program: Program, model, s) -> dict[str, int]:
     return {n: v.as_long() for n, v in values.items()}
 
 
+def after_state(block: Block, s: smt.ExprRef) -> tuple[smt.ExprRef, kd.Proof]:
+    """The state after ``block`` at ``s``, simplified, and ``|= block.exec(s) == it``.
+
+    Later queries then mention a short term instead of nested block
+    applications that each have to be unfolded again.
+    """
+    ours = {block.exec.get_id(), *(i.exec.get_id() for i in block.instructions)}
+    e = block.exec(s)
+    pf = kd.prove(smt.Eq(e, e))
+    while True:  # unfold by kernel rules, no solver
+        decls = [d for d in kd.utils.defined_decls(e) if d.get_id() in ours]
+        if not decls:
+            break
+        trace: list[kd.Proof] = []
+        e = kd.rewrite.unfold(e, decls, trace=trace)
+        pf = kd.kernel.trans(pf, trace[0])
+    t = smt.simplify(e)
+    return t, kd.kernel.trans(pf, kd.prove(smt.Eq(e, t)))
+
+
 def run_invariant(
     program: Program,
     pre: smt.FuncDeclRef,
@@ -251,18 +280,18 @@ def prove_valid_nf(
     fact = {a: kd.define(f"{name}.fact_{a:x}", [s0, s], cuts[a](s0, s)) for a in cuts}
     for a in _successors_first(program, cuts, next_heads):
         block = program.blocks[a]
-        after = block.exec(s)
+        nxt = block.exec(s)
         heads = next_heads(block)
         others = [h for h in program.blocks if h not in heads]
         body = smt.And(
             *([smt.Not(block.fault(s))] if block.fault is not None else []),
-            *(smt.Implies(pc(after) == h, fact[h](s0, after)) for h in heads),
+            *(smt.Implies(pc(nxt) == h, fact[h](s0, nxt)) for h in heads),
             *(
-                [smt.Not(smt.Or(*(pc(after) == h for h in others)))]
+                [smt.Not(smt.Or(*(pc(nxt) == h for h in others)))]
                 if block.indirect and others
                 else []
             ),
-            outside(s0, after),
+            outside(s0, nxt),
         )
         fact[a] = kd.define(f"{name}.wp_{a:x}", [s0, s], body)
 
@@ -280,15 +309,46 @@ def prove_valid_nf(
         ),
     )
 
-    def down_to_cuts(a, s0, s):
-        """Instances that unfold the fact at ``a`` in ``s``, through to the next cuts."""
-        pfs = [fact[a].defn(s0, s)]
-        if a not in cuts:
-            block = program.blocks[a]
-            pfs += unfolding(block, s) + hints(block, s0, s)
-            for h in next_heads(block):
-                pfs += down_to_cuts(h, s0, block.exec(s))
-        return pfs
+    def establish(a, s0, s, hyps, pfs):
+        """``|= hyps → fact[a](s0, s)``, one small z3 call per trace fragment.
+
+        ``pfs`` unfold the blocks on the path so far. At a cut this is the
+        fragment's query; elsewhere the precondition is proved part by part.
+        """
+        goal = smt.Implies(smt.And(*hyps), fact[a](s0, s))
+        if a in cuts:  # one query per conjunct of the fact
+            body = cuts[a](s0, s)
+            conjuncts = body.children() if smt.is_and(body) else [body]
+            parts = [
+                _by(smt.Implies(smt.And(*hyps), c), *pfs, timeout=timeout)
+                for c in conjuncts
+            ]
+            return kd.prove(goal, by=[fact[a].defn(s0, s), *parts], timeout=timeout)
+        block = program.blocks[a]
+        pfs = pfs + hints(block, s0, s)
+        return kd.prove(
+            goal,
+            by=[fact[a].defn(s0, s), *after_block(block, s0, s, hyps, pfs)],
+            timeout=timeout,
+        )
+
+    def after_block(block, s0, s, hyps, pfs):
+        """What holds after ``block`` under ``hyps``: no fault, then each successor."""
+        parts, runs = [], list(hyps)
+        if block.fault is not None:
+            fault = smt.Implies(smt.And(*hyps), smt.Not(block.fault(s)))
+            parts.append(_by(fault, *pfs, *unfolding(block, s), timeout=timeout))
+            runs.append(smt.Not(block.fault(s)))
+        t, eq = after_state(block, s)
+        parts.append(eq)
+        pfs = pfs + [eq]
+        heads = next_heads(block)
+        for h in heads:
+            parts.append(establish(h, s0, t, runs + [pc(t) == h], pfs))
+        others = [h for h in program.blocks if h not in heads]
+        rest = smt.And(*(pc(t) != h for h in others), outside(s0, t))
+        parts.append(_by(smt.Implies(smt.And(*runs), rest), *pfs, timeout=timeout))
+        return parts
 
     def no_fault(block):
         return lambda s0, s, goal: _by(
@@ -302,22 +362,15 @@ def prove_valid_nf(
 
     def keeps_invariant(block):
         def proof(s0, s, goal):
-            after = block.exec(s)
-            if block.address in cuts:  # unfold the successors' preconditions
-                successors = [
-                    pf for h in next_heads(block) for pf in down_to_cuts(h, s0, after)
-                ]
-            else:  # the precondition already states it, folded
-                successors = []
+            a, nxt = block.address, block.exec(s)
+            here = [pre(s0), pc(s) == a, fact[a](s0, s)]
+            pfs = [pre.defn(s0), fact[a].defn(s0, s), *hints(block, s0, s)]
+            if a in cuts:  # one query per fragment to the next cuts
+                parts = after_block(block, s0, s, here, pfs)
+                return kd.prove(goal, by=[inv.defn(s0, nxt), *parts], timeout=timeout)
+            # the precondition already states it, folded
             return _by(
-                goal,
-                pre.defn(s0),
-                fact[block.address].defn(s0, s),
-                inv.defn(s0, after),
-                *unfolding(block, s),
-                *hints(block, s0, s),
-                *successors,
-                timeout=timeout,
+                goal, inv.defn(s0, nxt), *pfs, *unfolding(block, s), timeout=timeout
             )
 
         return proof
@@ -339,8 +392,8 @@ def prove_valid_nf(
 
     # The initial state is at some block: establish its fact or precondition.
     def starts_at(a):
-        return lambda s0, goal: _by(
-            goal, pre.defn(s0), *down_to_cuts(a, s0, s0), timeout=timeout
+        return lambda s0, goal: establish(
+            a, s0, s0, [pre(s0), pc(s0) == a], [pre.defn(s0)]
         )
 
     starts = [

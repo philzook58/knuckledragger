@@ -149,13 +149,30 @@ calls, and flat byte memory are covered. Floating point, big-endian
 languages, and backward branches inside one instruction are rejected with
 `UnsupportedPcode`.
 
-The trusted base is SLEIGH's specification for the language, pypcode, and
-this translation. The model leaves these out:
+### Soundness
 
-- the code bytes in memory: instructions are fixed at reflection time, so
-  self-modifying code is not modeled;
-- traps other than division by zero;
-- memory permissions, alignment, MMIO, interrupts and concurrency.
+A theorem from `prove_valid_nf` is a `kd.Proof` of `p.valid_nf(...)`. The
+cuts, preconditions, fragment queries, simplified states and memory lemmas
+are all proved, so none of them is trusted. What is trusted:
+
+- **The kdrag kernel and z3**, as always, including recursive `kd.define`
+  specifications such as `fill`, which kdrag does not check for termination.
+- **SLEIGH and pypcode.** They are known to be wrong in places: x86's
+  auxiliary carry (`afgap64`). x86 flags that the manual leaves undefined
+  get whatever value SLEIGH picks.
+- **The reflection,** about 500 lines of Python that map p-code ops to z3
+  terms. Its only validation is native x86 runs of a few routines and
+  concrete RISC-V runs. That is far less than s2n-bignum's randomized
+  per-instruction testing against hardware.
+- **The loaded bytes.** `load_binary` refuses an object file with
+  relocations cle did not apply (all RISC-V ones). Proofs are about the
+  bytes reflected, so link first.
+- **`valid_nf` itself.** It is partial correctness, and it assumes:
+  - the code bytes stay fixed (no `bytes_loaded` yet), so self-modifying
+    code and buffer overflows into code are not modeled;
+  - the only faults are division by zero and `CALLOTHER`, so memory
+    permissions, alignment traps, MMIO, interrupts and concurrency are out;
+  - the exit address is outside the reflected code.
 
 See [DESIGN.md](DESIGN.md) for where the design comes from and what could
 come next.
