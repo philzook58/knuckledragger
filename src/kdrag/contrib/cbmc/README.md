@@ -2,9 +2,9 @@
 
 `kdrag.contrib.cbmc.reflect` turns a `cbmcpy.goto_modelt` into
 Knuckledragger definitions: one step relation per basic block, and a
-transition system built from them. Install the nanobind
-[cbmcpy](https://github.com/philzook58/cbmcpy) bindings (distribution
-`kdrag-cbmc`) with `python -m pip install /path/to/cbmcpy`.
+transition system built from them. It needs the nanobind
+[cbmcpy](https://github.com/philzook58/cbmcpy) bindings, distribution
+`kdrag-cbmc` on PyPI, which the `solvers` extra installs.
 
 ```python
 import cbmcpy as cp

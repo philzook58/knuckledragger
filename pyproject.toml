@@ -41,6 +41,7 @@ solvers = [
     "kdrag-eprover>=3.5.1",
     "kdrag-vampire>=5.1.0",
     "passagemath-kissat>=10.8.13; python_version < '3.15'",
+    "kdrag-cbmc>=0.1.0; sys_platform == 'linux' or (sys_platform == 'darwin' and platform_machine == 'arm64')",
 ]
 
 [build-system]
