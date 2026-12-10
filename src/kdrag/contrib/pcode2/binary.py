@@ -4,6 +4,8 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 import cle
+from elftools.elf.elffile import ELFFile
+from elftools.elf.relocation import RelocationSection
 
 from . import Program, reflect
 
@@ -37,7 +39,7 @@ class Binary:
 
 
 def load_binary(path: str, langid: str | None = None) -> Binary:
-    """Load ``path`` with cle, which also relocates ``.o`` files.
+    """Load ``path`` with cle, which also relocates x86-64 ``.o`` files.
 
     Labels include local ones such as ``.loop``, but not assembler-local
     ``.L`` labels, which do not reach the symbol table. The language is
@@ -50,6 +52,20 @@ def load_binary(path: str, langid: str | None = None) -> Binary:
         langid = arch if ":" in arch else _LANGIDS.get(arch)
         if langid is None:
             raise NotImplementedError(f"no SLEIGH language for {arch}; pass langid")
+    # cle silently skips relocations it does not support (all of RISC-V's).
+    # The bytes would then not be the code that gets linked, so refuse.
+    if getattr(obj, "is_relocatable", False):
+        with open(path, "rb") as f:
+            entries = sum(
+                sec.num_relocations()
+                for sec in ELFFile(f).iter_sections()
+                if isinstance(sec, RelocationSection)
+            )
+        if entries > len(obj.relocs):
+            raise NotImplementedError(
+                f"{path}: cle applied {len(obj.relocs)} of {entries} relocations; "
+                "link it into an executable first"
+            )
     image = {start: bytes(data) for start, data in loader.memory.backers()}
     symbols = {
         sym.name: sym.rebased_addr
