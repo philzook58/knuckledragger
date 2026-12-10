@@ -1,0 +1,140 @@
+# P-code reflection
+
+`kdrag.contrib.pcode2.reflect` lifts machine code with SLEIGH (through
+[pypcode](https://github.com/angr/pypcode)) and turns it into ordinary
+Knuckledragger definitions, in the same shape as
+[`contrib.cbmc`](https://github.com/philzook58/knuckledragger/pull/190) does
+for CBMC GOTO: one definition per instruction and per basic block, and a
+transition system built from them. Proofs use those definitions directly.
+There is no p-code interpreter inside the logic.
+
+`contrib.pcode` remains the older symbolic executor and assembly checker.
+
+```python
+from kdrag.contrib.pcode2 import reflect
+
+# isla-lean's RV64I count64: t0 counts up while a0 counts down
+code = bytes.fromhex("9302000063080500938212001305f5ffe31c05fe1385020067800000")
+p = reflect(code, "RISCV:LE:64:default", entries=[0x1000], base=0x1000, name="count64")
+print(p.pretty())
+```
+
+```text
+block 0x1008:
+  0x1008: addi t0,t0,0x1
+      { s with pc := #x000000000000100c, t0 := s.t0 + #x0000000000000001 }
+  0x100c: addi a0,a0,-0x1
+      { s with pc := #x0000000000001010, a0 := s.a0 + #xffffffffffffffff }
+  0x1010: bne a0,zero,0x1008
+      { s with
+        pc := if #x0000000000000000 ≠ s.a0 then #x0000000000001008
+        else #x0000000000001014 }
+```
+
+For an executable, `kdrag.contrib.pcode2.elf.load_elf(path)` returns the
+loaded segments, function symbols and language ID:
+
+```python
+elf = load_elf("a.out")
+p = reflect(elf.image, elf.langid, [elf.symbols["fill_u64"]], name="fill_u64")
+```
+
+## Model
+
+- **State** is a struct named `<name>.State`. It has one bit-vector field
+  per SLEIGH register that the code touches, and `mem`, a byte array.
+  - A field holds a whole register, the largest one containing the bytes
+    accessed. `EAX`, `AX` and `AH` are slices of the `RAX` field.
+  - The program counter register (`RIP`, `pc`) is the PC.
+  - Pass `registers=[...]` to add fields, for example callee-saved registers
+    whose preservation you want to state.
+  - `p["RAX"]` is a field accessor and `p.pc` the PC accessor.
+  - `p.load(s, addr, n)` reads memory through the folded `load<8n>`
+    definitions in `memory`.
+- **`<name>.insn_<addr>(s)`** is the state after the instruction. Temporaries
+  in p-code's `unique` space become subterms. Forward branches inside an
+  instruction become `if`. Reading the PC register gives the instruction's
+  own address, as in SLEIGH.
+- **`<name>.fault_<addr>(s)`** says p-code is undefined there. That happens
+  on division by zero, and on every path through a `CALLOTHER`
+  (`syscall`, `ud2`, `lock`, and so on), which has no p-code semantics.
+- **`<name>.block_<addr>(s)`** composes the instructions of a basic block.
+  Blocks start at entries, branch and call targets, and return sites.
+- **`<name>.step(s, t)`**: `s` is at a block that does not fault, and `t` is
+  the state after it. `trace`, `reach` and `halted` are defined from it. A
+  state halts when its PC is not a reflected block, or its block faults.
+
+`p.run(state)` executes a concrete state by unfolding definitions until it
+halts. `p.state(RIP=..., RDI=..., mem={addr: bytes})` builds one.
+
+## Specifications and proofs
+
+`p.valid_nf(requires, ensures, exit)` is partial correctness without
+failure, AutoCorres-style. Take every `s0` with `requires(s0)` and an
+`exit(s0)` outside the reflected blocks. Then every reachable state `t`
+with no step is at `exit(s0)` and satisfies `ensures(s0, t)`. Faults, and
+jumps to code that was not reflected, halt somewhere else, so they violate
+the specification.
+
+`proof.prove_valid_nf` proves it from one fact per block. The fact relates
+the initial state to the current one, like an assertion written on the
+listing:
+
+```python
+from kdrag import smt
+from kdrag.contrib.pcode2.proof import prove_valid_nf
+
+a0, t0, ra = p["a0"], p["t0"], p["ra"]
+prove_valid_nf(
+    p,
+    requires=lambda s0: p.pc(s0) == 0x1000,
+    ensures=lambda s0, t: a0(t) == a0(s0),
+    exit=lambda s0: ra(s0) & ~1,
+    facts={
+        0x1000: lambda s0, s: s == s0,
+        0x1008: lambda s0, s: smt.And(ra(s) == ra(s0), a0(s) != 0, t0(s) + a0(s) == a0(s0)),
+        0x1014: lambda s0, s: smt.And(ra(s) == ra(s0), t0(s) == a0(s0)),
+    },
+)
+```
+
+This proves the theorem for every 64-bit count, without unwinding, in
+about 0.6 s. Each fact becomes an opaque definition. Each block then gets
+small z3 calls that assume only its own fact:
+
+- the block does not fault;
+- the state after it satisfies the fact at its successor, or `ensures` at
+  the exit.
+
+`reach_invariant` then lifts the invariant along traces by induction.
+Lemma instances for a block go in `hints(block, s0, s)`.
+
+Framing follows s2n-bignum. `p.unchanged(s0, t, may_change=[...])` states
+that every other register is preserved (`MAYCHANGE`).
+`memory.disjoint(a, n, b, m)` is `nonoverlapping`. `memory.load_store` and
+`memory.load_store_disjoint` are the read-over-write lemmas.
+
+## Validation
+
+The tests run the x86 examples natively on x86-64 Linux and compare them
+with concrete runs of the reflected definitions. `afgap64` is an expected
+failure: SLEIGH does not model x86's auxiliary carry flag. The routine
+returns 2 in the model and 18 on the CPU. pcode-lean found this first.
+
+## Coverage and trust
+
+Integer p-code, little-endian languages, direct and indirect branches,
+calls, and flat byte memory are covered. Floating point, big-endian
+languages, and backward branches inside one instruction are rejected with
+`UnsupportedPcode`.
+
+The trusted base is SLEIGH's specification for the language, pypcode, and
+this translation. The model leaves these out:
+
+- the code bytes in memory: instructions are fixed at reflection time, so
+  self-modifying code is not modeled;
+- traps other than division by zero;
+- memory permissions, alignment, MMIO, interrupts and concurrency.
+
+See [DESIGN.md](DESIGN.md) for where the design comes from and what could
+come next.

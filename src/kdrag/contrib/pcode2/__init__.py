@@ -583,7 +583,8 @@ class _Lifter:
                 self.write(env, out, _BINARY[code](x, y))
             elif code in _COMPARE:
                 x, y = ins
-                if not (smt.is_bool(x) and smt.is_bool(y)):
+                both_bool = smt.is_bool(x) and smt.is_bool(y)
+                if not (both_bool and code in (OpCode.INT_EQUAL, OpCode.INT_NOTEQUAL)):
                     n = 8 * op.inputs[0].size
                     x, y = _bv(x, n), _bv(y, n)
                 self.write(env, out, _COMPARE[code](x, y))
