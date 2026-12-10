@@ -63,21 +63,35 @@ p = load_binary("sum.o").reflect(["sum_i32"], name="sum_i32")
   (`syscall`, `ud2`, `lock`, and so on), which has no p-code semantics.
 - **`<name>.block_<addr>(s)`** composes the instructions of a basic block.
   Blocks start at entries, branch and call targets, and return sites.
-- **`<name>.step(s, t)`**: `s` is at a block that does not fault, and `t` is
-  the state after it. `trace`, `reach` and `halted` are defined from it. A
-  state halts when its PC is not a reflected block, or its block faults.
+- **`<name>.next(s)`** is the state after the block at `s`'s PC. A state
+  halts when its PC is not a reflected block, or its block faults; then
+  `next(s) = s`. `p.halted(s)` says so, and `p.run(n, s)` is `next` applied
+  `n` times (`kd.trans`).
 
-`p.run(state)` executes a concrete state by unfolding definitions until it
+`p.execute(state)` runs a concrete state by unfolding definitions until it
 halts. `p.state(RIP=..., RDI=..., mem={addr: bytes})` builds one.
 
 ## Specifications and proofs
 
 `p.valid_nf(requires, ensures, exit)` is partial correctness without
 failure, AutoCorres-style. Take every `s0` with `requires(s0)` and an
-`exit(s0)` outside the reflected blocks. Then every reachable state `t`
-with no step is at `exit(s0)` and satisfies `ensures(s0, t)`. Faults, and
-jumps to code that was not reflected, halt somewhere else, so they violate
-the specification.
+`exit(s0)` outside the reflected blocks. Then every halted `run(n, s0)` is
+at `exit(s0)` and satisfies `ensures(s0, run(n, s0))`. Faults, and jumps to
+code that was not reflected, halt somewhere else, so they violate the
+specification.
+
+Check a specification with `proof.bmc` before proving it. It takes the same
+arguments plus a number of blocks, and the cut facts as assertions. It
+returns `None`, or a `Counterexample` with the registers of the initial and
+the failing state. It finds refine_assembly's `mycpybad` bug, the missing
+length check, in one block:
+
+```python
+cex = bmc(p, requires=lambda s0: p.pc(s0) == 0x1000, ensures=lambda s0, t: True,
+          exit=lambda s0: ra(s0) & ~1, steps=4,
+          facts={0x1000: lambda s0, s: smt.ULE(a2(s), a2(s0))})
+# Counterexample(steps=1, initial={..., 'a2': 0}, final={..., 'a2': 0xffffffffffffffff})
+```
 
 `proof.prove_valid_nf` proves it from facts at cuts, as asm_verify's
 `kd_cut` does. A fact relates the initial state to the current one, like an
@@ -114,8 +128,8 @@ small z3 calls that assume only its own fact:
   the exit.
 
 At a cut, the call unfolds the preconditions down to the next cuts: the
-trace fragments of the asm_verify tools. `reach_invariant` then lifts the
-invariant along traces by induction. Lemma instances for a block go in
+trace fragments of the asm_verify tools. `run_invariant` then lifts the
+invariant to every `run(n, s0)` by induction on `n`. Lemma instances for a block go in
 `hints(block, s0, s)`. Instances at exact terms are much faster than a
 quantified recursive definition: the test port of asm_verify4's `sum_i32`
 passes `sum_i32.defn(p.mem(s), a0(s), t0(s), t1(s))`.

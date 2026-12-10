@@ -4,13 +4,14 @@
 ``s0`` to the current state ``s``, as one writes assertions on a listing.
 Every block gets small z3 calls that assume only its own fact: it does not
 fault, and the state after it satisfies the fact at the next block, or the
-postcondition at the exit. A generic induction over traces then gives
+postcondition at the exit. Induction on the number of steps then gives
 ``valid_nf``.
 """
 
 from collections.abc import Callable, Mapping
 from itertools import count
-from typing import cast
+import re
+from typing import NamedTuple
 
 import kdrag as kd
 from kdrag import smt
@@ -38,59 +39,136 @@ def unfolding(block: Block, s: smt.ExprRef) -> list[kd.Proof]:
     return pfs
 
 
-def reach_invariant(
+class Counterexample(NamedTuple):
+    """A violation ``bmc`` found: the number of blocks run and both states' registers."""
+
+    steps: int
+    initial: dict[str, int]
+    final: dict[str, int]
+
+
+def bmc(
+    program: Program,
+    requires: Callable[[smt.ExprRef], smt.BoolRef],
+    ensures: Fact,
+    exit: Callable[[smt.ExprRef], smt.ExprRef],
+    steps: int,
+    facts: Mapping[int | str, Fact] = {},
+) -> Counterexample | None:
+    """Look for a violation of ``valid_nf``, or of a fact, within ``steps`` blocks.
+
+    Bounded model checking first is cheap, and catches wrong specifications
+    and invariants before a proof attempt: pass the cut facts in ``facts``.
+    Paths are split on the block they reach, as in a symbolic executor, so
+    each query is small.
+    """
+    pc = program.pc
+    s0 = smt.Const("s0", program.State)
+    cuts = {program.address(a): f for a, f in facts.items()}
+    axioms = {}  # definitions that are not the program's, like a recursive spec
+
+    def ground(e):
+        """Unfold the reflected definitions, and simplify."""
+        while True:
+            decls = kd.utils.defined_decls(e)
+            ours = [d for d in decls if _reflected(program, d)]
+            axioms.update(
+                (d, kd.kernel.defns[d].ax.thm) for d in decls if d not in ours
+            )
+            if not ours:
+                return smt.simplify(e)
+            e = kd.rewrite.unfold(e, ours)
+
+    def sat(*constraints):
+        # A fresh solver per query: incremental z3 is much slower on bit vectors.
+        solver = smt.Solver()
+        solver.add(*(ground(c) for c in constraints), *axioms.values())
+        return solver.model() if solver.check() == smt.sat else None
+
+    def halts_badly(path, s):
+        bad = smt.Not(smt.And(pc(s) == exit(s0), ensures(s0, s)))
+        return sat(path, smt.Not(program.at_block(pc(s))), bad)
+
+    pre = smt.And(requires(s0), smt.Not(program.at_block(exit(s0))))
+    todo = [(0, smt.And(pre, pc(s0) == a), a, s0) for a in program.blocks]
+    found = [(0, m, s0) for m in [halts_badly(pre, s0)] if m is not None]
+    while todo and not found:
+        i, path, a, s = todo.pop()
+        if sat(path) is None:
+            continue
+        block = program.blocks[a]
+        checks = [smt.Not(cuts[a](s0, s))] if a in cuts else []
+        if block.fault is not None:  # a fault halts at a block, never at the exit
+            checks.append(block.fault(s))
+        model = sat(path, smt.Or(*checks)) if checks else None
+        if model is None and i < steps:
+            if block.fault is not None:
+                path = smt.And(path, smt.Not(block.fault(s)))
+            t = ground(block.exec(s))
+            model = halts_badly(path, t)
+            heads = program.blocks if block.indirect else block.successors
+            todo += [
+                (i + 1, smt.And(path, pc(t) == h), h, t)
+                for h in heads
+                if h in program.blocks
+            ]
+            s = t
+            i += 1
+        if model is not None:
+            found.append((i, model, s))
+    if not found:
+        return None
+    i, model, s = found[0]
+    return Counterexample(
+        i, _registers(program, model, s0), _registers(program, model, s)
+    )
+
+
+_MEMORY = re.compile(r"(load|store)\d+(be)?|popcount|lzcount")
+
+
+def _reflected(program: Program, decl: smt.FuncDeclRef) -> bool:
+    name = decl.name()
+    return name.startswith(program.name + ".") or bool(_MEMORY.fullmatch(name))
+
+
+def _registers(program: Program, model, s) -> dict[str, int]:
+    values = {
+        n: model.eval(f(s), model_completion=True) for n, f in program.registers.items()
+    }
+    return {n: v.as_long() for n, v in values.items()}
+
+
+def run_invariant(
     program: Program,
     pre: smt.FuncDeclRef,
     inv: smt.FuncDeclRef,
     initial: kd.Proof,
     preserves: kd.Proof,
 ) -> kd.Proof:
-    """``∀ s0 t, pre(s0) → reach(s0, t) → inv(s0, t)``, by induction along the trace.
+    """``∀ s0 n, pre(s0) → inv(s0, run(n, s0))``, by induction on ``n``.
 
     ``initial`` is ``∀ s0, pre(s0) → inv(s0, s0)``, and ``preserves`` is
-    ``∀ s0 s t, pre(s0) → inv(s0, s) → step(s, t) → inv(s0, t)``.
+    ``∀ s0 s, pre(s0) → inv(s0, s) → inv(s0, next(s))``.
     """
-    s0, t = smt.Consts("s0 t", program.State)
-    l = kd.Lemma(smt.ForAll([s0, t], pre(s0), program.reach(s0, t), inv(s0, t)))
-    s0, t = l.fixes()
-    l.intros()
-    l.unfold(program.reach, at=-1)
-    witness, _ = l.obtain(-1)
-    states = cast(smt.SeqRef, witness)
-    length = smt.Length(states)
+    run = program.run
+    s0, n, m = smt.Const("s0", program.State), smt.Int("n"), smt.Int("m")
 
-    def along(i):
-        return smt.Implies(
-            smt.And(
-                pre(s0),
-                program.trace(states),
-                states[0] == s0,
-                0 <= i,
-                i < length,
-            ),
-            inv(s0, states[i]),
+    def induction(s0, n, goal):
+        def holds(m):
+            return smt.Implies(pre(s0), inv(s0, run(m, s0)))
+
+        # run(m, s0) is s0 for m ≤ 0, and next(run(m - 1, s0)) above.
+        base = holds(smt.IntVal(0)).by(run.defn(0, s0), initial(s0))
+        down = smt.ForAll([m], m <= 0, holds(m), holds(m - 1)).fun(
+            lambda m, goal: goal.by(run.defn(m - 1, s0), initial(s0))
         )
+        up = smt.ForAll([m], m >= 0, holds(m), holds(m + 1)).fun(
+            lambda m, goal: goal.by(run.defn(m + 1, s0), preserves(s0, run(m, s0)))
+        )
+        return goal.by(kd.notation.induct_int(n, holds), base, down, up)
 
-    # Induct on the index into the trace. Negative indices are vacuous.
-    n = smt.Int("n")
-    adjacent = smt.ForAll(
-        [n],
-        smt.Implies(
-            smt.And(program.trace(states), n >= 0, n + 1 < length),
-            program.step(states[n], states[n + 1]),
-        ),
-    ).by(program.trace.defn(states))
-    up = smt.ForAll([n], n >= 0, along(n), along(n + 1)).fun(
-        lambda n, goal: goal.by(adjacent(n), preserves(s0, states[n], states[n + 1]))
-    )
-    down = smt.ForAll([n], n <= 0, along(n), along(n - 1)).by()
-    base = along(smt.IntVal(0)).by(initial(s0))
-    last = length - 1
-    nonempty = smt.Implies(program.trace(states), length > 0).by(
-        program.trace.defn(states)
-    )
-    l.auto(by=[kd.notation.induct_int(last, along), up, down, base, nonempty])
-    return l.qed()
+    return smt.ForAll([s0, n], pre(s0), inv(s0, run(n, s0))).fun(induction)
 
 
 def _successors_first(program: Program, cuts, next_heads) -> list[int]:
@@ -271,32 +349,31 @@ def prove_valid_nf(
             timeout=timeout,
         )
     )
-    preserves = smt.ForAll(
-        [s0, s, t], pre(s0), inv(s0, s), program.step(s, t), inv(s0, t)
-    ).fun(
-        lambda s0, s, t, goal: goal.by(
-            program.step.defn(s, t),
+    preserves = smt.ForAll([s0, s], pre(s0), inv(s0, s), inv(s0, program.next(s))).fun(
+        lambda s0, s, goal: goal.by(
+            program.next.defn(s),
             inv.defn(s0, s),
             *(pf(s0, s) for pf in keeps.values()),
             timeout=timeout,
         )
     )
-    reached = reach_invariant(program, pre, inv, initial, preserves)
+    reached = run_invariant(program, pre, inv, initial, preserves)
 
     # A halted state is outside the blocks: the facts there rule out faults.
     def halted_states(s0, goal):
+        n = smt.Int("n")
+        t = program.run(n, s0)
         done = smt.ForAll(
-            [t],
+            [n],
             pre(s0),
-            program.reach(s0, t),
             program.halted(t),
             smt.And(pc(t) == exit(s0), ensures(s0, t)),
         ).fun(
-            lambda t, goal: goal.by(
-                reached(s0, t),
-                inv.defn(s0, t),
-                program.halted.defn(t),
-                *(pf(s0, t) for pf in safe.values()),
+            lambda n, goal: goal.by(
+                reached(s0, n),
+                inv.defn(s0, program.run(n, s0)),
+                program.halted.defn(program.run(n, s0)),
+                *(pf(s0, program.run(n, s0)) for pf in safe.values()),
                 timeout=timeout,
             )
         )

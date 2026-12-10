@@ -8,13 +8,26 @@ The shape follows `contrib.cbmc`:
 - proofs state facts at program points;
 - z3 discharges one small query per block.
 
-**Relational or functional?** Both, at different levels.
-- Each instruction is a function `State → State`, plus a fault predicate.
-  P-code is deterministic, and substitution is what z3 is good at.
-- The program-level `step(s, t)` is a relation: a disjunction over blocks.
-  Nondeterminism can enter there later as relational instructions, such
-  as a `CALLOTHER` that havocs its outputs or an MMIO read that returns a
-  fresh value, without changing the rest.
+**Relational or functional?** Functional. Each instruction and block is
+a function `State → State` plus a fault predicate, and the program is
+`next(s)`, which stutters on halted states. P-code is deterministic, so a
+function is the honest model, and substitution is what z3 is good at.
+
+The first version had a relational `step(s, t)` with `trace`/`reach` over
+sequences, as `contrib.cbmc` does. Replacing it with `next` and `run =
+kd.trans(next)` made the code shorter and the proofs faster:
+- `run_invariant` is a plain induction on `n`, instead of an index
+  induction plus an existential sequence witness;
+- `valid_nf` has no `∃ trace` inside;
+- the one-cut `count64` went from 1.9 s to 1.3 s, and `umax64` from 0.4 s
+  to 0.25 s.
+
+The cost comes with nondeterminism: MMIO reads, interrupts, or a
+`CALLOTHER` that havocs its outputs. The plan then is an explicit input
+argument, `next(s, input)` with `run` over an input sequence, rather than a
+relation. A stuttering `next` is the one wrinkle: `run(n, s)` cannot tell
+halting from a self-loop that changes nothing, which is why `halted` is a
+separate definition.
 
 The state uses whole SLEIGH registers as fields, with sub-registers as
 slices. This follows pcode-lean. It keeps goals readable (`s.RAX`) and
@@ -34,9 +47,10 @@ symbolic executor's output is too gnarly to debug and manipulate by hand.
 | fold `select32le`, fold `popcount`, a custom printer, `MayChange` | folded `load32`/`popcount`, `pretty`, `unchanged` |
 | one function per block label, live variables as arguments (Appel, SSA is functional programming) is the spec style that automates best | used in the `sum_i32` test. A decompiler could generate these functions; see next steps |
 | labels from `.o` files, `resolve_addr` | `load_binary`, `p.address(".loop")` |
-| refine_assembly: `bisim(high_low, step)` against a reflected high-level `step`, then `kd.trans` proofs | not yet: the low side can now be the reflected blocks, so the square becomes a theorem |
-| bounded model checking first; countermodels in terms of named state | not yet; the struct fields make countermodels readable as they are |
-| `kd_entry`/`kd_exit`/`kd_cut`/`kd_assert` macros, the `.asmspec` section, SMT-LIB specs, the CLI | not yet: an `AsmSpec` front end to `prove_valid_nf` |
+| refine_assembly: a functional `step` iterated by `kd.trans` | `next` and `run`, for the reasons above |
+| refine_assembly: `bisim(high_low, step)` against a reflected high-level `step` | not yet: the low side can now be the reflected blocks, so the square becomes a theorem |
+| bounded model checking first, splitting paths on the PC; countermodels in terms of named state | `bmc`, which also checks cut facts as assertions |
+| `kd_entry`/`kd_exit`/`kd_cut`/`kd_assert` macros, the `.asmspec` section, SMT-LIB specs, the CLI | dropped: specs are Python |
 | `kd_assign` ghost state | `s0` covers "old" values; general ghost state is not done |
 | `kd_always`, checked after every instruction | not yet; checkable within a block, at each composed prefix |
 | asmc's ABI checks (return address, callee-saved registers) | not yet; a small `abi` helper over `unchanged` |
@@ -47,7 +61,7 @@ symbolic executor's output is too gnarly to debug and manipulate by hand.
 
 | Source | Idea | In pcode2 |
 | --- | --- | --- |
-| `contrib.cbmc` (#190) | per-block step, `trace`/`reach`, `valid_nf`, opaque facts per PC, small local z3 calls | yes, the same structure |
+| `contrib.cbmc` (#190) | per-block definitions, `valid_nf`, opaque facts per PC, small local z3 calls | yes; but a functional `next` replaces its relational `step`/`trace`/`reach` |
 | pcode-lean | whole registers as fields; one definition per instruction; native differential tests; the AF gap | yes |
 | isla-lean | cut-point (`walk`) proofs are the easier style | yes: facts at cuts only |
 | s2n-bignum (HOL Light) | `MAYCHANGE` frames, `nonoverlapping`, folded `bytes64` reads | `unchanged`, `disjoint`, `load64` |
@@ -92,7 +106,7 @@ The clean road is a `kdrag-isla` wheel, the same shape as `kdrag-cbmc`:
    sail_graham does now. AArch64 (armv9p4) is larger and fits the
    download route.
 4. **A second front end.** sail_graham's replay already turns a trace into
-   z3 terms. Give that result to the same `Instruction`/`Block`/`step`
+   z3 terms. Give that result to the same `Instruction`/`Block`/`next`
    construction, and `prove_valid_nf` works unchanged on Sail semantics.
    The per-instruction SLEIGH-against-Sail check becomes one z3
    equivalence between two definitions, under a register-name map
@@ -104,23 +118,17 @@ call still pays the model load.
 
 ## Next steps, roughly by value
 
-1. **The asm_verify front ends.** Read `AsmSpec` annotations and the
-   `.asmspec` section into `prove_valid_nf`, with bounded checking and
-   countermodels first.
-2. **High-level models.** State refine_assembly's `high_low` simulation
+1. **High-level models.** State refine_assembly's `high_low` simulation
    against reflected blocks as a theorem, or generate the
    one-function-per-block program from the block graph (Myreen's
    decompilation into logic).
-3. **Calls by contract.** Replace a call block by its callee's proved
+2. **Calls by contract.** Replace a call block by its callee's proved
    `valid_nf`. This was pcode-lean's next task.
-4. **A memory example from `gcc -O2`.** `fill_u64`, a loop unrolled twice,
+3. **A memory example from `gcc -O2`.** `fill_u64`, a loop unrolled twice,
    reflects already. Its proof needs quantified `load64` facts and
    `load_store_disjoint`.
-5. **Total correctness.** A rank per loop head, like pcode-lean's `terminates`.
-6. **`bytes_loaded`.** Code in memory as an opt-in guard on `step`.
-7. **Isla front end** (above), and the SLEIGH-against-Sail differential.
-8. **Shared transition-system module** with `contrib.cbmc` for
-   `trace`/`reach`/`reach_invariant`. Both copies now prove the same
-   induction.
-9. **C against binary.** Simulation between a `contrib.cbmc` program and
+4. **Total correctness.** A rank per loop head, like pcode-lean's `terminates`.
+5. **`bytes_loaded`.** Code in memory as an opt-in guard on `next`.
+6. **Isla front end** (above), and the SLEIGH-against-Sail differential.
+7. **C against binary.** Simulation between a `contrib.cbmc` program and
    a `contrib.pcode2` program at matching cut points.
