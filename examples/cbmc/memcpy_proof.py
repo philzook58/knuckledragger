@@ -79,10 +79,24 @@ def copy_lemmas(program: Program, valid_copy: FuncDeclRef, copied_world: FuncDec
     ranges = And(
         ULT(k, n), ULE(d, d + n), ULE(r, r + n), Or(ULE(d + n, r), ULE(r + n, d))
     )
-    # Source byte k is not among the first k destination bytes.
-    outside = kd.prove(
-        ForAll([d, r, n, k], Implies(ranges, Not(ULT(r + k - d, k)))), timeout=5000
+    # Source byte k is not among the first k destination bytes. As one
+    # 64-bit query this takes 1.5s or more, so split on which range is first.
+    inside = kd.prove(
+        ForAll(
+            [r, n, k],
+            Implies(
+                And(ULT(k, n), ULE(r, r + n)), And(ULE(r, r + k), ULT(r + k, r + n))
+            ),
+        )
     )
+    outside = kd.Lemma(ForAll([d, r, n, k], Implies(ranges, Not(ULT(r + k - d, k)))))
+    d1, r1, n1, k1 = outside.fixes()
+    outside.intro()
+    outside.have(And(ULE(r1, r1 + k1), ULT(r1 + k1, r1 + n1)), by=[inside(r1, n1, k1)])
+    outside.cases(ULE(d1 + n1, r1), ULE(r1 + n1, d1))
+    outside.auto()  # the destination comes first
+    outside.auto()  # the source comes first: r + k < d
+    outside = outside.qed()
     apart = kd.Lemma(
         ForAll(
             [w, d, r, n, k],
