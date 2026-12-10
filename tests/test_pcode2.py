@@ -235,10 +235,118 @@ def test_valid_nf_rejects_a_wrong_spec():
         )
 
 
+def test_prove_x86_count64_with_one_cut():
+    """Only the loop head has a fact; the other blocks get preconditions."""
+    p = x86("count64")
+    RAX, RDI, RSP = p["RAX"], p["RDI"], p["RSP"]
+    prove_valid_nf(
+        p,
+        requires=lambda s0: p.pc(s0) == BASE,
+        ensures=lambda s0, t: smt.And(
+            RAX(t) == RDI(s0), RSP(t) == RSP(s0) + 8, p.mem(t) == p.mem(s0)
+        ),
+        exit=lambda s0: p.load(s0, RSP(s0), 8),
+        facts={
+            0x1007: lambda s0, s: smt.And(
+                RSP(s) == RSP(s0),
+                p.mem(s) == p.mem(s0),
+                RDI(s) != 0,
+                RAX(s) + RDI(s) == RDI(s0),
+            )
+        },
+    )
+
+
+def test_a_loop_needs_a_cut():
+    p = rv64("count64")
+    with pytest.raises(ValueError, match="has no cut"):
+        prove_valid_nf(
+            p,
+            requires=lambda s0: p.pc(s0) == BASE,
+            ensures=lambda s0, t: True,
+            exit=lambda s0: p["ra"](s0) & ~1,
+            facts={},
+        )
+
+
+SUM_I32 = """
+    .text
+    .globl sum_i32
+sum_i32:
+    mv      t0, a0
+    mv      t1, a1
+    li      a0, 0
+    beqz    t1, .done
+.loop:
+    lw      t2, 0(t0)
+    add     a0, a0, t2
+    addi    t0, t0, 4
+    addi    t1, t1, -1
+    bnez    t1, .loop
+.done:
+    ret
+"""
+
+
+@pytest.mark.skipif(
+    shutil.which("riscv64-linux-gnu-as") is None, reason="needs a RISC-V assembler"
+)
+def test_prove_rv32_sum_i32_from_object(tmp_path):
+    """asm_verify4's sum_i32, from a relocatable .o, with one cut at .loop."""
+    from kdrag.contrib.pcode2.binary import load_binary
+
+    (tmp_path / "sum.s").write_text(SUM_I32)
+    obj = tmp_path / "sum.o"
+    subprocess.run(
+        [
+            "riscv64-linux-gnu-as",
+            "-march=rv32imac",
+            "-mabi=ilp32",
+            tmp_path / "sum.s",
+            "-o",
+            obj,
+        ],
+        check=True,
+    )
+    p = load_binary(str(obj)).reflect(["sum_i32"], name="rv32.sum_i32")
+    assert p.address(".loop") in p.blocks
+
+    # The spec in one-function-per-block style: an accumulator, like the loop.
+    BV32 = smt.BitVecSort(32)
+    mem = smt.Array("mem", BV32, smt.BitVecSort(8))
+    acc, addr, n = smt.BitVecs("acc addr n", 32)
+    sum_i32 = smt.Function("sum_i32", mem.sort(), BV32, BV32, BV32, BV32)
+    sum_i32 = kd.define(
+        "sum_i32",
+        [mem, acc, addr, n],
+        smt.If(
+            n == 0, acc, sum_i32(mem, acc + memory.read(mem, addr, 4), addr + 4, n - 1)
+        ),
+    )
+    a0, a1, t0, t1, ra = p["a0"], p["a1"], p["t0"], p["t1"], p["ra"]
+    prove_valid_nf(
+        p,
+        requires=lambda s0: p.pc(s0) == p.address("sum_i32"),
+        ensures=lambda s0, t: a0(t) == sum_i32(p.mem(s0), 0, a0(s0), a1(s0)),
+        exit=lambda s0: ra(s0),  # RV32 SLEIGH's ret does not clear bit 0
+        facts={
+            ".loop": lambda s0, s: smt.And(
+                ra(s) == ra(s0),
+                p.mem(s) == p.mem(s0),
+                t1(s) != 0,
+                sum_i32(p.mem(s), a0(s), t0(s), t1(s))
+                == sum_i32(p.mem(s0), 0, a0(s0), a1(s0)),
+            )
+        },
+        # unfold the spec once, at the loop's current arguments
+        hints=lambda block, s0, s: [sum_i32.defn(p.mem(s), a0(s), t0(s), t1(s))],
+    )
+
+
 @pytest.mark.skipif(shutil.which("gcc") is None, reason="needs gcc")
 @native_x86
 def test_reflect_gcc_elf(tmp_path):
-    from kdrag.contrib.pcode2.elf import load_elf
+    from kdrag.contrib.pcode2.binary import load_binary
 
     src = tmp_path / "umax.c"
     src.write_text(
@@ -250,10 +358,9 @@ def test_reflect_gcc_elf(tmp_path):
         ["gcc", "-O2", "-nostdlib", "-static", "-Wl,-e,umax", src, "-o", exe],
         check=True,
     )
-    elf = load_elf(str(exe))
-    p = reflect(elf.image, elf.langid, [elf.symbols["umax"]], name="elf.umax")
+    p = load_binary(str(exe)).reflect(["umax"], name="elf.umax")
     ret = (0x9000).to_bytes(8, "little")
     out = p.run(
-        p.state(RIP=elf.symbols["umax"], RDI=3, RSI=9, RSP=0x8000, mem={0x8000: ret})
+        p.state(RIP=p.address("umax"), RDI=3, RSI=9, RSP=0x8000, mem={0x8000: ret})
     )
     assert value(p["RAX"](out)) == 9

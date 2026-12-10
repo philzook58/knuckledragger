@@ -31,12 +31,15 @@ block 0x1008:
         else #x0000000000001014 }
 ```
 
-For an executable, `kdrag.contrib.pcode2.elf.load_elf(path)` returns the
-loaded segments, function symbols and language ID:
+For an object file or executable, `kdrag.contrib.pcode2.binary.load_binary`
+loads it with cle, which relocates `.o` files. Labels such as `.loop`
+(though not GAS's `.L` labels) can then name entries and cuts, and
+`p.address(".loop")` resolves them:
 
 ```python
-elf = load_elf("a.out")
-p = reflect(elf.image, elf.langid, [elf.symbols["fill_u64"]], name="fill_u64")
+from kdrag.contrib.pcode2.binary import load_binary
+
+p = load_binary("sum.o").reflect(["sum_i32"], name="sum_i32")
 ```
 
 ## Model
@@ -76,9 +79,12 @@ with no step is at `exit(s0)` and satisfies `ensures(s0, t)`. Faults, and
 jumps to code that was not reflected, halt somewhere else, so they violate
 the specification.
 
-`proof.prove_valid_nf` proves it from one fact per block. The fact relates
-the initial state to the current one, like an assertion written on the
-listing:
+`proof.prove_valid_nf` proves it from facts at cuts, as asm_verify's
+`kd_cut` does. A fact relates the initial state to the current one, like an
+assertion written on the listing. Every loop needs a fact on one of its
+blocks. Every other block gets its weakest precondition `wp_<addr>`,
+computed over the acyclic graph between cuts. Facts may also be given at
+every block:
 
 ```python
 from kdrag import smt
@@ -99,15 +105,20 @@ prove_valid_nf(
 ```
 
 This proves the theorem for every 64-bit count, without unwinding, in
-about 0.6 s. Each fact becomes an opaque definition. Each block then gets
+about 0.6 s. Only the loop head at `0x1008` needs its fact; the others can
+be left out. Each fact becomes an opaque definition. Each block then gets
 small z3 calls that assume only its own fact:
 
 - the block does not fault;
 - the state after it satisfies the fact at its successor, or `ensures` at
   the exit.
 
-`reach_invariant` then lifts the invariant along traces by induction.
-Lemma instances for a block go in `hints(block, s0, s)`.
+At a cut, the call unfolds the preconditions down to the next cuts: the
+trace fragments of the asm_verify tools. `reach_invariant` then lifts the
+invariant along traces by induction. Lemma instances for a block go in
+`hints(block, s0, s)`. Instances at exact terms are much faster than a
+quantified recursive definition: the test port of asm_verify4's `sum_i32`
+passes `sum_i32.defn(p.mem(s), a0(s), t0(s), t1(s))`.
 
 Framing follows s2n-bignum. `p.unchanged(s0, t, may_change=[...])` states
 that every other register is preserved (`MAYCHANGE`).

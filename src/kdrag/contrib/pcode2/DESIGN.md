@@ -21,13 +21,35 @@ slices. This follows pcode-lean. It keeps goals readable (`s.RAX`) and
 leaves arithmetic visible to z3. The alternative, a register-space byte
 array as in `contrib.pcode`, is neither.
 
+## From the asm_verify series
+
+The blog posts (assembly_verify, asm_verify2-4, refine_assembly, asmc_cpp)
+set the requirements. pcode2 is an answer to asm_verify4's problem: the
+symbolic executor's output is too gnarly to debug and manipulate by hand.
+
+| From the posts | In pcode2 |
+| --- | --- |
+| Cuts as invariants; the cut CFG is a DAG, so the trace fragments are finite | `facts` are cuts; the other blocks get `wp_<addr>` definitions |
+| "Reg is never indirectly accessed. So I could keep it in unpacked form" | registers are struct fields |
+| fold `select32le`, fold `popcount`, a custom printer, `MayChange` | folded `load32`/`popcount`, `pretty`, `unchanged` |
+| one function per block label, live variables as arguments (Appel, SSA is functional programming) is the spec style that automates best | used in the `sum_i32` test. A decompiler could generate these functions; see next steps |
+| labels from `.o` files, `resolve_addr` | `load_binary`, `p.address(".loop")` |
+| refine_assembly: `bisim(high_low, step)` against a reflected high-level `step`, then `kd.trans` proofs | not yet: the low side can now be the reflected blocks, so the square becomes a theorem |
+| bounded model checking first; countermodels in terms of named state | not yet; the struct fields make countermodels readable as they are |
+| `kd_entry`/`kd_exit`/`kd_cut`/`kd_assert` macros, the `.asmspec` section, SMT-LIB specs, the CLI | not yet: an `AsmSpec` front end to `prove_valid_nf` |
+| `kd_assign` ghost state | `s0` covers "old" values; general ghost state is not done |
+| `kd_always`, checked after every instruction | not yet; checkable within a block, at each composed prefix |
+| asmc's ABI checks (return address, callee-saved registers) | not yet; a small `abi` helper over `unchanged` |
+| s2n-bignum's soundness document | the README's trust section is the start of one |
+| retro architectures (6502, z80, AVR) for free from SLEIGH | untested; AVR's separate code space is not modeled |
+
 ## Ideas taken, and ideas still to take
 
 | Source | Idea | In pcode2 |
 | --- | --- | --- |
 | `contrib.cbmc` (#190) | per-block step, `trace`/`reach`, `valid_nf`, opaque facts per PC, small local z3 calls | yes, the same structure |
 | pcode-lean | whole registers as fields; one definition per instruction; native differential tests; the AF gap | yes |
-| isla-lean | cut-point (`walk`) proofs are the easier style | next: facts only at loop heads |
+| isla-lean | cut-point (`walk`) proofs are the easier style | yes: facts at cuts only |
 | s2n-bignum (HOL Light) | `MAYCHANGE` frames, `nonoverlapping`, folded `bytes64` reads | `unchanged`, `disjoint`, `load64` |
 | s2n-bignum | `bytes_loaded s pc code` as a precondition, so stores into code are visible | not yet; code is fixed at reflection |
 | s2n-bignum | `ensures` is total correctness through `eventually` | not yet; partial correctness only |
@@ -82,18 +104,23 @@ call still pays the model load.
 
 ## Next steps, roughly by value
 
-1. **Cut points.** Facts only at loop heads and the exit. The VCs follow
-   the acyclic paths between them (Floyd's cutset method).
-2. **Calls by contract.** Replace a call block by its callee's proved
+1. **The asm_verify front ends.** Read `AsmSpec` annotations and the
+   `.asmspec` section into `prove_valid_nf`, with bounded checking and
+   countermodels first.
+2. **High-level models.** State refine_assembly's `high_low` simulation
+   against reflected blocks as a theorem, or generate the
+   one-function-per-block program from the block graph (Myreen's
+   decompilation into logic).
+3. **Calls by contract.** Replace a call block by its callee's proved
    `valid_nf`. This was pcode-lean's next task.
-3. **A memory example from `gcc -O2`.** `fill_u64`, a loop unrolled twice,
+4. **A memory example from `gcc -O2`.** `fill_u64`, a loop unrolled twice,
    reflects already. Its proof needs quantified `load64` facts and
    `load_store_disjoint`.
-4. **Total correctness.** A rank per loop head, like pcode-lean's `terminates`.
-5. **`bytes_loaded`.** Code in memory as an opt-in guard on `step`.
-6. **Isla front end** (above), and the SLEIGH-against-Sail differential.
-7. **Shared transition-system module** with `contrib.cbmc` for
+5. **Total correctness.** A rank per loop head, like pcode-lean's `terminates`.
+6. **`bytes_loaded`.** Code in memory as an opt-in guard on `step`.
+7. **Isla front end** (above), and the SLEIGH-against-Sail differential.
+8. **Shared transition-system module** with `contrib.cbmc` for
    `trace`/`reach`/`reach_invariant`. Both copies now prove the same
    induction.
-8. **C against binary.** Simulation between a `contrib.cbmc` program and
+9. **C against binary.** Simulation between a `contrib.cbmc` program and
    a `contrib.pcode2` program at matching cut points.
