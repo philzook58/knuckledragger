@@ -1,0 +1,99 @@
+# contrib.pcode2 design notes
+
+## Shape
+
+The shape follows `contrib.cbmc`:
+
+- the front end produces a transition system of ordinary definitions;
+- proofs state facts at program points;
+- z3 discharges one small query per block.
+
+**Relational or functional?** Both, at different levels.
+- Each instruction is a function `State → State`, plus a fault predicate.
+  P-code is deterministic, and substitution is what z3 is good at.
+- The program-level `step(s, t)` is a relation: a disjunction over blocks.
+  Nondeterminism can enter there later as relational instructions, such
+  as a `CALLOTHER` that havocs its outputs or an MMIO read that returns a
+  fresh value, without changing the rest.
+
+The state uses whole SLEIGH registers as fields, with sub-registers as
+slices. This follows pcode-lean. It keeps goals readable (`s.RAX`) and
+leaves arithmetic visible to z3. The alternative, a register-space byte
+array as in `contrib.pcode`, is neither.
+
+## Ideas taken, and ideas still to take
+
+| Source | Idea | In pcode2 |
+| --- | --- | --- |
+| `contrib.cbmc` (#190) | per-block step, `trace`/`reach`, `valid_nf`, opaque facts per PC, small local z3 calls | yes, the same structure |
+| pcode-lean | whole registers as fields; one definition per instruction; native differential tests; the AF gap | yes |
+| isla-lean | cut-point (`walk`) proofs are the easier style | next: facts only at loop heads |
+| s2n-bignum (HOL Light) | `MAYCHANGE` frames, `nonoverlapping`, folded `bytes64` reads | `unchanged`, `disjoint`, `load64` |
+| s2n-bignum | `bytes_loaded s pc code` as a precondition, so stores into code are visible | not yet; code is fixed at reflection |
+| s2n-bignum | `ensures` is total correctness through `eventually` | not yet; partial correctness only |
+| s2n-bignum | views such as `bignum_from_memory (a, n)` | next, with a recursive `load_n` over `Int` |
+| HOL4 decompilation into logic (Myreen) | derive a tail-recursive function per loop together with its equivalence theorem, then reason about the function | next: AutoCorres-style lifting of a block graph to `kd.define` recursion |
+| seL4 binary verification (PLDI'13; SydTV-GL, seL4 Summit 2025) | binary and C both become a small CFG language (GraphLang), and an SMT-backed simulation proof connects them | the block graph is that language. With `contrib.cbmc` reflecting the C side into the same logic, translation validation of C against its binary is a natural next target |
+| IsaBIL (ECOOP 2025) | BAP's BIL as an IR inside Isabelle/HOL | the same "IR in the logic" idea; pcode2 reflects instead of embedding |
+| Islaris (PLDI'22) | Isla traces of Sail, one per instruction, verified in Coq/Iris | the Sail front end below |
+| asmc | p-code to CBMC GOTO, ABI checks, C harness specs | asmc output plus `contrib.cbmc.reflect` is a second, independent p-code semantics, useful for cross-checking pcode2 |
+
+I could not identify "OSS verify". If it names a specific project, it is
+worth a look.
+
+## Sail
+
+Sail is the reference, and the AF gap shows why: SLEIGH gets
+`add; lahf` wrong on x86. The question is how to reach Sail from Python.
+
+| Route | Symbolic? | From CPython? | Status |
+| --- | --- | --- | --- |
+| Isla (`isla-footprint`, Rust) | yes, per instruction | as a subprocess today (sail_graham) | 0.74 s per instruction, mostly reloading the IR in each process. Links `libz3` dynamically |
+| Isla as a Python extension (PyO3 + maturin) | yes | yes | does not exist; see below |
+| Pydrofoil `_pydrofoil` | no | no: PyPy only, built from source | concrete stepping, registers and memory |
+| softcore-rs (Sail to Rust, Miralis) | no | would need PyO3 | a subset of RV64, on crates.io |
+| Sail `--lean`, `-c`, `-smt` backends | `-smt` checks properties only | no | whole-ISA Lean output is impractical to prove through (sail-lean-compare) |
+| A Jib interpreter in Python | yes | yes | Isla reimplemented; too large |
+
+The clean road is a `kdrag-isla` wheel, the same shape as `kdrag-cbmc`:
+
+1. **PyO3 bindings over `isla-lib`.** `Arch.load(ir)` loads the model once.
+   `arch.footprint(opcode, pc)` then returns traces, using the logic that
+   `src/footprint.rs` (about 740 lines) now keeps inside the binary.
+   Instructions take milliseconds instead of 0.74 s each.
+   `isla-client`'s socket server shows the model can stay resident.
+2. **z3.** Either statically link it through `z3-sys`, or point at the
+   `libz3` that the `z3-solver` wheel already ships. The C API is stable,
+   so the second keeps the wheel small.
+3. **Models.** `rv64d.ir` is 15 MB as text and 1.2 MB with xz. RV32/RV64
+   can ship inside the wheel, or as a pinned, checksummed download as
+   sail_graham does now. AArch64 (armv9p4) is larger and fits the
+   download route.
+4. **A second front end.** sail_graham's replay already turns a trace into
+   z3 terms. Give that result to the same `Instruction`/`Block`/`step`
+   construction, and `prove_valid_nf` works unchanged on Sail semantics.
+   The per-instruction SLEIGH-against-Sail check becomes one z3
+   equivalence between two definitions, under a register-name map
+   (`x10` ↔ `a0`).
+
+The fallback is shipping the `isla-footprint` binary in a wheel, as
+kdrag-eprover does. Maturin's `bindings = "bin"` handles that, but each
+call still pays the model load.
+
+## Next steps, roughly by value
+
+1. **Cut points.** Facts only at loop heads and the exit. The VCs follow
+   the acyclic paths between them (Floyd's cutset method).
+2. **Calls by contract.** Replace a call block by its callee's proved
+   `valid_nf`. This was pcode-lean's next task.
+3. **A memory example from `gcc -O2`.** `fill_u64`, a loop unrolled twice,
+   reflects already. Its proof needs quantified `load64` facts and
+   `load_store_disjoint`.
+4. **Total correctness.** A rank per loop head, like pcode-lean's `terminates`.
+5. **`bytes_loaded`.** Code in memory as an opt-in guard on `step`.
+6. **Isla front end** (above), and the SLEIGH-against-Sail differential.
+7. **Shared transition-system module** with `contrib.cbmc` for
+   `trace`/`reach`/`reach_invariant`. Both copies now prove the same
+   induction.
+8. **C against binary.** Simulation between a `contrib.cbmc` program and
+   a `contrib.pcode2` program at matching cut points.
