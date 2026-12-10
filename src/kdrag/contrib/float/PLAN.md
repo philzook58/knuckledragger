@@ -262,6 +262,8 @@ Totals: 338 solver calls, about 0.3 s, slowest 22 ms, over seeds 0–14.
   - `fast2sum` (Theorem 5.6), for any tie-breaking. Its bit-level twin is checked by bitwuzla on binary16 in the tests.
 - Totals: 332 solver calls, about 0.23 s, slowest 23 ms over seeds 0–14 (float modules without the bit-vector schemas).
 
+- `twosum` (Theorem 5.7). Only t = RN(rh - x) may be inexact. `_twosum_mid` shows rh - t and y - t are representable: Fast2Sum when |x| >= |y|, otherwise a sign/size case split that uses only Sterbenz and small-sum exactness (`_twosum_core`). The book gives no proof.
+- The bit-level 2Sum twin (binary16, bitwuzla, about 20 s) is a `slow` test. bitwuzla's PyPI build rejects non-standard formats, and z3 takes 23 s even on a 7-bit format.
+
 Not yet:
-- 2Sum (Theorem 5.7). Its proof builds on Fast2Sum, but the case analysis is longer.
 - `ulp`; §5.2 Veltkamp/Dekker; overflow (FLT is unbounded above, as in Flocq, so these theorems assume no overflow).

@@ -464,6 +464,7 @@ class BitwuzlaSolver(BaseSolver):
     """
     Bitwuzla through its Python bindings (`pip install bitwuzla`).
     Strong on bit-vectors, arrays, and floating point; no arithmetic, so `fp.to_real` is out.
+    The PyPI build supports only the standard formats Float16/32/64/128.
 
     >>> x, y = smt.FPs("x y", smt.Float16())
     >>> solver = BitwuzlaSolver()
