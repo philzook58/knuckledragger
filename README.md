@@ -8,25 +8,25 @@ Knuckledragger ([git repo](https://github.com/philzook58/knuckledragger)) is an 
 
 ## Installation
 
-To install run
-
 ```bash
-uv pip install git+https://github.com/philzook58/knuckledragger.git
+pip install knuckledragger          # z3 only
+pip install "knuckledragger[all]"   # plus every optional solver and backend (egglog, cvc5, vampire, eprover, pypcode, yosys, ...)
 ```
 
-Or to install locally
+`all` is `solvers`, `pypcode` and `yosys`; install a subset of those extras to pick only some.
+
+To install the latest development version, use `pip install "knuckledragger[all] @ git+https://github.com/philzook58/knuckledragger.git"`.
+
+To work on the repository:
 
 ```bash
 git clone https://github.com/philzook58/knuckledragger.git
 cd knuckledragger
-uv pip install -e .
+uv sync                  # core and the test tools
+uv sync --all-extras     # everything
 ```
 
-A full installation of extra functionality can be achieved by
-
-```bash
-uv pip install -e .[solvers,rust,pypcode,dev]
-```
+Plain `pytest` passes on the core install: tests that need an optional module skip themselves.
 
 ## Getting Started
 

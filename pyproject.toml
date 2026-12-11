@@ -22,8 +22,10 @@ dependencies = [
 [project.urls]
 homepage = "https://github.com/philzook58/knuckledragger"
 
-# For raw pip? 
+# `pip install knuckledragger[all]` installs every runtime extra (tests/test_packaging.py
+# checks that `all` lists them all).
 [project.optional-dependencies]
+all = ["knuckledragger[solvers,pypcode,yosys]"]
 dev = ["pytest>=6.0", "pytest-xdist", "nbclient", "jupyter", "hypothesis>=6.124.1"]
 yosys = ["yowasp-yosys>=0.50.0.0.post858"]
 pypcode = ["cle>=9.2.148", "pypcode>=4.0.0", "click>=8.1.8"]
@@ -126,6 +128,7 @@ dev = [
     "nbclient>=0.10.2",
     "pytest>=8.3.4",
     "pytest-xdist>=3.6",
+    "hypothesis>=6.124.1",
     "ruff>=0.11.13",
 ]
 rust = ["maturin[patchelf]>=1.8.6"]

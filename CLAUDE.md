@@ -1,6 +1,7 @@
 # Knuckledragger Development Guide
 
-- Use existing .venv python if available, otherwise create a venv and install using `uv pip install -e[solvers,rust,pypcode,dev]`
+- Use existing .venv python if available, otherwise run `uv sync` (core only; enough for plain `pytest`) or `uv sync --all-extras` (every solver).
+- Tests that need an optional module call `pytest.importorskip("module")`, so plain `pytest` passes on a core install. Doctests can't, so they are listed in `conftest.py`.
 - Try to follow the style that already exists in the repo
 - Simple and non verbose is much preferred
 - Solver instability and solve time are ALWAYS a concern. Track them.

@@ -1,10 +1,13 @@
+import pytest
+
+pytest.importorskip("pypcode")
+
 
 from kdrag.all import *
 from kdrag.contrib.pcode.asmspec import assemble_and_check_str, AsmSpec, run_all_paths, kd_macro, Debug
 import kdrag.contrib.pcode as pcode
 import kdrag.contrib.pcode.asmspec as asmspec
 from kdrag.contrib.pcode import bitvec as bv
-import pytest
 import subprocess
 import sys
 from unittest.mock import Mock

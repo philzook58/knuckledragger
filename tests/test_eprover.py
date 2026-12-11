@@ -8,6 +8,8 @@ import pytest
 import kdrag.smt as smt
 from kdrag.solvers import EProverSolver, EProverTHFSolver
 
+pytest.importorskip("eprover")
+
 
 @pytest.mark.parametrize("solver", [EProverSolver, EProverTHFSolver])
 def test_eprover_status(solver):

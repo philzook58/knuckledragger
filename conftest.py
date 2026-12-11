@@ -15,7 +15,21 @@ Skipped by ``--fast``:
 - tests whose module-level imports load large proof developments.
 
 Use plain ``pytest`` (or ``pytest -n 8``) for the full suite.
+
+Optional dependencies
+---------------------
+
+Plain ``pytest`` passes on a core install (``uv sync``): code that needs an
+optional module or solver binary is skipped when it is missing. Test files
+call ``pytest.importorskip``; doctests can't, so they are listed below. The
+full-extras CI job imports every optional module first, so a broken install
+fails there rather than silently skipping.
 """
+
+import importlib.util
+import shutil
+
+import pytest
 
 FAST_SKIP = {
     # Doctests of proof-heavy modules and packages.
@@ -40,6 +54,40 @@ FAST_SKIP = {
     "tests/test_pcode.py",
     "tests/test_bisim.py",
 }
+
+
+def has_module(name: str) -> bool:
+    return importlib.util.find_spec(name) is not None
+
+
+# Modules (or packages) whose doctests import an optional package at top level.
+collect_ignore = [
+    path
+    for path, module in {
+        "src/kdrag/contrib/pcode": "pypcode",
+        "src/kdrag/solvers/bdd.py": "dd",
+        "src/kdrag/solvers/egglog.py": "egglog",
+        "src/kdrag/solvers/scryer.py": "scryer",
+        "src/kdrag/contrib/junk_drawer/theories/real/arb.py": "flint",
+    }.items()
+    if not has_module(module)
+]
+
+# Single doctests that need an optional module or solver binary.
+OPTIONAL_DOCTESTS = {
+    "src/kdrag/solvers/__init__.py::kdrag.solvers.CVC5Solver": shutil.which("cvc5"),
+    "src/kdrag/tactics.py::kdrag.tactics.ProofState.cvc5": shutil.which("cvc5"),
+    "src/kdrag/tactics.py::kdrag.tactics.vprove": has_module("vampire"),
+    "src/kdrag/tactics.py::kdrag.tactics.ProofState.vampire": has_module("vampire"),
+    "src/kdrag/contrib/hoare.py::kdrag.contrib.hoare.wp_str": has_module("vampire"),
+}
+
+
+def pytest_collection_modifyitems(items):
+    skip = pytest.mark.skip(reason="optional dependency not installed")
+    for item in items:
+        if item.nodeid in OPTIONAL_DOCTESTS and not OPTIONAL_DOCTESTS[item.nodeid]:
+            item.add_marker(skip)
 
 
 def pytest_addoption(parser):

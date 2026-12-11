@@ -1,4 +1,9 @@
 import pytest
+
+pytest.importorskip("egglog")
+pytest.importorskip("vampire")
+pytest.importorskip("eprover")
+
 import kdrag as kd
 from kdrag.solvers import (
     VampireTHFSolver,
