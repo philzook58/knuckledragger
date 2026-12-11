@@ -1,7 +1,7 @@
 """
 Definitions about the reals.
 
-The least-upper-bound axiom lives in `kdrag.real.completeness`. The axioms
+The least-upper-bound axiom lives in `kdrag.real.rset`. The axioms
 for the declared symbols live in `kdrag.contrib.junk_drawer.theories.real.axioms`.
 """
 

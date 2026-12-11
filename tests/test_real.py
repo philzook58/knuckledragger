@@ -21,7 +21,8 @@ assert real.sin.name() == "Real.sin"
 assert real.cos.name() == "Real.cos"
 assert real.tan.defn is not None
 assert not hasattr(real, "cos_add")
-assert completeness.exists_is_lub_of_bdd_above.reason == ["axiom"]
+assert rset.exists_is_lub_of_bdd_above.reason == ["axiom"]
+assert completeness.exists_is_lub_of_bdd_above is rset.exists_is_lub_of_bdd_above
 assert "kdrag.contrib.junk_drawer.theories.real.axioms" not in sys.modules
 """],
         check=True,
