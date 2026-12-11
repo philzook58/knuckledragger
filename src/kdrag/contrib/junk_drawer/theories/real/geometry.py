@@ -3,7 +3,7 @@ from kdrag.smt import And, Consts, Exists, ForAll, If, K, Lambda, Not, Reals, St
 from kdrag import PTheorem, Theorem, define, prove  # noqa: F401
 
 import kdrag.real as real  # noqa: F401
-import kdrag.real.vec2 as vec2
+import kdrag.contrib.junk_drawer.theories.real.vec2 as vec2
 import kdrag.contrib.junk_drawer.theories.set as set_
 
 x, y, z = Reals("x y z")

@@ -12,7 +12,7 @@ from kdrag.smt import (  # noqa: F401
     Or,
 )
 import kdrag as kd
-import kdrag.real.complex as complex
+import kdrag.contrib.junk_drawer.theories.real.complex as complex
 import kdrag.real.rseq as rseq
 
 CSeq = ArraySort(Z, Complex)

@@ -6,14 +6,14 @@ import kdrag.contrib.junk_drawer.theories.nat
 import kdrag.contrib.junk_drawer.theories.int as int_
 import kdrag.real as R
 import kdrag.contrib.junk_drawer.theories.bitvec as bitvec
-import kdrag.real.complex as complex
+import kdrag.contrib.junk_drawer.theories.real.complex as complex
 import kdrag.contrib.junk_drawer.theories.algebra.group as group
 import kdrag.contrib.junk_drawer.theories as datatypes
 import kdrag.contrib.junk_drawer.theories.logic.axioms as axioms
 import re
 
 if smt.solver != smt.VAMPIRESOLVER:
-    import kdrag.real.interval
+    import kdrag.contrib.junk_drawer.theories.real.interval
 
 import kdrag.contrib.junk_drawer.theories.seq as seq
 
