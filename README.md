@@ -13,21 +13,6 @@ pip install knuckledragger          # z3 only
 pip install "knuckledragger[all]"   # plus every optional solver and backend (egglog, cvc5, vampire, eprover, pypcode, yosys, ...)
 ```
 
-`all` is `solvers`, `pypcode` and `yosys`; install a subset of those extras to pick only some.
-
-To install the latest development version, use `pip install "knuckledragger[all] @ git+https://github.com/philzook58/knuckledragger.git"`.
-
-To work on the repository:
-
-```bash
-git clone https://github.com/philzook58/knuckledragger.git
-cd knuckledragger
-uv sync     # everything, including every optional extra and the test tools
-pytest
-```
-
-The tests assume every extra is installed.
-
 ## Getting Started
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/philzook58/knuckledragger/blob/master/examples/short_talk.ipynb) [youtube](https://youtu.be/ENwKBC8dN4M)
