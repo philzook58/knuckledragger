@@ -14,6 +14,7 @@ from kdrag.contrib.analysis.series import (
 from kdrag.smt import Exists, ForAll, Int, IntVal, Lambda, Real, RealVal, ToInt, ToReal
 from kdrag.int import fact, fact_ge_1
 import kdrag.real as real
+from kdrag.contrib.junk_drawer.theories.real import axioms as real_axioms
 from kdrag.real.rseq import cumsum, cumsum_succ, has_sum
 
 x, S = Real("x"), Real("S")
@@ -191,7 +192,7 @@ def cont_at_cos_series_zero(l):
 @Theorem(ForAll(x, real.cos(x) == 1 - 2 * real.sin(x / 2) ** 2))
 def cos_half_angle(l):
     x = l.fix()
-    l.auto(by=[real.cos_add(x / 2, x / 2), real.pythag(x / 2)])
+    l.auto(by=[real_axioms.cos_add(x / 2, x / 2), real_axioms.pythag(x / 2)])
 
 
 @Theorem(ForAll(x, real.cont_at(Lambda(S, real.cos(S)), x)))
@@ -218,8 +219,8 @@ def cont_at_cos(l):
         by=[
             cos_half_angle(p),
             cos_half_angle(y),
-            real.sin_range(p / 2),
-            real.sin_range(y / 2),
+            real_axioms.sin_range(p / 2),
+            real_axioms.sin_range(y / 2),
             real.abs.defn,
         ]
     )

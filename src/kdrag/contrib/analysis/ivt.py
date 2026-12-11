@@ -1,5 +1,6 @@
 """The intermediate value theorem by bisection and nested intervals."""
 
+from kdrag.contrib.junk_drawer.theories.real import completeness
 from kdrag import Struct, Theorem, define
 from kdrag.smt import (
     And,
@@ -252,7 +253,7 @@ def intermediate_value_of_nested_intervals(l):
     nested, bounds = l.andE(witness)
     ordered = l.have(ForAll(n, n >= 0, a[n] <= b[n]), by=[])
     c, _ = l.obtain(
-        l.specialize(rset.nonempty_iinter_icc_of_nested, a, b, nested, ordered)
+        l.specialize(completeness.nonempty_iinter_icc_of_nested, a, b, nested, ordered)
     )
     inside = l.have(_in_every_bracket(a, b, c), by=[real.iinter.defn(_intervals(a, b))])
     l.have(f[c] == level, by=[_level_of_mem_every_bracket(f, lo, hi, level, a, b, c)])

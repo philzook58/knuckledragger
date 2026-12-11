@@ -1,5 +1,6 @@
 """Subsequences of real sequences and the Bolzano–Weierstrass theorem."""
 
+from kdrag.contrib.junk_drawer.theories.real import completeness
 import kdrag as kd
 from kdrag import Theorem, define
 from kdrag.smt import (
@@ -121,7 +122,7 @@ def _exists_cluster(l):
 
     l.have(rset.bdd_above(levels), by=[rset.bdd_above.defn(levels)])
     sup = l.have(
-        Exists(s, rset.is_lub(levels, s)), by=[rset.exists_is_lub_of_bdd_above(levels)]
+        Exists(s, rset.is_lub(levels, s)), by=[completeness.exists_is_lub_of_bdd_above(levels)]
     )
     limit, _ = l.obtain(sup)
     l.clear(bound)

@@ -1,10 +1,33 @@
+import subprocess
+import sys
+
 import kdrag as kd
 from kdrag.real import *
 import kdrag.smt as smt
 import kdrag.solvers as solvers
 import kdrag.real as real
 import kdrag.solvers.sympy
-from kdrag.contrib.junk_drawer.theories.real import arb
+from kdrag.contrib.junk_drawer.theories.real import arb, axioms
+
+
+def test_real_import_keeps_axioms_opt_in():
+    subprocess.run(
+        [sys.executable, "-c", """
+import sys
+from kdrag import real
+from kdrag.real import cont, rseq, rset
+
+assert real.sin.name() == "Real.sin"
+assert real.cos.name() == "Real.cos"
+assert real.tan.defn is not None
+assert not hasattr(real, "cos_add")
+assert not hasattr(rset, "exists_is_lub_of_bdd_above")
+archive = "kdrag.contrib.junk_drawer.theories.real"
+assert f"{archive}.axioms" not in sys.modules
+assert f"{archive}.completeness" not in sys.modules
+"""],
+        check=True,
+    )
 
 
 def test_abstract():
@@ -15,9 +38,9 @@ def test_abstract():
     kd.prove(
         deriv(ident() * ident()) == const(2) * ident(),
         by=[
-            deriv_mul,
-            deriv_ident,
-            deriv_const,
+            axioms.deriv_mul,
+            axioms.deriv_ident,
+            axioms.deriv_const,
             const.defn,
             ident.defn,
             fmul.defn,
@@ -29,8 +52,8 @@ def test_abstract():
 def test_deriv():
     x = smt.Real("x")
     c = kd.Calc([], deriv(X * X))
-    c.eq(deriv(X) * X + X * deriv(X), by=[deriv_mul])
-    c.eq(const(1) * X + X * const(1), by=[deriv_ident])
+    c.eq(deriv(X) * X + X * deriv(X), by=[axioms.deriv_mul])
+    c.eq(const(1) * X + X * const(1), by=[axioms.deriv_ident])
     """
     # c.eq(X + X * const(1), by=[const.defn, fmul.defn])
     _1 = kd.kernel.prove(

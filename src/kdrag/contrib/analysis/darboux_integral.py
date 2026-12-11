@@ -1,5 +1,6 @@
 """Darboux sums and the Riemann integral on a closed real interval."""
 
+from kdrag.contrib.junk_drawer.theories.real import completeness
 from kdrag import Theorem, define
 from kdrag.smt import (
     And,
@@ -365,9 +366,9 @@ def _exists_ordered_extrema(l):
         l.auto()
     l.have(rset.bdd_above(L), by=[rset.bdd_above.defn(L)])
     l.have(rset.bdd_below(U), by=[rset.bdd_below.defn(U)])
-    left = l.have(Exists(s, rset.is_lub(L, s)), by=[rset.exists_is_lub_of_bdd_above(L)])
+    left = l.have(Exists(s, rset.is_lub(L, s)), by=[completeness.exists_is_lub_of_bdd_above(L)])
     right = l.have(
-        Exists(t, rset.is_glb(U, t)), by=[rset.exists_is_glb_of_bdd_below(U)]
+        Exists(t, rset.is_glb(U, t)), by=[completeness.exists_is_glb_of_bdd_below(U)]
     )
     supremum, _ = l.obtain(left)
     infimum, _ = l.obtain(right)

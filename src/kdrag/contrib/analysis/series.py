@@ -1,5 +1,6 @@
 """Convergence and sums of real series."""
 
+from kdrag.contrib.junk_drawer.theories.real.completeness import exists_has_lim_of_monotone_of_bdd_above
 from kdrag import Theorem
 from kdrag.contrib.analysis.cauchy import is_cauchy_iff_exists_has_lim
 from kdrag.contrib.analysis.finsum import abs_cumsum_sub_le, finsum_diff, finsum_geom
@@ -33,7 +34,6 @@ from kdrag.real.rseq import (
     diff,
     eventually,
     eventually_near,
-    exists_has_lim_of_monotone_of_bdd_above,
     finsum,
     geom,
     has_lim,

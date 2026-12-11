@@ -1,5 +1,6 @@
 import kdrag as kd
 import kdrag.smt as smt
+from kdrag.contrib.junk_drawer.theories.real import completeness
 import kdrag.real as real
 from kdrag.real import rset
 
@@ -62,6 +63,6 @@ def test_nested_intervals_ignore_negative_indices():
     nonempty = kd.prove(
         smt.ForAll(rset.n, rset.n >= 0, a[rset.n] <= b[rset.n]),
     )
-    intersection = rset.nonempty_iinter_icc_of_nested(a, b)(decreasing, nonempty)
+    intersection = completeness.nonempty_iinter_icc_of_nested(a, b)(decreasing, nonempty)
     kd.prove(smt.Exists(real.x, real.iinter(intervals)[real.x]), by=[intersection])
     kd.prove(real.iinter(intervals)[2], by=[real.iinter.defn, real.icc.defn])
