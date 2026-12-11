@@ -47,7 +47,7 @@
    {% endif %}
    {% endblock %}
 
-{% if fullname in ("kdrag.reals", "kdrag.zf") or fullname.startswith(("kdrag.reals.", "kdrag.zf.", "kdrag.contrib.junk_drawer.theories.")) %}
+{% if fullname in ("kdrag.real", "kdrag.zf") or fullname.startswith(("kdrag.real.", "kdrag.zf.", "kdrag.contrib.junk_drawer.theories.")) %}
 .. theorem-index:: {{ fullname }}
 
 {% endif %}

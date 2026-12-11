@@ -2,8 +2,8 @@ import kdrag as kd
 from kdrag.smt import And, Consts, Exists, ForAll, If, K, Lambda, Not, Reals, Store  # noqa: F401
 from kdrag import PTheorem, Theorem, define, prove  # noqa: F401
 
-import kdrag.reals as real  # noqa: F401
-import kdrag.reals.vec2 as vec2
+import kdrag.real as real  # noqa: F401
+import kdrag.real.vec2 as vec2
 import kdrag.contrib.junk_drawer.theories.set as set_
 
 x, y, z = Reals("x y z")

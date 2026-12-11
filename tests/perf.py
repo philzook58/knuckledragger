@@ -9,7 +9,7 @@ import kdrag.config as config
 
 
 def discover_theory_modules() -> list[str]:
-    discovered = ["kdrag.reals", "kdrag.zf"]
+    discovered = ["kdrag.real", "kdrag.zf"]
     for name in (*discovered, "kdrag.contrib.junk_drawer.theories"):
         package = importlib.util.find_spec(name)
         assert package and package.submodule_search_locations

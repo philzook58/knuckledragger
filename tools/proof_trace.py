@@ -27,7 +27,7 @@ if TYPE_CHECKING:
     from kdrag.tactics import Goal
 
 
-THEORY_PACKAGES = ("kdrag.reals", "kdrag.zf", "kdrag.contrib.junk_drawer.theories")
+THEORY_PACKAGES = ("kdrag.real", "kdrag.zf", "kdrag.contrib.junk_drawer.theories")
 THEORY_PATHS = tuple(f"src/{name.replace('.', '/')}" for name in THEORY_PACKAGES)
 COMMENT_LIMIT = 55_000
 COMMENT_WIDTH = 36

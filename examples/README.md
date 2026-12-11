@@ -1,5 +1,5 @@
 Continuity and limit lemmas live in
-[reals/cont.py](../src/kdrag/reals/cont.py).
+[real/cont.py](../src/kdrag/real/cont.py).
 Run `uv run pytest tests/test_real_cont.py::test_analysis_proofs -s` for solver timings.
 The test excludes base-theory imports and fails if a solver check or proof takes
 0.5 seconds or longer.

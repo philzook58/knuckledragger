@@ -9,7 +9,7 @@ from kdrag.smt import (
     RealVal,
     Reals,
 )
-import kdrag.reals as real
+import kdrag.real as real
 import kdrag.contrib.junk_drawer.theories.set as set_
 
 # https://www.philipzucker.com/knuckle_analysis1/

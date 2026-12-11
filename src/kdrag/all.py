@@ -8,7 +8,7 @@ import kdrag.smt as smt
 from kdrag.smt import *  # noqa: F403
 from kdrag import *  # noqa: F403
 
-# import kdrag.reals as real
+# import kdrag.real as real
 import kdrag.solvers as solvers
 import kdrag.contrib.junk_drawer.theories as thy
 import kdrag.rewrite as rw

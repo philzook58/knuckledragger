@@ -14,7 +14,7 @@ from kdrag.smt import (
     Reals,
     Store,
 )
-from kdrag.reals import (
+from kdrag.real import (
     RFun,
     abs,
     cont_at,

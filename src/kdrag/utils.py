@@ -1578,7 +1578,7 @@ def prompt(prompt: str):
     current_file = inspect.getfile(inspect.currentframe())  # type: ignore      this is insanely hacky anyway
     root_dir = os.path.dirname(os.path.abspath(current_file))
 
-    py_files = glob.glob(os.path.join(root_dir, "reals", "**", "*.py"), recursive=True)
+    py_files = glob.glob(os.path.join(root_dir, "real", "**", "*.py"), recursive=True)
     py_files += glob.glob(os.path.join(root_dir, "zf", "**", "*.py"), recursive=True)
     py_files += glob.glob(
         os.path.join(root_dir, "contrib", "junk_drawer", "theories", "**", "*.py"),

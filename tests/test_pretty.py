@@ -105,7 +105,7 @@ def test_fresh_names_follow_numeric_order():
 
 def test_registered_notation():
     from kdrag.contrib.junk_drawer.theories import nat
-    from kdrag.reals import rseq
+    from kdrag.real import rseq
 
     x, y = smt.Consts("x y", nat.Nat)
     assert pretty_expr(nat.add(x, y)) == "x + y"

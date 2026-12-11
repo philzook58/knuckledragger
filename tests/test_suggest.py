@@ -3,7 +3,7 @@ import sys
 import kdrag as kd
 import kdrag.smt as smt
 import kdrag.utils as utils
-import kdrag.reals as real
+import kdrag.real as real
 
 
 def test_rank_lemmas_finds_matching_library_lemma():

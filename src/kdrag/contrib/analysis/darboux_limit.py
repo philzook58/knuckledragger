@@ -3,8 +3,8 @@
 from kdrag import Theorem
 from kdrag.smt import And, Consts, Exists, ForAll, If, Ints, Lambda, RealVal, Reals
 import kdrag.contrib.junk_drawer.theories.int as int_
-import kdrag.reals as real
-from kdrag.reals import rseq
+import kdrag.real as real
+from kdrag.real import rseq
 
 from ._choice import exists_seq_of_forall_exists
 from .darboux_algebra import (

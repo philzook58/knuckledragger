@@ -15,8 +15,8 @@ from kdrag.smt import (
     ToReal,
 )
 import kdrag.contrib.junk_drawer.theories.int as int_
-import kdrag.reals as real
-from kdrag.reals import rseq
+import kdrag.real as real
+from kdrag.real import rseq
 
 from .compact import is_compact, is_compact_icc, uniform_cont_on_of_is_compact
 from .cont import cont_on, cont_within_at, uniform_cont_on

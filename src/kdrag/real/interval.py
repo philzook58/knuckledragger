@@ -1,6 +1,6 @@
 import kdrag as kd
 from kdrag import QForAll, Struct, define, define_const, prove
-import kdrag.reals as R
+import kdrag.real as R
 from kdrag.smt import (
     And,
     Consts,

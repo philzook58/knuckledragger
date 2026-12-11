@@ -32,8 +32,8 @@ from kdrag.smt import (
 )
 from kdrag.tactics import ProofState
 from kdrag.utils import alpha_eq, occurs
-import kdrag.reals as real
-from kdrag.reals.rseq import (
+import kdrag.real as real
+from kdrag.real.rseq import (
     RSeq,
     a,
     b,

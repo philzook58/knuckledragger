@@ -3,9 +3,9 @@
 from kdrag import Theorem
 from kdrag.notation import Image
 from kdrag.smt import And, BoolVal, Exists, ForAll, If, IntVal, Lambda, Not, RealVal
-import kdrag.reals as real
-from kdrag.reals import rset
-from kdrag.reals.rseq import (
+import kdrag.real as real
+from kdrag.real import rset
+from kdrag.real.rseq import (
     a,
     eventually,
     eventually_and,

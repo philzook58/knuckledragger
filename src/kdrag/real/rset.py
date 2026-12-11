@@ -13,7 +13,7 @@ from kdrag.smt import (
     Lambda,
     Reals,
 )
-from kdrag.reals import RSet, RSetSeq, RSeq, icc, iinter
+from kdrag.real import RSet, RSetSeq, RSeq, icc, iinter
 
 x, y, z, M, c, u, v = Reals("x y z M c u v")
 A, B, C = Consts("A B C", RSet)

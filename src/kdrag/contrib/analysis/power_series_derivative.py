@@ -18,9 +18,9 @@ from kdrag.smt import (
     ToReal,
 )
 import kdrag.contrib.junk_drawer.theories.int as int_
-import kdrag.reals as real
-from kdrag.reals import rseq
-from kdrag.reals.cont import has_lim_at_add, has_lim_at_mul
+import kdrag.real as real
+from kdrag.real import rseq
+from kdrag.real.cont import has_lim_at_add, has_lim_at_mul
 
 from ._int_recursion import int_recursion
 from .cont import (

@@ -29,8 +29,8 @@ from kdrag.smt import (
 )
 
 import kdrag.contrib.junk_drawer.theories.int as int_
-import kdrag.reals as real
-from kdrag.reals import rset
+import kdrag.real as real
+from kdrag.real import rset
 
 
 RSeq = real.RSeq

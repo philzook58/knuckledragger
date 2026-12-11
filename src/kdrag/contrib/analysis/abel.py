@@ -3,8 +3,8 @@
 from kdrag import Theorem
 from kdrag.smt import ForAll, Ints, Real
 import kdrag.contrib.junk_drawer.theories.int as int_
-import kdrag.reals as real
-from kdrag.reals import rseq
+import kdrag.real as real
+from kdrag.real import rseq
 
 a, b = rseq.a, rseq.b
 i, m, n = Ints("i m n")

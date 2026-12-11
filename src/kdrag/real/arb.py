@@ -14,7 +14,7 @@ from kdrag.smt import (
     is_select,
     simplify,
 )
-import kdrag.reals as real
+import kdrag.real as real
 import operator as op
 from flint import arb
 from typing import TypeAlias

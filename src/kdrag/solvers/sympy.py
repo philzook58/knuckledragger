@@ -1,4 +1,4 @@
-# import kdrag.reals as real
+# import kdrag.real as real
 import kdrag.reflect
 import kdrag.smt as smt
 

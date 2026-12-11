@@ -16,7 +16,7 @@ from kdrag.smt import (
     Reals,
     Store,
 )
-from kdrag.reals import (
+from kdrag.real import (
     A,
     R,
     RFun,
@@ -39,11 +39,11 @@ from kdrag.reals import (
     sqrt_sqr,
     sqrt_zero,
 )
-from kdrag.reals.cont import (
+from kdrag.real.cont import (
     cont_at_update_of_has_lim_at,
     has_lim_at_of_cont_at_update,
 )
-from kdrag.reals.rseq import a as seq_a, has_lim, n
+from kdrag.real.rseq import a as seq_a, has_lim, n
 
 f, g = Consts("f g", RFun)
 B = Const("B", A.sort())

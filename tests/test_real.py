@@ -1,10 +1,10 @@
 import kdrag as kd
-from kdrag.reals import *
+from kdrag.real import *
 import kdrag.smt as smt
 import kdrag.solvers as solvers
-import kdrag.reals as real
+import kdrag.real as real
 import kdrag.solvers.sympy
-import kdrag.reals.arb
+import kdrag.real.arb
 
 
 def test_abstract():

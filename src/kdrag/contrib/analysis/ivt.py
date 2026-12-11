@@ -17,9 +17,9 @@ from kdrag.smt import (
     ToReal,
 )
 import kdrag.contrib.junk_drawer.theories.int as int_
-import kdrag.reals as real
-from kdrag.reals import rset
-from kdrag.reals.rseq import n
+import kdrag.real as real
+from kdrag.real import rset
+from kdrag.real.rseq import n
 
 from ._int_recursion import int_recursion
 from .cont import cont_on, cont_within_at, exists_cont_within_at_radius

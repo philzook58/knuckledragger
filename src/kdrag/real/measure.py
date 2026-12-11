@@ -13,8 +13,8 @@ from kdrag.smt import (
     Reals,
 )
 
-# import kdrag.reals as real
-from kdrag.reals import R, RSet, empty, icc
+# import kdrag.real as real
+from kdrag.real import R, RSet, empty, icc
 
 """
 Outer measure

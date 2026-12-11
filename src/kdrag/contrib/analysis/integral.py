@@ -25,11 +25,11 @@ from kdrag.smt import (
     Store,
 )
 from kdrag.tactics import choose_fun
-from kdrag.reals import RFun, RSeq, abs, min
-from kdrag.reals.rseq import (
+from kdrag.real import RFun, RSeq, abs, min
+from kdrag.real.rseq import (
     finsum,
 )
-from kdrag.reals.rset import (
+from kdrag.real.rset import (
     bdd_above,
     exists_is_lub_of_bdd_above,
     is_lub,

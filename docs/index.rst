@@ -12,7 +12,7 @@ Welcome to knuckledragger's documentation!
    :toctree: _autosummary
    :recursive:
 
-   kdrag.reals
+   kdrag.real
    kdrag.zf
    kdrag
 

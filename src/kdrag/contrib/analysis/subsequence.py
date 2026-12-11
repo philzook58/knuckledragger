@@ -16,9 +16,9 @@ from kdrag.smt import (
     Reals,
 )
 import kdrag.contrib.junk_drawer.theories.int as int_
-import kdrag.reals as real
-from kdrag.reals import rset
-from kdrag.reals.rseq import (
+import kdrag.real as real
+from kdrag.real import rset
+from kdrag.real.rseq import (
     F,
     a,
     dommap,

@@ -1,7 +1,7 @@
 import kdrag as kd
 import kdrag.smt as smt
-import kdrag.reals as real
-from kdrag.reals import rset
+import kdrag.real as real
+from kdrag.real import rset
 
 
 def expand(expr):

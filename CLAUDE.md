@@ -20,11 +20,11 @@
 
 ## Review boundary and proof presentation
 
-- `kdrag.reals` contains the real-number library and `kdrag.zf` contains the base ZF theory. The other former theory modules live in `kdrag.contrib.junk_drawer.theories`. Use `kdrag.contrib.analysis` for exploratory real analysis and `kdrag.contrib.zf` for exploratory set theory following Halmos.
-- Philip will manually promote material into `kdrag.reals` and `kdrag.zf`. Move existing material into or out of these packages only by explicit request.
+- `kdrag.real` contains the real-number library and `kdrag.zf` contains the base ZF theory. The other former theory modules live in `kdrag.contrib.junk_drawer.theories`. Use `kdrag.contrib.analysis` for exploratory real analysis and `kdrag.contrib.zf` for exploratory set theory following Halmos.
+- Philip will manually promote material into `kdrag.real` and `kdrag.zf`. Move existing material into or out of these packages only by explicit request.
 - Use the single derivative predicate `contrib.analysis.deriv.has_deriv_at(f, a, p)`, defined via `has_lim_at`. Derive alternative characterizations as theorems rather than introducing parallel derivative predicates.
 - In `contrib.analysis`, keep pointwise limits/continuity in `cont`, derivative predicates and derivative-only lemmas in `deriv`, sequence limits in `rseq`, finite sums in `finsum`, gauge-integral construction in `integral`, and the derivative/integral connection in `ftc`. Keep dependencies one-way; `integral` must not depend on `deriv` or `ftc`.
-- Check for existing definitions and reusable theorems before adding mathematics. Keep the dependency between `kdrag.contrib.analysis` and `kdrag.reals` one-way, with analysis building on the real-number library.
+- Check for existing definitions and reusable theorems before adding mathematics. Keep the dependency between `kdrag.contrib.analysis` and `kdrag.real` one-way, with analysis building on the real-number library.
 - If the layout or a proposed change conflicts with this boundary, point it out rather than silently treating it as permission to change the policy.
 - When responding about added or changed mathematics, include the actual definition code, theorem statements, and complete proof bodies in chat, as they appear in the source. Summaries and file links supplement the code; they do not replace it. Keep changes small enough to review this way.
 

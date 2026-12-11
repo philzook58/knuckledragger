@@ -1,6 +1,6 @@
 from kdrag import Theorem, define
 from kdrag.smt import And, ArraySort, Consts, ForAll, Lambda
-import kdrag.reals as real
+import kdrag.real as real
 
 RFun = ArraySort(real.R, real.R)
 f, g, h = Consts("f g h", RFun)

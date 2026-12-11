@@ -1,6 +1,6 @@
 import kdrag as kd
 from kdrag import Struct, define, prove  # noqa: F401
-import kdrag.reals as real
+import kdrag.real as real
 from kdrag.smt import Consts, ForAll, Real
 
 Vec2 = Struct("Vec2", ("x", kd.R), ("y", kd.R))
