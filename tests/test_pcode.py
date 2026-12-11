@@ -31,9 +31,6 @@ def test_vc_context_only_reports_the_completed_verification_condition():
 
 
 def check_code(asm, nsucc, nfail):
-    with open("/tmp/knuckle.s", "w") as f:
-        f.write(kd_macro)
-        f.flush()
     res = assemble_and_check_str(asm)
     assert len(res.successes) == nsucc, res.successes
     assert len(res.failures) == nfail, res.failures
