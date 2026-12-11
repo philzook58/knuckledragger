@@ -1,19 +1,20 @@
 from kdrag import Theorem, define
 from kdrag.smt import And, ArraySort, Consts, ForAll, Lambda
 import kdrag.real as real
+from . import arithmetic
 
 RFun = ArraySort(real.R, real.R)
 f, g, h = Consts("f g h", RFun)
 x, y, c = Consts("x y c", real.R)
 
-smul = define("RFun.smul", [c, f], Lambda([x], real.mul(c, f[x])))
+smul = define("RFun.smul", [c, f], Lambda([x], arithmetic.mul(c, f[x])))
 
 
 # TODO: if I leave these add and mul bare, I have problems in the following proofs. Not great. Z3 has bad handling of quantifiers + real operators
 def Linear(f):
     return And(
-        ForAll([x, y], f[real.add(x, y)] == real.add(f[x], f[y])),
-        ForAll([x, c], f[real.mul(c, x)] == real.mul(c, f[x])),
+        ForAll([x, y], f[arithmetic.add(x, y)] == arithmetic.add(f[x], f[y])),
+        ForAll([x, c], f[arithmetic.mul(c, x)] == arithmetic.mul(c, f[x])),
     )
 
 
@@ -33,13 +34,13 @@ def linear_add(l):
     l.simp()
     l.rw(0)
     l.rw(2)
-    l.auto(unfold=[real.add])
+    l.auto(unfold=[arithmetic.add])
 
     _x, _c = l.fixes()
     l.simp()
     l.rw(1)
     l.rw(3)
-    l.auto(unfold=[real.mul])
+    l.auto(unfold=[arithmetic.mul])
 
 
 @Theorem(ForAll([f, c], is_linear(f), is_linear(smul(c, f))))
@@ -53,9 +54,9 @@ def linear_smul(l):
     _x, _y = l.fixes()
     l.simp()
     l.rw(0)
-    l.auto(unfold=[real.add, real.mul])
+    l.auto(unfold=[arithmetic.add, arithmetic.mul])
 
     _x, _c2 = l.fixes()
     l.simp()
     l.rw(1)
-    l.auto(unfold=[real.mul])
+    l.auto(unfold=[arithmetic.mul])

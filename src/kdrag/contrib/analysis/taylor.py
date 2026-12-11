@@ -451,8 +451,9 @@ def has_deriv_at_moving_taylor_polynomial(l):
         prior_slope = coeff[p] * taylor_weight(k, x - p)
         goal_slope = D[k + 2][p] * taylor_weight(k + 1, x - p)
         new_slope = goal_slope - prior_slope
+        term = coeff * weight
         term_derivative = l.have(
-            has_deriv_at(coeff * weight, new_slope, p),
+            has_deriv_at(term, new_slope, p),
             by=[
                 has_deriv_at_of_has_derivatives_through(D, A, k + 2, k + 1, p),
                 _has_deriv_at_taylor_weight(x, p, k),
@@ -463,7 +464,7 @@ def has_deriv_at_moving_taylor_polynomial(l):
         )
         # The contribution from the old highest derivative cancels.
         summed = l.specialize(
-            has_deriv_at_add(prior, coeff * weight, p, prior_slope, new_slope),
+            has_deriv_at_add(prior, term, p, prior_slope, new_slope),
             previous,
             term_derivative,
         )
@@ -473,7 +474,7 @@ def has_deriv_at_moving_taylor_polynomial(l):
             l.ext()
             t = l.fix()
             l.auto(
-                by=[taylor_polynomial_succ(D, t, k, x), real.fmul.defn(coeff, weight)]
+                by=[taylor_polynomial_succ(D, t, k, x)]
             )
         equal_slopes = l.have(
             D[k + 1 + 1][p] * taylor_weight(k + 1, x - p) == prior_slope + new_slope,

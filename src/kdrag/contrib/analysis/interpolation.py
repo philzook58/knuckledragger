@@ -4,6 +4,7 @@ from kdrag import Theorem, define
 from kdrag.smt import (
     And,
     Const,
+    Consts,
     Exists,
     ForAll,
     If,
@@ -27,7 +28,7 @@ from ._approximation import (
 )
 
 a = rseq.a
-f, g = real.f, real.g
+f, g = Consts("f g", real.RFun)
 x, y, lo, hi, eps, M, slope, intercept = Reals("x y lo hi eps M slope intercept")
 n, k = Ints("n k")
 

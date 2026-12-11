@@ -484,6 +484,42 @@ def exists_abs_prefix_bound_of_geometric_decay(l):
         0 <= r,
         r < 1,
         ForAll(m, m >= start, real.abs(a[m + 1]) <= r * real.abs(a[m])),
+        is_summable(seq_abs(a)),
+    )
+)
+def abs_summable_of_geometric_decay(l):
+    a, r, start = l.fixes()
+    nonneg, small, decay = l.intros()
+    values = seq_abs(a)
+    bound, _ = l.obtain(
+        l.specialize(
+            exists_abs_prefix_bound_of_geometric_decay,
+            a,
+            r,
+            start,
+            nonneg,
+            small,
+            decay,
+        )
+    )
+    l.have(ForAll(n, values[n] >= 0))
+    with l:
+        k = l.fix()
+        l.auto(by=[abs_ext(a, k), real.abs_pos(a[k])])
+    l.auto(
+        by=[
+            exists_has_sum_of_nonneg_of_bounded(values, bound),
+            is_summable.defn(values),
+        ]
+    )
+
+
+@Theorem(
+    ForAll(
+        [a, r, start],
+        0 <= r,
+        r < 1,
+        ForAll(m, m >= start, real.abs(a[m + 1]) <= r * real.abs(a[m])),
         Exists(S, has_sum(a, S)),
     )
 )

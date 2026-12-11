@@ -1,8 +1,10 @@
 """Darboux sums and the Riemann integral on a closed real interval."""
 
+from kdrag.real import completeness
 from kdrag import Theorem, define
 from kdrag.smt import (
     And,
+    Const,
     Consts,
     Exists,
     ForAll,
@@ -45,7 +47,7 @@ from .compact import is_compact_icc, uniform_cont_on_of_is_compact
 from .cont import cont_on, uniform_cont_on
 
 xs, ys, lower, upper = Consts("xs ys lower upper", real.RSeq)
-f = real.f
+f = Const("f", real.RFun)
 a, b, x, s, t, eps, I, J = Reals("a b x s t eps I J")
 i, n, m, k = Ints("i n m k")
 zs, lo, hi, low, high = Consts("zs lo hi low high", real.RSeq)
@@ -365,9 +367,9 @@ def _exists_ordered_extrema(l):
         l.auto()
     l.have(rset.bdd_above(L), by=[rset.bdd_above.defn(L)])
     l.have(rset.bdd_below(U), by=[rset.bdd_below.defn(U)])
-    left = l.have(Exists(s, rset.is_lub(L, s)), by=[rset.exists_is_lub_of_bdd_above(L)])
+    left = l.have(Exists(s, rset.is_lub(L, s)), by=[completeness.exists_is_lub_of_bdd_above(L)])
     right = l.have(
-        Exists(t, rset.is_glb(U, t)), by=[rset.exists_is_glb_of_bdd_below(U)]
+        Exists(t, rset.is_glb(U, t)), by=[completeness.exists_is_glb_of_bdd_below(U)]
     )
     supremum, _ = l.obtain(left)
     infimum, _ = l.obtain(right)

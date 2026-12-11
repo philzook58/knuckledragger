@@ -1,7 +1,7 @@
 """Restriction and additivity of the Darboux integral on adjacent intervals."""
 
 from kdrag import Theorem, define
-from kdrag.smt import And, Bool, Consts, Exists, ForAll, If, Ints, Lambda, Reals
+from kdrag.smt import And, Bool, Const, Consts, Exists, ForAll, If, Ints, Lambda, Reals
 import kdrag.int as int_
 import kdrag.real as real
 
@@ -22,7 +22,7 @@ from .darboux_integral import (
 )
 from .darboux_interval import exists_darboux_integral_join, partition_gap_of_integrable
 
-f = real.f
+f = Const("f", real.RFun)
 xs, h, lo, hi = Consts("xs h lo hi", real.RSeq)
 i, n = Ints("i n")
 a, b, c, x, I, J, K, s, t, eps = Reals("a b c x I J K s t eps")

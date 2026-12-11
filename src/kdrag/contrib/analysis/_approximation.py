@@ -1,13 +1,13 @@
 """Common estimates for approximation on compact sets."""
 
 from kdrag import Theorem
-from kdrag.smt import Exists, ForAll, Reals
+from kdrag.smt import Const, Exists, ForAll, Reals
 import kdrag.real as real
 
 from .compact import extreme_value_theorem, is_compact
 from .cont import _has_uniform_radius, cont_on, uniform_cont_on
 
-f, A = real.f, real.A
+f, A = Const("f", real.RFun), real.A
 x, y, t, value, u0, u1, e0, e1, eps, delta, M = Reals(
     "x y t value u0 u1 e0 e1 eps delta M"
 )

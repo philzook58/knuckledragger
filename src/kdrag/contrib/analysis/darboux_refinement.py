@@ -4,6 +4,7 @@ from kdrag import Theorem, define
 from kdrag.smt import (
     And,
     ArraySort,
+    Const,
     Consts,
     Exists,
     ForAll,
@@ -38,7 +39,7 @@ xs, ys, zs, h = Consts("xs ys zs h", real.RSeq)
 cells, other = Consts("cells other", ArraySort(IntSort(), IntSort()))
 a, b, x, y = Reals("a b x y")
 i, n, m, k, p, q, N, M, count = Ints("i n m k p q N M count")
-f = real.f
+f = Const("f", real.RFun)
 
 
 refined_heights = define(

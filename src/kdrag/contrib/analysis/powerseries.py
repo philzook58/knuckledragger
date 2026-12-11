@@ -3,10 +3,13 @@
 from kdrag import Theorem, define
 from kdrag.smt import (
     And,
+    Array,
+    Const,
     Consts,
     Exists,
     ForAll,
     If,
+    IntSort,
     IntVal,
     Ints,
     Lambda,
@@ -17,12 +20,14 @@ from kdrag.smt import (
 )
 import kdrag.int as int_
 import kdrag.real as real
-from kdrag.real import rseq, rset
+from kdrag.real import cont as real_cont, rseq, rset
 
 from .abel import abel_tail_bound, tail
 from .cauchy import exists_cauchy_cutoff
 from .compact import exists_extrema_of_is_compact, is_compact
+from .cont import cont_on, cont_within_at, cont_within_at_of_cont_at
 from .funseries import (
+    cont_on_of_has_uniform_sum_on,
     has_pointwise_sum_on,
     has_uniform_sum_on,
     partial_sums,
@@ -46,11 +51,13 @@ from .series import (
     is_summable_of_eventually_abs_le,
 )
 
-a = rseq.a
+a, b = rseq.a, rseq.b
+degrees = Array("degrees", IntSort(), IntSort())
+p, radius = Reals("p radius")
 i, m, n = Ints("i m n")
 x, y, c, eps, B, lo, hi = Reals("x y c eps B lo hi")
 K, U = Consts("K U", A.sort())
-g = real.g
+g = Const("g", real.RFun)
 
 
 # Bind the summation index before substituting the coefficient expression.
@@ -66,6 +73,28 @@ power_series_terms = define(
     [a],
     Lambda(n, Lambda(x, a[n] * real.pownat(x, n))),
 )
+
+
+@Theorem(ForAll([c, n], n >= 0, real.is_cont(Lambda(x, c * real.pownat(x, n)))))
+def is_cont_monomial(l):
+    c, n = l.fixes()
+    l.intro()
+    l.induct(n, using=int_.induct_nat)
+    unit = Lambda(x, c * real.pownat(x, 0))
+    l.have(unit == real.const(c), by=[real.pownat_zero, real.const.defn(c)])
+    l.auto(by=[real_cont.continuous_const(c), real.const.defn(c)])
+    k = l.fix()
+    l.intros()
+    term = Lambda(x, c * real.pownat(x, k))
+    step = Lambda(x, c * real.pownat(x, k + 1))
+    l.have(step == real.X * term)
+    with l:
+        l.ext()
+        point = l.fix()
+        l.auto(by=[real.ident.defn, real.pownat_succ(point, k)])
+    l.auto(
+        by=[real_cont.is_cont_mul(real.X, term), real_cont.continuous_id, real.ident.defn]
+    )
 
 
 @Theorem(ForAll([x, n], x >= 0, n >= 0, real.pownat(x, n) >= 0))
@@ -783,3 +812,159 @@ def has_pointwise_sum_on_of_summable_at(l):
             rseq.lim_defn(sums),
         ]
     )
+
+
+def _monomials(numerators, denominators, powers):
+    return Lambda(
+        i, Lambda(x, numerators[i] * real.pownat(x, powers[i]) / denominators[i])
+    )
+
+
+@Theorem(
+    ForAll(
+        [a, b, degrees, f, p, radius],
+        real.abs(p) < radius,
+        ForAll(n, n >= 0, degrees[n] >= 0),
+        ForAll(n, n >= 0, b[n] != 0),
+        rseq.is_summable(rseq.abs(Lambda(i, _monomials(a, b, degrees)[i][radius]))),
+        ForAll(y, rseq.has_sum(Lambda(i, _monomials(a, b, degrees)[i][y]), f[y])),
+        real.cont_at(f, p),
+    )
+)
+def cont_at_of_monomial_series(l):
+    """Absolute convergence at a radius gives continuity in its interior."""
+    a, b, degrees, f, p, radius = l.fixes()
+    _, nonneg, nonzero, _, sums = l.intros()
+    terms = _monomials(a, b, degrees)
+    domain = real.icc(-radius, radius)
+    at_radius = Lambda(i, terms[i][radius])
+    majorant = rseq.abs(at_radius)
+    l.have(
+        ForAll(y, domain[y], ForAll(n, n >= 0, real.abs(terms[n][y]) <= majorant[n]))
+    )
+    with l:
+        sample = l.fix()
+        l.intro()
+        k = l.fix()
+        l.intro()
+        degree = degrees[k]
+        l.specialize(nonneg, k, keep=True)
+        l.specialize(nonzero, k, keep=True)
+        l.have(
+            real.abs(sample) <= real.abs(radius),
+            by=[
+                real.icc.defn(-radius, radius),
+                real.abs.defn(sample),
+                real.abs.defn(radius),
+                real.abs_pos(p),
+            ],
+        )
+        left, right = real.pownat(sample, degree), real.pownat(radius, degree)
+        l.have(
+            real.abs(left) <= real.abs(right),
+            by=[abs_pownat_le(sample, radius, degree)],
+        )
+        scale = a[k] / b[k]
+        l.have(majorant[k] == real.abs(scale * right), by=[rseq.abs_ext(at_radius, k)])
+        l.have(real.abs(terms[k][sample]) == real.abs(scale * left), by=[])
+        l.auto(
+            by=[
+                real.abs_mul(scale, left),
+                real.abs_mul(scale, right),
+                real.abs_pos(scale),
+            ]
+        )
+
+    # The M-test constructs a uniform limit, which agrees with the pointwise sum.
+    limit, _ = l.obtain(
+        l.have(
+            Exists(g, has_uniform_sum_on(terms, g, domain)),
+            by=[weierstrass_m_test(terms, majorant, domain)],
+        )
+    )
+    pointwise = l.have(
+        has_pointwise_sum_on(terms, limit, domain),
+        by=[has_pointwise_sum_on_of_has_uniform_sum_on(terms, limit, domain)],
+    )
+    l.unfold(has_pointwise_sum_on, at=pointwise)
+    l.unfold(has_pointwise_lim_on, at=l.ctx[-1])
+    pointwise = l.ctx[-1]
+    l.have(ForAll(y, domain[y], f[y] == limit[y]))
+    with l:
+        sample = l.fix()
+        member = l.intro()
+        l.specialize(sums, sample, keep=True)
+        l.specialize(pointwise, sample, member, keep=True)
+        sequence = Lambda(i, terms[i][sample])
+        l.have(
+            rseq.has_lim(rseq.cumsum(sequence), limit[sample]),
+            by=[partial_sums_at(terms, sample)],
+        )
+        l.auto(
+            by=[
+                rseq.has_sum.defn(sequence, f[sample]),
+                rseq.lim_unique(rseq.cumsum(sequence), f[sample], limit[sample]),
+            ]
+        )
+
+    l.have(
+        has_uniform_sum_on(terms, f, domain),
+        by=[has_uniform_sum_on_restrict(terms, f, limit, domain, domain)],
+    )
+    l.have(ForAll(n, n >= 0, cont_on(terms[n], domain)))
+    with l:
+        k = l.fix()
+        l.intro()
+        l.specialize(nonneg, k, keep=True)
+        l.specialize(nonzero, k, keep=True)
+        scale = a[k] / b[k]
+        term = Lambda(x, scale * real.pownat(x, degrees[k]))
+        l.have(terms[k] == term)
+        with l:
+            l.ext()
+            l.fix()
+            l.auto()
+        l.have(real.is_cont(term), by=[is_cont_monomial(scale, degrees[k])])
+        l.unfold(cont_on)
+        point = l.fix()
+        l.intro()
+        l.auto(
+            by=[
+                real_cont.cont_at_of_is_cont(term, point),
+                cont_within_at_of_cont_at(term, domain, point),
+            ]
+        )
+    l.have(domain[p], by=[real.icc.defn(-radius, radius), real.abs.defn(p)])
+    within = l.have(
+        cont_within_at(f, domain, p),
+        by=[
+            cont_on_of_has_uniform_sum_on(terms, f, domain),
+            cont_on.defn(f, domain),
+        ],
+    )
+    # Shrink the radius to keep nearby points inside the interval.
+    l.unfold(cont_within_at, at=within)
+    continuity = l.ctx[-1]
+    l.unfold(real.cont_at)
+    tolerance = l.fix()
+    positive = l.intro()
+    delta, _ = l.obtain(l.specialize(continuity, tolerance, positive))
+    gap = radius - real.abs(p)
+    l.exists(real.min(delta, gap))
+    l.split()
+    with l:
+        l.auto(by=[real.min.defn(delta, gap)])
+    with l:
+        sample = l.fix()
+        l.intro()
+        l.have(
+            domain[sample],
+            by=[
+                real.min.defn(delta, gap),
+                real.icc.defn(-radius, radius),
+                real.abs.defn(p),
+                real.abs.defn(p - sample),
+                real.abs.defn(sample),
+            ],
+        )
+        l.auto(by=[real.min.defn(delta, gap)])
