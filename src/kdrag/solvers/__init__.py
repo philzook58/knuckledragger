@@ -439,18 +439,17 @@ class CVC5Solver(BaseSolver):
 
     def check(self):
         """Run the SMT-LIB problem through the cvc5 Python bindings, in-process."""
-        import cvc5
+        # cvc5's classes live in a compiled module without type stubs.
+        from cvc5 import InputLanguage, InputParser, Solver, TermManager  # type: ignore
 
-        solver = cvc5.Solver(cvc5.TermManager())
+        solver = Solver(TermManager())
         if "timeout" in self.options:
             solver.setOption("tlimit-per", str(max(1, self.options["timeout"])))
         problem = io.StringIO()
         self.write_smt(problem)
         problem.write("(check-sat)\n")
-        parser = cvc5.InputParser(solver)
-        parser.setStringInput(
-            cvc5.InputLanguage.SMT_LIB_2_6, problem.getvalue(), "problem"
-        )
+        parser = InputParser(solver)
+        parser.setStringInput(InputLanguage.SMT_LIB_2_6, problem.getvalue(), "problem")
         symbols = parser.getSymbolManager()
         out = ""
         while not (cmd := parser.nextCommand()).isNull():
