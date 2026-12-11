@@ -365,6 +365,18 @@ smt.ExprRef.__invert__ = lambda x: invert(x)  # type: ignore[ty:invalid-assignme
 smt.QuantifierRef.__invert__ = lambda x: invert(x)  # type: ignore
 invert.register(smt.BoolSort(), smt.Not)
 
+xor = SortDispatch(name="xor")
+"""Sort based dispatch for `^` syntax"""
+smt.ExprRef.__xor__ = lambda x, y: xor(x, y)  # type: ignore[ty:invalid-assignment]
+
+lshift = SortDispatch(name="lshift")
+"""Sort based dispatch for `<<` syntax"""
+smt.ExprRef.__lshift__ = lambda x, y: lshift(x, y)  # type: ignore[ty:invalid-assignment]
+
+rshift = SortDispatch(name="rshift")
+"""Sort based dispatch for `>>` syntax"""
+smt.ExprRef.__rshift__ = lambda x, y: rshift(x, y)  # type: ignore[ty:invalid-assignment]
+
 lt = SortDispatch(
     name="lt", set_default=lambda x, y: smt.And(smt.IsSubset(x, y), x != y)
 )
