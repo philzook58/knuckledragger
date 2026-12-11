@@ -15,6 +15,7 @@ import ast
 import inspect
 import textwrap
 import types
+import sys
 
 
 def sort_of_type(t: type | types.GenericAlias) -> smt.SortRef:
@@ -106,11 +107,11 @@ def type_of_sort(s: smt.SortRef) -> type:
 def namedtuple_of_constructor(sort: smt.DatatypeSortRef, idx: int):
     """
     Given a datatype sort and an index, return a named tuple with field names and the constructor.
-    >>> Nat = smt.Datatype("Nat")
-    >>> Nat.declare("Z")
-    >>> Nat.declare("S", ("pred", Nat))
-    >>> Nat = Nat.create()
-    >>> namedtuple_of_constructor(Nat, 1)(0)
+    >>> MyNat = smt.Datatype("MyNat")
+    >>> MyNat.declare("Z")
+    >>> MyNat.declare("S", ("pred", MyNat))
+    >>> MyNat = MyNat.create()
+    >>> namedtuple_of_constructor(MyNat, 1)(0)
     S(pred=0)
     """
     decl = sort.constructor(idx)
@@ -655,7 +656,7 @@ def expr(expr: str, globals=None, locals=None) -> smt.ExprRef:
 
     """
     if globals is None:
-        globals, _ = kd.utils.calling_globals_locals()
+        globals = _calling_scope()
     res = _reflect_expr(
         ast.parse(expr, mode="eval").body, globals=globals, locals=locals
     )
@@ -1100,6 +1101,15 @@ def _sort_of_annotation(ann, globals={}, locals={}) -> smt.SortRef | smt.FuncRef
         raise ValueError(f"{ast.unparse(ann)} is not a supported type or sort")
 
 
+def _calling_scope() -> dict:
+    """
+    The caller's caller's globals overlaid with its locals, as a real dict.
+    Since Python 3.13 a function frame's `f_locals` is a proxy, which `eval` rejects as globals.
+    """
+    frame = sys._getframe(2)
+    return {**frame.f_globals, **frame.f_locals}
+
+
 def reflect(f, globals=None, by=[]) -> smt.FuncDeclRef:
     """
     Reflect a function definition by injecting the parameters and recursive self call into the local environment.
@@ -1227,7 +1237,7 @@ def reflect(f, globals=None, by=[]) -> smt.FuncDeclRef:
     assert len(fun.args.posonlyargs) == 0 and len(fun.args.kwonlyargs) == 0
     locals = {}
     if globals is None:
-        globals, _ = kd.utils.calling_globals_locals()
+        globals = _calling_scope()
     # infer arguments from type annotations.
     args = []
     path_cond: list[smt.BoolRef] = []

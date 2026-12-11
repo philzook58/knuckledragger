@@ -1,6 +1,5 @@
 """Regressions for dropped information and false solver success."""
 
-import shutil
 
 import pytest
 import kdrag as kd
@@ -30,7 +29,6 @@ def test_tptp_arithmetic_counterexample(operation, correct, truncated):
         assert s.check() == status
 
 
-@pytest.mark.skipif(not shutil.which("cvc5"), reason="cvc5 required")
 def test_smt_datatype_semantics():
     D = smt.Datatype("CorrectnessDatatype")
     D.declare("zero")
@@ -39,20 +37,17 @@ def test_smt_datatype_semantics():
     kd.prove(D.pred(D.succ(D.zero)) == D.zero, solver=CVC5Solver)
 
 
-@pytest.mark.skipif(not shutil.which("cvc5"), reason="cvc5 required")
 def test_smt_bitvector_semantics():
     b = smt.BitVec("b", 16)
     kd.prove(-(-b) == b, solver=CVC5Solver)
 
 
-@pytest.mark.skipif(not shutil.which("cvc5"), reason="cvc5 required")
 def test_smt_sequence_semantics():
     S = smt.SeqSort(smt.IntSort())
     a = smt.Const("a", S)
     kd.prove(smt.Concat(smt.Empty(S), a) == a, solver=CVC5Solver)
 
 
-@pytest.mark.skipif(not shutil.which("cvc5"), reason="cvc5 required")
 def test_smt_overloaded_names():
     i, r = smt.Int("same"), smt.Real("same")
     thm = smt.Implies(smt.And(i == 1, r == 2), smt.ToReal(i) < r)
@@ -98,7 +93,6 @@ def test_user_sort_is_not_a_builtin(tmp_path, name):
     assert f"{name.lower()} : $tType" in path.read_text()
 
 
-@pytest.mark.skipif(not shutil.which("cvc5"), reason="cvc5 required")
 def test_error_containing_unsat_is_not_a_proof():
     x = smt.Real("x")
     f = smt.Function("unsat", smt.RealSort(), smt.RealSort())
@@ -111,7 +105,6 @@ def test_error_containing_unsat_is_not_a_proof():
     assert solver.check() != smt.unsat
 
 
-@pytest.mark.skipif(not shutil.which("cvc5"), reason="cvc5 required")
 def test_external_countermodel_without_model_api():
     # The real solver finds a counterexample to False. Report a failed proof,
     # rather than calling the model() method this backend does not provide.

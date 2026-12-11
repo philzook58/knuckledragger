@@ -22,8 +22,10 @@ dependencies = [
 [project.urls]
 homepage = "https://github.com/philzook58/knuckledragger"
 
-# For raw pip? 
+# `pip install knuckledragger[all]` installs every runtime extra (tests/test_packaging.py
+# checks that `all` lists them all).
 [project.optional-dependencies]
+all = ["knuckledragger[solvers,pypcode,yosys]"]
 dev = ["pytest>=6.0", "pytest-xdist", "nbclient", "jupyter", "hypothesis>=6.124.1"]
 yosys = ["yowasp-yosys>=0.50.0.0.post858"]
 pypcode = ["cle>=9.2.148", "pypcode>=4.0.0", "click>=8.1.8"]
@@ -34,7 +36,7 @@ solvers = [
     "cffi>=2.0.0",
     "ziglang>=0.15.1",
     "cloudpickle>=3.1.2",  # for egglog
-    "cvc5>=1.3.2",
+    "cvc5>=1.5.0",
     "py-aiger>=8.1.0",
     "dd>=0.6.0",
     "kdrag-scryer>=0.2.2",
@@ -120,12 +122,15 @@ markers = ["slow: Marks tests as long-running."]
 
 [dependency-groups]
 docs = ["sphinx", "sphinx-rtd-theme", "myst-parser"]
+# `uv sync` installs every optional dependency, so the test suite needs no skips.
 dev = [
+    "knuckledragger[all]",
     "jupyter>=1.1.1",
     "line-profiler>=5.0.0",
     "nbclient>=0.10.2",
     "pytest>=8.3.4",
     "pytest-xdist>=3.6",
+    "hypothesis>=6.124.1",
     "ruff>=0.11.13",
 ]
 rust = ["maturin[patchelf]>=1.8.6"]

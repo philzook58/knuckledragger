@@ -1,6 +1,6 @@
 # Knuckledragger Development Guide
 
-- Use existing .venv python if available, otherwise create a venv and install using `uv pip install -e[solvers,rust,pypcode,dev]`
+- Use existing .venv python if available, otherwise run `uv sync`, which installs every optional extra (the dev group includes `knuckledragger[all]`). Tests assume all of it is installed; don't add import skips.
 - Try to follow the style that already exists in the repo
 - Simple and non verbose is much preferred
 - Solver instability and solve time are ALWAYS a concern. Track them.
