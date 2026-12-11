@@ -1,10 +1,9 @@
 """Dense oscillation and the Dirichlet function."""
 
 from kdrag import Theorem, define
-from kdrag.smt import And, Consts, Exists, ForAll, If, Ints, Lambda, Reals, RealVal
+from kdrag.smt import And, Const, Consts, Exists, ForAll, If, Ints, Lambda, RealVal, Reals
 import kdrag.int as int_
 import kdrag.real as real
-from kdrag.real.cont import f as _real_f
 
 from .darboux_integral import (
     _partition_gap,
@@ -20,7 +19,7 @@ from .darboux_interval import partition_gap_of_integrable
 from .integral import le_of_monotone_steps
 from .rational import exists_irrational_between, exists_rational_between, is_rational
 
-f = _real_f
+f = Const("f", real.RFun)
 xs, lo, hi = Consts("xs lo hi", real.RSeq)
 a, b, x, y, u, v, I = Reals("a b x y u v I")
 i, n = Ints("i n")

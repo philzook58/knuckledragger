@@ -19,7 +19,6 @@ from kdrag.smt import (
 )
 import kdrag.int as int_
 import kdrag.real as real
-from kdrag.real.cont import g as _real_g
 from kdrag.real import rseq
 from kdrag.real.cont import has_lim_at_add, has_lim_at_mul
 
@@ -616,7 +615,7 @@ def has_deriv_at_power_series_sum(l):
     l.auto(by=[real.abs.defn(p)])
 
 
-g = _real_g
+g = Const("g", real.RFun)
 radius_var = real.delta
 
 

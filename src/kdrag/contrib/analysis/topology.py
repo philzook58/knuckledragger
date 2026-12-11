@@ -2,9 +2,8 @@
 
 from kdrag import Theorem
 from kdrag.notation import Image
-from kdrag.smt import And, BoolVal, Exists, ForAll, If, IntVal, Lambda, Not, RealVal
+from kdrag.smt import And, BoolVal, Const, Exists, ForAll, If, IntVal, Lambda, Not, RealVal
 import kdrag.real as real
-from kdrag.real.cont import f as _real_f
 from kdrag.real import rset
 from kdrag.real.rseq import (
     a,
@@ -26,9 +25,10 @@ from ._choice import exists_seq_of_forall_exists
 from .rseq import has_lim_shift
 
 A = real.A
+f = Const("f", real.RFun)
 
 
-@Theorem(ForAll([_real_f, A, x], A[x], Image(_real_f, A)[_real_f[x]]))
+@Theorem(ForAll([f, A, x], A[x], Image(f, A)[f[x]]))
 def mem_image_of_mem(l):
     """The image of a member of A belongs to the image of A."""
     f, A, x = l.fixes()

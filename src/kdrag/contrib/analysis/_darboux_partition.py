@@ -1,16 +1,15 @@
 """Partitions and weighted rectangles shared by the Darboux proofs."""
 
 from kdrag import Theorem, define
-from kdrag.smt import And, Consts, ForAll, If, Ints, Lambda, RealVal, Reals, Store
+from kdrag.smt import And, Const, Consts, ForAll, If, Ints, Lambda, RealVal, Reals, Store
 import kdrag.int as int_
 import kdrag.real as real
-from kdrag.real.cont import f as _real_f
 from kdrag.real import rseq
 
 from .integral import le_of_monotone_steps
 
 xs, zs, lower, upper, low = Consts("xs zs lower upper low", real.RSeq)
-f = _real_f
+f = Const("f", real.RFun)
 a, b, x, rect_lo = Reals("a b x rect_lo")
 i, n, k = Ints("i n k")
 

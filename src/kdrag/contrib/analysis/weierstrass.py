@@ -3,6 +3,7 @@
 from kdrag import Theorem, cond, define
 from kdrag.smt import (
     And,
+    Const,
     Exists,
     Consts,
     Datatype,
@@ -19,7 +20,6 @@ from kdrag.smt import (
 )
 import kdrag.int as int_
 import kdrag.real as real
-from kdrag.real.cont import f as _real_f
 from kdrag.real import rseq
 
 from .compact import (
@@ -304,7 +304,7 @@ def bernstein_blend_error_le(l):
     )
 
 
-f = _real_f
+f = Const("f", real.RFun)
 A = real.A
 lo, hi, y, z, delta, M = Reals("lo hi y z delta M")
 

@@ -1,10 +1,9 @@
 """Joining Darboux estimates across adjacent closed intervals."""
 
 from kdrag import Theorem, define
-from kdrag.smt import And, Consts, Exists, ForAll, If, Ints, IntVal, Lambda, Reals
+from kdrag.smt import And, Const, Consts, Exists, ForAll, If, IntVal, Ints, Lambda, Reals
 import kdrag.int as int_
 import kdrag.real as real
-from kdrag.real.cont import f as _real_f
 
 from .cont import cont_on, cont_on_mono
 from .darboux_integral import (
@@ -21,7 +20,7 @@ from .darboux_integral import (
     weighted_sum_zero,
 )
 
-f = _real_f
+f = Const("f", real.RFun)
 xs, ys, lo, hi, left_lo, left_hi, right_lo, right_hi = Consts(
     "xs ys lo hi left_lo left_hi right_lo right_hi", real.RSeq
 )

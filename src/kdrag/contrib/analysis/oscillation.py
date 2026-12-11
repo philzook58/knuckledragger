@@ -3,6 +3,7 @@
 from kdrag import Theorem, define
 from kdrag.smt import (
     And,
+    Const,
     Exists,
     ForAll,
     If,
@@ -13,7 +14,6 @@ from kdrag.smt import (
     ToReal,
 )
 import kdrag.real as real
-from kdrag.real.cont import f as _real_f
 from kdrag.real import rseq
 
 from .compact import (
@@ -26,7 +26,7 @@ from .compact import (
 from .cont import cont_within_at, exists_cont_within_at_radius
 from .topology import is_closed_of_seq_limits, mem_of_has_lim_of_eventually_mem
 
-f = _real_f
+f = Const("f", real.RFun)
 A = real.A
 seq = rseq.a
 p, q, x, y, alpha, beta, delta, eps = Reals("p q x y alpha beta delta eps")
