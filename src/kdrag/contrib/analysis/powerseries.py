@@ -17,6 +17,7 @@ from kdrag.smt import (
 )
 import kdrag.int as int_
 import kdrag.real as real
+from kdrag.real.cont import g as _real_g
 from kdrag.real import rseq, rset
 
 from .abel import abel_tail_bound, tail
@@ -50,7 +51,7 @@ a = rseq.a
 i, m, n = Ints("i m n")
 x, y, c, eps, B, lo, hi = Reals("x y c eps B lo hi")
 K, U = Consts("K U", A.sort())
-g = real.g
+g = _real_g
 
 
 # Bind the summation index before substituting the coefficient expression.

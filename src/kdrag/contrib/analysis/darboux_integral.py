@@ -16,6 +16,7 @@ from kdrag.smt import (
 )
 import kdrag.int as int_
 import kdrag.real as real
+from kdrag.real.cont import f as _real_f
 from kdrag.real import rseq, rset
 
 from .integral import (
@@ -46,7 +47,7 @@ from .compact import is_compact_icc, uniform_cont_on_of_is_compact
 from .cont import cont_on, uniform_cont_on
 
 xs, ys, lower, upper = Consts("xs ys lower upper", real.RSeq)
-f = real.f
+f = _real_f
 a, b, x, s, t, eps, I, J = Reals("a b x s t eps I J")
 i, n, m, k = Ints("i n m k")
 zs, lo, hi, low, high = Consts("zs lo hi low high", real.RSeq)

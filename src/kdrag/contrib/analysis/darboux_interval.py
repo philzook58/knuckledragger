@@ -4,6 +4,7 @@ from kdrag import Theorem, define
 from kdrag.smt import And, Consts, Exists, ForAll, If, Ints, IntVal, Lambda, Reals
 import kdrag.int as int_
 import kdrag.real as real
+from kdrag.real.cont import f as _real_f
 
 from .cont import cont_on, cont_on_mono
 from .darboux_integral import (
@@ -20,7 +21,7 @@ from .darboux_integral import (
     weighted_sum_zero,
 )
 
-f = real.f
+f = _real_f
 xs, ys, lo, hi, left_lo, left_hi, right_lo, right_hi = Consts(
     "xs ys lo hi left_lo left_hi right_lo right_hi", real.RSeq
 )

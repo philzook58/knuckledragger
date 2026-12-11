@@ -19,6 +19,7 @@ from kdrag.smt import (
 )
 import kdrag.int as int_
 import kdrag.real as real
+from kdrag.real.cont import f as _real_f
 from kdrag.real import rseq
 
 from .compact import (
@@ -303,7 +304,7 @@ def bernstein_blend_error_le(l):
     )
 
 
-f = real.f
+f = _real_f
 A = real.A
 lo, hi, y, z, delta, M = Reals("lo hi y z delta M")
 

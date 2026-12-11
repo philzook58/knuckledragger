@@ -24,9 +24,7 @@ def test_limits_at_removable_discontinuities():
     # Pointwise addition creates fresh lambda binders on each call, so compare
     # the proven proposition semantically rather than requiring identical ASTs.
     kd.prove(real.has_lim_at(f + g, zero, 5), by=[sum_limit])
-    assert smt.simplify(product_limit.thm).eq(
-        smt.simplify(real.has_lim_at(f * g, zero, 6))
-    )
+    kd.prove(real.has_lim_at(f * g, zero, 6), by=[product_limit])
 
 
 @pytest.mark.parametrize(
@@ -40,7 +38,8 @@ def test_limits_at_removable_discontinuities():
         ("cont deriv rseq finsum integral ftc", 0),
         ("ftc integral finsum rseq deriv cont", 1),
         ("rseq integral cont finsum deriv ftc", 7),
-        ("sine", 0),
+        ("sin cos", 0),
+        ("cos sin", 7),
         ("cauchy", 0),
         ("contraction", 0),
         ("compact", 0),
@@ -84,6 +83,7 @@ import kdrag.int
 config.timing = True
 for module in sys.argv[1].split():
     importlib.import_module(module if "." in module else "kdrag.contrib.analysis." + module)
+assert not any(name.startswith("kdrag.contrib.junk_drawer") for name in sys.modules)
 solves = [(thm, elapsed) for tag, thm, elapsed in config.perf_log
           if tag == "solver.check"]
 assert solves

@@ -30,7 +30,6 @@ from kdrag.real import (
     abs_neg,
     abs_triangle,
     cont_at,
-    fmul,
     has_lim_at,
     min,
 )
@@ -274,7 +273,7 @@ def has_deriv_at_const_mul(l):
     target = quot(Lambda(x, c * f[x]), p)
     congr = ForAll(x, x != p, (cf * qf)[x] == target[x])
     # Isolate the rational identity from the quantified limit hypotheses.
-    l.have(congr, by=[prove(congr, by=[fmul.defn])])
+    l.have(congr, by=[prove(congr, by=[])])
     l.auto(by=[has_lim_at_congr(cf * qf, target, p, c * a)])
 
 
@@ -329,7 +328,7 @@ def cont_at_of_has_deriv_at(l):
         by=[has_lim_at_add(fp, s * lin, p, f[p], 0), has_lim_at_const(f[p], p)],
     )
     # Check the extensional identity without the quantified limit hypotheses.
-    identity = prove(fp + s * lin == f, by=[fmul.defn])
+    identity = prove(fp + s * lin == f, by=[])
     l.have(fp + s * lin == f, by=[identity])
     l.have(has_lim_at(f, p, f[p]), by=[])
     l.have(Store(f, p, f[p]) == f, by=[])
@@ -376,11 +375,11 @@ def has_deriv_at_mul(l):
         l.intro()
         l.have(
             (left + right)[t] == qf[t] * g[t] + f[p] * qg[t],
-            by=[fmul.defn(qf, g), fmul.defn(const, qg)],
+            by=[],
         )
         l.have(
             quot(f * g, p)[t] == (f[t] * g[t] - f[p] * g[p]) / (t - p),
-            by=[fmul.defn(f, g)],
+            by=[],
         )
         l.auto(by=[_quotient_mul_algebra(f[t], f[p], g[t], g[p], t, p)])
 
@@ -446,7 +445,7 @@ def has_deriv_at_comp(l):
     l.have(ForAll(x, x != p, (sgf * sf)[x] == target[x]))
     z = l.fix()
     l.intro()
-    l.auto(by=[fmul.defn(sgf, sf), quot_comp_eq(f, g, p, a, b, z)])
+    l.auto(by=[quot_comp_eq(f, g, p, a, b, z)])
     l.unfold(has_deriv_at)
     l.auto(by=[has_lim_at_congr(sgf * sf, target, p, b * a)])
 

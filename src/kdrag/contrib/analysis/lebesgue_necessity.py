@@ -16,6 +16,7 @@ from kdrag.smt import (
 )
 import kdrag.int as int_
 import kdrag.real as real
+from kdrag.real.cont import f as _real_f
 from kdrag.real import rseq
 
 from .darboux_integral import (
@@ -38,7 +39,7 @@ from .null_cover import (
 )
 from .oscillation import alpha_cont_within_at, oscillation_set
 
-f = real.f
+f = _real_f
 xs, lo, hi, L, U, h = Consts("xs lo hi L U h", real.RSeq)
 n, i = Ints("n i")
 a, b, p, x, y, alpha, delta, eps, eta, I = Reals("a b p x y alpha delta eps eta I")

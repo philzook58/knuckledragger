@@ -16,6 +16,7 @@ from kdrag.smt import (
 )
 import kdrag.int as int_
 import kdrag.real as real
+from kdrag.real.cont import f as _real_f, g as _real_g
 from kdrag.real import rseq
 
 from .compact import is_compact, is_compact_icc, uniform_cont_on_of_is_compact
@@ -27,7 +28,7 @@ from ._approximation import (
 )
 
 a = rseq.a
-f, g = real.f, real.g
+f, g = _real_f, _real_g
 x, y, lo, hi, eps, M, slope, intercept = Reals("x y lo hi eps M slope intercept")
 n, k = Ints("n k")
 

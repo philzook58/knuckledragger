@@ -3,11 +3,12 @@
 from kdrag import Theorem
 from kdrag.smt import Exists, ForAll, Reals
 import kdrag.real as real
+from kdrag.real.cont import f as _real_f
 
 from .compact import extreme_value_theorem, is_compact
 from .cont import _has_uniform_radius, cont_on, uniform_cont_on
 
-f, A = real.f, real.A
+f, A = _real_f, real.A
 x, y, t, value, u0, u1, e0, e1, eps, delta, M = Reals(
     "x y t value u0 u1 e0 e1 eps delta M"
 )

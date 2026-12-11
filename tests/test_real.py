@@ -7,7 +7,7 @@ import kdrag.smt as smt
 import kdrag.solvers as solvers
 import kdrag.real as real
 import kdrag.solvers.sympy
-from kdrag.contrib.junk_drawer.theories.real import arb, axioms
+from kdrag.contrib.junk_drawer.theories.real import arb, arithmetic, axioms
 
 
 def test_real_import_keeps_axioms_opt_in():
@@ -33,7 +33,7 @@ assert "kdrag.contrib.junk_drawer.theories.real.axioms" not in sys.modules
 
 def test_abstract():
     x, y, z = smt.Reals("x y z")
-    assert abstract_arith(x + y).eq(add(x, y))
+    assert arithmetic.abstract_arith(x + y).eq(arithmetic.add(x, y))
 
     """
     kd.prove(
@@ -53,7 +53,7 @@ def test_abstract():
 def test_deriv():
     x = smt.Real("x")
     c = kd.Calc([], deriv(X * X))
-    c.eq(deriv(X) * X + X * deriv(X), by=[axioms.deriv_mul])
+    c.eq(deriv(X) * X + X * deriv(X), by=[axioms.deriv_mul(X, X)])
     c.eq(const(1) * X + X * const(1), by=[axioms.deriv_ident])
     """
     # c.eq(X + X * const(1), by=[const.defn, fmul.defn])

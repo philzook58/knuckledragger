@@ -19,6 +19,7 @@ from kdrag.smt import (
 )
 import kdrag.int as int_
 import kdrag.real as real
+from kdrag.real.cont import g as _real_g
 from kdrag.real import rseq
 from kdrag.real.cont import has_lim_at_add, has_lim_at_mul
 
@@ -267,7 +268,7 @@ def has_deriv_at_id_mul(l):
         l.intro()
         l.have(
             source[point] == f[p] + point * ((f[point] - f[p]) / (point - p)),
-            by=[real.fmul.defn(identity, q)],
+            by=[],
         )
         l.have(target[point] == (point * f[point] - p * f[p]) / (point - p), by=[])
         l.auto(by=[_quot_mul_id_algebra(p, point, f[p], f[point])])
@@ -615,7 +616,7 @@ def has_deriv_at_power_series_sum(l):
     l.auto(by=[real.abs.defn(p)])
 
 
-g = real.g
+g = _real_g
 radius_var = real.delta
 
 

@@ -18,15 +18,14 @@ from kdrag.real import (
     lim,
     ln,
     pi,
-    poly,
     pow,
     sin,
     sqrt,
     sqrt_lower,
     sqrt_upper,
-    f,
-    g,
 )
+
+from .arithmetic import f, g, poly
 
 x, y, z = Reals("x y z")
 
@@ -165,3 +164,9 @@ def sqrt_bnd(n):
             And(sqrt_lower(x, n) <= sqrt(x), sqrt(x) <= sqrt_upper(x, n)),
         )
     )
+
+
+@Theorem(ForAll(x, cos(x) == 1 - 2 * sin(x / 2) ** 2))
+def cos_half_angle(l):
+    x = l.fix()
+    l.auto(by=[cos_add(x / 2, x / 2), pythag(x / 2)])

@@ -15,6 +15,8 @@ from kdrag.int import fact, fact_ge_1
 import kdrag.real as real
 from kdrag.real.rseq import cumsum, cumsum_succ, has_sum
 
+from ._trig import prove_trig_continuity
+
 x, S = Real("x"), Real("S")
 n = Int("n")
 
@@ -92,28 +94,40 @@ def abs_sin_terms_succ(l):
     )
 
 
-@Theorem(ForAll(x, Exists(S, has_sum(sin_terms(x), S))))
-def exists_has_sum_sin_terms(l):
-    x = l.fix()
-    cutoff = ToInt(x * x) + 1
-    half = RealVal("1/2")
-    l.have(
+@Theorem(
+    ForAll(
+        x,
         ForAll(
             n,
-            n >= cutoff,
-            real.abs(sin_terms(x)[n + 1]) <= half * real.abs(sin_terms(x)[n]),
-        )
+            n >= ToInt(x * x) + 1,
+            real.abs(sin_terms(x)[n + 1]) <= RealVal("1/2") * real.abs(sin_terms(x)[n]),
+        ),
     )
+)
+def sin_terms_geometric_decay(l):
+    x = l.fix()
     index = l.fix()
     l.intro()
     l.have(index >= 0, by=[])
     l.have(x * x <= ToReal(index), by=[])
     l.have(
-        x * x / (ToReal(2 * index + 2) * ToReal(2 * index + 3)) <= half,
+        x * x / (ToReal(2 * index + 2) * ToReal(2 * index + 3)) <= RealVal("1/2"),
         by=[],
     )
     l.auto(by=[abs_sin_terms_succ(x, index), real.abs_pos(sin_terms(x)[index])])
-    l.auto(by=[exists_has_sum_of_geometric_decay(sin_terms(x), half, cutoff)])
+
+
+@Theorem(ForAll(x, Exists(S, has_sum(sin_terms(x), S))))
+def exists_has_sum_sin_terms(l):
+    x = l.fix()
+    l.auto(
+        by=[
+            sin_terms_geometric_decay(x),
+            exists_has_sum_of_geometric_decay(
+                sin_terms(x), RealVal("1/2"), ToInt(x * x) + 1
+            ),
+        ]
+    )
 
 
 (_sine,), _sine_spec = kernel.choose(exists_has_sum_sin_terms)
@@ -191,3 +205,16 @@ def has_lim_at_sin_series_div_zero(l):
 def cont_at_sin_series_zero(l):
     f = Lambda(x, sin_series(x))
     l.auto(by=[has_deriv_at_sin_series_zero, cont_at_of_has_deriv_at(f, 0, 1)])
+
+
+@Theorem(ForAll(x, real.cont_at(Lambda(S, sin_series(S)), x)))
+def cont_at_sin(l):
+    prove_trig_continuity(
+        l, sin_terms, sin_series, 1, sin_terms_geometric_decay, has_sum_sin_terms
+    )
+
+
+@Theorem(real.is_cont(Lambda(x, sin_series(x))))
+def is_cont_sin(l):
+    l.unfold(real.is_cont)
+    l.auto(by=[cont_at_sin])

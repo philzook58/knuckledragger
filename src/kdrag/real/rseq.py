@@ -87,9 +87,9 @@ add = kd.notation.add.define([a, b], Lambda([i], a[i] + b[i]))
 # add = kd.define("add", [a, b], smt.Map(real.add, a, b))
 kd.notation.add.register(RSeq, add)
 add_comm = ForAll([A, B], A + B == B + A).fun(
-    lambda A, B, goal: goal.by(add.defn(B, A), add.defn(A, B), real.add_comm)
+    lambda A, B, goal: goal.by(add.defn(B, A), add.defn(A, B))
 )
-add_assoc = ForAll([A, B, C], (A + B) + C == A + (B + C)).by(real.add_assoc, unfold=1)
+add_assoc = ForAll([A, B, C], (A + B) + C == A + (B + C)).by(unfold=1)
 # kd.Lemma(diff(cumsum(A)) == A)
 add_zero = ForAll(A, A + zero == A).by(add.defn, zero.defn)
 
@@ -98,12 +98,12 @@ sub = kd.notation.sub.define([a, b], Lambda([i], a[i] - b[i]))
 mul = kd.notation.mul.define([a, b], Lambda([i], a[i] * b[i]))
 
 mul_comm = ForAll([A, B], A * B == B * A).fun(
-    lambda A, B, goal: goal.by(mul.defn(B, A), mul.defn(A, B), real.mul_comm)
+    lambda A, B, goal: goal.by(mul.defn(B, A), mul.defn(A, B))
 )
-mul_assoc = ForAll([A, B, C], (A * B) * C == A * (B * C)).by(real.mul_assoc, unfold=1)
+mul_assoc = ForAll([A, B, C], (A * B) * C == A * (B * C)).by(unfold=1)
 
 mul_zero = ForAll(A, A * zero == zero).by(mul.defn, zero.defn)
-mul_one = ForAll(A, A * const(1) == A).by(mul.defn, const.defn, real.mul_one)
+mul_one = ForAll(A, A * const(1) == A).by(mul.defn, const.defn)
 
 add_mul = ForAll([A, B, C], (A + B) * C == A * C + B * C).by(add.defn, mul.defn)
 mul_add = ForAll([A, B, C], A * (B + C) == A * B + A * C).by(add.defn, mul.defn)
