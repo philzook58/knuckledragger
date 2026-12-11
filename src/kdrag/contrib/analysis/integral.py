@@ -9,7 +9,7 @@ the open ball of radius `D[ts[i]]` around its tag. Gauges replace the single mes
 width of the Riemann integral, which makes every derivative integrable.
 """
 
-import kdrag.contrib.junk_drawer.theories.int as int_
+import kdrag.int as int_
 from kdrag import Theorem, define, prove
 from kdrag.smt import (
     And,

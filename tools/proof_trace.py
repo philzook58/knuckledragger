@@ -28,7 +28,11 @@ if TYPE_CHECKING:
 
 
 THEORY_PACKAGES = ("kdrag.real", "kdrag.zf", "kdrag.contrib.junk_drawer.theories")
-THEORY_PATHS = tuple(f"src/{name.replace('.', '/')}" for name in THEORY_PACKAGES)
+THEORY_MODULES = ("kdrag.int",)
+THEORY_PATHS = (
+    *(f"src/{name.replace('.', '/')}" for name in THEORY_PACKAGES),
+    *(f"src/{name.replace('.', '/')}.py" for name in THEORY_MODULES),
+)
 COMMENT_LIMIT = 55_000
 COMMENT_WIDTH = 36
 THEOREM_SEARCH = "https://www.philipzucker.com/knuckledragger/theorems.html"
@@ -254,9 +258,12 @@ def lemma_link(node, proof, caller, revision, selected):
         return None
     root = Path.cwd()
     for module_name, module in tuple(sys.modules.items()):
-        if module is None or not any(
-            module_name == name or module_name.startswith(f"{name}.")
-            for name in THEORY_PACKAGES
+        if module is None or (
+            module_name not in THEORY_MODULES
+            and not any(
+                module_name == name or module_name.startswith(f"{name}.")
+                for name in THEORY_PACKAGES
+            )
         ):
             continue
         filename = vars(module).get("__file__")

@@ -3,7 +3,7 @@ import kdrag.smt as smt
 
 import kdrag as kd
 import kdrag.contrib.junk_drawer.theories.nat
-import kdrag.contrib.junk_drawer.theories.int as int_
+import kdrag.int as int_
 import kdrag.real as R
 import kdrag.contrib.junk_drawer.theories.bitvec as bitvec
 import kdrag.contrib.junk_drawer.theories.real.complex as complex

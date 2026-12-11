@@ -4,7 +4,7 @@
 from kdrag import Enum, Theorem, inductive, ldefine
 from kdrag.smt import Empty, IntSort, SeqSort
 import kdrag.contrib.junk_drawer.theories.nat as nat
-from kdrag.contrib.junk_drawer.theories.int import even
+from kdrag.int import even
 
 # --------------------------------------------------------------------
 # Collatz conjecture (using Int for now; Nat would need more infrastructure).

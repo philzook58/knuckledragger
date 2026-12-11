@@ -13,7 +13,7 @@ from kdrag.smt import (
     Lambda,
     RealVal,
 )
-import kdrag.contrib.junk_drawer.theories.int as int_
+import kdrag.int as int_
 import kdrag.real as real
 from kdrag.real import rseq
 from kdrag.real.rseq import finsum

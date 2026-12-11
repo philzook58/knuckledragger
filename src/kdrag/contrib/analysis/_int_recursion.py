@@ -17,7 +17,7 @@ from kdrag.smt import (
     SortRef,
     Store,
 )
-import kdrag.contrib.junk_drawer.theories.int as int_
+import kdrag.int as int_
 
 
 def int_recursion(sort: SortRef) -> Proof:

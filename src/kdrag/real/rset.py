@@ -244,7 +244,7 @@ def is_lub_icc(l):
 
 @Theorem(ForAll([An, n, m], nested(An), n >= 0, n <= m, An[m] <= An[n]))
 def nested_subset(l):
-    from kdrag.contrib.junk_drawer.theories.int import induct_strong
+    from kdrag.int import induct_strong
 
     An, n, m = l.fixes()
     l.unfold(nested)

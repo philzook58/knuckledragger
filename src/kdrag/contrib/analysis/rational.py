@@ -2,7 +2,7 @@
 
 from kdrag import Theorem, define
 from kdrag.smt import Exists, ForAll, Ints, RealVal, Reals, ToInt, ToReal
-import kdrag.contrib.junk_drawer.theories.int as int_
+import kdrag.int as int_
 import kdrag.real as real
 
 a, b, x, y = Reals("a b x y")

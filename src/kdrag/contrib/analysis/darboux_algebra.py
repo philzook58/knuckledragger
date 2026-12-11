@@ -13,7 +13,7 @@ from kdrag.smt import (
     Reals,
     RealVal,
 )
-import kdrag.contrib.junk_drawer.theories.int as int_
+import kdrag.int as int_
 import kdrag.real as real
 from kdrag.real import rset
 

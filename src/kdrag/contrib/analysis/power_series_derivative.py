@@ -17,7 +17,7 @@ from kdrag.smt import (
     Reals,
     ToReal,
 )
-import kdrag.contrib.junk_drawer.theories.int as int_
+import kdrag.int as int_
 import kdrag.real as real
 from kdrag.real import rseq
 from kdrag.real.cont import has_lim_at_add, has_lim_at_mul

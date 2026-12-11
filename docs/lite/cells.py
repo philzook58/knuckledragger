@@ -27,8 +27,8 @@ PACKAGES = [
 
 
 def theorem_modules() -> list[str]:
-    """Modules of `PACKAGES`, private ones skipped."""
-    modules = []
+    """Integer theory and the public modules of `PACKAGES`."""
+    modules = ["kdrag.int"]
     for package in PACKAGES:
         root = Path(import_module(package).__file__).parent
         for path in sorted(root.rglob("*.py")):

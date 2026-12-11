@@ -17,6 +17,7 @@ def discover_theory_modules() -> list[str]:
             if module.ispkg or module.name.rsplit(".", 1)[-1].startswith("_"):
                 continue
             discovered.append(module.name)
+    discovered.append("kdrag.int")
     return sorted(discovered)
 
 

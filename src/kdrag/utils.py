@@ -1570,7 +1570,7 @@ def prompt(prompt: str):
     """
     Ask an AI.
 
-    Concatenate the source of the real-number, ZF, and archived theories.
+    Concatenate the source of the integer, real-number, ZF, and archived theories.
 
     Returns:
         str: A single string with all .py files concatenated, separated by `---`.
@@ -1578,7 +1578,8 @@ def prompt(prompt: str):
     current_file = inspect.getfile(inspect.currentframe())  # type: ignore      this is insanely hacky anyway
     root_dir = os.path.dirname(os.path.abspath(current_file))
 
-    py_files = glob.glob(os.path.join(root_dir, "real", "**", "*.py"), recursive=True)
+    py_files = [os.path.join(root_dir, "int.py")]
+    py_files += glob.glob(os.path.join(root_dir, "real", "**", "*.py"), recursive=True)
     py_files += glob.glob(os.path.join(root_dir, "zf", "**", "*.py"), recursive=True)
     py_files += glob.glob(
         os.path.join(root_dir, "contrib", "junk_drawer", "theories", "**", "*.py"),

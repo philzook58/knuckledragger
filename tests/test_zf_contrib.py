@@ -186,8 +186,8 @@ def test_zf_contrib_axioms(modules, extra):
     if extra == "choice":
         allowed += [elem_repl, the_eq, choice_ax]
     if extra == "int":
-        # Only the Int induction axiom behind theories.int.induct_nat_ax.
-        import kdrag.contrib.junk_drawer.theories.int as int_
+        # Only the Int induction axiom behind kdrag.int.induct_nat_ax.
+        import kdrag.int as int_
 
         allowed += [
             p for p in _dependencies([int_.induct_nat_ax]) if p.reason == ["axiom"]

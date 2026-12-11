@@ -12,6 +12,7 @@ Welcome to knuckledragger's documentation!
    :toctree: _autosummary
    :recursive:
 
+   kdrag.int
    kdrag.real
    kdrag.zf
    kdrag

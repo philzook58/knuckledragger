@@ -22,7 +22,7 @@ from kdrag.smt import (
     RealVal,
     ToReal,
 )
-import kdrag.contrib.junk_drawer.theories.int as int_
+import kdrag.int as int_
 import kdrag.real as real
 from kdrag.real import RSeq, rset
 from kdrag.real.rseq import (

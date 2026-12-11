@@ -5,7 +5,7 @@ Algebraic datatype for the Peano natural numbers
 import kdrag as kd
 from kdrag import Theorem, define, exact, prove
 from kdrag.smt import Consts, ForAll, Function, If, Int, IntSort, IntVal
-import kdrag.contrib.junk_drawer.theories.int as int_  # int is more primitive. We import it's induction principle here.
+import kdrag.int as int_  # int is more primitive. We import it's induction principle here.
 
 Nat = kd.Nat
 

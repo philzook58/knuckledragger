@@ -2,7 +2,7 @@
 
 from kdrag import Theorem, define
 from kdrag.smt import And, Consts, Exists, ForAll, If, Ints, Lambda, Reals, RealVal
-import kdrag.contrib.junk_drawer.theories.int as int_
+import kdrag.int as int_
 import kdrag.real as real
 
 from .darboux_integral import (

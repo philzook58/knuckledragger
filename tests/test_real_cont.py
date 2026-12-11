@@ -79,7 +79,7 @@ import kdrag.config as config
 import kdrag.smt as smt
 smt.set_param("smt.random_seed", int(sys.argv[2]))
 import kdrag.real
-import kdrag.contrib.junk_drawer.theories.int
+import kdrag.int
 
 config.timing = True
 for module in sys.argv[1].split():

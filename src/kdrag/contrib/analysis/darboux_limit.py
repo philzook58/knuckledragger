@@ -2,7 +2,7 @@
 
 from kdrag import Theorem
 from kdrag.smt import And, Consts, Exists, ForAll, If, Ints, Lambda, RealVal, Reals
-import kdrag.contrib.junk_drawer.theories.int as int_
+import kdrag.int as int_
 import kdrag.real as real
 from kdrag.real import rseq
 

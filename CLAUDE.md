@@ -20,8 +20,8 @@
 
 ## Review boundary and proof presentation
 
-- `kdrag.real` contains the real-number library and `kdrag.zf` contains the base ZF theory. The other former theory modules live in `kdrag.contrib.junk_drawer.theories`. Use `kdrag.contrib.analysis` for exploratory real analysis and `kdrag.contrib.zf` for exploratory set theory following Halmos.
-- Philip will manually promote material into `kdrag.real` and `kdrag.zf`. Move existing material into or out of these packages only by explicit request.
+- `kdrag.int` contains integer arithmetic and induction, `kdrag.real` contains the real-number library, and `kdrag.zf` contains the base ZF theory. The other former theory modules live in `kdrag.contrib.junk_drawer.theories`. Use `kdrag.contrib.analysis` for exploratory real analysis and `kdrag.contrib.zf` for exploratory set theory following Halmos.
+- Philip will manually promote material into `kdrag.int`, `kdrag.real`, and `kdrag.zf`. Move existing material into or out of these namespaces only by explicit request.
 - Use the single derivative predicate `contrib.analysis.deriv.has_deriv_at(f, a, p)`, defined via `has_lim_at`. Derive alternative characterizations as theorems rather than introducing parallel derivative predicates.
 - In `contrib.analysis`, keep pointwise limits/continuity in `cont`, derivative predicates and derivative-only lemmas in `deriv`, sequence limits in `rseq`, finite sums in `finsum`, gauge-integral construction in `integral`, and the derivative/integral connection in `ftc`. Keep dependencies one-way; `integral` must not depend on `deriv` or `ftc`.
 - Check for existing definitions and reusable theorems before adding mathematics. Keep the dependency between `kdrag.contrib.analysis` and `kdrag.real` one-way, with analysis building on the real-number library.
@@ -225,7 +225,7 @@ def sum_append(pf):
 
 **Stable/Mature** (good examples):
 
-- `kdrag.contrib.junk_drawer.theories.int` - integer arithmetic with induction
+- `kdrag.int` - integer arithmetic with induction
 - `kdrag.contrib.junk_drawer.theories.nat` - Peano naturals (excellent induction examples)
 - `kdrag.zf` - ZF set theory (excellent proof examples)
 - `kdrag.contrib.junk_drawer.theories.seq` - sequences
