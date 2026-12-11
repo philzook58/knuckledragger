@@ -1,6 +1,6 @@
 """Darboux sums and the Riemann integral on a closed real interval."""
 
-from kdrag.contrib.junk_drawer.theories.real import completeness
+from kdrag.real import completeness
 from kdrag import Theorem, define
 from kdrag.smt import (
     And,

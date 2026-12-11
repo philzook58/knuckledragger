@@ -1,6 +1,6 @@
 """Subsequences of real sequences and the Bolzano–Weierstrass theorem."""
 
-from kdrag.contrib.junk_drawer.theories.real import completeness
+from kdrag.real import completeness
 import kdrag as kd
 from kdrag import Theorem, define
 from kdrag.smt import (

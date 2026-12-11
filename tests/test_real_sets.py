@@ -1,6 +1,6 @@
 import kdrag as kd
 import kdrag.smt as smt
-from kdrag.contrib.junk_drawer.theories.real import completeness
+from kdrag.real import completeness
 import kdrag.real as real
 from kdrag.real import rset
 

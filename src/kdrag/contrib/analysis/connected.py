@@ -1,6 +1,6 @@
 """Connected subsets of the real line and the intermediate value theorem."""
 
-from kdrag.contrib.junk_drawer.theories.real import completeness
+from kdrag.real import completeness
 from kdrag import Theorem, define
 from kdrag.notation import Image
 from kdrag.smt import And, Const, Consts, EmptySet, Eq, Exists, ForAll, Lambda, Or

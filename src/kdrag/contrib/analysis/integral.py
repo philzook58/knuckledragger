@@ -9,7 +9,7 @@ the open ball of radius `D[ts[i]]` around its tag. Gauges replace the single mes
 width of the Riemann integral, which makes every derivative integrable.
 """
 
-from kdrag.contrib.junk_drawer.theories.real.completeness import exists_is_lub_of_bdd_above
+from kdrag.real.completeness import exists_is_lub_of_bdd_above
 import kdrag.int as int_
 from kdrag import Theorem, define, prove
 from kdrag.smt import (

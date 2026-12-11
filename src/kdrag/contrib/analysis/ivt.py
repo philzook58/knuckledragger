@@ -1,6 +1,6 @@
 """The intermediate value theorem by bisection and nested intervals."""
 
-from kdrag.contrib.junk_drawer.theories.real import completeness
+from kdrag.real import completeness
 from kdrag import Struct, Theorem, define
 from kdrag.smt import (
     And,

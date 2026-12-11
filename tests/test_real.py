@@ -15,16 +15,14 @@ def test_real_import_keeps_axioms_opt_in():
         [sys.executable, "-c", """
 import sys
 from kdrag import real
-from kdrag.real import cont, rseq, rset
+from kdrag.real import completeness, cont, rseq, rset
 
 assert real.sin.name() == "Real.sin"
 assert real.cos.name() == "Real.cos"
 assert real.tan.defn is not None
 assert not hasattr(real, "cos_add")
-assert not hasattr(rset, "exists_is_lub_of_bdd_above")
-archive = "kdrag.contrib.junk_drawer.theories.real"
-assert f"{archive}.axioms" not in sys.modules
-assert f"{archive}.completeness" not in sys.modules
+assert completeness.exists_is_lub_of_bdd_above.reason == ["axiom"]
+assert "kdrag.contrib.junk_drawer.theories.real.axioms" not in sys.modules
 """],
         check=True,
     )

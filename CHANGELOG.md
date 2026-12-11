@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Move explicit real axioms and the proofs that depend on them to `kdrag.contrib.junk_drawer.theories.real.axioms` and `.completeness`. The symbol declarations and definitions are available from `kdrag.real`.
+- Keep the least-upper-bound axiom and its consequences in `kdrag.real.completeness`. Move the other explicit real axioms and their dependent proofs to `kdrag.contrib.junk_drawer.theories.real.axioms`. The symbol declarations and definitions are available from `kdrag.real`.
 - Move integer arithmetic and induction to `kdrag.int`, the core real-number theories to `kdrag.real`, and the base ZF theory to `kdrag.zf`. The remaining theories, including the supplementary real modules, live under `kdrag.contrib.junk_drawer.theories`. P-code's bit-vector memory and population-count helpers live in `kdrag.contrib.pcode.bitvec`.
 - Move `FreshVar`, `FreshVars`, `generalize`, `ForAllI`, and `substitute_fresh_vars` out of the kernel into `kdrag.contrib.junk_drawer.freshvar`, and remove `Proof.forall`. State the ∀ first with `thm.by` or `thm.fun`. `herb` + `generalize` over a FreshVar in the herbed formula derived `False`; `obtain` no longer makes skolem functions of free schema variables.
 - Add `kd.tactics.choose_fun(vs, ex)` for definitions by choice, proved from kernel rules without a solver call. `rseq.lim`, `zf.pick`, `contrib.analysis.integral`, and the choice helpers in `contrib.analysis` use it.
