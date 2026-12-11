@@ -33,7 +33,7 @@
 from kdrag.all import *
 from kdrag import Theorem
 from kdrag.smt import Consts, ForAll, Implies
-import kdrag.theories.nat as nat
+import kdrag.contrib.junk_drawer.theories.nat as nat
 
 m, n = Consts("m n", nat.Nat)
 
@@ -70,7 +70,7 @@ silly1
 # Proof.
 #   intros n m o p eq1 eq2.
 #   apply eq2. apply eq1.  Qed.
-import kdrag.theories.seq as seq
+import kdrag.contrib.junk_drawer.theories.seq as seq
 
 n, m, o, p = Consts("n m o p", nat.Nat)
 

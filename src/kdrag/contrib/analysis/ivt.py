@@ -16,10 +16,10 @@ from kdrag.smt import (
     Reals,
     ToReal,
 )
-import kdrag.theories.int as int_
-import kdrag.theories.real as real
-from kdrag.theories.real import rset
-from kdrag.theories.real.rseq import n
+import kdrag.int as int_
+import kdrag.real as real
+from kdrag.real import rset
+from kdrag.real.rseq import n
 
 from ._int_recursion import int_recursion
 from .cont import cont_on, cont_within_at, exists_cont_within_at_radius

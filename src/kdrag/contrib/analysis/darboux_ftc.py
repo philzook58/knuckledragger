@@ -2,9 +2,9 @@
 
 from kdrag import Theorem
 from kdrag.smt import And, Consts, Exists, ForAll, Implies, Ints, Lambda, Reals
-import kdrag.theories.int as int_
-import kdrag.theories.real as real
-from kdrag.theories.real import rset
+import kdrag.int as int_
+import kdrag.real as real
+from kdrag.real import rset
 
 from ._choice import axiom_of_choice
 from .cont import (

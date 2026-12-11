@@ -19,7 +19,7 @@ jobs:
           python-version: "3.12"
       - run: uv sync --locked --extra dev --extra solvers --extra pypcode --extra yosys --dev
       # Standalone Linux solver binaries are covered by the build job below.
-      - run: uv run --no-sync python -m pytest tests src/kdrag/theories --ignore=tests/test_solver.py
+      - run: uv run --no-sync python -m pytest tests src/kdrag/int.py src/kdrag/real src/kdrag/zf src/kdrag/contrib/junk_drawer/theories --ignore=tests/test_solver.py
 
   # Seed sweeps re-check whole proof modules in subprocesses and assert each
   # solver check is under 0.5s, so they get their own job (core deps only).

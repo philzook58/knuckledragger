@@ -26,8 +26,8 @@ from kdrag.smt import (
     Ints,
     IntSort,
 )
-import kdrag.theories.int as int_
-from kdrag.theories.zf.zf import ZFSet, elem, succ, zero
+import kdrag.int as int_
+from kdrag.zf import ZFSet, elem, succ, zero
 from kdrag.contrib.zf.nat import (
     elem_succ,
     induct_omega,
@@ -53,7 +53,7 @@ has_int = define("has_int", [x, i], And(i >= 0, from_int(i) == x))
 def induct_int(i: kd.smt.ExprRef, P: kd.smt.QuantifierRef) -> kd.Proof:
     """`using=` hook: `l.induct(i, using=induct_int)` leaves P(0), the step, and i ≥ 0.
 
-    Built from the single axiom behind `theories.int.induct_nat_ax`, so it adds
+    Built from the single axiom behind `kdrag.int.induct_nat_ax`, so it adds
     no fresh axiom per use, and beta-reduced as `nat.induct_omega` is."""
     n = kd.smt.FreshConst(kd.smt.IntSort(), prefix="n")
     thm = kd.rewrite.beta(

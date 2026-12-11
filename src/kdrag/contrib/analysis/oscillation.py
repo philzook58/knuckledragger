@@ -12,8 +12,8 @@ from kdrag.smt import (
     Reals,
     ToReal,
 )
-import kdrag.theories.real as real
-from kdrag.theories.real import rseq
+import kdrag.real as real
+from kdrag.real import rseq
 
 from .compact import (
     is_compact,

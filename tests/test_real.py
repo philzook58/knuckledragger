@@ -1,10 +1,10 @@
 import kdrag as kd
-from kdrag.theories.real import *
+from kdrag.real import *
 import kdrag.smt as smt
 import kdrag.solvers as solvers
-import kdrag.theories.real as real
+import kdrag.real as real
 import kdrag.solvers.sympy
-import kdrag.theories.real.arb
+from kdrag.contrib.junk_drawer.theories.real import arb
 
 
 def test_abstract():
@@ -76,20 +76,20 @@ import flint
 
 
 def test_flint():
-    real.arb.flint_bnd(real.pi, {})
+    arb.flint_bnd(real.pi, {})
     x = smt.Real("x")
-    real.arb.flint_bnd(real.sin(x), {x: flint.arb.pi()})
+    arb.flint_bnd(real.sin(x), {x: flint.arb.pi()})
     assert (
-        real.arb.interp_flint(smt.RatVal(232, 1), {}).mid().str()
+        arb.interp_flint(smt.RatVal(232, 1), {}).mid().str()
         == "232.000000000000"
     )
     kd.kernel.prove(
         kd.QForAll([x], -5 <= x, x <= 5, sin(x) <= 1),
-        by=[real.arb.flint_bnd(real.sin(x), {x: flint.arb(0, 10)})],
+        by=[arb.flint_bnd(real.sin(x), {x: flint.arb(0, 10)})],
     )
     assert (
         "1.00000000000000e+100"
-        in real.arb.interp_flint(
+        in arb.interp_flint(
             smt.RealVal(10**100),
             {},
         )

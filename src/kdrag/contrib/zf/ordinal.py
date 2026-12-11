@@ -18,8 +18,8 @@ from kdrag.smt import (
     Not,
     Or,
 )
-import kdrag.theories.zf.zf as zf
-from kdrag.theories.zf.zf import ZFSet, elem, le, succ
+import kdrag.zf as zf
+from kdrag.zf import ZFSet, elem, le, succ
 from kdrag.contrib.zf.axioms import elem_repl, repl
 from kdrag.contrib.zf.fun import maps_to
 from kdrag.contrib.zf.finite import image

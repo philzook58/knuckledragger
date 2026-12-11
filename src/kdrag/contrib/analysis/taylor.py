@@ -19,9 +19,9 @@ from kdrag.smt import (
     Reals,
     ToReal,
 )
-import kdrag.theories.int as int_
-import kdrag.theories.real as real
-from kdrag.theories.real import rseq
+import kdrag.int as int_
+import kdrag.real as real
+from kdrag.real import rseq
 
 from ._int_recursion import int_recursion
 from .cont import cont_on, cont_within_at_of_cont_at

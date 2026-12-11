@@ -19,7 +19,7 @@ from kdrag.smt import (
     RealVal,
     ToReal,
 )
-from kdrag.theories.logic import axioms
+from kdrag.contrib.junk_drawer.theories.logic import axioms
 
 
 @pytest.mark.parametrize(

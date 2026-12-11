@@ -1,7 +1,7 @@
 import kdrag.smt as smt
 import subprocess
 import kdrag.solvers as solvers
-# import kdrag.theories.real as real
+# import kdrag.real as real
 
 
 """
@@ -12,7 +12,7 @@ It includes rigorous models of floating point rounding.
 https://gappa.gitlabpages.inria.fr/gappa/language.html
 
 TODO:
-define rounding operations in theories.real. Special printing for them. Possibly a prelude.
+define rounding operations in kdrag.real. Special printing for them. Possibly a prelude.
 Nesting of logical operations may not be doing what I expect?
 """
 

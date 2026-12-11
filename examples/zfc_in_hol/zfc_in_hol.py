@@ -20,7 +20,7 @@ from kdrag.smt import Consts, DeclareSort, Function
 
 V = DeclareSort("V")
 
-import kdrag.theories.set as set_
+import kdrag.contrib.junk_drawer.theories.set as set_
 
 x, y, z = Consts("x y z", V)
 X, Y, Z = Consts("X Y Z", set_.Set(V))

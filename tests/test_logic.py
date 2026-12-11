@@ -1,11 +1,10 @@
 import kdrag as kd
 import kdrag.smt as smt
-import kdrag.theories.logic as logic
-import kdrag.theories.zf as zf
-import kdrag.theories.logic.robinson as robinson
-import kdrag.theories.logic.peano as peano
+import kdrag.contrib.junk_drawer.theories.logic as logic
+import kdrag.contrib.junk_drawer.theories.logic.robinson as robinson
+import kdrag.contrib.junk_drawer.theories.logic.peano as peano
 import pytest
-import kdrag.theories.logic.intuitionistic as intuit
+import kdrag.contrib.junk_drawer.theories.logic.intuitionistic as intuit
 
 def test_logic():
     assert True

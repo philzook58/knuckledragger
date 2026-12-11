@@ -23,8 +23,8 @@ from kdrag.smt import (
     Not,
     Or,
 )
-import kdrag.theories.zf.zf as zf
-from kdrag.theories.zf.zf import ZFSet, elem, le, pair, prod, succ, zero
+import kdrag.zf as zf
+from kdrag.zf import ZFSet, elem, le, pair, prod, succ, zero
 from kdrag.contrib.zf.card import (
     dominated,
     dominated_of_le,

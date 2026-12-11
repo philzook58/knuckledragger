@@ -33,8 +33,8 @@ python -m http.server -d _build 8765   # then open /theorems.html
 ## Status (2026-11-21)
 
 - 566 of 569 cells work. The three exceptions:
-  - `real.arb` needs `python-flint`.
-  - `float.minfloat` and `real.measure.omu_interval` use a variable that their module later rebinds to another
+  - `kdrag.contrib.junk_drawer.theories.real.arb` needs `python-flint`.
+  - The archived theorems `float.minfloat` and `real.measure.omu_interval` use a variable that their module later rebinds to another
     sort, so a star import can't replay them.
 - Pyodide is about 2.5-3× slower than native. Importing `real`, `rseq`, `rset`, `cont` and `analysis` takes 3.9s,
   vs 1.6s on CPython 3.14.

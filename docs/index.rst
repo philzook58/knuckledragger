@@ -12,7 +12,9 @@ Welcome to knuckledragger's documentation!
    :toctree: _autosummary
    :recursive:
 
-   kdrag.theories
+   kdrag.int
+   kdrag.real
+   kdrag.zf
    kdrag
 
 Indices and tables

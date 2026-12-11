@@ -22,8 +22,8 @@ from kdrag.smt import (
     Or,
     Select,
 )
-import kdrag.theories.zf.zf as zf
-from kdrag.theories.zf.zf import ZFSet, elem, le, pair, succ, zero
+import kdrag.zf as zf
+from kdrag.zf import ZFSet, elem, le, pair, succ, zero
 from kdrag.contrib.zf.count import counting_theorem, ord_of, ord_of_eq
 from kdrag.contrib.zf.fun import (
     bij_on,

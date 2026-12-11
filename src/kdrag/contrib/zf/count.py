@@ -20,8 +20,8 @@ from kdrag.smt import (
     Lambda,
     Or,
 )
-import kdrag.theories.zf.zf as zf
-from kdrag.theories.zf.zf import ZFSet, elem, le
+import kdrag.zf as zf
+from kdrag.zf import ZFSet, elem, le
 from kdrag.contrib.zf.axioms import elem_repl, repl, the, the_eq
 from kdrag.contrib.zf.finite import inv as inverse
 from kdrag.contrib.zf.fun import bij_on, inj_on, maps_to, surj_on

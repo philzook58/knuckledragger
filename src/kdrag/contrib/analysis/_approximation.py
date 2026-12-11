@@ -2,7 +2,7 @@
 
 from kdrag import Theorem
 from kdrag.smt import Exists, ForAll, Reals
-import kdrag.theories.real as real
+import kdrag.real as real
 
 from .compact import extreme_value_theorem, is_compact
 from .cont import _has_uniform_radius, cont_on, uniform_cont_on

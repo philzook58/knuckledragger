@@ -12,9 +12,9 @@ from kdrag.smt import (
     RealVal,
     Reals,
 )
-import kdrag.theories.int as int_
-import kdrag.theories.real as real
-from kdrag.theories.real import rseq
+import kdrag.int as int_
+import kdrag.real as real
+from kdrag.real import rseq
 
 from .double_sum import (
     Matrix,

@@ -2,8 +2,8 @@
 
 from kdrag import Theorem, define
 from kdrag.smt import And, Consts, Exists, ForAll, If, Ints, IntVal, Lambda, Reals
-import kdrag.theories.int as int_
-import kdrag.theories.real as real
+import kdrag.int as int_
+import kdrag.real as real
 
 from .cont import cont_on, cont_on_mono
 from .darboux_integral import (

@@ -2,8 +2,8 @@
 
 from kdrag import Theorem, define
 from kdrag.smt import Exists, ForAll, Ints, RealVal, Reals, ToInt, ToReal
-import kdrag.theories.int as int_
-import kdrag.theories.real as real
+import kdrag.int as int_
+import kdrag.real as real
 
 a, b, x, y = Reals("a b x y")
 n, p = Ints("n p")

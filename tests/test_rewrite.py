@@ -1,4 +1,4 @@
-import kdrag.theories.nat as nat
+import kdrag.contrib.junk_drawer.theories.nat as nat
 import kdrag as kd
 import kdrag.smt as smt
 import kdrag.rewrite as rw

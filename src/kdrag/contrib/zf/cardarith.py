@@ -11,8 +11,8 @@ No choice is used.
 
 from kdrag import Theorem, define
 from kdrag.smt import And, ArraySort, BoolSort, Consts, Exists, ForAll, If, Lambda, Not
-import kdrag.theories.zf.zf as zf
-from kdrag.theories.zf.zf import ZFSet, elem, le, pair, pow, prod, sep, sing, zero
+import kdrag.zf as zf
+from kdrag.zf import ZFSet, elem, le, pair, pow, prod, sep, sing, zero
 from kdrag.contrib.zf.card import dominated
 from kdrag.contrib.zf.finite import equivalent, equivalent_of_inverse
 from kdrag.contrib.zf.fun import (

@@ -4,8 +4,8 @@ import sys
 
 import kdrag as kd
 import kdrag.smt as smt
-import kdrag.theories.real as real
-from kdrag.theories.real.cont import has_lim_at_add, has_lim_at_mul
+import kdrag.real as real
+from kdrag.real.cont import has_lim_at_add, has_lim_at_mul
 
 
 def test_limits_at_removable_discontinuities():
@@ -32,9 +32,9 @@ def test_limits_at_removable_discontinuities():
 @pytest.mark.parametrize(
     "modules,seed",
     [
-        ("kdrag.theories.real.cont", 0),
+        ("kdrag.real.cont", 0),
         ("kdrag.contrib.analysis.cont", 0),
-        ("kdrag.theories.real.rseq", 0),
+        ("kdrag.real.rseq", 0),
         ("deriv", 0),
         ("integral", 0),
         ("cont deriv rseq finsum integral ftc", 0),
@@ -78,8 +78,8 @@ import sys
 import kdrag.config as config
 import kdrag.smt as smt
 smt.set_param("smt.random_seed", int(sys.argv[2]))
-import kdrag.theories.real
-import kdrag.theories.int
+import kdrag.real
+import kdrag.int
 
 config.timing = True
 for module in sys.argv[1].split():
@@ -97,7 +97,7 @@ for thm, elapsed in solves:
 
 
 def test_lim_lemma_composes_limit_rules():
-    import kdrag.theories.real.rseq as seq
+    import kdrag.real.rseq as seq
     from kdrag.contrib.analysis.rseq import lim_lemma
 
     a, b, c = smt.Consts("lim_a lim_b lim_c", real.RSeq)
@@ -114,7 +114,7 @@ def test_lim_lemma_composes_limit_rules():
 
 
 def test_lim_lemma_on_real_terms_in_index():
-    import kdrag.theories.real.rseq as seq
+    import kdrag.real.rseq as seq
     from kdrag.contrib.analysis.rseq import lim_lemma
 
     a = smt.Const("lim_a", real.RSeq)

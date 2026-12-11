@@ -9,8 +9,8 @@ Uniqueness is left cancellation, which follows from strict monotonicity of
 
 from kdrag import Theorem, define
 from kdrag.smt import And, Consts, ForAll, Lambda, Not, Or
-import kdrag.theories.zf.zf as zf
-from kdrag.theories.zf.zf import ZFSet, elem, le
+import kdrag.zf as zf
+from kdrag.zf import ZFSet, elem, le
 from kdrag.contrib.zf.count import counting_theorem, ord_of, ord_of_eq
 from kdrag.contrib.zf.fun import (
     bij_on,

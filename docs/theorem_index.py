@@ -77,9 +77,9 @@ class TheoremIndex(SphinxDirective):
             )
             title = nodes.paragraph()
             url = f"{source_url}#L{lines[name]}" if name in lines else source_url
-            display_name = qualified_name.removeprefix("kdrag.theories.").removeprefix(
-                "kdrag."
-            )
+            display_name = qualified_name.removeprefix(
+                "kdrag.contrib.junk_drawer.theories."
+            ).removeprefix("kdrag.")
             title += nodes.reference(
                 "", "", nodes.literal(text=display_name), refuri=url
             )

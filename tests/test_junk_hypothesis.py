@@ -5,8 +5,8 @@ import kdrag.smt as smt
 import kdrag.contrib.junk_drawer.hypothesis as hyp
 import pytest
 
-import kdrag.theories.nat as nat
-import kdrag.theories.list as list_
+import kdrag.contrib.junk_drawer.theories.nat as nat
+import kdrag.contrib.junk_drawer.theories.list as list_
 
 import kdrag.reflect as reflect
 

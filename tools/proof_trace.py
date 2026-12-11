@@ -27,7 +27,12 @@ if TYPE_CHECKING:
     from kdrag.tactics import Goal
 
 
-THEORIES = "src/kdrag/theories"
+THEORY_PACKAGES = ("kdrag.real", "kdrag.zf", "kdrag.contrib.junk_drawer.theories")
+THEORY_MODULES = ("kdrag.int",)
+THEORY_PATHS = (
+    *(f"src/{name.replace('.', '/')}" for name in THEORY_PACKAGES),
+    *(f"src/{name.replace('.', '/')}.py" for name in THEORY_MODULES),
+)
 COMMENT_LIMIT = 55_000
 COMMENT_WIDTH = 36
 THEOREM_SEARCH = "https://www.philipzucker.com/knuckledragger/theorems.html"
@@ -87,7 +92,7 @@ def named(node, name):
 
 def changed_targets(base, head):
     revs = f"{base}...{head}"
-    files = git_diff("--diff-filter=AM", "--name-only", "-z", revs, "--", THEORIES)
+    files = git_diff("--diff-filter=AM", "--name-only", "-z", revs, "--", *THEORY_PATHS)
     for filename in files.split("\0"):
         path = Path(filename)
         if path.suffix != ".py":
@@ -253,7 +258,13 @@ def lemma_link(node, proof, caller, revision, selected):
         return None
     root = Path.cwd()
     for module_name, module in tuple(sys.modules.items()):
-        if not module_name.startswith("kdrag.theories.") or module is None:
+        if module is None or (
+            module_name not in THEORY_MODULES
+            and not any(
+                module_name == name or module_name.startswith(f"{name}.")
+                for name in THEORY_PACKAGES
+            )
+        ):
             continue
         filename = vars(module).get("__file__")
         if not filename:
@@ -503,7 +514,11 @@ def active_goal(states, before=()):
 def render(target, statement, steps):
     from kdrag import pretty_expr
 
-    name = f"{target.module}.{target.name}".removeprefix("kdrag.theories.")
+    name = (
+        f"{target.module}.{target.name}"
+        .removeprefix("kdrag.contrib.junk_drawer.theories.")
+        .removeprefix("kdrag.")
+    )
     parts = [f"### `{name}`", math_block(pretty_expr(statement, width=COMMENT_WIDTH))]
     if not steps:
         if target.source:

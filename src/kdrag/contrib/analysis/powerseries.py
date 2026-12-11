@@ -15,9 +15,9 @@ from kdrag.smt import (
     Reals,
     substitute,
 )
-import kdrag.theories.int as int_
-import kdrag.theories.real as real
-from kdrag.theories.real import rseq, rset
+import kdrag.int as int_
+import kdrag.real as real
+from kdrag.real import rseq, rset
 
 from .abel import abel_tail_bound, tail
 from .cauchy import exists_cauchy_cutoff
