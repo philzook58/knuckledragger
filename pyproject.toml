@@ -122,7 +122,9 @@ markers = ["slow: Marks tests as long-running."]
 
 [dependency-groups]
 docs = ["sphinx", "sphinx-rtd-theme", "myst-parser"]
+# `uv sync` installs every optional dependency, so the test suite needs no skips.
 dev = [
+    "knuckledragger[all]",
     "jupyter>=1.1.1",
     "line-profiler>=5.0.0",
     "nbclient>=0.10.2",

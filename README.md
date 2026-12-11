@@ -22,11 +22,11 @@ To work on the repository:
 ```bash
 git clone https://github.com/philzook58/knuckledragger.git
 cd knuckledragger
-uv sync                  # core and the test tools
-uv sync --all-extras     # everything
+uv sync     # everything, including every optional extra and the test tools
+pytest
 ```
 
-Plain `pytest` passes on the core install: tests that need an optional module skip themselves.
+The tests assume every extra is installed. The `cvc5` doctests also need the `cvc5` binary on PATH and skip without it.
 
 ## Getting Started
 

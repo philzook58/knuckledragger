@@ -8,8 +8,6 @@ import pytest
 import kdrag.smt as smt
 from kdrag.solvers import VampireSolver, VampireTHFSolver, run
 
-pytest.importorskip("vampire")
-
 
 @pytest.mark.parametrize("format", ["smtlib2", "tff", "thf"])
 def test_vampire_status(format):

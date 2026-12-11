@@ -5,20 +5,16 @@ import pytest
 import kdrag as kd
 import kdrag.smt as smt
 from kdrag.solvers import VampireSolver, EProverSolver
-from importlib.util import find_spec
-
-needs_vampire = pytest.mark.skipif(not find_spec("vampire"), reason="vampire required")
-needs_eprover = pytest.mark.skipif(not find_spec("eprover"), reason="eprover required")
 
 
 @pytest.mark.parametrize(
     "solver",
     [
         "z3",
-        pytest.param("vampire", marks=needs_vampire),
-        pytest.param("eprover", marks=needs_eprover),
-        pytest.param(VampireSolver, marks=needs_vampire),
-        pytest.param(EProverSolver, marks=needs_eprover),
+        "vampire",
+        "eprover",
+        VampireSolver,
+        EProverSolver,
         pytest.param(
             "cvc5",
             marks=pytest.mark.skipif(not shutil.which("cvc5"), reason="cvc5 required"),

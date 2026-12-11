@@ -17,16 +17,12 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: "3.12"
-      - run: uv sync --locked --extra dev --extra solvers --extra pypcode --extra yosys --dev
-      # Tests skip when an optional module is missing; make sure none are.
-      - run: uv run --no-sync python -c "import dd, egglog, eprover, flint, pypcode, scryer, vampire"
+      - run: uv sync --locked
       # Standalone Linux solver binaries are covered by the build job below.
       - run: uv run --no-sync python -m pytest tests src/kdrag/int.py src/kdrag/real src/kdrag/zf src/kdrag/contrib/junk_drawer/theories --ignore=tests/test_solver.py
 
-  # Plain `pytest` must pass on a core install: tests that need optional
-  # modules skip themselves.
-  # The full-extras build job stays on 3.12: egglog 10.0.1 and dd have no
-  # cp314 wheels.
+  # `pip install knuckledragger` (no extras) must import. The test suite itself
+  # assumes everything is installed (`uv sync` installs all extras via the dev group).
   core:
     runs-on: ubuntu-latest
     strategy:
@@ -38,11 +34,11 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - run: uv sync --locked --no-build
-      - run: uv run --no-sync python -m pytest -n 2 --ignore=tests/test_zf_contrib.py --ignore=tests/test_real_cont.py
+      - run: uv sync --locked --no-dev
+      - run: uv run --no-sync python -c "import kdrag, kdrag.all, kdrag.solvers, kdrag.tactics"
 
   # Seed sweeps re-check whole proof modules in subprocesses and assert each
-  # solver check is under 0.5s, so they get their own job (core deps only).
+  # solver check is under 0.5s, so they get their own job.
   seed-sweeps:
     runs-on: ubuntu-latest
     steps:
@@ -58,7 +54,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.12"]
+        python-version: ["3.12", "3.14"]
 
     steps:
       - uses: actions/checkout@v4
@@ -70,11 +66,6 @@ jobs:
         uses: astral-sh/setup-uv@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - name: Install the project and make sure imports without extras
-        run: |
-          uv sync --locked
-          uv pip install -e .
-          uv run python3 -c "import kdrag.solvers"
       - name: Install the project
         run: |
           uv sync --locked --all-extras --dev
@@ -110,10 +101,6 @@ jobs:
         run: |
           uv run ruff check --output-format=github .
         #continue-on-error: true
-      - name: Check optional solvers are installed (their tests skip otherwise)
-        run: |
-          uv run --no-sync python -c "import dd, egglog, eprover, flint, pypcode, scryer, vampire"
-          cvc5 --version
       - name: Test with pytest
         run: |
           uv run python -m pytest -m "" -n 2 --ignore=tests/test_zf_contrib.py --ignore=tests/test_real_cont.py

@@ -23,7 +23,6 @@ def test_nary_arithmetic(format):
     "operation, correct, truncated", [(smt.Sum, 10, 5), (smt.Product, 30, 6)]
 )
 def test_tptp_arithmetic_counterexample(operation, correct, truncated):
-    pytest.importorskip("vampire")
     for value, status in [(correct, smt.unsat), (truncated, smt.sat)]:
         s = VampireSolver()
         s.set("format", "tff")

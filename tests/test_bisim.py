@@ -1,7 +1,3 @@
-import pytest
-
-pytest.importorskip("pypcode")
-
 
 import kdrag as kd
 import kdrag.smt as smt
@@ -10,6 +6,7 @@ from kdrag.contrib.pcode.asmspec import assemble_and_check_str, AsmSpec, run_all
 import kdrag.contrib.pcode as pcode
 import kdrag.contrib.pcode.asmspec as asmspec
 import kdrag.contrib.junk_drawer.theories.bitvec as bv
+import pytest
 import subprocess
 
 BV32 = smt.BitVecSort(32)

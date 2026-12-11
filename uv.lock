@@ -536,28 +536,38 @@ wheels = [
 
 [[package]]
 name = "egglog"
-version = "10.0.1"
+version = "14.0.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anywidget" },
     { name = "black" },
+    { name = "cloudpickle" },
     { name = "graphviz" },
+    { name = "opentelemetry-api" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/fb/17/8639adcc490a0eb2c4e53f6548b84a38c68f0683aa424cdf62576a5844b2/egglog-10.0.1.tar.gz", hash = "sha256:ddc8bdc30dd5a9f1049850ec0c967200397c043b07171031021ff3d1b83c3da1", size = 3519009, upload-time = "2025-04-06T16:12:20.406Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/39/0f/d613561a4ee57a531cd9108d71c6f3d37c31a2d318910ff0f787b3ea3d98/egglog-14.0.0.tar.gz", hash = "sha256:303d5b28f49af0d4d65548792d540da8a1a94856758ed28e478e58d964406e56", size = 6357718, upload-time = "2026-09-20T18:12:29.295Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/79/f6/068388d010ec2c20917f9bc483efb00ef0296b2992f708416487410e1427/egglog-10.0.1-cp312-cp312-macosx_10_12_x86_64.macosx_11_0_arm64.macosx_10_12_universal2.whl", hash = "sha256:41c86dcf3608babbf55c5c4cc987a00667ac9913276fd37ba9de22befb89bd90", size = 4658564, upload-time = "2025-04-06T16:11:53.297Z" },
-    { url = "https://files.pythonhosted.org/packages/c9/93/f05695deffcf7b084197152194ce644b9cebe8cc194f3e9f7588d86decc0/egglog-10.0.1-cp312-cp312-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:e21e8a46006dd9e9de570aa287d1dcf3364bd4f869c5d30966404e8fe46d9721", size = 3016557, upload-time = "2025-04-06T16:11:54.732Z" },
-    { url = "https://files.pythonhosted.org/packages/cb/1d/01e8137b348b048fa8fbf0aaa26a4c51d048fe020c8a230ed4c20dc9cb7d/egglog-10.0.1-cp312-cp312-manylinux_2_17_ppc64.manylinux2014_ppc64.whl", hash = "sha256:491d792e6594eed7dc0c48cb61a6e1d3a19e9ed4876cad22002679112c739746", size = 3262267, upload-time = "2025-04-06T16:11:56.291Z" },
-    { url = "https://files.pythonhosted.org/packages/7f/b8/6f025caf3f3cd30f19f17f8cdd539734feb11fc5b2c33b0ee4b3e372f4c7/egglog-10.0.1-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:de40752264922045166d7b3594c95409f34dd0f5c173898c2f9b9dcfe6752a1e", size = 3052952, upload-time = "2025-04-06T16:11:57.639Z" },
-    { url = "https://files.pythonhosted.org/packages/f8/f1/ebce73fd1cd1edb8d3e64db74dbb2b608e871707dfd69e25099cfbcb1e0b/egglog-10.0.1-cp312-cp312-win_amd64.whl", hash = "sha256:2b3fec01bb35b3a7f46c094ba00a1b63d3045f40c839879a4d038ace26083c68", size = 2672699, upload-time = "2025-04-06T16:11:59.06Z" },
-    { url = "https://files.pythonhosted.org/packages/15/21/c4cde2f74ae968ae6fd203674281ed58f8010f9e1671d3c3aa9dc4185760/egglog-10.0.1-cp313-cp313-macosx_10_12_x86_64.macosx_11_0_arm64.macosx_10_12_universal2.whl", hash = "sha256:1480d05e7a69f63cd0047c3d4e6c1fd65c0b14a3dc581e3c4f2e236102c60609", size = 4658525, upload-time = "2025-04-06T16:12:01.004Z" },
-    { url = "https://files.pythonhosted.org/packages/b0/0b/258f706ce280826fa9b262491ac41c2854d5036776057c6de13b6e8690fb/egglog-10.0.1-cp313-cp313-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:cbfad8a824fdb725e80d19c5117615e9c2b7f6a4dde9b97404d1af9b6a3e3684", size = 3015853, upload-time = "2025-04-06T16:12:02.384Z" },
-    { url = "https://files.pythonhosted.org/packages/5a/9b/5681681b43de00acde08a54cafd9cc8820d9376132a602a228eb6a8f4325/egglog-10.0.1-cp313-cp313-manylinux_2_17_ppc64.manylinux2014_ppc64.whl", hash = "sha256:8bef32b89d7cfbd62214c8d745d3fc8c7b4ee87c77681dee204a6a933e0cafb6", size = 3261529, upload-time = "2025-04-06T16:12:03.798Z" },
-    { url = "https://files.pythonhosted.org/packages/cd/e3/8edf5121868567e6c42c27e406e4130fe36fc0dbaa992010adcb40f97326/egglog-10.0.1-cp313-cp313-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:195d7f0877c00f10918141afba428d8affd6d436cdb28c0f1242eb1f81b8c113", size = 3052611, upload-time = "2025-04-06T16:12:05.277Z" },
-    { url = "https://files.pythonhosted.org/packages/b7/e6/961d19202d264f6ce353934a13092d0f0f03f9cc118c060fc46225d325ba/egglog-10.0.1-cp313-cp313-win_amd64.whl", hash = "sha256:f7f70f6a47d966f0d51906c3efab238b3177c50ae7ab112535270b1dbb614fae", size = 2672126, upload-time = "2025-04-06T16:12:06.67Z" },
-    { url = "https://files.pythonhosted.org/packages/5b/60/be829f23f2580f2316ea7c3855dac442e24562fb6976cd7eee2dd6726492/egglog-10.0.1-cp313-cp313t-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:053b626dfc7291daa6455b4cbe3e623a4aaaf734f0a46bd0ad4188da3aff44e7", size = 3010564, upload-time = "2025-04-06T16:12:08.02Z" },
-    { url = "https://files.pythonhosted.org/packages/bf/42/fb3583f7bf8020ae125ccddc322e69a317a838a5b7c13f46b88705e1cdf1/egglog-10.0.1-cp313-cp313t-manylinux_2_17_ppc64.manylinux2014_ppc64.whl", hash = "sha256:6c50babe02c9b20741ee3787fcb00c34c13d1a6ca4d0b9d3f13de72f83cf2371", size = 3260025, upload-time = "2025-04-06T16:12:09.767Z" },
+    { url = "https://files.pythonhosted.org/packages/8a/0b/99a0c0c31ac94ee9ad015832f0ebc464b20bce3abe2c17ab8ccc01c73aae/egglog-14.0.0-cp312-cp312-macosx_10_12_x86_64.macosx_11_0_arm64.macosx_10_12_universal2.whl", hash = "sha256:148db799dc218807914cb31511778872f66932e1c0f11618ef2fdcd64e955182", size = 11689373, upload-time = "2026-09-20T18:11:41.051Z" },
+    { url = "https://files.pythonhosted.org/packages/14/79/4489b39e11fdebc88f7647242c0b1ae2720aaab9eb049ca994ba5ff06dfe/egglog-14.0.0-cp312-cp312-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:8a40cbcbb69f11bda36842947eaf1045ee068abd29ad4e80faf07a3014dba29d", size = 53774005, upload-time = "2026-09-20T18:11:43.731Z" },
+    { url = "https://files.pythonhosted.org/packages/21/26/f347af59532c4db87df8055dd81e7d49609e18bcca6a9ec16732a14e84be/egglog-14.0.0-cp312-cp312-manylinux_2_17_ppc64.manylinux2014_ppc64.whl", hash = "sha256:369d521f5fc6e58a1be478b81b73ef8745c5e81b99befb176c949662e8e6ae54", size = 55780757, upload-time = "2026-09-20T18:11:46.461Z" },
+    { url = "https://files.pythonhosted.org/packages/45/58/3d49fdcfd74146c56879f8b433e4d252be287cd89335e5f9e6f083a8cd3a/egglog-14.0.0-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:4e8c905dc33cd377523232fd5966f379a3c1d25718ecbfb32dfe865977f6c492", size = 57738932, upload-time = "2026-09-20T18:11:49.301Z" },
+    { url = "https://files.pythonhosted.org/packages/3d/d9/9d8479d5834a491d0188bd387e81b2103ec150640b345417e5efa9e377e8/egglog-14.0.0-cp312-cp312-win_amd64.whl", hash = "sha256:c6350ef19ab6d5385c984e218af7a46c97f7fd96e2bc46af11cd0da3c0940804", size = 5752573, upload-time = "2026-09-20T18:11:52.108Z" },
+    { url = "https://files.pythonhosted.org/packages/8d/9b/eb703799f354b8d5c9d2bf3b3451723318b545687e3f98e4373f3dcdf175/egglog-14.0.0-cp313-cp313-macosx_10_12_x86_64.macosx_11_0_arm64.macosx_10_12_universal2.whl", hash = "sha256:f0fe0d53d3945e3150a0ee02db3ea7271c297e2bdb3409766250ffc0b10f520b", size = 11678064, upload-time = "2026-09-20T18:11:53.668Z" },
+    { url = "https://files.pythonhosted.org/packages/30/97/f97d40f15f428529141cfe69e3e623e25c665ca12bb7d6673f6ee1cc0666/egglog-14.0.0-cp313-cp313-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:81398dbe824471c3e8355a2904b863f291107999c47d73e1dc08dde6e74ad3ac", size = 53748543, upload-time = "2026-09-20T18:11:56.001Z" },
+    { url = "https://files.pythonhosted.org/packages/5d/b6/11f8356df2f14297fcdb9c688a705612d83cb17ffa5a0c700bd4687ea2f1/egglog-14.0.0-cp313-cp313-manylinux_2_17_ppc64.manylinux2014_ppc64.whl", hash = "sha256:9a7f5131ac2fb8ef353b5dfc154d4891218617e04d09a56b21c6c92953f215b7", size = 55768003, upload-time = "2026-09-20T18:11:59.37Z" },
+    { url = "https://files.pythonhosted.org/packages/88/87/f0e928fdf5e53086f61cf7e75acc03a0ddec49d73085d35cf3019713395b/egglog-14.0.0-cp313-cp313-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:e9aa7c0c8baa80527c16d3bd5eb5ff7dcc12c0b4dad63aacc365bc2f93c71aa4", size = 57703122, upload-time = "2026-09-20T18:12:02.258Z" },
+    { url = "https://files.pythonhosted.org/packages/ce/97/da283ae92fa0ec811bdeca6da961685651ba6f4e00021e57c95e021ab76d/egglog-14.0.0-cp313-cp313-win_amd64.whl", hash = "sha256:2629ebb4cd1d3574095e5e6433d9fd2afd90bdf22a14c7eabc953027b5487e31", size = 5751168, upload-time = "2026-09-20T18:12:04.932Z" },
+    { url = "https://files.pythonhosted.org/packages/24/95/53f4256336948061cd73c1bb15321f19de3ba69a2f61f98307b4c13d497f/egglog-14.0.0-cp314-cp314-macosx_10_12_x86_64.macosx_11_0_arm64.macosx_10_12_universal2.whl", hash = "sha256:6533a0955932ed3c8d1bfce6a4e5c570248bbff312ed28631f68624e0c1ba6e9", size = 11702474, upload-time = "2026-09-25T19:58:40.603Z" },
+    { url = "https://files.pythonhosted.org/packages/cd/a9/7623e65a3cd57a9ba4b1accee9fa072a6db4923d4a2b90cc8d5db7776d57/egglog-14.0.0-cp314-cp314-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:e48425f545dc8d97aa22eedc57642502a4f0c2235930fb6ccfdfc41b3edced17", size = 53779968, upload-time = "2026-09-20T18:12:07.066Z" },
+    { url = "https://files.pythonhosted.org/packages/09/82/e0ae6387a97e51a8c6e1d722dc1cb510e6e0843d372a13ae41186a9db27a/egglog-14.0.0-cp314-cp314-manylinux_2_17_ppc64.manylinux2014_ppc64.whl", hash = "sha256:bedddbdfa9f540ad9882e893be25c73ebb3d0886a6a38b9a48db5ffcd1a0c1e3", size = 55785267, upload-time = "2026-09-20T18:12:09.837Z" },
+    { url = "https://files.pythonhosted.org/packages/5c/a3/61fbe8e71bc42e5723ddf7da3389a7ca495b08851ad93f824a85c7bcb502/egglog-14.0.0-cp314-cp314-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:1d173e24aec9a07b470e6a833fd797d2ae29f2494d0d14cb558d2339b78bf64c", size = 57698658, upload-time = "2026-09-20T18:12:13.084Z" },
+    { url = "https://files.pythonhosted.org/packages/8a/47/322b75f1257b996ac45e0d559dccec5934c2d5011466e49e199abca0ae97/egglog-14.0.0-cp314-cp314-win_amd64.whl", hash = "sha256:95037998f7635fbe6f4db7ff61cca61ffd88c45939b5977841a134f0a67157a7", size = 5761318, upload-time = "2026-09-20T18:12:15.354Z" },
+    { url = "https://files.pythonhosted.org/packages/4b/ef/16d9a7b07d63009c826ae276fa93b629613917e5e3a5bd5cae116c66ddd8/egglog-14.0.0-cp314-cp314t-macosx_10_12_x86_64.macosx_11_0_arm64.macosx_10_12_universal2.whl", hash = "sha256:a0c96d9c92eee52a7eb72eed5e2cde0a1da7e738209af39a7fb8305e51052c16", size = 11714810, upload-time = "2026-09-20T18:12:17.138Z" },
+    { url = "https://files.pythonhosted.org/packages/c3/2d/b12c2e7906920b6fe69270e1fb895629871903aa496ae21f471bbe4ccea0/egglog-14.0.0-cp314-cp314t-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:42022b1dcc93b27af64b3a3ae08531e20982511db07236b0ee3c5488c9193544", size = 53761287, upload-time = "2026-09-20T18:12:19.719Z" },
+    { url = "https://files.pythonhosted.org/packages/5b/7c/179cfd305afd222dee8b05ec212f0657131132f87c24bb949cc8a86272bc/egglog-14.0.0-cp314-cp314t-manylinux_2_17_ppc64.manylinux2014_ppc64.whl", hash = "sha256:ec5d8ac54f11f469f3c730cbad29274f25164469cb0e4fc82522039924fd9331", size = 55784703, upload-time = "2026-09-20T18:12:22.775Z" },
+    { url = "https://files.pythonhosted.org/packages/cf/b7/698e2cc6d44a8717f671ed3a105f8df5b87a3145a5c2cd01588b0f41e62e/egglog-14.0.0-cp314-cp314t-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:53c302807f738285fb82cc7428d74e91f2b9354c25843a9f14d6cc3b3938b5cd", size = 57683006, upload-time = "2026-09-20T18:12:25.633Z" },
+    { url = "https://files.pythonhosted.org/packages/39/ac/5dd959bc38d13a5b4af737b013bd5a01b8984c45c62647dcc5866e263561/egglog-14.0.0-cp314-cp314t-win_amd64.whl", hash = "sha256:e913cb5713bd28da62316cff14dcab5ab5f04498a297d12c3e819020981c04fc", size = 5748966, upload-time = "2026-09-20T18:12:27.973Z" },
 ]
 
 [[package]]
@@ -1233,6 +1243,7 @@ yosys = [
 dev = [
     { name = "hypothesis" },
     { name = "jupyter" },
+    { name = "knuckledragger", extra = ["all"] },
     { name = "line-profiler" },
     { name = "nbclient" },
     { name = "pytest" },
@@ -1285,6 +1296,7 @@ provides-extras = ["all", "dev", "yosys", "pypcode", "rust", "solvers"]
 dev = [
     { name = "hypothesis", specifier = ">=6.124.1" },
     { name = "jupyter", specifier = ">=1.1.1" },
+    { name = "knuckledragger", extras = ["all"] },
     { name = "line-profiler", specifier = ">=5.0.0" },
     { name = "nbclient", specifier = ">=0.10.2" },
     { name = "pytest", specifier = ">=8.3.4" },
@@ -1666,6 +1678,18 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/54/d2/92fa3243712b9a3e8bafaf60aac366da1cada3639ca767ff4b5b3654ec28/notebook_shim-0.2.4.tar.gz", hash = "sha256:b4b2cfa1b65d98307ca24361f5b30fe785b53c3fd07b7a47e89acb5e6ac638cb", size = 13167, upload-time = "2024-02-14T23:35:18.353Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/f9/33/bd5b9137445ea4b680023eb0469b2bb969d61303dedb2aac6560ff3d14a1/notebook_shim-0.2.4-py3-none-any.whl", hash = "sha256:411a5be4e9dc882a074ccbcae671eda64cceb068767e9a3419096986560e1cef", size = 13307, upload-time = "2024-02-14T23:35:16.286Z" },
+]
+
+[[package]]
+name = "opentelemetry-api"
+version = "1.46.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/7d/b0/99de1d44362c8cafb4ea383f28274fd5af2c06ca538983c912e1f9a6ec67/opentelemetry_api-1.46.1.tar.gz", hash = "sha256:070965952c8c5c5fe4784b19c1a413aaa9d4f9e0651bc3cbac4aa8a74888acd9", size = 85301, upload-time = "2026-12-04T21:26:03.53Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/f1/f0/20152aa78eaed1f3546b5ab5694084370244c562f930f74c4ad8a31170dd/opentelemetry_api-1.46.1-py3-none-any.whl", hash = "sha256:d1250d198381c8e55dc42239e073a9c413cd4149281419971ab766f9e8e2e4b5", size = 65371, upload-time = "2026-12-04T21:25:41.64Z" },
 ]
 
 [[package]]
@@ -2726,11 +2750,11 @@ wheels = [
 
 [[package]]
 name = "typing-extensions"
-version = "4.12.2"
+version = "4.16.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/df/db/f35a00659bc03fec321ba8bce9420de607a1d37f8342eee1863174c69557/typing_extensions-4.12.2.tar.gz", hash = "sha256:1a7ead55c7e559dd4dee8856e3a88b41225abfe1ce8df57b7c13915fe121ffb8", size = 85321, upload-time = "2024-06-07T18:52:15.995Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/f6/cc/6253133b5bb138fc3306cebfbda2c520f545d36b5be2c7255cc528bb45d6/typing_extensions-4.16.0.tar.gz", hash = "sha256:dc983d19a509c94dba722ee6abd33940f7c05a89e243c47e907eb4db6f1a43e5", size = 113555, upload-time = "2026-07-02T08:40:05.92Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/26/9f/ad63fc0248c5379346306f8668cda6e2e2e9c95e01216d2b8ffd9ff037d0/typing_extensions-4.12.2-py3-none-any.whl", hash = "sha256:04e5ca0351e0f3f85c6853954072df659d0d13fac324d0072316b67d7794700d", size = 37438, upload-time = "2024-06-07T18:52:13.582Z" },
+    { url = "https://files.pythonhosted.org/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl", hash = "sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8", size = 45571, upload-time = "2026-07-02T08:40:04.659Z" },
 ]
 
 [[package]]

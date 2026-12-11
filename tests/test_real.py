@@ -4,7 +4,7 @@ import kdrag.smt as smt
 import kdrag.solvers as solvers
 import kdrag.real as real
 import kdrag.solvers.sympy
-import pytest
+from kdrag.contrib.junk_drawer.theories.real import arb
 
 
 def test_abstract():
@@ -72,10 +72,10 @@ def lim():
     # l.
 
 
-def test_flint():
-    flint = pytest.importorskip("flint")
-    from kdrag.contrib.junk_drawer.theories.real import arb
+import flint
 
+
+def test_flint():
     arb.flint_bnd(real.pi, {})
     x = smt.Real("x")
     arb.flint_bnd(real.sin(x), {x: flint.arb.pi()})
