@@ -1074,6 +1074,23 @@ def has_lim_of_monotone_of_is_lub(l):
     l.auto(by=[real.abs.defn(a[k] - s)])
 
 
+@Theorem(
+    ForAll(a, is_monotone(a), rset.bdd_above(range_nonneg(a)),
+           Exists(x, has_lim(a, x)))
+)
+def exists_has_lim_of_monotone_of_bdd_above(l):
+    a = l.fix()
+    l.intros()
+    values = range_nonneg(a)
+    l.have(values[a[0]], by=[range_nonneg.defn(a)])
+    l.have(Exists(x, values[x]), by=[])
+    supremum = l.have(Exists(x, rset.is_lub(values, x)),
+                      by=[rset.exists_is_lub_of_bdd_above(values)])
+    s, _ = l.obtain(supremum)
+    l.exists(s)
+    l.auto(by=[has_lim_of_monotone_of_is_lub(a, s)])
+
+
 has_sum = define("has_sum", [a, y], has_lim(cumsum(a), y))
 is_summable = define("is_summable", [a], Exists([y], has_sum(a, y)))
 

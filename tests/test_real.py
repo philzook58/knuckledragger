@@ -23,6 +23,8 @@ assert real.tan.defn is not None
 assert not hasattr(real, "cos_add")
 assert rset.exists_is_lub_of_bdd_above.reason == ["axiom"]
 assert completeness.exists_is_lub_of_bdd_above is rset.exists_is_lub_of_bdd_above
+assert (completeness.exists_has_lim_of_monotone_of_bdd_above
+        is rseq.exists_has_lim_of_monotone_of_bdd_above)
 assert "kdrag.contrib.junk_drawer.theories.real.axioms" not in sys.modules
 """],
         check=True,
