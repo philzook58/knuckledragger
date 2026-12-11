@@ -26,7 +26,7 @@ uv sync     # everything, including every optional extra and the test tools
 pytest
 ```
 
-The tests assume every extra is installed. The `cvc5` doctests also need the `cvc5` binary on PATH and skip without it.
+The tests assume every extra is installed.
 
 ## Getting Started
 

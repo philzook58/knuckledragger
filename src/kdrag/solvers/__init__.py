@@ -42,6 +42,7 @@ import json
 import hashlib
 from importlib.metadata import distribution
 import tempfile
+import io
 
 logger = logging.getLogger("knuckledragger")
 
@@ -437,27 +438,24 @@ class CVC5Solver(BaseSolver):
         super().__init__()
 
     def check(self):
-        with tempfile.TemporaryDirectory(prefix="kdrag-cvc5-") as directory:
-            filename = os.path.join(directory, "problem.smt2")
-            with open(filename, "w") as fp:
-                self.write_smt(fp)
-                fp.write("(check-sat)\n")
-            cmd = ["cvc5", "--lang", "smt2.6", filename]
-            if "timeout" in self.options:
-                cmd.extend(["--tlimit-per", str(max(1, self.options["timeout"]))])
-            self.res = subprocess.run(
-                cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE
-            )
-        if self.res.returncode == 0:
-            lines = {line.strip() for line in self.res.stdout.splitlines()}
-            for word, status in (
-                (b"unsat", smt.unsat),
-                (b"sat", smt.sat),
-                (b"unknown", smt.unknown),
-            ):
-                if word in lines:
-                    return status
-        return smt.unknown
+        """Run the SMT-LIB problem through the cvc5 Python bindings, in-process."""
+        import cvc5
+
+        solver = cvc5.Solver(cvc5.TermManager())
+        if "timeout" in self.options:
+            solver.setOption("tlimit-per", str(max(1, self.options["timeout"])))
+        problem = io.StringIO()
+        self.write_smt(problem)
+        problem.write("(check-sat)\n")
+        parser = cvc5.InputParser(solver)
+        parser.setStringInput(
+            cvc5.InputLanguage.SMT_LIB_2_6, problem.getvalue(), "problem"
+        )
+        symbols = parser.getSymbolManager()
+        out = ""
+        while not (cmd := parser.nextCommand()).isNull():
+            out = cmd.invoke(solver, symbols)
+        return {"sat": smt.sat, "unsat": smt.unsat}.get(out.strip(), smt.unknown)
 
 
 class VampireTHFSolver(VampireSolver):

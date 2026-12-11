@@ -17,11 +17,6 @@ Skipped by ``--fast``:
 Use plain ``pytest`` (or ``pytest -n 8``) for the full suite.
 """
 
-import shutil
-
-import pytest
-
-
 FAST_SKIP = {
     # Doctests of proof-heavy modules and packages.
     "src/kdrag/int.py",
@@ -45,23 +40,6 @@ FAST_SKIP = {
     "tests/test_pcode.py",
     "tests/test_bisim.py",
 }
-
-
-# These doctests shell out to the `cvc5` binary, which `uv sync` doesn't install
-# (CI gets it from apt). Every other optional dependency comes with `uv sync`.
-CVC5_DOCTESTS = {
-    "src/kdrag/solvers/__init__.py::kdrag.solvers.CVC5Solver",
-    "src/kdrag/tactics.py::kdrag.tactics.ProofState.cvc5",
-}
-
-
-def pytest_collection_modifyitems(items):
-    if shutil.which("cvc5"):
-        return
-    skip = pytest.mark.skip(reason="cvc5 binary not on PATH")
-    for item in items:
-        if item.nodeid in CVC5_DOCTESTS:
-            item.add_marker(skip)
 
 
 def pytest_addoption(parser):

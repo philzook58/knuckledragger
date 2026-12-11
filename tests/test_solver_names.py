@@ -1,5 +1,3 @@
-import shutil
-
 import pytest
 
 import kdrag as kd
@@ -15,10 +13,7 @@ from kdrag.solvers import VampireSolver, EProverSolver
         "eprover",
         VampireSolver,
         EProverSolver,
-        pytest.param(
-            "cvc5",
-            marks=pytest.mark.skipif(not shutil.which("cvc5"), reason="cvc5 required"),
-        ),
+        "cvc5",
     ],
 )
 def test_prove_with_solver(solver):
