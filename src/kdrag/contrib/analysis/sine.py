@@ -7,15 +7,17 @@ from kdrag.contrib.analysis.deriv import (
     has_deriv_at_iff_remainder,
 )
 from kdrag.contrib.analysis.series import (
+    abs_summable_of_geometric_decay,
     exists_has_sum_of_geometric_decay,
     has_sum_error_of_geometric_decay,
 )
 from kdrag.smt import Exists, ForAll, Int, IntVal, Lambda, Real, RealVal, ToInt, ToReal
 from kdrag.int import fact, fact_ge_1
 import kdrag.real as real
+from kdrag.real import rseq
 from kdrag.real.rseq import cumsum, cumsum_succ, has_sum
 
-from ._trig import prove_trig_continuity
+from .powerseries import _monomials, cont_at_of_monomial_series
 
 x, S = Real("x"), Real("S")
 n = Int("n")
@@ -207,9 +209,61 @@ def cont_at_sin_series_zero(l):
     l.auto(by=[has_deriv_at_sin_series_zero, cont_at_of_has_deriv_at(f, 0, 1)])
 
 
+def _prove_factorial_series_continuity(l, terms, value, shift, decay, value_sum):
+    """Instantiate the monomial-series argument for sine or cosine."""
+    i = Int("i")
+    y = Real("y")
+    p = l.fix()
+    outer = real.abs(p) + 1
+    half = RealVal("1/2")
+
+    powers = Lambda(i, 2 * i + shift)
+    numerators = Lambda(i, real.pownat(RealVal(-1), i))
+    denominators = Lambda(i, ToReal(fact(2 * i + shift)))
+    family = _monomials(numerators, denominators, powers)
+    l.have(ForAll(n, n >= 0, powers[n] >= 0), by=[])
+    l.have(ForAll(n, n >= 0, denominators[n] != 0))
+    with l:
+        k = l.fix()
+        l.intro()
+        l.auto(by=[fact_ge_1(2 * k + shift)])
+    equality = l.have(ForAll(y, Lambda(i, family[i][y]) == terms(y)))
+    with l:
+        point = l.fix()
+        l.ext()
+        l.fix()
+        l.unfold(terms)
+        l.auto()
+
+    radius_terms = terms(outer)
+    l.have(
+        rseq.is_summable(rseq.abs(radius_terms)),
+        by=[
+            abs_summable_of_geometric_decay(
+                radius_terms, half, ToInt(outer * outer) + 1
+            ),
+            decay(outer),
+        ],
+    )
+    l.specialize(equality, outer, keep=True)
+    l.have(rseq.is_summable(rseq.abs(Lambda(i, family[i][outer]))), by=[])
+    l.have(ForAll(y, rseq.has_sum(Lambda(i, family[i][y]), value(y))))
+    with l:
+        point = l.fix()
+        l.specialize(equality, point, keep=True)
+        l.auto(by=[value_sum(point)])
+    l.auto(
+        by=[
+            cont_at_of_monomial_series(
+                numerators, denominators, powers, Lambda(x, value(x)), p, outer
+            )
+        ]
+    )
+
+
 @Theorem(ForAll(x, real.cont_at(Lambda(S, sin_series(S)), x)))
 def cont_at_sin(l):
-    prove_trig_continuity(
+    _prove_factorial_series_continuity(
         l, sin_terms, sin_series, 1, sin_terms_geometric_decay, has_sum_sin_terms
     )
 

@@ -15,7 +15,7 @@ from kdrag.int import fact, fact_ge_1
 import kdrag.real as real
 from kdrag.real.rseq import cumsum, cumsum_succ, has_sum
 
-from ._trig import prove_trig_continuity
+from .sine import _prove_factorial_series_continuity
 
 x, S = Real("x"), Real("S")
 n = Int("n")
@@ -203,7 +203,7 @@ def cont_at_cos_series_zero(l):
 
 @Theorem(ForAll(x, real.cont_at(Lambda(S, cos_series(S)), x)))
 def cont_at_cos(l):
-    prove_trig_continuity(
+    _prove_factorial_series_continuity(
         l, cos_terms, cos_series, 0, cos_terms_geometric_decay, has_sum_cos_terms
     )
 
