@@ -1,0 +1,31 @@
+kdrag.real.cont
+===============
+
+.. automodule:: kdrag.real.cont
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.real.cont
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/real/cont.py
+   :language: python

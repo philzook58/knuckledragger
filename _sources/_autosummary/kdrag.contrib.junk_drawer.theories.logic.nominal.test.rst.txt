@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.theories.logic.nominal.test
+======================================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.theories.logic.nominal
+
+.. autofunction:: test

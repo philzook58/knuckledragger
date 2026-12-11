@@ -1,0 +1,6 @@
+kdrag.kernel.cong\_binder
+=========================
+
+.. currentmodule:: kdrag.kernel
+
+.. autofunction:: cong_binder

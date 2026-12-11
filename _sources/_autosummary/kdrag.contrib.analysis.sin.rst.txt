@@ -1,0 +1,28 @@
+kdrag.contrib.analysis.sin
+==========================
+
+.. automodule:: kdrag.contrib.analysis.sin
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/analysis/sin.py
+   :language: python

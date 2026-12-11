@@ -1,0 +1,547 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>kdrag.contrib.analysis.subsequence &mdash; knuckledragger 0.1 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/theorems.css?v=5b5cfd35" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=2709fde1"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script defer="defer" src="../_static/theorem-search.js?v=d6edcd84"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="kdrag.contrib.analysis.taylor" href="kdrag.contrib.analysis.taylor.html" />
+    <link rel="prev" title="kdrag.contrib.analysis.sine" href="kdrag.contrib.analysis.sine.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            knuckledragger
+          </a>
+<form action="../theorems.html" method="get" role="search" aria-label="Theorem search">
+  <input type="text" name="theorem" placeholder="Find theorem names or symbols" aria-label="Theorem name or symbol" />
+</form>
+
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+
+
+              <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="kdrag.int.html">kdrag.int</a></li>
+<li class="toctree-l1"><a class="reference internal" href="kdrag.real.html">kdrag.real</a></li>
+<li class="toctree-l1"><a class="reference internal" href="kdrag.zf.html">kdrag.zf</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="kdrag.html">kdrag</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="kdrag.AStruct.html">kdrag.AStruct</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.ComplexSort.html">kdrag.ComplexSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.FinP.html">kdrag.FinP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.GFP.html">kdrag.GFP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Guard.html">kdrag.Guard</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Head.html">kdrag.Head</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Id.html">kdrag.Id</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.LFP.html">kdrag.LFP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.ListSort.html">kdrag.ListSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.MetaVar.html">kdrag.MetaVar</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.NatSort.html">kdrag.NatSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.OptionSort.html">kdrag.OptionSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Pf.html">kdrag.Pf</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.PostFix.html">kdrag.PostFix</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.PreFix.html">kdrag.PreFix</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.SeqStore.html">kdrag.SeqStore</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.SetMonotone.html">kdrag.SetMonotone</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Some.html">kdrag.Some</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Tail.html">kdrag.Tail</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.TupleSort.html">kdrag.TupleSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Undef.html">kdrag.Undef</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.UnitSort.html">kdrag.UnitSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Vec.html">kdrag.Vec</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.astruct.html">kdrag.astruct</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.define_const.html">kdrag.define_const</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.guard.html">kdrag.guard</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_astruct.html">kdrag.is_astruct</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_astruct_sort.html">kdrag.is_astruct_sort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_complex.html">kdrag.is_complex</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_metavar.html">kdrag.is_metavar</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_tuple.html">kdrag.is_tuple</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_tuple_sort.html">kdrag.is_tuple_sort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.list.html">kdrag.list</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.seq.html">kdrag.seq</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.suggest.html">kdrag.suggest</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.trans.html">kdrag.trans</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.tuple_.html">kdrag.tuple_</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Calc"><code class="docutils literal notranslate"><span class="pre">Calc</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Fun"><code class="docutils literal notranslate"><span class="pre">Fun()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Inductive"><code class="docutils literal notranslate"><span class="pre">Inductive()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Lemma"><code class="docutils literal notranslate"><span class="pre">Lemma()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.NewType"><code class="docutils literal notranslate"><span class="pre">NewType()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.PTheorem"><code class="docutils literal notranslate"><span class="pre">PTheorem()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Proof"><code class="docutils literal notranslate"><span class="pre">Proof</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.QExists"><code class="docutils literal notranslate"><span class="pre">QExists()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.QForAll"><code class="docutils literal notranslate"><span class="pre">QForAll()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.QImplies"><code class="docutils literal notranslate"><span class="pre">QImplies()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Struct"><code class="docutils literal notranslate"><span class="pre">Struct()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Theorem"><code class="docutils literal notranslate"><span class="pre">Theorem()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.axiom"><code class="docutils literal notranslate"><span class="pre">axiom()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.cond"><code class="docutils literal notranslate"><span class="pre">cond()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.define"><code class="docutils literal notranslate"><span class="pre">define()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.exact"><code class="docutils literal notranslate"><span class="pre">exact()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.pretty_expr"><code class="docutils literal notranslate"><span class="pre">pretty_expr()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.prove"><code class="docutils literal notranslate"><span class="pre">prove()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.register_infix"><code class="docutils literal notranslate"><span class="pre">register_infix()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.search"><code class="docutils literal notranslate"><span class="pre">search()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.simp"><code class="docutils literal notranslate"><span class="pre">simp()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.suggest"><code class="docutils literal notranslate"><span class="pre">suggest()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.symdef"><code class="docutils literal notranslate"><span class="pre">symdef()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.all.html">kdrag.all</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.cast.html">kdrag.cast</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.config.html">kdrag.config</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="kdrag.contrib.html">kdrag.contrib</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.absint.html">kdrag.contrib.absint</a></li>
+<li class="toctree-l3 current"><a class="reference internal" href="kdrag.contrib.analysis.html">kdrag.contrib.analysis</a><ul class="current">
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.abel.html">kdrag.contrib.analysis.abel</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.all.html">kdrag.contrib.analysis.all</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.cauchy.html">kdrag.contrib.analysis.cauchy</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.compact.html">kdrag.contrib.analysis.compact</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.connected.html">kdrag.contrib.analysis.connected</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.cont.html">kdrag.contrib.analysis.cont</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.contraction.html">kdrag.contrib.analysis.contraction</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.cos.html">kdrag.contrib.analysis.cos</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.cover_length.html">kdrag.contrib.analysis.cover_length</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.darboux.html">kdrag.contrib.analysis.darboux</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.darboux_algebra.html">kdrag.contrib.analysis.darboux_algebra</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.darboux_discontinuity.html">kdrag.contrib.analysis.darboux_discontinuity</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.darboux_ftc.html">kdrag.contrib.analysis.darboux_ftc</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.darboux_integral.html">kdrag.contrib.analysis.darboux_integral</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.darboux_interval.html">kdrag.contrib.analysis.darboux_interval</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.darboux_limit.html">kdrag.contrib.analysis.darboux_limit</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.darboux_refinement.html">kdrag.contrib.analysis.darboux_refinement</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.darboux_split.html">kdrag.contrib.analysis.darboux_split</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.deriv.html">kdrag.contrib.analysis.deriv</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.diff_limit.html">kdrag.contrib.analysis.diff_limit</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.double_sum.html">kdrag.contrib.analysis.double_sum</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.finsum.html">kdrag.contrib.analysis.finsum</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.ftc.html">kdrag.contrib.analysis.ftc</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.funseq.html">kdrag.contrib.analysis.funseq</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.funseries.html">kdrag.contrib.analysis.funseries</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.integral.html">kdrag.contrib.analysis.integral</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.interpolation.html">kdrag.contrib.analysis.interpolation</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.ivt.html">kdrag.contrib.analysis.ivt</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.lebesgue_criterion.html">kdrag.contrib.analysis.lebesgue_criterion</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.lebesgue_necessity.html">kdrag.contrib.analysis.lebesgue_necessity</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.lhopital.html">kdrag.contrib.analysis.lhopital</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.mvt.html">kdrag.contrib.analysis.mvt</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.null_cover.html">kdrag.contrib.analysis.null_cover</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.null_union.html">kdrag.contrib.analysis.null_union</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.oscillation.html">kdrag.contrib.analysis.oscillation</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.power_series_derivative.html">kdrag.contrib.analysis.power_series_derivative</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.powerseries.html">kdrag.contrib.analysis.powerseries</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.rational.html">kdrag.contrib.analysis.rational</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.rseq.html">kdrag.contrib.analysis.rseq</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.series.html">kdrag.contrib.analysis.series</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.sin.html">kdrag.contrib.analysis.sin</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.sine.html">kdrag.contrib.analysis.sine</a></li>
+<li class="toctree-l4 current"><a class="current reference internal" href="#">kdrag.contrib.analysis.subsequence</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.taylor.html">kdrag.contrib.analysis.taylor</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.topology.html">kdrag.contrib.analysis.topology</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.weierstrass.html">kdrag.contrib.analysis.weierstrass</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.cert.html">kdrag.contrib.cert</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.cpp.html">kdrag.contrib.cpp</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.data_modulo.html">kdrag.contrib.data_modulo</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.expr.html">kdrag.contrib.expr</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.fast.html">kdrag.contrib.fast</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.hoare.html">kdrag.contrib.hoare</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.ir.html">kdrag.contrib.ir</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.junk_drawer.html">kdrag.contrib.junk_drawer</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.modal.html">kdrag.contrib.modal</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.nand2tetris.html">kdrag.contrib.nand2tetris</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.pcode.html">kdrag.contrib.pcode</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.refine.html">kdrag.contrib.refine</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.rust.html">kdrag.contrib.rust</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.term.html">kdrag.contrib.term</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.yosys.html">kdrag.contrib.yosys</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.zf.html">kdrag.contrib.zf</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.datatype.html">kdrag.datatype</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.diagnose.html">kdrag.diagnose</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.int.html">kdrag.int</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.kernel.html">kdrag.kernel</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.notation.html">kdrag.notation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.parsers.html">kdrag.parsers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.printers.html">kdrag.printers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.real.html">kdrag.real</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.reflect.html">kdrag.reflect</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.rewrite.html">kdrag.rewrite</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.smt.html">kdrag.smt</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.solvers.html">kdrag.solvers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.tactics.html">kdrag.tactics</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.utils.html">kdrag.utils</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.zf.html">kdrag.zf</a></li>
+</ul>
+</li>
+</ul>
+
+
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">knuckledragger</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="kdrag.html">kdrag</a></li>
+          <li class="breadcrumb-item"><a href="kdrag.contrib.html">kdrag.contrib</a></li>
+          <li class="breadcrumb-item"><a href="kdrag.contrib.analysis.html">kdrag.contrib.analysis</a></li>
+      <li class="breadcrumb-item active">kdrag.contrib.analysis.subsequence</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/_autosummary/kdrag.contrib.analysis.subsequence.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="module-kdrag.contrib.analysis.subsequence">
+<span id="kdrag-contrib-analysis-subsequence"></span><h1>kdrag.contrib.analysis.subsequence<a class="headerlink" href="#module-kdrag.contrib.analysis.subsequence" title="Link to this heading"></a></h1>
+<p>Subsequences of real sequences and the Bolzano–Weierstrass theorem.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="sd">&quot;&quot;&quot;Subsequences of real sequences and the Bolzano–Weierstrass theorem.&quot;&quot;&quot;</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">kdrag</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">kd</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">kdrag</span><span class="w"> </span><span class="kn">import</span> <span class="n">Theorem</span><span class="p">,</span> <span class="n">define</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">kdrag.smt</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">And</span><span class="p">,</span>
+    <span class="n">Exists</span><span class="p">,</span>
+    <span class="n">ForAll</span><span class="p">,</span>
+    <span class="n">If</span><span class="p">,</span>
+    <span class="n">Implies</span><span class="p">,</span>
+    <span class="n">IntSort</span><span class="p">,</span>
+    <span class="n">IntVal</span><span class="p">,</span>
+    <span class="n">Lambda</span><span class="p">,</span>
+    <span class="n">Not</span><span class="p">,</span>
+    <span class="n">RealVal</span><span class="p">,</span>
+    <span class="n">Reals</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">kdrag.int</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">int_</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">kdrag.real</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">real</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">kdrag.real</span><span class="w"> </span><span class="kn">import</span> <span class="n">rset</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">kdrag.real.rseq</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">F</span><span class="p">,</span>
+    <span class="n">a</span><span class="p">,</span>
+    <span class="n">dommap</span><span class="p">,</span>
+    <span class="n">eventually</span><span class="p">,</span>
+    <span class="n">eventually_near</span><span class="p">,</span>
+    <span class="n">has_lim</span><span class="p">,</span>
+    <span class="n">has_lim_inv</span><span class="p">,</span>
+    <span class="n">k</span><span class="p">,</span>
+    <span class="n">m</span><span class="p">,</span>
+    <span class="n">n</span><span class="p">,</span>
+    <span class="n">near</span><span class="p">,</span>
+<span class="p">)</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">._int_recursion</span><span class="w"> </span><span class="kn">import</span> <span class="n">int_recursion</span>
+
+<span class="n">B</span><span class="p">,</span> <span class="n">eps</span><span class="p">,</span> <span class="n">s</span><span class="p">,</span> <span class="n">t</span> <span class="o">=</span> <span class="n">Reals</span><span class="p">(</span><span class="s2">&quot;M eps s t&quot;</span><span class="p">)</span>
+
+<span class="n">is_subseq_index</span> <span class="o">=</span> <span class="n">define</span><span class="p">(</span>
+    <span class="s2">&quot;analysis.is_subseq_index&quot;</span><span class="p">,</span>
+    <span class="n">F</span><span class="p">,</span>
+    <span class="n">And</span><span class="p">(</span><span class="n">F</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">,</span> <span class="n">ForAll</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">n</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">,</span> <span class="n">F</span><span class="p">[</span><span class="n">n</span><span class="p">]</span> <span class="o">&lt;</span> <span class="n">F</span><span class="p">[</span><span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">])),</span>
+<span class="p">)</span>
+<span class="n">is_bounded_nonneg</span> <span class="o">=</span> <span class="n">define</span><span class="p">(</span>
+    <span class="s2">&quot;analysis.is_bounded_nonneg&quot;</span><span class="p">,</span>
+    <span class="n">a</span><span class="p">,</span>
+    <span class="n">Exists</span><span class="p">(</span><span class="n">B</span><span class="p">,</span> <span class="n">ForAll</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">n</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">,</span> <span class="n">real</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">a</span><span class="p">[</span><span class="n">n</span><span class="p">])</span> <span class="o">&lt;=</span> <span class="n">B</span><span class="p">)),</span>
+<span class="p">)</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">F</span><span class="p">,</span> <span class="n">n</span><span class="p">],</span> <span class="n">is_subseq_index</span><span class="p">(</span><span class="n">F</span><span class="p">),</span> <span class="n">n</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">,</span> <span class="n">n</span> <span class="o">&lt;=</span> <span class="n">F</span><span class="p">[</span><span class="n">n</span><span class="p">]))</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">le_subseq_index</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;The nth index of a subsequence is at least n.&quot;&quot;&quot;</span>
+    <span class="n">idx</span><span class="p">,</span> <span class="n">n</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fixes</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intros</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">idx</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">,</span> <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">is_subseq_index</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">idx</span><span class="p">)])</span>
+    <span class="n">step</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span>
+        <span class="n">ForAll</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">n</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">,</span> <span class="n">idx</span><span class="p">[</span><span class="n">n</span><span class="p">]</span> <span class="o">&lt;</span> <span class="n">idx</span><span class="p">[</span><span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]),</span> <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">is_subseq_index</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">idx</span><span class="p">)]</span>
+    <span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">induct</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">using</span><span class="o">=</span><span class="n">int_</span><span class="o">.</span><span class="n">induct_nat</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+    <span class="n">j</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intros</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">specialize</span><span class="p">(</span><span class="n">step</span><span class="p">,</span> <span class="n">j</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+
+
+<span class="c1"># A level is exceeded arbitrarily late if no cutoff bounds all later terms by it.</span>
+<span class="n">_is_late_level</span> <span class="o">=</span> <span class="n">define</span><span class="p">(</span>
+    <span class="s2">&quot;analysis.is_late_level&quot;</span><span class="p">,</span> <span class="p">[</span><span class="n">a</span><span class="p">,</span> <span class="n">t</span><span class="p">],</span> <span class="n">ForAll</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">Exists</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="n">k</span> <span class="o">&gt;</span> <span class="n">m</span><span class="p">,</span> <span class="n">t</span> <span class="o">&lt;</span> <span class="n">a</span><span class="p">[</span><span class="n">k</span><span class="p">]))</span>
+<span class="p">)</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">([</span><span class="n">a</span><span class="p">,</span> <span class="n">t</span><span class="p">],</span> <span class="n">Not</span><span class="p">(</span><span class="n">_is_late_level</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">t</span><span class="p">)),</span> <span class="n">Exists</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">ForAll</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="n">k</span> <span class="o">&gt;</span> <span class="n">m</span><span class="p">,</span> <span class="n">a</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="o">&lt;=</span> <span class="n">t</span><span class="p">)))</span>
+<span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_exists_upper_tail_of_not_is_late_level</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;A level that is not exceeded arbitrarily late bounds the tail.&quot;&quot;&quot;</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">fixes</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">unfold</span><span class="p">(</span><span class="n">_is_late_level</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+
+
+<span class="n">_cluster</span> <span class="o">=</span> <span class="n">define</span><span class="p">(</span>
+    <span class="s2">&quot;analysis.is_subseq_cluster&quot;</span><span class="p">,</span>
+    <span class="p">[</span><span class="n">a</span><span class="p">,</span> <span class="n">s</span><span class="p">],</span>
+    <span class="n">ForAll</span><span class="p">([</span><span class="n">eps</span><span class="p">,</span> <span class="n">m</span><span class="p">],</span> <span class="n">eps</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">,</span> <span class="n">Exists</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="n">k</span> <span class="o">&gt;</span> <span class="n">m</span><span class="p">,</span> <span class="n">real</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">a</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="o">-</span> <span class="n">s</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">eps</span><span class="p">)),</span>
+<span class="p">)</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span><span class="n">ForAll</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">is_bounded_nonneg</span><span class="p">(</span><span class="n">a</span><span class="p">),</span> <span class="n">Exists</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">_cluster</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">s</span><span class="p">))))</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_exists_cluster</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+    <span class="n">a</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">unfold</span><span class="p">(</span><span class="n">is_bounded_nonneg</span><span class="p">)</span>
+    <span class="n">M</span><span class="p">,</span> <span class="n">bound</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">obtain</span><span class="p">(</span><span class="n">l</span><span class="o">.</span><span class="n">intro</span><span class="p">())</span>
+    <span class="n">levels</span> <span class="o">=</span> <span class="n">Lambda</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">_is_late_level</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">t</span><span class="p">))</span>
+
+    <span class="c1"># The bounded sequence has a nonempty, bounded set of late levels.</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">_is_late_level</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="o">-</span><span class="n">M</span> <span class="o">-</span> <span class="mi">1</span><span class="p">))</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">unfold</span><span class="p">(</span><span class="n">_is_late_level</span><span class="p">)</span>
+    <span class="n">j</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+    <span class="n">index</span> <span class="o">=</span> <span class="n">If</span><span class="p">(</span><span class="n">j</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">,</span> <span class="n">IntVal</span><span class="p">(</span><span class="mi">0</span><span class="p">),</span> <span class="n">j</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">index</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">specialize</span><span class="p">(</span><span class="n">bound</span><span class="p">,</span> <span class="n">index</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span><span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">real</span><span class="o">.</span><span class="n">abs_le</span><span class="p">(</span><span class="n">a</span><span class="p">[</span><span class="n">index</span><span class="p">],</span> <span class="n">M</span><span class="p">)])</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">Exists</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">levels</span><span class="p">[</span><span class="n">t</span><span class="p">]))</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="o">-</span><span class="n">M</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">rset</span><span class="o">.</span><span class="n">is_ub</span><span class="p">(</span><span class="n">levels</span><span class="p">,</span> <span class="n">M</span><span class="p">))</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">unfold</span><span class="p">(</span><span class="n">rset</span><span class="o">.</span><span class="n">is_ub</span><span class="p">)</span>
+    <span class="n">level</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intro</span><span class="p">()</span>
+    <span class="n">late</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span>
+        <span class="n">ForAll</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">Exists</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="n">k</span> <span class="o">&gt;</span> <span class="n">m</span><span class="p">,</span> <span class="n">level</span> <span class="o">&lt;</span> <span class="n">a</span><span class="p">[</span><span class="n">k</span><span class="p">])),</span> <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">_is_late_level</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">level</span><span class="p">)]</span>
+    <span class="p">)</span>
+    <span class="n">hit</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">specialize</span><span class="p">(</span><span class="n">late</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>
+    <span class="n">j</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">obtain</span><span class="p">(</span><span class="n">hit</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">specialize</span><span class="p">(</span><span class="n">bound</span><span class="p">,</span> <span class="n">j</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span><span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">real</span><span class="o">.</span><span class="n">abs_le</span><span class="p">(</span><span class="n">a</span><span class="p">[</span><span class="n">j</span><span class="p">],</span> <span class="n">M</span><span class="p">)])</span>
+
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">rset</span><span class="o">.</span><span class="n">bdd_above</span><span class="p">(</span><span class="n">levels</span><span class="p">),</span> <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">rset</span><span class="o">.</span><span class="n">bdd_above</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">levels</span><span class="p">)])</span>
+    <span class="n">sup</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span>
+        <span class="n">Exists</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">rset</span><span class="o">.</span><span class="n">is_lub</span><span class="p">(</span><span class="n">levels</span><span class="p">,</span> <span class="n">s</span><span class="p">)),</span> <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">rset</span><span class="o">.</span><span class="n">exists_is_lub_of_bdd_above</span><span class="p">(</span><span class="n">levels</span><span class="p">)]</span>
+    <span class="p">)</span>
+    <span class="n">limit</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">obtain</span><span class="p">(</span><span class="n">sup</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">clear</span><span class="p">(</span><span class="n">bound</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">limit</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">unfold</span><span class="p">(</span><span class="n">_cluster</span><span class="p">)</span>
+    <span class="n">eps</span><span class="p">,</span> <span class="n">cutoff</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fixes</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intro</span><span class="p">()</span>
+    <span class="c1"># Above the supremum plus half the error, there are no late terms.</span>
+    <span class="n">hi</span><span class="p">,</span> <span class="n">lo</span> <span class="o">=</span> <span class="n">limit</span> <span class="o">+</span> <span class="n">eps</span> <span class="o">/</span> <span class="mi">2</span><span class="p">,</span> <span class="n">limit</span> <span class="o">-</span> <span class="n">eps</span> <span class="o">/</span> <span class="mi">2</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">rset</span><span class="o">.</span><span class="n">is_ub</span><span class="p">(</span><span class="n">levels</span><span class="p">,</span> <span class="n">limit</span><span class="p">),</span> <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">rset</span><span class="o">.</span><span class="n">is_ub_of_is_lub</span><span class="p">(</span><span class="n">levels</span><span class="p">,</span> <span class="n">limit</span><span class="p">)])</span>
+    <span class="n">not_late</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span>
+        <span class="n">Not</span><span class="p">(</span><span class="n">_is_late_level</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">hi</span><span class="p">)),</span> <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">rset</span><span class="o">.</span><span class="n">le_of_mem_of_is_ub</span><span class="p">(</span><span class="n">levels</span><span class="p">,</span> <span class="n">hi</span><span class="p">,</span> <span class="n">limit</span><span class="p">)]</span>
+    <span class="p">)</span>
+    <span class="n">upper</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">specialize</span><span class="p">(</span><span class="n">_exists_upper_tail_of_not_is_late_level</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">hi</span><span class="p">,</span> <span class="n">not_late</span><span class="p">)</span>
+    <span class="n">end</span><span class="p">,</span> <span class="n">upper_tail</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">obtain</span><span class="p">(</span><span class="n">upper</span><span class="p">)</span>
+    <span class="c1"># Below the supremum minus half the error, some level is still exceeded.</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span>
+        <span class="n">Not</span><span class="p">(</span><span class="n">rset</span><span class="o">.</span><span class="n">is_ub</span><span class="p">(</span><span class="n">levels</span><span class="p">,</span> <span class="n">lo</span><span class="p">)),</span> <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">rset</span><span class="o">.</span><span class="n">le_of_is_lub_of_is_ub</span><span class="p">(</span><span class="n">levels</span><span class="p">,</span> <span class="n">limit</span><span class="p">,</span> <span class="n">lo</span><span class="p">)]</span>
+    <span class="p">)</span>
+    <span class="n">lower</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">Exists</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">levels</span><span class="p">[</span><span class="n">t</span><span class="p">],</span> <span class="n">lo</span> <span class="o">&lt;</span> <span class="n">t</span><span class="p">),</span> <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">rset</span><span class="o">.</span><span class="n">is_ub</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">levels</span><span class="p">,</span> <span class="n">lo</span><span class="p">)])</span>
+    <span class="n">level</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">obtain</span><span class="p">(</span><span class="n">lower</span><span class="p">)</span>
+    <span class="n">start</span> <span class="o">=</span> <span class="n">If</span><span class="p">(</span><span class="n">cutoff</span> <span class="o">&lt;</span> <span class="n">end</span><span class="p">,</span> <span class="n">end</span><span class="p">,</span> <span class="n">cutoff</span><span class="p">)</span>
+    <span class="n">late</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span>
+        <span class="n">ForAll</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">Exists</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="n">k</span> <span class="o">&gt;</span> <span class="n">m</span><span class="p">,</span> <span class="n">level</span> <span class="o">&lt;</span> <span class="n">a</span><span class="p">[</span><span class="n">k</span><span class="p">])),</span> <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">_is_late_level</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">level</span><span class="p">)]</span>
+    <span class="p">)</span>
+    <span class="n">hit</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">specialize</span><span class="p">(</span><span class="n">late</span><span class="p">,</span> <span class="n">start</span><span class="p">)</span>
+    <span class="n">j</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">obtain</span><span class="p">(</span><span class="n">hit</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">specialize</span><span class="p">(</span><span class="n">upper_tail</span><span class="p">,</span> <span class="n">j</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">j</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span><span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">real</span><span class="o">.</span><span class="n">abs</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">a</span><span class="p">[</span><span class="n">j</span><span class="p">]</span> <span class="o">-</span> <span class="n">limit</span><span class="p">)])</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">(</span>
+        <span class="p">[</span><span class="n">a</span><span class="p">,</span> <span class="n">s</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">m</span><span class="p">],</span>
+        <span class="n">Exists</span><span class="p">(</span>
+            <span class="n">k</span><span class="p">,</span>
+            <span class="n">Implies</span><span class="p">(</span>
+                <span class="n">And</span><span class="p">(</span><span class="n">_cluster</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">s</span><span class="p">),</span> <span class="n">n</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">),</span>
+                <span class="n">And</span><span class="p">(</span><span class="n">k</span> <span class="o">&gt;</span> <span class="n">m</span><span class="p">,</span> <span class="n">real</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">a</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="o">-</span> <span class="n">s</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">RealVal</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span> <span class="o">/</span> <span class="n">n</span><span class="p">),</span>
+            <span class="p">),</span>
+        <span class="p">),</span>
+    <span class="p">)</span>
+<span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_exists_next_index</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Choose a later approximation with error below 1/n.&quot;&quot;&quot;</span>
+    <span class="n">a</span><span class="p">,</span> <span class="n">s</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">cutoff</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fixes</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">cases</span><span class="p">(</span><span class="n">And</span><span class="p">(</span><span class="n">_cluster</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">s</span><span class="p">),</span> <span class="n">n</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">))</span>
+    <span class="n">radius</span> <span class="o">=</span> <span class="n">RealVal</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span> <span class="o">/</span> <span class="n">n</span>
+    <span class="n">positive</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">radius</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">,</span> <span class="n">by</span><span class="o">=</span><span class="p">[])</span>
+    <span class="n">approximations</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span>
+        <span class="n">ForAll</span><span class="p">([</span><span class="n">eps</span><span class="p">,</span> <span class="n">m</span><span class="p">],</span> <span class="n">eps</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">,</span> <span class="n">Exists</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="n">k</span> <span class="o">&gt;</span> <span class="n">m</span><span class="p">,</span> <span class="n">real</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">a</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="o">-</span> <span class="n">s</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">eps</span><span class="p">)),</span>
+        <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">_cluster</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">s</span><span class="p">)],</span>
+    <span class="p">)</span>
+    <span class="n">j</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">obtain</span><span class="p">(</span><span class="n">l</span><span class="o">.</span><span class="n">specialize</span><span class="p">(</span><span class="n">approximations</span><span class="p">,</span> <span class="n">radius</span><span class="p">,</span> <span class="n">cutoff</span><span class="p">,</span> <span class="n">positive</span><span class="p">))</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">j</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">cutoff</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+
+
+<span class="p">(</span><span class="n">_next_index</span><span class="p">,),</span> <span class="n">_next_index_spec</span> <span class="o">=</span> <span class="n">kd</span><span class="o">.</span><span class="n">kernel</span><span class="o">.</span><span class="n">choose</span><span class="p">(</span><span class="n">_exists_next_index</span><span class="p">)</span>
+<span class="p">(</span><span class="n">_indices</span><span class="p">,),</span> <span class="n">_indices_spec</span> <span class="o">=</span> <span class="n">kd</span><span class="o">.</span><span class="n">kernel</span><span class="o">.</span><span class="n">choose</span><span class="p">(</span><span class="n">int_recursion</span><span class="p">(</span><span class="n">IntSort</span><span class="p">()))</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">(</span>
+        <span class="p">[</span><span class="n">a</span><span class="p">,</span> <span class="n">s</span><span class="p">],</span>
+        <span class="n">_cluster</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">s</span><span class="p">),</span>
+        <span class="n">Exists</span><span class="p">(</span><span class="n">F</span><span class="p">,</span> <span class="n">And</span><span class="p">(</span><span class="n">is_subseq_index</span><span class="p">(</span><span class="n">F</span><span class="p">),</span> <span class="n">has_lim</span><span class="p">(</span><span class="n">dommap</span><span class="p">(</span><span class="n">F</span><span class="p">,</span> <span class="n">a</span><span class="p">),</span> <span class="n">s</span><span class="p">))),</span>
+    <span class="p">)</span>
+<span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_exists_subseq_of_cluster</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+    <span class="n">a</span><span class="p">,</span> <span class="n">s</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fixes</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intro</span><span class="p">()</span>
+    <span class="n">step</span> <span class="o">=</span> <span class="n">Lambda</span><span class="p">([</span><span class="n">n</span><span class="p">,</span> <span class="n">m</span><span class="p">],</span> <span class="n">_next_index</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">s</span><span class="p">,</span> <span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">m</span><span class="p">))</span>
+    <span class="n">idx</span> <span class="o">=</span> <span class="n">_indices</span><span class="p">(</span><span class="n">step</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>
+    <span class="n">initial</span><span class="p">,</span> <span class="n">recurrence</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">andE</span><span class="p">(</span><span class="n">l</span><span class="o">.</span><span class="n">specialize</span><span class="p">(</span><span class="n">_indices_spec</span><span class="p">,</span> <span class="n">step</span><span class="p">,</span> <span class="mi">0</span><span class="p">))</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">specialize</span><span class="p">(</span><span class="n">initial</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>
+    <span class="c1"># Iteration gives both a strictly later index and the required accuracy.</span>
+    <span class="n">steps</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span>
+        <span class="n">ForAll</span><span class="p">(</span>
+            <span class="n">n</span><span class="p">,</span>
+            <span class="n">n</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">,</span>
+            <span class="n">And</span><span class="p">(</span>
+                <span class="n">idx</span><span class="p">[</span><span class="n">n</span><span class="p">]</span> <span class="o">&lt;</span> <span class="n">idx</span><span class="p">[</span><span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">],</span> <span class="n">real</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">a</span><span class="p">[</span><span class="n">idx</span><span class="p">[</span><span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]]</span> <span class="o">-</span> <span class="n">s</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">RealVal</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
+            <span class="p">),</span>
+        <span class="p">)</span>
+    <span class="p">)</span>
+    <span class="n">j</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intro</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">specialize</span><span class="p">(</span><span class="n">recurrence</span><span class="p">,</span> <span class="n">j</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span><span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">_next_index_spec</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">s</span><span class="p">,</span> <span class="n">j</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">idx</span><span class="p">[</span><span class="n">j</span><span class="p">])])</span>
+
+    <span class="n">l</span><span class="o">.</span><span class="n">clear</span><span class="p">(</span><span class="n">recurrence</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">idx</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">unfold</span><span class="p">(</span><span class="n">is_subseq_index</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+    <span class="n">j</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intro</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">specialize</span><span class="p">(</span><span class="n">steps</span><span class="p">,</span> <span class="n">j</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">unfold</span><span class="p">(</span><span class="n">has_lim</span><span class="p">,</span> <span class="n">dommap</span><span class="p">)</span>
+    <span class="n">eps</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intro</span><span class="p">()</span>
+    <span class="n">inv</span> <span class="o">=</span> <span class="n">Lambda</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">RealVal</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span> <span class="o">/</span> <span class="n">n</span><span class="p">)</span>
+    <span class="n">close</span> <span class="o">=</span> <span class="n">near</span><span class="p">(</span><span class="n">inv</span><span class="p">,</span> <span class="n">RealVal</span><span class="p">(</span><span class="mi">0</span><span class="p">),</span> <span class="n">eps</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">eventually</span><span class="p">(</span><span class="n">close</span><span class="p">),</span> <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">has_lim_inv</span><span class="p">,</span> <span class="n">eventually_near</span><span class="p">(</span><span class="n">inv</span><span class="p">,</span> <span class="n">RealVal</span><span class="p">(</span><span class="mi">0</span><span class="p">),</span> <span class="n">eps</span><span class="p">)])</span>
+    <span class="n">small</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">eventually</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">close</span><span class="p">)</span><span class="o">.</span><span class="n">thm</span><span class="o">.</span><span class="n">arg</span><span class="p">(</span><span class="mi">1</span><span class="p">),</span> <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">eventually</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">close</span><span class="p">)])</span>
+    <span class="n">end</span><span class="p">,</span> <span class="n">tail</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">obtain</span><span class="p">(</span><span class="n">small</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">If</span><span class="p">(</span><span class="n">end</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">,</span> <span class="n">IntVal</span><span class="p">(</span><span class="mi">0</span><span class="p">),</span> <span class="n">end</span><span class="p">))</span>
+    <span class="n">j</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intro</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">specialize</span><span class="p">(</span><span class="n">steps</span><span class="p">,</span> <span class="n">j</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">specialize</span><span class="p">(</span><span class="n">tail</span><span class="p">,</span> <span class="n">j</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span><span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">real</span><span class="o">.</span><span class="n">abs</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">inv</span><span class="p">[</span><span class="n">j</span><span class="p">])])</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">(</span>
+        <span class="n">a</span><span class="p">,</span>
+        <span class="n">is_bounded_nonneg</span><span class="p">(</span><span class="n">a</span><span class="p">),</span>
+        <span class="n">Exists</span><span class="p">([</span><span class="n">F</span><span class="p">,</span> <span class="n">s</span><span class="p">],</span> <span class="n">And</span><span class="p">(</span><span class="n">is_subseq_index</span><span class="p">(</span><span class="n">F</span><span class="p">),</span> <span class="n">has_lim</span><span class="p">(</span><span class="n">dommap</span><span class="p">(</span><span class="n">F</span><span class="p">,</span> <span class="n">a</span><span class="p">),</span> <span class="n">s</span><span class="p">))),</span>
+    <span class="p">)</span>
+<span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">bolzano_weierstrass</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Every bounded real sequence has a convergent subsequence.&quot;&quot;&quot;</span>
+    <span class="n">a</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+    <span class="n">bounded</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">intro</span><span class="p">()</span>
+    <span class="n">s</span><span class="p">,</span> <span class="n">cluster</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">obtain</span><span class="p">(</span><span class="n">l</span><span class="o">.</span><span class="n">specialize</span><span class="p">(</span><span class="n">_exists_cluster</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">bounded</span><span class="p">))</span>
+    <span class="n">idx</span><span class="p">,</span> <span class="n">converges</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">obtain</span><span class="p">(</span><span class="n">l</span><span class="o">.</span><span class="n">specialize</span><span class="p">(</span><span class="n">_exists_subseq_of_cluster</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">s</span><span class="p">,</span> <span class="n">cluster</span><span class="p">))</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">idx</span><span class="p">,</span> <span class="n">s</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">a</span><span class="p">,</span> <span class="n">F</span><span class="p">,</span> <span class="n">s</span><span class="p">],</span> <span class="n">is_subseq_index</span><span class="p">(</span><span class="n">F</span><span class="p">),</span> <span class="n">has_lim</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">s</span><span class="p">),</span> <span class="n">has_lim</span><span class="p">(</span><span class="n">dommap</span><span class="p">(</span><span class="n">F</span><span class="p">,</span> <span class="n">a</span><span class="p">),</span> <span class="n">s</span><span class="p">)))</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">has_lim_subseq</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Every subsequence of a convergent sequence has the same limit.&quot;&quot;&quot;</span>
+    <span class="n">a</span><span class="p">,</span> <span class="n">idx</span><span class="p">,</span> <span class="n">s</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fixes</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">unfold</span><span class="p">(</span><span class="n">has_lim</span><span class="p">)</span>
+    <span class="n">_</span><span class="p">,</span> <span class="n">tends</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">intros</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">unfold</span><span class="p">(</span><span class="n">dommap</span><span class="p">)</span>
+    <span class="n">eps</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+    <span class="n">positive</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">intro</span><span class="p">()</span>
+    <span class="n">N</span><span class="p">,</span> <span class="n">close</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">obtain</span><span class="p">(</span><span class="n">l</span><span class="o">.</span><span class="n">specialize</span><span class="p">(</span><span class="n">tends</span><span class="p">,</span> <span class="n">eps</span><span class="p">,</span> <span class="n">positive</span><span class="p">))</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">If</span><span class="p">(</span><span class="n">N</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">,</span> <span class="n">IntVal</span><span class="p">(</span><span class="mi">0</span><span class="p">),</span> <span class="n">N</span><span class="p">))</span>
+    <span class="n">j</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intro</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">idx</span><span class="p">[</span><span class="n">j</span><span class="p">]</span> <span class="o">&gt;=</span> <span class="n">j</span><span class="p">,</span> <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">le_subseq_index</span><span class="p">(</span><span class="n">idx</span><span class="p">,</span> <span class="n">j</span><span class="p">)])</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">specialize</span><span class="p">(</span><span class="n">close</span><span class="p">,</span> <span class="n">idx</span><span class="p">[</span><span class="n">j</span><span class="p">])</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+</pre></div>
+</div>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="kdrag.contrib.analysis.sine.html" class="btn btn-neutral float-left" title="kdrag.contrib.analysis.sine" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="kdrag.contrib.analysis.taylor.html" class="btn btn-neutral float-right" title="kdrag.contrib.analysis.taylor" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2024, Philip Zucker.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

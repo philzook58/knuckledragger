@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.theories.regex.ReSort
+================================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.theories.regex
+
+.. autofunction:: ReSort

@@ -1,0 +1,6 @@
+kdrag.tactics.choose\_fun
+=========================
+
+.. currentmodule:: kdrag.tactics
+
+.. autofunction:: choose_fun

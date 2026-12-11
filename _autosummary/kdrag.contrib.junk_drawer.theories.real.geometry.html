@@ -1,0 +1,670 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>kdrag.contrib.junk_drawer.theories.real.geometry &mdash; knuckledragger 0.1 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/theorems.css?v=5b5cfd35" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=2709fde1"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script defer="defer" src="../_static/theorem-search.js?v=d6edcd84"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="kdrag.contrib.junk_drawer.theories.real.interval" href="kdrag.contrib.junk_drawer.theories.real.interval.html" />
+    <link rel="prev" title="kdrag.contrib.junk_drawer.theories.real.fun.Linear" href="kdrag.contrib.junk_drawer.theories.real.fun.Linear.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            knuckledragger
+          </a>
+<form action="../theorems.html" method="get" role="search" aria-label="Theorem search">
+  <input type="text" name="theorem" placeholder="Find theorem names or symbols" aria-label="Theorem name or symbol" />
+</form>
+
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+
+
+              <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="kdrag.int.html">kdrag.int</a></li>
+<li class="toctree-l1"><a class="reference internal" href="kdrag.real.html">kdrag.real</a></li>
+<li class="toctree-l1"><a class="reference internal" href="kdrag.zf.html">kdrag.zf</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="kdrag.html">kdrag</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="kdrag.AStruct.html">kdrag.AStruct</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.ComplexSort.html">kdrag.ComplexSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.FinP.html">kdrag.FinP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.GFP.html">kdrag.GFP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Guard.html">kdrag.Guard</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Head.html">kdrag.Head</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Id.html">kdrag.Id</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.LFP.html">kdrag.LFP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.ListSort.html">kdrag.ListSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.MetaVar.html">kdrag.MetaVar</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.NatSort.html">kdrag.NatSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.OptionSort.html">kdrag.OptionSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Pf.html">kdrag.Pf</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.PostFix.html">kdrag.PostFix</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.PreFix.html">kdrag.PreFix</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.SeqStore.html">kdrag.SeqStore</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.SetMonotone.html">kdrag.SetMonotone</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Some.html">kdrag.Some</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Tail.html">kdrag.Tail</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.TupleSort.html">kdrag.TupleSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Undef.html">kdrag.Undef</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.UnitSort.html">kdrag.UnitSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Vec.html">kdrag.Vec</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.astruct.html">kdrag.astruct</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.define_const.html">kdrag.define_const</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.guard.html">kdrag.guard</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_astruct.html">kdrag.is_astruct</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_astruct_sort.html">kdrag.is_astruct_sort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_complex.html">kdrag.is_complex</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_metavar.html">kdrag.is_metavar</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_tuple.html">kdrag.is_tuple</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_tuple_sort.html">kdrag.is_tuple_sort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.list.html">kdrag.list</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.seq.html">kdrag.seq</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.suggest.html">kdrag.suggest</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.trans.html">kdrag.trans</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.tuple_.html">kdrag.tuple_</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Calc"><code class="docutils literal notranslate"><span class="pre">Calc</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Fun"><code class="docutils literal notranslate"><span class="pre">Fun()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Inductive"><code class="docutils literal notranslate"><span class="pre">Inductive()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Lemma"><code class="docutils literal notranslate"><span class="pre">Lemma()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.NewType"><code class="docutils literal notranslate"><span class="pre">NewType()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.PTheorem"><code class="docutils literal notranslate"><span class="pre">PTheorem()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Proof"><code class="docutils literal notranslate"><span class="pre">Proof</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.QExists"><code class="docutils literal notranslate"><span class="pre">QExists()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.QForAll"><code class="docutils literal notranslate"><span class="pre">QForAll()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.QImplies"><code class="docutils literal notranslate"><span class="pre">QImplies()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Struct"><code class="docutils literal notranslate"><span class="pre">Struct()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Theorem"><code class="docutils literal notranslate"><span class="pre">Theorem()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.axiom"><code class="docutils literal notranslate"><span class="pre">axiom()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.cond"><code class="docutils literal notranslate"><span class="pre">cond()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.define"><code class="docutils literal notranslate"><span class="pre">define()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.exact"><code class="docutils literal notranslate"><span class="pre">exact()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.pretty_expr"><code class="docutils literal notranslate"><span class="pre">pretty_expr()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.prove"><code class="docutils literal notranslate"><span class="pre">prove()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.register_infix"><code class="docutils literal notranslate"><span class="pre">register_infix()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.search"><code class="docutils literal notranslate"><span class="pre">search()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.simp"><code class="docutils literal notranslate"><span class="pre">simp()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.suggest"><code class="docutils literal notranslate"><span class="pre">suggest()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.symdef"><code class="docutils literal notranslate"><span class="pre">symdef()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.all.html">kdrag.all</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.cast.html">kdrag.cast</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.config.html">kdrag.config</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="kdrag.contrib.html">kdrag.contrib</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.absint.html">kdrag.contrib.absint</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.analysis.html">kdrag.contrib.analysis</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.cert.html">kdrag.contrib.cert</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.cpp.html">kdrag.contrib.cpp</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.data_modulo.html">kdrag.contrib.data_modulo</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.expr.html">kdrag.contrib.expr</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.fast.html">kdrag.contrib.fast</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.hoare.html">kdrag.contrib.hoare</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.ir.html">kdrag.contrib.ir</a></li>
+<li class="toctree-l3 current"><a class="reference internal" href="kdrag.contrib.junk_drawer.html">kdrag.contrib.junk_drawer</a><ul class="current">
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.junk_drawer.algebra.html">kdrag.contrib.junk_drawer.algebra</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.junk_drawer.contracts.html">kdrag.contrib.junk_drawer.contracts</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.junk_drawer.freshvar.html">kdrag.contrib.junk_drawer.freshvar</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.junk_drawer.generic.html">kdrag.contrib.junk_drawer.generic</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.junk_drawer.hypothesis.html">kdrag.contrib.junk_drawer.hypothesis</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.junk_drawer.list.html">kdrag.contrib.junk_drawer.list</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.junk_drawer.property.html">kdrag.contrib.junk_drawer.property</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.junk_drawer.tele.html">kdrag.contrib.junk_drawer.tele</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.junk_drawer.termination.html">kdrag.contrib.junk_drawer.termination</a></li>
+<li class="toctree-l4 current"><a class="reference internal" href="kdrag.contrib.junk_drawer.theories.html">kdrag.contrib.junk_drawer.theories</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.modal.html">kdrag.contrib.modal</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.nand2tetris.html">kdrag.contrib.nand2tetris</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.pcode.html">kdrag.contrib.pcode</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.refine.html">kdrag.contrib.refine</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.rust.html">kdrag.contrib.rust</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.term.html">kdrag.contrib.term</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.yosys.html">kdrag.contrib.yosys</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.zf.html">kdrag.contrib.zf</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.datatype.html">kdrag.datatype</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.diagnose.html">kdrag.diagnose</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.int.html">kdrag.int</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.kernel.html">kdrag.kernel</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.notation.html">kdrag.notation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.parsers.html">kdrag.parsers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.printers.html">kdrag.printers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.real.html">kdrag.real</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.reflect.html">kdrag.reflect</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.rewrite.html">kdrag.rewrite</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.smt.html">kdrag.smt</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.solvers.html">kdrag.solvers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.tactics.html">kdrag.tactics</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.utils.html">kdrag.utils</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.zf.html">kdrag.zf</a></li>
+</ul>
+</li>
+</ul>
+
+
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">knuckledragger</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="kdrag.html">kdrag</a></li>
+          <li class="breadcrumb-item"><a href="kdrag.contrib.html">kdrag.contrib</a></li>
+          <li class="breadcrumb-item"><a href="kdrag.contrib.junk_drawer.html">kdrag.contrib.junk_drawer</a></li>
+          <li class="breadcrumb-item"><a href="kdrag.contrib.junk_drawer.theories.html">kdrag.contrib.junk_drawer.theories</a></li>
+          <li class="breadcrumb-item"><a href="kdrag.contrib.junk_drawer.theories.real.html">kdrag.contrib.junk_drawer.theories.real</a></li>
+      <li class="breadcrumb-item active">kdrag.contrib.junk_drawer.theories.real.geometry</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/_autosummary/kdrag.contrib.junk_drawer.theories.real.geometry.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="module-kdrag.contrib.junk_drawer.theories.real.geometry">
+<span id="kdrag-contrib-junk-drawer-theories-real-geometry"></span><h1>kdrag.contrib.junk_drawer.theories.real.geometry<a class="headerlink" href="#module-kdrag.contrib.junk_drawer.theories.real.geometry" title="Link to this heading"></a></h1>
+<p class="rubric">Module Attributes</p>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#kdrag.contrib.junk_drawer.theories.real.geometry.is_point" title="kdrag.contrib.junk_drawer.theories.real.geometry.is_point"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_point</span></code></a></p></td>
+<td><p>line = define(</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#kdrag.contrib.junk_drawer.theories.real.geometry.unit" title="kdrag.contrib.junk_drawer.theories.real.geometry.unit"><code class="xref py py-obj docutils literal notranslate"><span class="pre">unit</span></code></a></p></td>
+<td><p>&#64;PTheorem(ForAll(p, p != origin, is_dir(dir(p)))) def unit_dir(l):     p = l.fix()     l.intro()     l.unfold(is_dir)     l.exists(vec2.smul(1 / vec2.norm(p), p))     l.unfold(vec2.norm)</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#kdrag.contrib.junk_drawer.theories.real.geometry.unit_defn" title="kdrag.contrib.junk_drawer.theories.real.geometry.unit_defn"><code class="xref py py-obj docutils literal notranslate"><span class="pre">unit_defn</span></code></a></p></td>
+<td><p>&#64;PTheorem(ForAll(p, p != origin, is_dir(dir(p)))) def unit_dir(l):     p = l.fix()     l.intro()     l.unfold(is_dir)     l.exists(vec2.smul(1 / vec2.norm(p), p))     l.unfold(vec2.norm)</p></td>
+</tr>
+</tbody>
+</table>
+<dl class="py data">
+<dt class="sig sig-object py" id="kdrag.contrib.junk_drawer.theories.real.geometry.is_point">
+<span class="sig-prename descclassname"><span class="pre">kdrag.contrib.junk_drawer.theories.real.geometry.</span></span><span class="sig-name descname"><span class="pre">is_point</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">is_point</span></span><a class="headerlink" href="#kdrag.contrib.junk_drawer.theories.real.geometry.is_point" title="Link to this definition"></a></dt>
+<dd><dl>
+<dt>line = define(</dt><dd><p>“line”,
+[x, y, z],
+Lambda(</p>
+<blockquote>
+<div><p>[p],
+p.x * x + p.y * y + z == 0,</p>
+</div></blockquote>
+<p>),</p>
+</dd>
+</dl>
+<p>)</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="kdrag.contrib.junk_drawer.theories.real.geometry.unit">
+<span class="sig-prename descclassname"><span class="pre">kdrag.contrib.junk_drawer.theories.real.geometry.</span></span><span class="sig-name descname"><span class="pre">unit</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">f!11884</span></span><a class="headerlink" href="#kdrag.contrib.junk_drawer.theories.real.geometry.unit" title="Link to this definition"></a></dt>
+<dd><p>&#64;PTheorem(ForAll(p, p != origin, is_dir(dir(p))))
+def unit_dir(l):</p>
+<blockquote>
+<div><p>p = l.fix()
+l.intro()
+l.unfold(is_dir)
+l.exists(vec2.smul(1 / vec2.norm(p), p))
+l.unfold(vec2.norm)</p>
+<p>l.have(vec2.norm2(p) != 0, by=[vec2.norm2_zero])
+l.have(vec2.norm2(p) &gt; 0, by=[vec2.norm2_pos])
+l.have(real.sqrt(vec2.norm2(p)) != 0, by=[real.sqrt_define(vec2.norm2(p))])
+l.have(vec2.norm2(p) == vec2.dot(p, p), by=[vec2.norm2.defn])
+l.split()
+l.auto(by=[vec2.dot.defn, vec2.smul.defn])</p>
+<p>l.unfold(vec2.norm2, vec2.smul, vec2.dot)
+l.unfold(vec2.dot)
+l.simp()
+l.have(</p>
+<blockquote>
+<div><p>real.sqrt(p.x * p.x + p.y * p.y) ** 2 == p.x * p.x + p.y * p.y,
+by=[real.sqrt_square(p.x * p.x + p.y * p.y)],</p>
+</div></blockquote>
+<p>)
+l.auto()
+# l.have(is_dir(dir(p))</p>
+</div></blockquote>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="kdrag.contrib.junk_drawer.theories.real.geometry.unit_defn">
+<span class="sig-prename descclassname"><span class="pre">kdrag.contrib.junk_drawer.theories.real.geometry.</span></span><span class="sig-name descname"><span class="pre">unit_defn</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">|=</span> <span class="pre">ForAll(A!11882,</span>&#160;&#160;&#160;&#160;&#160;&#160;&#160; <span class="pre">is_dir(A!11882)</span> <span class="pre">==</span>&#160;&#160;&#160;&#160;&#160;&#160;&#160; <span class="pre">And(f!11884(A!11882)</span> <span class="pre">!=</span> <span class="pre">Vec2(ToReal(0),</span> <span class="pre">ToReal(0)),</span>&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160; <span class="pre">Vec2.norm2(f!11884(A!11882))</span> <span class="pre">==</span> <span class="pre">1,</span>&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160; <span class="pre">dir(f!11884(A!11882))</span> <span class="pre">==</span> <span class="pre">A!11882))</span></span><a class="headerlink" href="#kdrag.contrib.junk_drawer.theories.real.geometry.unit_defn" title="Link to this definition"></a></dt>
+<dd><p>&#64;PTheorem(ForAll(p, p != origin, is_dir(dir(p))))
+def unit_dir(l):</p>
+<blockquote>
+<div><p>p = l.fix()
+l.intro()
+l.unfold(is_dir)
+l.exists(vec2.smul(1 / vec2.norm(p), p))
+l.unfold(vec2.norm)</p>
+<p>l.have(vec2.norm2(p) != 0, by=[vec2.norm2_zero])
+l.have(vec2.norm2(p) &gt; 0, by=[vec2.norm2_pos])
+l.have(real.sqrt(vec2.norm2(p)) != 0, by=[real.sqrt_define(vec2.norm2(p))])
+l.have(vec2.norm2(p) == vec2.dot(p, p), by=[vec2.norm2.defn])
+l.split()
+l.auto(by=[vec2.dot.defn, vec2.smul.defn])</p>
+<p>l.unfold(vec2.norm2, vec2.smul, vec2.dot)
+l.unfold(vec2.dot)
+l.simp()
+l.have(</p>
+<blockquote>
+<div><p>real.sqrt(p.x * p.x + p.y * p.y) ** 2 == p.x * p.x + p.y * p.y,
+by=[real.sqrt_square(p.x * p.x + p.y * p.y)],</p>
+</div></blockquote>
+<p>)
+l.auto()
+# l.have(is_dir(dir(p))</p>
+</div></blockquote>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>args</strong> (<em>smt.ExprRef</em><em> | </em><a class="reference internal" href="kdrag.html#kdrag.Proof" title="kdrag.Proof"><em>Proof</em></a><em> | </em><em>int</em><em> | </em><em>float</em><em> | </em><em>complex</em><em> | </em><em>str</em>)</p>
+</dd>
+</dl>
+</dd></dl>
+
+<table class="theorem-table docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Theorem</p></th>
+<th class="head"><p>Statement</p></th>
+<th class="head"><p></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="theorem-entry row-even" id="kdrag-contrib-junk-drawer-theories-real-geometry-coll-swap"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/contrib/junk_drawer/theories/real/geometry.py#L66"><code class="docutils literal notranslate"><span class="pre">real.geometry.coll_swap</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀p</span> <span class="pre">q</span> <span class="pre">a</span> <span class="pre">:</span> <span class="pre">Vec2,</span> <span class="pre">collinear(p,</span> <span class="pre">q,</span> <span class="pre">a)</span> <span class="pre">=</span> <span class="pre">collinear(q,</span> <span class="pre">p,</span> <span class="pre">a)</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.contrib.junk_drawer.theories.real.geometry.coll_swap&quot;, [&quot;=&quot;, &quot;collinear&quot;]]"></span></td>
+<td><a class="theorem-try" href="lite/repl/index.html?kernel=python&amp;execute=0&amp;clearCodeContentOnExecute=0&amp;code=%23+Shift%2BEnter+to+run.+Python+runs+in+your+browser+via+Pyodide.%0A%23+The+first+run+installs+knuckledragger+and+z3%2C+which+takes+a+few+seconds.%0A%25pip+install+-q+--no-deps+knuckledragger+z3-solver+lark+graphviz%0Afrom+kdrag.all+import+%2A%0Afrom+kdrag.contrib.junk_drawer.theories.real.geometry+import+%2A%0A%0Acoll_swap+%3D+prove%28%0A++++ForAll%28%5Bp%2C+q%2C+a%5D%2C+coll%28p%2C+q%2C+a%29+%3D%3D+coll%28q%2C+p%2C+a%29%29%2C%0A++++by%3D%5Bcoll.defn%2C+vec2.cross.defn%2C+vec2.sub.defn%5D%2C%0A%29%0Acoll_swap" target="_blank" title="Edit and rerun in the browser"><img src="lite/icon-120x120.png" alt="try"></a></td>
+</tr>
+<tr class="theorem-entry row-odd" id="kdrag-contrib-junk-drawer-theories-real-geometry-coll-swap2"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/contrib/junk_drawer/theories/real/geometry.py#L70"><code class="docutils literal notranslate"><span class="pre">real.geometry.coll_swap2</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀p</span> <span class="pre">q</span> <span class="pre">a</span> <span class="pre">:</span> <span class="pre">Vec2,</span> <span class="pre">collinear(p,</span> <span class="pre">q,</span> <span class="pre">a)</span> <span class="pre">=</span> <span class="pre">collinear(p,</span> <span class="pre">a,</span> <span class="pre">q)</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.contrib.junk_drawer.theories.real.geometry.coll_swap2&quot;, [&quot;=&quot;, &quot;collinear&quot;]]"></span></td>
+<td><a class="theorem-try" href="lite/repl/index.html?kernel=python&amp;execute=0&amp;clearCodeContentOnExecute=0&amp;code=%23+Shift%2BEnter+to+run.+Python+runs+in+your+browser+via+Pyodide.%0A%23+The+first+run+installs+knuckledragger+and+z3%2C+which+takes+a+few+seconds.%0A%25pip+install+-q+--no-deps+knuckledragger+z3-solver+lark+graphviz%0Afrom+kdrag.all+import+%2A%0Afrom+kdrag.contrib.junk_drawer.theories.real.geometry+import+%2A%0A%0Acoll_swap2+%3D+prove%28%0A++++ForAll%28%5Bp%2C+q%2C+a%5D%2C+coll%28p%2C+q%2C+a%29+%3D%3D+coll%28p%2C+a%2C+q%29%29%2C%0A++++by%3D%5Bcoll.defn%2C+vec2.cross.defn%2C+vec2.sub.defn%5D%2C%0A%29%0Acoll_swap2" target="_blank" title="Edit and rerun in the browser"><img src="lite/icon-120x120.png" alt="try"></a></td>
+</tr>
+<tr class="theorem-entry row-even" id="kdrag-contrib-junk-drawer-theories-real-geometry-cong-refl"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/contrib/junk_drawer/theories/real/geometry.py#L98"><code class="docutils literal notranslate"><span class="pre">real.geometry.cong_refl</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀p</span> <span class="pre">q</span> <span class="pre">:</span> <span class="pre">Vec2,</span> <span class="pre">cong_seg(p,</span> <span class="pre">q,</span> <span class="pre">p,</span> <span class="pre">q)</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.contrib.junk_drawer.theories.real.geometry.cong_refl&quot;, [&quot;cong_seg&quot;]]"></span></td>
+<td><a class="theorem-try" href="lite/repl/index.html?kernel=python&amp;execute=0&amp;clearCodeContentOnExecute=0&amp;code=%23+Shift%2BEnter+to+run.+Python+runs+in+your+browser+via+Pyodide.%0A%23+The+first+run+installs+knuckledragger+and+z3%2C+which+takes+a+few+seconds.%0A%25pip+install+-q+--no-deps+knuckledragger+z3-solver+lark+graphviz%0Afrom+kdrag.all+import+%2A%0Afrom+kdrag.contrib.junk_drawer.theories.real.geometry+import+%2A%0A%0Acong_refl+%3D+prove%28%0A++++ForAll%28%5Bp%2C+q%5D%2C+cong%28p%2C+q%2C+p%2C+q%29%29%2C+by%3D%5Bcong.defn%2C+vec2.norm2.defn%2C+vec2.sub.defn%5D%0A%29%0Acong_refl" target="_blank" title="Edit and rerun in the browser"><img src="lite/icon-120x120.png" alt="try"></a></td>
+</tr>
+<tr class="theorem-entry row-odd" id="kdrag-contrib-junk-drawer-theories-real-geometry-cong-symm"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/contrib/junk_drawer/theories/real/geometry.py#L101"><code class="docutils literal notranslate"><span class="pre">real.geometry.cong_symm</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀p</span> <span class="pre">q</span> <span class="pre">a</span> <span class="pre">b</span> <span class="pre">:</span> <span class="pre">Vec2,</span> <span class="pre">cong_seg(p,</span> <span class="pre">q,</span> <span class="pre">a,</span> <span class="pre">b)</span> <span class="pre">=</span> <span class="pre">cong_seg(a,</span> <span class="pre">b,</span> <span class="pre">p,</span> <span class="pre">q)</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.contrib.junk_drawer.theories.real.geometry.cong_symm&quot;, [&quot;=&quot;, &quot;cong_seg&quot;]]"></span></td>
+<td><a class="theorem-try" href="lite/repl/index.html?kernel=python&amp;execute=0&amp;clearCodeContentOnExecute=0&amp;code=%23+Shift%2BEnter+to+run.+Python+runs+in+your+browser+via+Pyodide.%0A%23+The+first+run+installs+knuckledragger+and+z3%2C+which+takes+a+few+seconds.%0A%25pip+install+-q+--no-deps+knuckledragger+z3-solver+lark+graphviz%0Afrom+kdrag.all+import+%2A%0Afrom+kdrag.contrib.junk_drawer.theories.real.geometry+import+%2A%0A%0Acong_symm+%3D+prove%28%0A++++ForAll%28%5Bp%2C+q%2C+a%2C+b%5D%2C+cong%28p%2C+q%2C+a%2C+b%29+%3D%3D+cong%28a%2C+b%2C+p%2C+q%29%29%2C%0A++++by%3D%5Bcong.defn%2C+vec2.sub.defn%5D%2C%0A%29%0Acong_symm" target="_blank" title="Edit and rerun in the browser"><img src="lite/icon-120x120.png" alt="try"></a></td>
+</tr>
+<tr class="theorem-entry row-even" id="kdrag-contrib-junk-drawer-theories-real-geometry-lp-defn"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/contrib/junk_drawer/theories/real/geometry.py"><code class="docutils literal notranslate"><span class="pre">real.geometry.lp_defn</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀A₀</span> <span class="pre">:</span> <span class="pre">Vec2</span> <span class="pre">→</span> <span class="pre">Bool,</span>
+&#160; <span class="pre">is_line(A₀)</span> <span class="pre">=</span> <span class="pre">(f₀(A₀)</span> <span class="pre">≠</span> <span class="pre">f₁(A₀)</span> <span class="pre">∧</span>
+&#160; <span class="pre">(∀a</span> <span class="pre">:</span> <span class="pre">Vec2,</span> <span class="pre">line(f₀(A₀),</span> <span class="pre">f₁(A₀))[a]</span> <span class="pre">=</span> <span class="pre">A₀[a]))</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.contrib.junk_drawer.theories.real.geometry.lp_defn&quot;, [&quot;=&quot;, &quot;and&quot;, &quot;distinct&quot;, &quot;f!11835&quot;, &quot;f!11836&quot;, &quot;is_line&quot;, &quot;line&quot;, &quot;select&quot;]]"></span></td>
+<td><a class="theorem-try" href="lite/repl/index.html?kernel=python&amp;execute=0&amp;clearCodeContentOnExecute=0&amp;code=%23+Shift%2BEnter+to+run.+Python+runs+in+your+browser+via+Pyodide.%0A%23+The+first+run+installs+knuckledragger+and+z3%2C+which+takes+a+few+seconds.%0A%25pip+install+-q+--no-deps+knuckledragger+z3-solver+lark+graphviz%0Afrom+kdrag.all+import+%2A%0Afrom+kdrag.contrib.junk_drawer.theories.real.geometry+import+%2A%0A%0Alp_defn" target="_blank" title="Edit and rerun in the browser"><img src="lite/icon-120x120.png" alt="try"></a></td>
+</tr>
+<tr class="theorem-entry row-odd" id="kdrag-contrib-junk-drawer-theories-real-geometry-midp-coll"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/contrib/junk_drawer/theories/real/geometry.py#L81"><code class="docutils literal notranslate"><span class="pre">real.geometry.midp_coll</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀p</span> <span class="pre">q</span> <span class="pre">a</span> <span class="pre">:</span> <span class="pre">Vec2,</span> <span class="pre">collinear(p,</span> <span class="pre">midp(p,</span> <span class="pre">q),</span> <span class="pre">q)</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.contrib.junk_drawer.theories.real.geometry.midp_coll&quot;, [&quot;collinear&quot;, &quot;midp&quot;]]"></span></td>
+<td><a class="theorem-try" href="lite/repl/index.html?kernel=python&amp;execute=0&amp;clearCodeContentOnExecute=0&amp;code=%23+Shift%2BEnter+to+run.+Python+runs+in+your+browser+via+Pyodide.%0A%23+The+first+run+installs+knuckledragger+and+z3%2C+which+takes+a+few+seconds.%0A%25pip+install+-q+--no-deps+knuckledragger+z3-solver+lark+graphviz%0Afrom+kdrag.all+import+%2A%0Afrom+kdrag.contrib.junk_drawer.theories.real.geometry+import+%2A%0A%0Amidp_coll+%3D+prove%28%0A++++ForAll%28%5Bp%2C+q%2C+a%5D%2C+coll%28p%2C+midp%28p%2C+q%29%2C+q%29%29%2C%0A++++by%3D%5B%0A++++++++coll.defn%2C%0A++++++++midp.defn%2C%0A++++++++vec2.cross.defn%2C%0A++++++++vec2.sub.defn%2C%0A++++++++vec2.add.defn%2C%0A++++++++vec2.smul.defn%2C%0A++++%5D%2C%0A%29%0Amidp_coll" target="_blank" title="Edit and rerun in the browser"><img src="lite/icon-120x120.png" alt="try"></a></td>
+</tr>
+<tr class="theorem-entry row-even" id="kdrag-contrib-junk-drawer-theories-real-geometry-unit-defn"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/contrib/junk_drawer/theories/real/geometry.py"><code class="docutils literal notranslate"><span class="pre">real.geometry.unit_defn</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀A₀</span> <span class="pre">:</span> <span class="pre">Vec2</span> <span class="pre">→</span> <span class="pre">Bool,</span>
+&#160; <span class="pre">is_dir(A₀)</span> <span class="pre">=</span> <span class="pre">(f₀(A₀)</span> <span class="pre">≠</span> <span class="pre">Vec2(to_real(0),</span> <span class="pre">to_real(0))</span> <span class="pre">∧</span>
+&#160; <span class="pre">Vec2.norm2(f₀(A₀))</span> <span class="pre">=</span> <span class="pre">1</span> <span class="pre">∧</span>
+&#160; <span class="pre">dir(f₀(A₀))</span> <span class="pre">=</span> <span class="pre">A₀)</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.contrib.junk_drawer.theories.real.geometry.unit_defn&quot;, [&quot;=&quot;, &quot;Int&quot;, &quot;Real&quot;, &quot;Vec2&quot;, &quot;Vec2.norm2&quot;, &quot;and&quot;, &quot;dir&quot;, &quot;distinct&quot;, &quot;f!11884&quot;, &quot;is_dir&quot;, &quot;to_real&quot;]]"></span></td>
+<td><a class="theorem-try" href="lite/repl/index.html?kernel=python&amp;execute=0&amp;clearCodeContentOnExecute=0&amp;code=%23+Shift%2BEnter+to+run.+Python+runs+in+your+browser+via+Pyodide.%0A%23+The+first+run+installs+knuckledragger+and+z3%2C+which+takes+a+few+seconds.%0A%25pip+install+-q+--no-deps+knuckledragger+z3-solver+lark+graphviz%0Afrom+kdrag.all+import+%2A%0Afrom+kdrag.contrib.junk_drawer.theories.real.geometry+import+%2A%0A%0Aunit_defn" target="_blank" title="Edit and rerun in the browser"><img src="lite/icon-120x120.png" alt="try"></a></td>
+</tr>
+</tbody>
+</table>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">kdrag</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">kd</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">kdrag.smt</span><span class="w"> </span><span class="kn">import</span> <span class="n">And</span><span class="p">,</span> <span class="n">Consts</span><span class="p">,</span> <span class="n">Exists</span><span class="p">,</span> <span class="n">ForAll</span><span class="p">,</span> <span class="n">If</span><span class="p">,</span> <span class="n">K</span><span class="p">,</span> <span class="n">Lambda</span><span class="p">,</span> <span class="n">Not</span><span class="p">,</span> <span class="n">Reals</span><span class="p">,</span> <span class="n">Store</span>  <span class="c1"># noqa: F401</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">kdrag</span><span class="w"> </span><span class="kn">import</span> <span class="n">PTheorem</span><span class="p">,</span> <span class="n">Theorem</span><span class="p">,</span> <span class="n">define</span><span class="p">,</span> <span class="n">prove</span>  <span class="c1"># noqa: F401</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">kdrag.real</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">real</span>  <span class="c1"># noqa: F401</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">kdrag.contrib.junk_drawer.theories.real.vec2</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">vec2</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">kdrag.contrib.junk_drawer.theories.set</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">set_</span>
+
+<span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">z</span> <span class="o">=</span> <span class="n">Reals</span><span class="p">(</span><span class="s2">&quot;x y z&quot;</span><span class="p">)</span>
+
+<span class="n">Point2D</span> <span class="o">=</span> <span class="n">vec2</span><span class="o">.</span><span class="n">Vec2</span>
+<span class="n">p</span><span class="p">,</span> <span class="n">q</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">c</span> <span class="o">=</span> <span class="n">Consts</span><span class="p">(</span><span class="s2">&quot;p q a b c&quot;</span><span class="p">,</span> <span class="n">Point2D</span><span class="p">)</span>
+
+<span class="n">Shape</span> <span class="o">=</span> <span class="n">set_</span><span class="o">.</span><span class="n">Set</span><span class="p">(</span><span class="n">Point2D</span><span class="p">)</span>
+<span class="n">A</span><span class="p">,</span> <span class="n">B</span><span class="p">,</span> <span class="n">C</span> <span class="o">=</span> <span class="n">Consts</span><span class="p">(</span><span class="s2">&quot;A B C&quot;</span><span class="p">,</span> <span class="n">Shape</span><span class="p">)</span>
+
+<span class="n">point</span> <span class="o">=</span> <span class="n">define</span><span class="p">(</span><span class="s2">&quot;point&quot;</span><span class="p">,</span> <span class="p">[</span><span class="n">p</span><span class="p">],</span> <span class="n">Store</span><span class="p">(</span><span class="n">K</span><span class="p">(</span><span class="n">Point2D</span><span class="p">,</span> <span class="kc">False</span><span class="p">),</span> <span class="n">p</span><span class="p">,</span> <span class="kc">True</span><span class="p">))</span>
+<span class="n">is_point</span> <span class="o">=</span> <span class="n">define</span><span class="p">(</span><span class="s2">&quot;is_point&quot;</span><span class="p">,</span> <span class="p">[</span><span class="n">A</span><span class="p">],</span> <span class="n">Exists</span><span class="p">([</span><span class="n">p</span><span class="p">],</span> <span class="n">point</span><span class="p">(</span><span class="n">p</span><span class="p">)</span> <span class="o">==</span> <span class="n">A</span><span class="p">))</span>
+
+<span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">line = define(</span>
+<span class="sd">    &quot;line&quot;,</span>
+<span class="sd">    [x, y, z],</span>
+<span class="sd">    Lambda(</span>
+<span class="sd">        [p],</span>
+<span class="sd">        p.x * x + p.y * y + z == 0,</span>
+<span class="sd">    ),</span>
+<span class="sd">)</span>
+<span class="sd">&quot;&quot;&quot;</span>
+
+<span class="n">line</span> <span class="o">=</span> <span class="n">define</span><span class="p">(</span><span class="s2">&quot;line&quot;</span><span class="p">,</span> <span class="p">[</span><span class="n">p</span><span class="p">,</span> <span class="n">q</span><span class="p">],</span> <span class="n">Lambda</span><span class="p">([</span><span class="n">a</span><span class="p">],</span> <span class="n">vec2</span><span class="o">.</span><span class="n">cross</span><span class="p">(</span><span class="n">a</span> <span class="o">-</span> <span class="n">p</span><span class="p">,</span> <span class="n">q</span> <span class="o">-</span> <span class="n">p</span><span class="p">)</span> <span class="o">==</span> <span class="mi">0</span><span class="p">))</span>
+
+<span class="n">is_line</span> <span class="o">=</span> <span class="n">define</span><span class="p">(</span>
+    <span class="s2">&quot;is_line&quot;</span><span class="p">,</span>
+    <span class="p">[</span><span class="n">A</span><span class="p">],</span>
+    <span class="n">Exists</span><span class="p">([</span><span class="n">p</span><span class="p">,</span> <span class="n">q</span><span class="p">],</span> <span class="n">p</span> <span class="o">!=</span> <span class="n">q</span><span class="p">,</span> <span class="n">ForAll</span><span class="p">([</span><span class="n">a</span><span class="p">],</span> <span class="n">line</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">q</span><span class="p">)[</span><span class="n">a</span><span class="p">]</span> <span class="o">==</span> <span class="n">A</span><span class="p">[</span><span class="n">a</span><span class="p">])),</span>
+<span class="p">)</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">(</span>
+        <span class="p">[</span><span class="n">A</span><span class="p">],</span>
+        <span class="n">Exists</span><span class="p">([</span><span class="n">p</span><span class="p">,</span> <span class="n">q</span><span class="p">],</span> <span class="n">is_line</span><span class="p">(</span><span class="n">A</span><span class="p">)</span> <span class="o">==</span> <span class="n">And</span><span class="p">(</span><span class="n">p</span> <span class="o">!=</span> <span class="n">q</span><span class="p">,</span> <span class="n">ForAll</span><span class="p">([</span><span class="n">a</span><span class="p">],</span> <span class="n">line</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">q</span><span class="p">)[</span><span class="n">a</span><span class="p">]</span> <span class="o">==</span> <span class="n">A</span><span class="p">[</span><span class="n">a</span><span class="p">]))),</span>
+    <span class="p">),</span>
+<span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_is_line1</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+    <span class="c1"># Fix the shape before asking the solver to choose its witnesses.</span>
+    <span class="n">A</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span><span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">is_line</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">A</span><span class="p">)])</span>
+
+
+<span class="p">(</span><span class="n">lp1</span><span class="p">,</span> <span class="n">lp2</span><span class="p">),</span> <span class="n">lp_defn</span> <span class="o">=</span> <span class="n">kd</span><span class="o">.</span><span class="n">kernel</span><span class="o">.</span><span class="n">choose</span><span class="p">(</span><span class="n">_is_line1</span><span class="p">)</span>
+
+<span class="n">is_perp</span> <span class="o">=</span> <span class="n">define</span><span class="p">(</span><span class="s2">&quot;is_perp&quot;</span><span class="p">,</span> <span class="p">[</span><span class="n">A</span><span class="p">,</span> <span class="n">B</span><span class="p">],</span> <span class="n">vec2</span><span class="o">.</span><span class="n">dot</span><span class="p">(</span><span class="n">lp1</span><span class="p">(</span><span class="n">A</span><span class="p">)</span> <span class="o">-</span> <span class="n">lp2</span><span class="p">(</span><span class="n">A</span><span class="p">),</span> <span class="n">lp1</span><span class="p">(</span><span class="n">B</span><span class="p">)</span> <span class="o">-</span> <span class="n">lp2</span><span class="p">(</span><span class="n">B</span><span class="p">))</span> <span class="o">==</span> <span class="mi">0</span><span class="p">)</span>
+<span class="n">is_parallel</span> <span class="o">=</span> <span class="n">define</span><span class="p">(</span>
+    <span class="s2">&quot;is_parallel&quot;</span><span class="p">,</span> <span class="p">[</span><span class="n">A</span><span class="p">,</span> <span class="n">B</span><span class="p">],</span> <span class="n">vec2</span><span class="o">.</span><span class="n">cross</span><span class="p">(</span><span class="n">lp1</span><span class="p">(</span><span class="n">A</span><span class="p">)</span> <span class="o">-</span> <span class="n">lp2</span><span class="p">(</span><span class="n">A</span><span class="p">),</span> <span class="n">lp1</span><span class="p">(</span><span class="n">B</span><span class="p">)</span> <span class="o">-</span> <span class="n">lp2</span><span class="p">(</span><span class="n">B</span><span class="p">))</span> <span class="o">==</span> <span class="mi">0</span>
+<span class="p">)</span>
+
+<span class="n">midp</span> <span class="o">=</span> <span class="n">define</span><span class="p">(</span><span class="s2">&quot;midp&quot;</span><span class="p">,</span> <span class="p">[</span><span class="n">p</span><span class="p">,</span> <span class="n">q</span><span class="p">],</span> <span class="n">vec2</span><span class="o">.</span><span class="n">smul</span><span class="p">(</span><span class="mf">0.5</span><span class="p">,</span> <span class="n">p</span> <span class="o">+</span> <span class="n">q</span><span class="p">))</span>
+
+<span class="n">coll</span> <span class="o">=</span> <span class="n">define</span><span class="p">(</span>
+    <span class="s2">&quot;collinear&quot;</span><span class="p">,</span>
+    <span class="p">[</span><span class="n">p</span><span class="p">,</span> <span class="n">q</span><span class="p">,</span> <span class="n">a</span><span class="p">],</span>
+    <span class="n">vec2</span><span class="o">.</span><span class="n">cross</span><span class="p">(</span><span class="n">q</span> <span class="o">-</span> <span class="n">p</span><span class="p">,</span> <span class="n">a</span> <span class="o">-</span> <span class="n">p</span><span class="p">)</span> <span class="o">==</span> <span class="mi">0</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="n">coll_swap</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">([</span><span class="n">p</span><span class="p">,</span> <span class="n">q</span><span class="p">,</span> <span class="n">a</span><span class="p">],</span> <span class="n">coll</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">q</span><span class="p">,</span> <span class="n">a</span><span class="p">)</span> <span class="o">==</span> <span class="n">coll</span><span class="p">(</span><span class="n">q</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">a</span><span class="p">)),</span>
+    <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">coll</span><span class="o">.</span><span class="n">defn</span><span class="p">,</span> <span class="n">vec2</span><span class="o">.</span><span class="n">cross</span><span class="o">.</span><span class="n">defn</span><span class="p">,</span> <span class="n">vec2</span><span class="o">.</span><span class="n">sub</span><span class="o">.</span><span class="n">defn</span><span class="p">],</span>
+<span class="p">)</span>
+<span class="n">coll_swap2</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">([</span><span class="n">p</span><span class="p">,</span> <span class="n">q</span><span class="p">,</span> <span class="n">a</span><span class="p">],</span> <span class="n">coll</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">q</span><span class="p">,</span> <span class="n">a</span><span class="p">)</span> <span class="o">==</span> <span class="n">coll</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">q</span><span class="p">)),</span>
+    <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">coll</span><span class="o">.</span><span class="n">defn</span><span class="p">,</span> <span class="n">vec2</span><span class="o">.</span><span class="n">cross</span><span class="o">.</span><span class="n">defn</span><span class="p">,</span> <span class="n">vec2</span><span class="o">.</span><span class="n">sub</span><span class="o">.</span><span class="n">defn</span><span class="p">],</span>
+<span class="p">)</span>
+
+<span class="n">bet</span> <span class="o">=</span> <span class="n">define</span><span class="p">(</span>
+    <span class="s2">&quot;between&quot;</span><span class="p">,</span>
+    <span class="p">[</span><span class="n">p</span><span class="p">,</span> <span class="n">q</span><span class="p">,</span> <span class="n">a</span><span class="p">],</span>
+    <span class="n">And</span><span class="p">(</span><span class="n">coll</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">q</span><span class="p">,</span> <span class="n">a</span><span class="p">),</span> <span class="n">vec2</span><span class="o">.</span><span class="n">dot</span><span class="p">(</span><span class="n">q</span> <span class="o">-</span> <span class="n">p</span><span class="p">,</span> <span class="n">a</span> <span class="o">-</span> <span class="n">p</span><span class="p">)</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">,</span> <span class="n">vec2</span><span class="o">.</span><span class="n">dot</span><span class="p">(</span><span class="n">p</span> <span class="o">-</span> <span class="n">q</span><span class="p">,</span> <span class="n">a</span> <span class="o">-</span> <span class="n">q</span><span class="p">)</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">),</span>
+<span class="p">)</span>
+
+<span class="n">midp_coll</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">([</span><span class="n">p</span><span class="p">,</span> <span class="n">q</span><span class="p">,</span> <span class="n">a</span><span class="p">],</span> <span class="n">coll</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">midp</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">q</span><span class="p">),</span> <span class="n">q</span><span class="p">)),</span>
+    <span class="n">by</span><span class="o">=</span><span class="p">[</span>
+        <span class="n">coll</span><span class="o">.</span><span class="n">defn</span><span class="p">,</span>
+        <span class="n">midp</span><span class="o">.</span><span class="n">defn</span><span class="p">,</span>
+        <span class="n">vec2</span><span class="o">.</span><span class="n">cross</span><span class="o">.</span><span class="n">defn</span><span class="p">,</span>
+        <span class="n">vec2</span><span class="o">.</span><span class="n">sub</span><span class="o">.</span><span class="n">defn</span><span class="p">,</span>
+        <span class="n">vec2</span><span class="o">.</span><span class="n">add</span><span class="o">.</span><span class="n">defn</span><span class="p">,</span>
+        <span class="n">vec2</span><span class="o">.</span><span class="n">smul</span><span class="o">.</span><span class="n">defn</span><span class="p">,</span>
+    <span class="p">],</span>
+<span class="p">)</span>
+
+<span class="n">cong</span> <span class="o">=</span> <span class="n">define</span><span class="p">(</span>
+    <span class="s2">&quot;cong_seg&quot;</span><span class="p">,</span>
+    <span class="p">[</span><span class="n">p</span><span class="p">,</span> <span class="n">q</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">],</span>
+    <span class="n">vec2</span><span class="o">.</span><span class="n">norm2</span><span class="p">(</span><span class="n">p</span> <span class="o">-</span> <span class="n">q</span><span class="p">)</span> <span class="o">==</span> <span class="n">vec2</span><span class="o">.</span><span class="n">norm2</span><span class="p">(</span><span class="n">a</span> <span class="o">-</span> <span class="n">b</span><span class="p">),</span>
+<span class="p">)</span>
+<span class="n">cong_refl</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">([</span><span class="n">p</span><span class="p">,</span> <span class="n">q</span><span class="p">],</span> <span class="n">cong</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">q</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">q</span><span class="p">)),</span> <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">cong</span><span class="o">.</span><span class="n">defn</span><span class="p">,</span> <span class="n">vec2</span><span class="o">.</span><span class="n">norm2</span><span class="o">.</span><span class="n">defn</span><span class="p">,</span> <span class="n">vec2</span><span class="o">.</span><span class="n">sub</span><span class="o">.</span><span class="n">defn</span><span class="p">]</span>
+<span class="p">)</span>
+<span class="n">cong_symm</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">([</span><span class="n">p</span><span class="p">,</span> <span class="n">q</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">],</span> <span class="n">cong</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">q</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">)</span> <span class="o">==</span> <span class="n">cong</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">q</span><span class="p">)),</span>
+    <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">cong</span><span class="o">.</span><span class="n">defn</span><span class="p">,</span> <span class="n">vec2</span><span class="o">.</span><span class="n">sub</span><span class="o">.</span><span class="n">defn</span><span class="p">],</span>
+<span class="p">)</span>
+
+<span class="n">ray</span> <span class="o">=</span> <span class="n">define</span><span class="p">(</span>
+    <span class="s2">&quot;ray&quot;</span><span class="p">,</span>
+    <span class="p">[</span><span class="n">p</span><span class="p">,</span> <span class="n">q</span><span class="p">],</span>
+    <span class="n">Lambda</span><span class="p">(</span>
+        <span class="p">[</span><span class="n">a</span><span class="p">],</span>
+        <span class="n">And</span><span class="p">(</span><span class="n">coll</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">q</span><span class="p">,</span> <span class="n">a</span><span class="p">),</span> <span class="n">vec2</span><span class="o">.</span><span class="n">dot</span><span class="p">(</span><span class="n">q</span> <span class="o">-</span> <span class="n">p</span><span class="p">,</span> <span class="n">a</span> <span class="o">-</span> <span class="n">p</span><span class="p">)</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">),</span>
+    <span class="p">),</span>
+<span class="p">)</span>
+
+<span class="n">origin</span> <span class="o">=</span> <span class="n">Point2D</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>
+<span class="nb">dir</span> <span class="o">=</span> <span class="n">define</span><span class="p">(</span><span class="s2">&quot;dir&quot;</span><span class="p">,</span> <span class="p">[</span><span class="n">p</span><span class="p">],</span> <span class="n">ray</span><span class="p">(</span><span class="n">origin</span><span class="p">,</span> <span class="n">p</span><span class="p">))</span>
+<span class="c1"># A direction _is_ an angle.</span>
+<span class="n">is_dir</span> <span class="o">=</span> <span class="n">define</span><span class="p">(</span>
+    <span class="s2">&quot;is_dir&quot;</span><span class="p">,</span> <span class="p">[</span><span class="n">A</span><span class="p">],</span> <span class="n">Exists</span><span class="p">([</span><span class="n">p</span><span class="p">],</span> <span class="n">p</span> <span class="o">!=</span> <span class="n">origin</span><span class="p">,</span> <span class="n">vec2</span><span class="o">.</span><span class="n">norm2</span><span class="p">(</span><span class="n">p</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span><span class="p">,</span> <span class="nb">dir</span><span class="p">(</span><span class="n">p</span><span class="p">)</span> <span class="o">==</span> <span class="n">A</span><span class="p">)</span>
+<span class="p">)</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">(</span>
+        <span class="p">[</span><span class="n">A</span><span class="p">],</span>
+        <span class="n">Exists</span><span class="p">([</span><span class="n">p</span><span class="p">],</span> <span class="n">is_dir</span><span class="p">(</span><span class="n">A</span><span class="p">)</span> <span class="o">==</span> <span class="n">And</span><span class="p">(</span><span class="n">p</span> <span class="o">!=</span> <span class="n">origin</span><span class="p">,</span> <span class="n">vec2</span><span class="o">.</span><span class="n">norm2</span><span class="p">(</span><span class="n">p</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span><span class="p">,</span> <span class="nb">dir</span><span class="p">(</span><span class="n">p</span><span class="p">)</span> <span class="o">==</span> <span class="n">A</span><span class="p">)),</span>
+    <span class="p">),</span>
+<span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_is_dir1</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+    <span class="n">A</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span><span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">is_dir</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">A</span><span class="p">)])</span>
+
+
+<span class="p">(</span><span class="n">unit</span><span class="p">,),</span> <span class="n">unit_defn</span> <span class="o">=</span> <span class="n">kd</span><span class="o">.</span><span class="n">kernel</span><span class="o">.</span><span class="n">choose</span><span class="p">(</span><span class="n">_is_dir1</span><span class="p">)</span>
+
+<span class="c1"># is_dir_dir = prove(ForAll([p], p != origin, is_dir(dir(p))), by=[is_dir.defn, dir.defn])</span>
+
+
+<span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">@PTheorem(ForAll(p, p != origin, is_dir(dir(p))))</span>
+<span class="sd">def unit_dir(l):</span>
+<span class="sd">    p = l.fix()</span>
+<span class="sd">    l.intro()</span>
+<span class="sd">    l.unfold(is_dir)</span>
+<span class="sd">    l.exists(vec2.smul(1 / vec2.norm(p), p))</span>
+<span class="sd">    l.unfold(vec2.norm)</span>
+
+<span class="sd">    l.have(vec2.norm2(p) != 0, by=[vec2.norm2_zero])</span>
+<span class="sd">    l.have(vec2.norm2(p) &gt; 0, by=[vec2.norm2_pos])</span>
+<span class="sd">    l.have(real.sqrt(vec2.norm2(p)) != 0, by=[real.sqrt_define(vec2.norm2(p))])</span>
+<span class="sd">    l.have(vec2.norm2(p) == vec2.dot(p, p), by=[vec2.norm2.defn])</span>
+<span class="sd">    l.split()</span>
+<span class="sd">    l.auto(by=[vec2.dot.defn, vec2.smul.defn])</span>
+
+<span class="sd">    l.unfold(vec2.norm2, vec2.smul, vec2.dot)</span>
+<span class="sd">    l.unfold(vec2.dot)</span>
+<span class="sd">    l.simp()</span>
+<span class="sd">    l.have(</span>
+<span class="sd">        real.sqrt(p.x * p.x + p.y * p.y) ** 2 == p.x * p.x + p.y * p.y,</span>
+<span class="sd">        by=[real.sqrt_square(p.x * p.x + p.y * p.y)],</span>
+<span class="sd">    )</span>
+<span class="sd">    l.auto()</span>
+<span class="sd">    # l.have(is_dir(dir(p))</span>
+
+<span class="sd">&quot;&quot;&quot;</span>
+
+<span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">seg = define(</span>
+<span class="sd">    &quot;seg&quot;,</span>
+<span class="sd">    [p, q],</span>
+<span class="sd">    Lambda(</span>
+<span class="sd">        [a],</span>
+<span class="sd">        And(coll(p, q, a), vec2.dot(q - p, a - p) &gt;= 0, vec2.dot(p - q, a - q) &gt;= 0),</span>
+<span class="sd">    ),</span>
+<span class="sd">)</span>
+
+<span class="sd">is_seg = define(</span>
+<span class="sd">    &quot;is_seg&quot;,</span>
+<span class="sd">    [A],</span>
+<span class="sd">    Exists([p, q], p != q, ForAll([a], seg(p, q)[a] == A[a])),</span>
+<span class="sd">)</span>
+<span class="sd">_is_seg1 = prove(</span>
+<span class="sd">    ForAll(</span>
+<span class="sd">        [A],</span>
+<span class="sd">        Exists([p, q], is_seg(A) == And(p != q, ForAll([a], seg(p, q)[a] == A[a]))),</span>
+<span class="sd">    ),</span>
+<span class="sd">    by=[is_seg.defn],</span>
+<span class="sd">)</span>
+<span class="sd">(endp1, endp2), sp_defn = kd.kernel.choose(_is_seg1)</span>
+<span class="sd">&quot;&quot;&quot;</span>
+
+
+<span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">is_line(A) is_line(B) -&gt; is_parallel -&gt; exists point in intersection</span>
+
+<span class="sd">https://geocoq.github.io/GeoCoq/</span>
+
+<span class="sd">Angle is canonical line?</span>
+<span class="sd">Just use dot product as angle?</span>
+
+
+<span class="sd">is_line = kd.define(</span>
+<span class="sd">    &quot;is_line&quot;,</span>
+<span class="sd">    [A],</span>
+<span class="sd">    Exists([x, y, z], Not(And(x == 0, y == 0)), ForAll([p], line(x, y, z)[p] == A[p])),</span>
+<span class="sd">)</span>
+<span class="sd">@Theorem(</span>
+<span class="sd">    ForAll(</span>
+<span class="sd">        [A],</span>
+<span class="sd">        Exists([p, q], Not(p == q), ForAll([a], linep(p, q)[a] == A[a])),</span>
+<span class="sd">        is_line(A),</span>
+<span class="sd">    )</span>
+<span class="sd">)</span>
+<span class="sd">def is_line_iff_linep(l):</span>
+<span class="sd">    A = l.fix()</span>
+<span class="sd">    l.unfold(is_line)</span>
+<span class="sd">    l.unfold(linep)</span>
+<span class="sd">    l.unfold(line)</span>
+<span class="sd">    l.unfold(vec2.cross)</span>
+<span class="sd">    l.unfold(vec2.sub)</span>
+<span class="sd">    # l.split()</span>
+<span class="sd">    # -&gt; implication</span>
+<span class="sd">    l.intro()</span>
+<span class="sd">    (p, q), _ = l.obtain(0)</span>
+<span class="sd">    l.exists(p.y - q.y, q.x - p.x, p.x * q.y - p.y * q.x)</span>
+<span class="sd">    l.auto()</span>
+<span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        # &lt;- implication</span>
+<span class="sd">        l.intro()</span>
+<span class="sd">        (x, y, z), _ = l.obtain(0)</span>
+<span class="sd">        l.cases(x == 0, x != 0)</span>
+
+<span class="sd">        l.case(x == 0)</span>
+<span class="sd">        l.have(y != 0, by=[])</span>
+<span class="sd">        l.exists(Point2D(0, -z / y), Point2D(1, -(z / y)))</span>
+<span class="sd">        l.auto()</span>
+
+<span class="sd">        l.case(x != 0)</span>
+<span class="sd">        l.exists(Point2D(-(y + z) / x, 1), Point2D(-(z - y) / x, -1))</span>
+<span class="sd">        l.split()</span>
+<span class="sd">        l.auto()</span>
+<span class="sd">        a = l.fix()</span>
+<span class="sd">        l.simp()</span>
+<span class="sd">        l.split(0)</span>
+<span class="sd">        l.specialize(1, a)</span>
+<span class="sd">        l.simp(1)</span>
+
+<span class="sd">        l.rw(1, rev=True)</span>
+<span class="sd">        l.clear(1)</span>
+<span class="sd">        # l.model()</span>
+<span class="sd">        # l.auto()</span>
+<span class="sd">        l.have(x != 0, by=[])</span>
+<span class="sd">        l.clear(0)</span>
+<span class="sd">        l.clear(0)</span>
+<span class="sd">        l.cases(smt.simplify(x * a.x + y * a.y + z == 0))</span>
+<span class="sd">        l.rw(-1)</span>
+<span class="sd">        l.abort()</span>
+<span class="sd">        # l.auto()</span>
+
+<span class="sd">        # l.auto()</span>
+<span class="sd">        # l.auto()</span>
+<span class="sd">        # l.model(x, y, z, a, p, q)</span>
+
+<span class="sd">        # l.exists(</span>
+<span class="sd">        #    If(x == 0, Point2D(0, -z / y), Point2D(-(y + z) / x, 1)),</span>
+<span class="sd">        #    If(y == 0, Point2D(-z / x, 0), Point2D(1, -(x + z) / y)),</span>
+<span class="sd">        # )</span>
+<span class="sd">        # l.simp()</span>
+<span class="sd">        # l.auto()</span>
+<span class="sd">&quot;&quot;&quot;</span>
+
+
+<span class="c1"># seg = define(&quot;seg&quot;, [p, q], Lambda([a], vec2.cross()))</span>
+<span class="c1"># is_seg = define(</span>
+<span class="c1">#    &quot;is_seg&quot;,</span>
+<span class="c1">#    [A],</span>
+<span class="c1"># )</span>
+
+
+<span class="n">circle</span> <span class="o">=</span> <span class="n">define</span><span class="p">(</span><span class="s2">&quot;circle&quot;</span><span class="p">,</span> <span class="p">[</span><span class="n">c</span><span class="p">,</span> <span class="n">p</span><span class="p">],</span> <span class="n">Lambda</span><span class="p">([</span><span class="n">q</span><span class="p">],</span> <span class="n">vec2</span><span class="o">.</span><span class="n">norm2</span><span class="p">(</span><span class="n">p</span> <span class="o">-</span> <span class="n">c</span><span class="p">)</span> <span class="o">==</span> <span class="n">vec2</span><span class="o">.</span><span class="n">norm2</span><span class="p">(</span><span class="n">q</span> <span class="o">-</span> <span class="n">c</span><span class="p">)))</span>
+
+
+<span class="n">is_circle</span> <span class="o">=</span> <span class="n">define</span><span class="p">(</span><span class="s2">&quot;is_circle&quot;</span><span class="p">,</span> <span class="p">[</span><span class="n">A</span><span class="p">],</span> <span class="n">Exists</span><span class="p">([</span><span class="n">c</span><span class="p">,</span> <span class="n">q</span><span class="p">],</span> <span class="n">ForAll</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">circle</span><span class="p">(</span><span class="n">c</span><span class="p">,</span> <span class="n">q</span><span class="p">)[</span><span class="n">p</span><span class="p">]</span> <span class="o">==</span> <span class="n">A</span><span class="p">[</span><span class="n">p</span><span class="p">])))</span>
+<span class="c1"># center, circp = kd.kernel.choose</span>
+
+<span class="c1"># convex = kd.define(&quot;convex&quot;, [A], kd.QForAll([p, q], A(p), A(q), A(vec.Vec2(smul(0.5, p + q)))))</span>
+</pre></div>
+</div>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="kdrag.contrib.junk_drawer.theories.real.fun.Linear.html" class="btn btn-neutral float-left" title="kdrag.contrib.junk_drawer.theories.real.fun.Linear" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="kdrag.contrib.junk_drawer.theories.real.interval.html" class="btn btn-neutral float-right" title="kdrag.contrib.junk_drawer.theories.real.interval" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2024, Philip Zucker.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

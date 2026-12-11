@@ -1,0 +1,28 @@
+kdrag.contrib.analysis.rational
+===============================
+
+.. automodule:: kdrag.contrib.analysis.rational
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/analysis/rational.py
+   :language: python

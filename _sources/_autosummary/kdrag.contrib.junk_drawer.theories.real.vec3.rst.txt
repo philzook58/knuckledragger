@@ -1,0 +1,31 @@
+kdrag.contrib.junk\_drawer.theories.real.vec3
+=============================================
+
+.. automodule:: kdrag.contrib.junk_drawer.theories.real.vec3
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.contrib.junk_drawer.theories.real.vec3
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/junk_drawer/theories/real/vec3.py
+   :language: python

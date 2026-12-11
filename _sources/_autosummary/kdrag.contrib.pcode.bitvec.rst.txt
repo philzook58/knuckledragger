@@ -1,0 +1,43 @@
+kdrag.contrib.pcode.bitvec
+==========================
+
+.. automodule:: kdrag.contrib.pcode.bitvec
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+      :toctree:
+   
+      PopCount
+      SelectConcat
+      StoreConcat
+      popcount
+      popcounts
+      select_concat
+      select_concats
+      store_concat
+      store_concats
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/pcode/bitvec.py
+   :language: python

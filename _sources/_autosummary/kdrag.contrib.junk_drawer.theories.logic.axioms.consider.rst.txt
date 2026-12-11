@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.theories.logic.axioms.consider
+=========================================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.theories.logic.axioms
+
+.. autofunction:: consider

@@ -1,0 +1,28 @@
+kdrag.contrib.analysis.darboux\_integral
+========================================
+
+.. automodule:: kdrag.contrib.analysis.darboux_integral
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/analysis/darboux_integral.py
+   :language: python

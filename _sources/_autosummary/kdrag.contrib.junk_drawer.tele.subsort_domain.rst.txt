@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.tele.subsort\_domain
+===============================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.tele
+
+.. autofunction:: subsort_domain

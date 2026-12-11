@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.theories.logic.temporal.Int
+======================================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.theories.logic.temporal
+
+.. autofunction:: Int

@@ -1,0 +1,28 @@
+kdrag.contrib.analysis.lebesgue\_criterion
+==========================================
+
+.. automodule:: kdrag.contrib.analysis.lebesgue_criterion
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/analysis/lebesgue_criterion.py
+   :language: python

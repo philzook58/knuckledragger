@@ -1,0 +1,6 @@
+kdrag.kernel.hashed\_const
+==========================
+
+.. currentmodule:: kdrag.kernel
+
+.. autofunction:: hashed_const

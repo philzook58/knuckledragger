@@ -1,0 +1,31 @@
+kdrag.contrib.junk\_drawer.theories.algebra.category
+====================================================
+
+.. automodule:: kdrag.contrib.junk_drawer.theories.algebra.category
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.contrib.junk_drawer.theories.algebra.category
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/junk_drawer/theories/algebra/category.py
+   :language: python

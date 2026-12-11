@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.theories.real.vec.Vec0
+=================================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.theories.real.vec
+
+.. autofunction:: Vec0

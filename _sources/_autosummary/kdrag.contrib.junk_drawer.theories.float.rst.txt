@@ -1,0 +1,49 @@
+kdrag.contrib.junk\_drawer.theories.float
+=========================================
+
+.. automodule:: kdrag.contrib.junk_drawer.theories.float
+
+   
+   
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      round_up_neg
+      min_float64
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+      :toctree:
+   
+      IsFinite
+      NoOverflow
+      in_range
+      is_finite
+      no_overflow
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.contrib.junk_drawer.theories.float
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/junk_drawer/theories/float.py
+   :language: python

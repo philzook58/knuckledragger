@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.theories.bitvec.BVNot
+================================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.theories.bitvec
+
+.. autofunction:: BVNot

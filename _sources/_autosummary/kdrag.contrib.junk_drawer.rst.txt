@@ -1,0 +1,45 @@
+kdrag.contrib.junk\_drawer
+==========================
+
+.. automodule:: kdrag.contrib.junk_drawer
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+
+.. rubric:: Modules
+
+.. autosummary::
+   :toctree:
+   :recursive:
+
+   algebra
+   contracts
+   freshvar
+   generic
+   hypothesis
+   list
+   property
+   tele
+   termination
+   theories
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/junk_drawer/__init__.py
+   :language: python

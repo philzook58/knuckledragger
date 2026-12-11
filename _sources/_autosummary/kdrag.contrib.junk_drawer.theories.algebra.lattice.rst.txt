@@ -1,0 +1,37 @@
+kdrag.contrib.junk\_drawer.theories.algebra.lattice
+===================================================
+
+.. automodule:: kdrag.contrib.junk_drawer.theories.algebra.lattice
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      SemiLattice
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.contrib.junk_drawer.theories.algebra.lattice
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/junk_drawer/theories/algebra/lattice.py
+   :language: python

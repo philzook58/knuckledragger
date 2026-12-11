@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.theories.logic.sep.make\_sep
+=======================================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.theories.logic.sep
+
+.. autofunction:: make_sep

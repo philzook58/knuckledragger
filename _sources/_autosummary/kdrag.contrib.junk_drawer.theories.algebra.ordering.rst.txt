@@ -1,0 +1,37 @@
+kdrag.contrib.junk\_drawer.theories.algebra.ordering
+====================================================
+
+.. automodule:: kdrag.contrib.junk_drawer.theories.algebra.ordering
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      PreOrder
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.contrib.junk_drawer.theories.algebra.ordering
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/junk_drawer/theories/algebra/ordering.py
+   :language: python

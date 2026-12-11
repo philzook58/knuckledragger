@@ -1,0 +1,61 @@
+kdrag.contrib.junk\_drawer.theories.set
+=======================================
+
+.. automodule:: kdrag.contrib.junk_drawer.theories.set
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+      :toctree:
+   
+      BigUnion
+      Choose
+      Closed
+      CountInter
+      EClass
+      FamilyUnion
+      Finite
+      Injective
+      PowerSet
+      Quot
+      Range
+      Set
+      Singleton
+      Surjective
+      bigunion
+      complement
+      diff
+      finite
+      finite_decl
+      finite_empty
+      inter
+      member
+      subset
+      union
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.contrib.junk_drawer.theories.set
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/junk_drawer/theories/set.py
+   :language: python

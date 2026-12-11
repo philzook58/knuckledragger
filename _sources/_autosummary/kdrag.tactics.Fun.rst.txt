@@ -1,0 +1,6 @@
+kdrag.tactics.Fun
+=================
+
+.. currentmodule:: kdrag.tactics
+
+.. autofunction:: Fun

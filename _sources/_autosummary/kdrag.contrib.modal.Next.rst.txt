@@ -1,0 +1,6 @@
+kdrag.contrib.modal.Next
+========================
+
+.. currentmodule:: kdrag.contrib.modal
+
+.. autofunction:: Next

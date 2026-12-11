@@ -1,0 +1,40 @@
+kdrag.contrib.junk\_drawer.theories.algebra.group
+=================================================
+
+.. automodule:: kdrag.contrib.junk_drawer.theories.algebra.group
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      AbelSemiGroup
+      Group
+      Monoid
+      Semigroup
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.contrib.junk_drawer.theories.algebra.group
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/junk_drawer/theories/algebra/group.py
+   :language: python

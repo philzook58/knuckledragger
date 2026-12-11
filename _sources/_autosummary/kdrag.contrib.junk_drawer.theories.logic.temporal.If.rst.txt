@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.theories.logic.temporal.If
+=====================================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.theories.logic.temporal
+
+.. autofunction:: If

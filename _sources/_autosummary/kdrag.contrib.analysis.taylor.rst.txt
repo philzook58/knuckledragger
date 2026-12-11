@@ -1,0 +1,36 @@
+kdrag.contrib.analysis.taylor
+=============================
+
+.. automodule:: kdrag.contrib.analysis.taylor
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+      :toctree:
+   
+      derivative_coefficients_recursion
+      taylor_weight
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/analysis/taylor.py
+   :language: python

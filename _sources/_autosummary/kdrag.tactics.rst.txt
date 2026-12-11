@@ -1,0 +1,57 @@
+kdrag.tactics
+=============
+
+.. automodule:: kdrag.tactics
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+      :toctree:
+   
+      Fun
+      Lemma
+      PTheorem
+      Theorem
+      auto
+      choose_fun
+      exact
+      prove
+      simp
+      simp_tac
+      skolem
+      subst
+      vprove
+   
+   
+
+   
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      Calc
+      Goal
+      LemmaCallback
+      ProofState
+      ProofStateProxy
+   
+   
+
+   
+   
+   
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/tactics.py
+   :language: python

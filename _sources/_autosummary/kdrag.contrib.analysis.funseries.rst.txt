@@ -1,0 +1,28 @@
+kdrag.contrib.analysis.funseries
+================================
+
+.. automodule:: kdrag.contrib.analysis.funseries
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/analysis/funseries.py
+   :language: python

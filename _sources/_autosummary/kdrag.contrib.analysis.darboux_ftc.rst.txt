@@ -1,0 +1,28 @@
+kdrag.contrib.analysis.darboux\_ftc
+===================================
+
+.. automodule:: kdrag.contrib.analysis.darboux_ftc
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/analysis/darboux_ftc.py
+   :language: python

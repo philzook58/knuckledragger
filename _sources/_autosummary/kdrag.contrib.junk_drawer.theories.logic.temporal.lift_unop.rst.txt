@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.theories.logic.temporal.lift\_unop
+=============================================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.theories.logic.temporal
+
+.. autofunction:: lift_unop

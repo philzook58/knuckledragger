@@ -1,0 +1,562 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>kdrag.contrib.analysis.integral &mdash; knuckledragger 0.1 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/theorems.css?v=5b5cfd35" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=2709fde1"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script defer="defer" src="../_static/theorem-search.js?v=d6edcd84"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="kdrag.contrib.analysis.interpolation" href="kdrag.contrib.analysis.interpolation.html" />
+    <link rel="prev" title="kdrag.contrib.analysis.funseries" href="kdrag.contrib.analysis.funseries.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            knuckledragger
+          </a>
+<form action="../theorems.html" method="get" role="search" aria-label="Theorem search">
+  <input type="text" name="theorem" placeholder="Find theorem names or symbols" aria-label="Theorem name or symbol" />
+</form>
+
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+
+
+              <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="kdrag.int.html">kdrag.int</a></li>
+<li class="toctree-l1"><a class="reference internal" href="kdrag.real.html">kdrag.real</a></li>
+<li class="toctree-l1"><a class="reference internal" href="kdrag.zf.html">kdrag.zf</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="kdrag.html">kdrag</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="kdrag.AStruct.html">kdrag.AStruct</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.ComplexSort.html">kdrag.ComplexSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.FinP.html">kdrag.FinP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.GFP.html">kdrag.GFP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Guard.html">kdrag.Guard</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Head.html">kdrag.Head</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Id.html">kdrag.Id</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.LFP.html">kdrag.LFP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.ListSort.html">kdrag.ListSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.MetaVar.html">kdrag.MetaVar</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.NatSort.html">kdrag.NatSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.OptionSort.html">kdrag.OptionSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Pf.html">kdrag.Pf</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.PostFix.html">kdrag.PostFix</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.PreFix.html">kdrag.PreFix</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.SeqStore.html">kdrag.SeqStore</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.SetMonotone.html">kdrag.SetMonotone</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Some.html">kdrag.Some</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Tail.html">kdrag.Tail</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.TupleSort.html">kdrag.TupleSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Undef.html">kdrag.Undef</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.UnitSort.html">kdrag.UnitSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Vec.html">kdrag.Vec</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.astruct.html">kdrag.astruct</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.define_const.html">kdrag.define_const</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.guard.html">kdrag.guard</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_astruct.html">kdrag.is_astruct</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_astruct_sort.html">kdrag.is_astruct_sort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_complex.html">kdrag.is_complex</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_metavar.html">kdrag.is_metavar</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_tuple.html">kdrag.is_tuple</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_tuple_sort.html">kdrag.is_tuple_sort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.list.html">kdrag.list</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.seq.html">kdrag.seq</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.suggest.html">kdrag.suggest</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.trans.html">kdrag.trans</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.tuple_.html">kdrag.tuple_</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Calc"><code class="docutils literal notranslate"><span class="pre">Calc</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Fun"><code class="docutils literal notranslate"><span class="pre">Fun()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Inductive"><code class="docutils literal notranslate"><span class="pre">Inductive()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Lemma"><code class="docutils literal notranslate"><span class="pre">Lemma()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.NewType"><code class="docutils literal notranslate"><span class="pre">NewType()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.PTheorem"><code class="docutils literal notranslate"><span class="pre">PTheorem()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Proof"><code class="docutils literal notranslate"><span class="pre">Proof</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.QExists"><code class="docutils literal notranslate"><span class="pre">QExists()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.QForAll"><code class="docutils literal notranslate"><span class="pre">QForAll()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.QImplies"><code class="docutils literal notranslate"><span class="pre">QImplies()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Struct"><code class="docutils literal notranslate"><span class="pre">Struct()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Theorem"><code class="docutils literal notranslate"><span class="pre">Theorem()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.axiom"><code class="docutils literal notranslate"><span class="pre">axiom()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.cond"><code class="docutils literal notranslate"><span class="pre">cond()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.define"><code class="docutils literal notranslate"><span class="pre">define()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.exact"><code class="docutils literal notranslate"><span class="pre">exact()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.pretty_expr"><code class="docutils literal notranslate"><span class="pre">pretty_expr()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.prove"><code class="docutils literal notranslate"><span class="pre">prove()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.register_infix"><code class="docutils literal notranslate"><span class="pre">register_infix()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.search"><code class="docutils literal notranslate"><span class="pre">search()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.simp"><code class="docutils literal notranslate"><span class="pre">simp()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.suggest"><code class="docutils literal notranslate"><span class="pre">suggest()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.symdef"><code class="docutils literal notranslate"><span class="pre">symdef()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.all.html">kdrag.all</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.cast.html">kdrag.cast</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.config.html">kdrag.config</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="kdrag.contrib.html">kdrag.contrib</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.absint.html">kdrag.contrib.absint</a></li>
+<li class="toctree-l3 current"><a class="reference internal" href="kdrag.contrib.analysis.html">kdrag.contrib.analysis</a><ul class="current">
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.abel.html">kdrag.contrib.analysis.abel</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.all.html">kdrag.contrib.analysis.all</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.cauchy.html">kdrag.contrib.analysis.cauchy</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.compact.html">kdrag.contrib.analysis.compact</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.connected.html">kdrag.contrib.analysis.connected</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.cont.html">kdrag.contrib.analysis.cont</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.contraction.html">kdrag.contrib.analysis.contraction</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.cos.html">kdrag.contrib.analysis.cos</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.cover_length.html">kdrag.contrib.analysis.cover_length</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.darboux.html">kdrag.contrib.analysis.darboux</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.darboux_algebra.html">kdrag.contrib.analysis.darboux_algebra</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.darboux_discontinuity.html">kdrag.contrib.analysis.darboux_discontinuity</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.darboux_ftc.html">kdrag.contrib.analysis.darboux_ftc</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.darboux_integral.html">kdrag.contrib.analysis.darboux_integral</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.darboux_interval.html">kdrag.contrib.analysis.darboux_interval</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.darboux_limit.html">kdrag.contrib.analysis.darboux_limit</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.darboux_refinement.html">kdrag.contrib.analysis.darboux_refinement</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.darboux_split.html">kdrag.contrib.analysis.darboux_split</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.deriv.html">kdrag.contrib.analysis.deriv</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.diff_limit.html">kdrag.contrib.analysis.diff_limit</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.double_sum.html">kdrag.contrib.analysis.double_sum</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.finsum.html">kdrag.contrib.analysis.finsum</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.ftc.html">kdrag.contrib.analysis.ftc</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.funseq.html">kdrag.contrib.analysis.funseq</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.funseries.html">kdrag.contrib.analysis.funseries</a></li>
+<li class="toctree-l4 current"><a class="current reference internal" href="#">kdrag.contrib.analysis.integral</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.interpolation.html">kdrag.contrib.analysis.interpolation</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.ivt.html">kdrag.contrib.analysis.ivt</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.lebesgue_criterion.html">kdrag.contrib.analysis.lebesgue_criterion</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.lebesgue_necessity.html">kdrag.contrib.analysis.lebesgue_necessity</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.lhopital.html">kdrag.contrib.analysis.lhopital</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.mvt.html">kdrag.contrib.analysis.mvt</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.null_cover.html">kdrag.contrib.analysis.null_cover</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.null_union.html">kdrag.contrib.analysis.null_union</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.oscillation.html">kdrag.contrib.analysis.oscillation</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.power_series_derivative.html">kdrag.contrib.analysis.power_series_derivative</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.powerseries.html">kdrag.contrib.analysis.powerseries</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.rational.html">kdrag.contrib.analysis.rational</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.rseq.html">kdrag.contrib.analysis.rseq</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.series.html">kdrag.contrib.analysis.series</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.sin.html">kdrag.contrib.analysis.sin</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.sine.html">kdrag.contrib.analysis.sine</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.subsequence.html">kdrag.contrib.analysis.subsequence</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.taylor.html">kdrag.contrib.analysis.taylor</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.topology.html">kdrag.contrib.analysis.topology</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.weierstrass.html">kdrag.contrib.analysis.weierstrass</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.cert.html">kdrag.contrib.cert</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.cpp.html">kdrag.contrib.cpp</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.data_modulo.html">kdrag.contrib.data_modulo</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.expr.html">kdrag.contrib.expr</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.fast.html">kdrag.contrib.fast</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.hoare.html">kdrag.contrib.hoare</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.ir.html">kdrag.contrib.ir</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.junk_drawer.html">kdrag.contrib.junk_drawer</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.modal.html">kdrag.contrib.modal</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.nand2tetris.html">kdrag.contrib.nand2tetris</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.pcode.html">kdrag.contrib.pcode</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.refine.html">kdrag.contrib.refine</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.rust.html">kdrag.contrib.rust</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.term.html">kdrag.contrib.term</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.yosys.html">kdrag.contrib.yosys</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.zf.html">kdrag.contrib.zf</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.datatype.html">kdrag.datatype</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.diagnose.html">kdrag.diagnose</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.int.html">kdrag.int</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.kernel.html">kdrag.kernel</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.notation.html">kdrag.notation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.parsers.html">kdrag.parsers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.printers.html">kdrag.printers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.real.html">kdrag.real</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.reflect.html">kdrag.reflect</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.rewrite.html">kdrag.rewrite</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.smt.html">kdrag.smt</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.solvers.html">kdrag.solvers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.tactics.html">kdrag.tactics</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.utils.html">kdrag.utils</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.zf.html">kdrag.zf</a></li>
+</ul>
+</li>
+</ul>
+
+
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">knuckledragger</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="kdrag.html">kdrag</a></li>
+          <li class="breadcrumb-item"><a href="kdrag.contrib.html">kdrag.contrib</a></li>
+          <li class="breadcrumb-item"><a href="kdrag.contrib.analysis.html">kdrag.contrib.analysis</a></li>
+      <li class="breadcrumb-item active">kdrag.contrib.analysis.integral</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/_autosummary/kdrag.contrib.analysis.integral.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="module-kdrag.contrib.analysis.integral">
+<span id="kdrag-contrib-analysis-integral"></span><h1>kdrag.contrib.analysis.integral<a class="headerlink" href="#module-kdrag.contrib.analysis.integral" title="Link to this heading"></a></h1>
+<p>Gauge (Henstock-Kurzweil) integral, partitions, existence, and uniqueness.</p>
+<p>A tagged partition of <cite>[a, b]</cite> is a length <cite>n</cite> with point and tag sequences</p>
+<blockquote>
+<div><p>a = xs[0] &lt;= ts[0] &lt;= xs[1] &lt;= … &lt;= ts[n - 1] &lt;= xs[n] = b.</p>
+</div></blockquote>
+<p>It is fine for a positive gauge <cite>D</cite> when each cell <cite>[xs[i], xs[i + 1]]</cite> lies in
+the open ball of radius <cite>D[ts[i]]</cite> around its tag. Gauges replace the single mesh
+width of the Riemann integral, which makes every derivative integrable.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="sd">&quot;&quot;&quot;Gauge (Henstock-Kurzweil) integral, partitions, existence, and uniqueness.</span>
+
+<span class="sd">A tagged partition of `[a, b]` is a length `n` with point and tag sequences</span>
+
+<span class="sd">    a = xs[0] &lt;= ts[0] &lt;= xs[1] &lt;= ... &lt;= ts[n - 1] &lt;= xs[n] = b.</span>
+
+<span class="sd">It is fine for a positive gauge `D` when each cell `[xs[i], xs[i + 1]]` lies in</span>
+<span class="sd">the open ball of radius `D[ts[i]]` around its tag. Gauges replace the single mesh</span>
+<span class="sd">width of the Riemann integral, which makes every derivative integrable.</span>
+<span class="sd">&quot;&quot;&quot;</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">kdrag.int</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">int_</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">kdrag</span><span class="w"> </span><span class="kn">import</span> <span class="n">Theorem</span><span class="p">,</span> <span class="n">define</span><span class="p">,</span> <span class="n">prove</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">kdrag.smt</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">And</span><span class="p">,</span>
+    <span class="n">Consts</span><span class="p">,</span>
+    <span class="n">Exists</span><span class="p">,</span>
+    <span class="n">ForAll</span><span class="p">,</span>
+    <span class="n">Ints</span><span class="p">,</span>
+    <span class="n">IntSort</span><span class="p">,</span>
+    <span class="n">IntVal</span><span class="p">,</span>
+    <span class="n">K</span><span class="p">,</span>
+    <span class="n">Lambda</span><span class="p">,</span>
+    <span class="n">Reals</span><span class="p">,</span>
+    <span class="n">Store</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">kdrag.tactics</span><span class="w"> </span><span class="kn">import</span> <span class="n">choose_fun</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">kdrag.real</span><span class="w"> </span><span class="kn">import</span> <span class="n">RFun</span><span class="p">,</span> <span class="n">RSeq</span><span class="p">,</span> <span class="nb">abs</span><span class="p">,</span> <span class="nb">min</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">kdrag.real.rseq</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">finsum</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">kdrag.real.rset</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">bdd_above</span><span class="p">,</span>
+    <span class="n">exists_is_lub_of_bdd_above</span><span class="p">,</span>
+    <span class="n">is_lub</span><span class="p">,</span>
+    <span class="n">is_ub</span><span class="p">,</span>
+    <span class="n">le_of_is_lub_of_is_ub</span><span class="p">,</span>
+<span class="p">)</span>
+
+<span class="n">f</span><span class="p">,</span> <span class="n">F</span><span class="p">,</span> <span class="n">D</span><span class="p">,</span> <span class="n">E</span> <span class="o">=</span> <span class="n">Consts</span><span class="p">(</span><span class="s2">&quot;f F D E&quot;</span><span class="p">,</span> <span class="n">RFun</span><span class="p">)</span>
+<span class="n">xs</span><span class="p">,</span> <span class="n">ts</span> <span class="o">=</span> <span class="n">Consts</span><span class="p">(</span><span class="s2">&quot;xs ts&quot;</span><span class="p">,</span> <span class="n">RSeq</span><span class="p">)</span>
+<span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">k</span><span class="p">,</span> <span class="n">t</span><span class="p">,</span> <span class="n">u</span><span class="p">,</span> <span class="n">v</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">eps</span><span class="p">,</span> <span class="n">delta</span><span class="p">,</span> <span class="n">I</span><span class="p">,</span> <span class="n">J</span> <span class="o">=</span> <span class="n">Reals</span><span class="p">(</span><span class="s2">&quot;a b k t u v x y eps delta I J&quot;</span><span class="p">)</span>
+<span class="n">i</span><span class="p">,</span> <span class="n">n</span> <span class="o">=</span> <span class="n">Ints</span><span class="p">(</span><span class="s2">&quot;i n&quot;</span><span class="p">)</span>
+
+<span class="n">is_tagged_partition</span> <span class="o">=</span> <span class="n">define</span><span class="p">(</span>
+    <span class="s2">&quot;is_tagged_partition&quot;</span><span class="p">,</span>
+    <span class="p">[</span><span class="n">xs</span><span class="p">,</span> <span class="n">ts</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">],</span>
+    <span class="n">And</span><span class="p">(</span>
+        <span class="n">n</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">,</span>
+        <span class="n">xs</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">==</span> <span class="n">a</span><span class="p">,</span>
+        <span class="n">xs</span><span class="p">[</span><span class="n">n</span><span class="p">]</span> <span class="o">==</span> <span class="n">b</span><span class="p">,</span>
+        <span class="n">ForAll</span><span class="p">(</span><span class="n">i</span><span class="p">,</span> <span class="mi">0</span> <span class="o">&lt;=</span> <span class="n">i</span><span class="p">,</span> <span class="n">i</span> <span class="o">&lt;</span> <span class="n">n</span><span class="p">,</span> <span class="n">And</span><span class="p">(</span><span class="n">xs</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">&lt;=</span> <span class="n">ts</span><span class="p">[</span><span class="n">i</span><span class="p">],</span> <span class="n">ts</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">&lt;=</span> <span class="n">xs</span><span class="p">[</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">])),</span>
+    <span class="p">),</span>
+<span class="p">)</span>
+<span class="n">is_fine</span> <span class="o">=</span> <span class="n">define</span><span class="p">(</span>
+    <span class="s2">&quot;is_fine&quot;</span><span class="p">,</span>
+    <span class="p">[</span><span class="n">D</span><span class="p">,</span> <span class="n">xs</span><span class="p">,</span> <span class="n">ts</span><span class="p">,</span> <span class="n">n</span><span class="p">],</span>
+    <span class="n">ForAll</span><span class="p">(</span>
+        <span class="n">i</span><span class="p">,</span> <span class="mi">0</span> <span class="o">&lt;=</span> <span class="n">i</span><span class="p">,</span> <span class="n">i</span> <span class="o">&lt;</span> <span class="n">n</span><span class="p">,</span> <span class="n">And</span><span class="p">(</span><span class="n">ts</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">-</span> <span class="n">D</span><span class="p">[</span><span class="n">ts</span><span class="p">[</span><span class="n">i</span><span class="p">]]</span> <span class="o">&lt;</span> <span class="n">xs</span><span class="p">[</span><span class="n">i</span><span class="p">],</span> <span class="n">xs</span><span class="p">[</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]</span> <span class="o">&lt;</span> <span class="n">ts</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">+</span> <span class="n">D</span><span class="p">[</span><span class="n">ts</span><span class="p">[</span><span class="n">i</span><span class="p">]])</span>
+    <span class="p">),</span>
+<span class="p">)</span>
+<span class="n">riemann_sum</span> <span class="o">=</span> <span class="n">define</span><span class="p">(</span>
+    <span class="s2">&quot;riemann_sum&quot;</span><span class="p">,</span>
+    <span class="p">[</span><span class="n">f</span><span class="p">,</span> <span class="n">xs</span><span class="p">,</span> <span class="n">ts</span><span class="p">,</span> <span class="n">n</span><span class="p">],</span>
+    <span class="n">finsum</span><span class="p">(</span><span class="n">Lambda</span><span class="p">(</span><span class="n">i</span><span class="p">,</span> <span class="n">f</span><span class="p">[</span><span class="n">ts</span><span class="p">[</span><span class="n">i</span><span class="p">]]</span> <span class="o">*</span> <span class="p">(</span><span class="n">xs</span><span class="p">[</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]</span> <span class="o">-</span> <span class="n">xs</span><span class="p">[</span><span class="n">i</span><span class="p">])),</span> <span class="n">n</span><span class="p">),</span>
+<span class="p">)</span>
+<span class="n">has_integral</span> <span class="o">=</span> <span class="n">define</span><span class="p">(</span>
+    <span class="s2">&quot;has_integral&quot;</span><span class="p">,</span>
+    <span class="p">[</span><span class="n">f</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">I</span><span class="p">],</span>
+    <span class="n">ForAll</span><span class="p">(</span>
+        <span class="n">eps</span><span class="p">,</span>
+        <span class="n">eps</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">,</span>
+        <span class="n">Exists</span><span class="p">(</span>
+            <span class="n">D</span><span class="p">,</span>
+            <span class="n">ForAll</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">D</span><span class="p">[</span><span class="n">x</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">),</span>
+            <span class="n">ForAll</span><span class="p">(</span>
+                <span class="p">[</span><span class="n">xs</span><span class="p">,</span> <span class="n">ts</span><span class="p">,</span> <span class="n">n</span><span class="p">],</span>
+                <span class="n">is_tagged_partition</span><span class="p">(</span><span class="n">xs</span><span class="p">,</span> <span class="n">ts</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">),</span>
+                <span class="n">is_fine</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">xs</span><span class="p">,</span> <span class="n">ts</span><span class="p">,</span> <span class="n">n</span><span class="p">),</span>
+                <span class="nb">abs</span><span class="p">(</span><span class="n">riemann_sum</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">xs</span><span class="p">,</span> <span class="n">ts</span><span class="p">,</span> <span class="n">n</span><span class="p">)</span> <span class="o">-</span> <span class="n">I</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">eps</span><span class="p">,</span>
+            <span class="p">),</span>
+        <span class="p">),</span>
+    <span class="p">),</span>
+<span class="p">)</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">(</span>
+        <span class="p">[</span><span class="n">xs</span><span class="p">,</span> <span class="n">n</span><span class="p">],</span>
+        <span class="n">ForAll</span><span class="p">(</span><span class="n">i</span><span class="p">,</span> <span class="mi">0</span> <span class="o">&lt;=</span> <span class="n">i</span><span class="p">,</span> <span class="n">i</span> <span class="o">&lt;</span> <span class="n">n</span><span class="p">,</span> <span class="n">xs</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">&lt;=</span> <span class="n">xs</span><span class="p">[</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]),</span>
+        <span class="n">n</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">,</span>
+        <span class="n">ForAll</span><span class="p">(</span><span class="n">i</span><span class="p">,</span> <span class="mi">0</span> <span class="o">&lt;=</span> <span class="n">i</span><span class="p">,</span> <span class="n">i</span> <span class="o">&lt;=</span> <span class="n">n</span><span class="p">,</span> <span class="n">And</span><span class="p">(</span><span class="n">xs</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">&lt;=</span> <span class="n">xs</span><span class="p">[</span><span class="n">i</span><span class="p">],</span> <span class="n">xs</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">&lt;=</span> <span class="n">xs</span><span class="p">[</span><span class="n">n</span><span class="p">])),</span>
+    <span class="p">)</span>
+<span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">le_of_monotone_steps</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+    <span class="n">xs</span><span class="p">,</span> <span class="n">n</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fixes</span><span class="p">()</span>
+    <span class="c1"># Extend the bounds one point at a time.</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">induct</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">using</span><span class="o">=</span><span class="n">int_</span><span class="o">.</span><span class="n">induct_nat</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+    <span class="n">n</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intros</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">xs</span><span class="p">[</span><span class="n">n</span><span class="p">]</span> <span class="o">&lt;=</span> <span class="n">xs</span><span class="p">[</span><span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">],</span> <span class="n">by</span><span class="o">=</span><span class="p">[])</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">(</span>
+        <span class="p">[</span><span class="n">xs</span><span class="p">,</span> <span class="n">ts</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">],</span>
+        <span class="n">is_tagged_partition</span><span class="p">(</span><span class="n">xs</span><span class="p">,</span> <span class="n">ts</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">),</span>
+        <span class="n">ForAll</span><span class="p">(</span><span class="n">i</span><span class="p">,</span> <span class="mi">0</span> <span class="o">&lt;=</span> <span class="n">i</span><span class="p">,</span> <span class="n">i</span> <span class="o">&lt;</span> <span class="n">n</span><span class="p">,</span> <span class="n">And</span><span class="p">(</span><span class="n">a</span> <span class="o">&lt;=</span> <span class="n">ts</span><span class="p">[</span><span class="n">i</span><span class="p">],</span> <span class="n">ts</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">&lt;=</span> <span class="n">b</span><span class="p">)),</span>
+    <span class="p">)</span>
+<span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">mem_icc_of_is_tagged_partition</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+    <span class="n">xs</span><span class="p">,</span> <span class="n">_ts</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fixes</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">unfold</span><span class="p">(</span><span class="n">is_tagged_partition</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intro</span><span class="p">()</span>
+    <span class="c1"># Points increase from a to b, and each tag sits between two points.</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span>
+        <span class="n">ForAll</span><span class="p">(</span><span class="n">i</span><span class="p">,</span> <span class="mi">0</span> <span class="o">&lt;=</span> <span class="n">i</span><span class="p">,</span> <span class="n">i</span> <span class="o">&lt;=</span> <span class="n">n</span><span class="p">,</span> <span class="n">And</span><span class="p">(</span><span class="n">a</span> <span class="o">&lt;=</span> <span class="n">xs</span><span class="p">[</span><span class="n">i</span><span class="p">],</span> <span class="n">xs</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">&lt;=</span> <span class="n">b</span><span class="p">)),</span>
+        <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">le_of_monotone_steps</span><span class="p">(</span><span class="n">xs</span><span class="p">,</span> <span class="n">n</span><span class="p">)],</span>
+    <span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">(</span>
+        <span class="p">[</span><span class="n">D</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">],</span>
+        <span class="n">ForAll</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">D</span><span class="p">[</span><span class="n">x</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">),</span>
+        <span class="n">a</span> <span class="o">&lt;=</span> <span class="n">b</span><span class="p">,</span>
+        <span class="n">Exists</span><span class="p">(</span>
+            <span class="p">[</span><span class="n">xs</span><span class="p">,</span> <span class="n">ts</span><span class="p">,</span> <span class="n">n</span><span class="p">],</span> <span class="n">is_tagged_partition</span><span class="p">(</span><span class="n">xs</span><span class="p">,</span> <span class="n">ts</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">),</span> <span class="n">is_fine</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">xs</span><span class="p">,</span> <span class="n">ts</span><span class="p">,</span> <span class="n">n</span><span class="p">)</span>
+        <span class="p">),</span>
+    <span class="p">)</span>
+<span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">exists_tagged_partition_is_fine</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Cousin&#39;s lemma: every positive gauge has a fine tagged partition.&quot;&quot;&quot;</span>
+    <span class="n">D</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fixes</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intros</span><span class="p">()</span>
+    <span class="c1"># S is the set of right endpoints reachable by a fine partition from a.</span>
+    <span class="n">S</span> <span class="o">=</span> <span class="n">Lambda</span><span class="p">(</span>
+        <span class="n">x</span><span class="p">,</span>
+        <span class="n">And</span><span class="p">(</span>
+            <span class="n">a</span> <span class="o">&lt;=</span> <span class="n">x</span><span class="p">,</span>
+            <span class="n">x</span> <span class="o">&lt;=</span> <span class="n">b</span><span class="p">,</span>
+            <span class="n">Exists</span><span class="p">(</span>
+                <span class="p">[</span><span class="n">xs</span><span class="p">,</span> <span class="n">ts</span><span class="p">,</span> <span class="n">n</span><span class="p">],</span> <span class="n">is_tagged_partition</span><span class="p">(</span><span class="n">xs</span><span class="p">,</span> <span class="n">ts</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">x</span><span class="p">),</span> <span class="n">is_fine</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">xs</span><span class="p">,</span> <span class="n">ts</span><span class="p">,</span> <span class="n">n</span><span class="p">)</span>
+            <span class="p">),</span>
+        <span class="p">),</span>
+    <span class="p">)</span>
+    <span class="c1"># The trivial partition reaches a itself.</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">S</span><span class="p">[</span><span class="n">a</span><span class="p">])</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">beta</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">K</span><span class="p">(</span><span class="n">IntSort</span><span class="p">(),</span> <span class="n">a</span><span class="p">),</span> <span class="n">K</span><span class="p">(</span><span class="n">IntSort</span><span class="p">(),</span> <span class="n">a</span><span class="p">),</span> <span class="n">IntVal</span><span class="p">(</span><span class="mi">0</span><span class="p">))</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span><span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">is_tagged_partition</span><span class="o">.</span><span class="n">defn</span><span class="p">,</span> <span class="n">is_fine</span><span class="o">.</span><span class="n">defn</span><span class="p">])</span>
+
+    <span class="c1"># Take the supremum c of S; some reachable x lies within D[c] below it.</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">is_ub</span><span class="p">(</span><span class="n">S</span><span class="p">,</span> <span class="n">b</span><span class="p">),</span> <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">is_ub</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">S</span><span class="p">,</span> <span class="n">b</span><span class="p">)])</span>
+    <span class="n">hlub</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span>
+        <span class="n">Exists</span><span class="p">(</span><span class="n">u</span><span class="p">,</span> <span class="n">is_lub</span><span class="p">(</span><span class="n">S</span><span class="p">,</span> <span class="n">u</span><span class="p">)),</span> <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">exists_is_lub_of_bdd_above</span><span class="p">(</span><span class="n">S</span><span class="p">),</span> <span class="n">bdd_above</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">S</span><span class="p">)]</span>
+    <span class="p">)</span>
+    <span class="n">c</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">obtain</span><span class="p">(</span><span class="n">hlub</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span>
+        <span class="n">And</span><span class="p">(</span><span class="n">a</span> <span class="o">&lt;=</span> <span class="n">c</span><span class="p">,</span> <span class="n">c</span> <span class="o">&lt;=</span> <span class="n">b</span><span class="p">),</span>
+        <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">is_lub</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">S</span><span class="p">,</span> <span class="n">c</span><span class="p">),</span> <span class="n">is_ub</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">S</span><span class="p">,</span> <span class="n">c</span><span class="p">),</span> <span class="n">le_of_is_lub_of_is_ub</span><span class="p">(</span><span class="n">S</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">b</span><span class="p">)],</span>
+    <span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">Exists</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">S</span><span class="p">[</span><span class="n">x</span><span class="p">],</span> <span class="n">c</span> <span class="o">-</span> <span class="n">D</span><span class="p">[</span><span class="n">c</span><span class="p">]</span> <span class="o">&lt;</span> <span class="n">x</span><span class="p">))</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span><span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">le_of_is_lub_of_is_ub</span><span class="p">(</span><span class="n">S</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">c</span> <span class="o">-</span> <span class="n">D</span><span class="p">[</span><span class="n">c</span><span class="p">]),</span> <span class="n">is_ub</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">S</span><span class="p">,</span> <span class="n">c</span> <span class="o">-</span> <span class="n">D</span><span class="p">[</span><span class="n">c</span><span class="p">])])</span>
+    <span class="n">x0</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">obtain</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">x0</span> <span class="o">&lt;=</span> <span class="n">c</span><span class="p">,</span> <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">is_lub</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">S</span><span class="p">,</span> <span class="n">c</span><span class="p">),</span> <span class="n">is_ub</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">S</span><span class="p">,</span> <span class="n">c</span><span class="p">)])</span>
+    <span class="n">hpart</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span>
+        <span class="n">Exists</span><span class="p">(</span>
+            <span class="p">[</span><span class="n">xs</span><span class="p">,</span> <span class="n">ts</span><span class="p">,</span> <span class="n">n</span><span class="p">],</span> <span class="n">is_tagged_partition</span><span class="p">(</span><span class="n">xs</span><span class="p">,</span> <span class="n">ts</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">x0</span><span class="p">),</span> <span class="n">is_fine</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">xs</span><span class="p">,</span> <span class="n">ts</span><span class="p">,</span> <span class="n">n</span><span class="p">)</span>
+        <span class="p">),</span>
+        <span class="n">by</span><span class="o">=</span><span class="p">[],</span>
+    <span class="p">)</span>
+    <span class="p">(</span><span class="n">xs0</span><span class="p">,</span> <span class="n">ts0</span><span class="p">,</span> <span class="n">n0</span><span class="p">),</span> <span class="n">htag</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">obtain</span><span class="p">(</span><span class="n">hpart</span><span class="p">)</span>
+
+    <span class="c1"># Append the cell [x0, c1] tagged by c; it is fine and reaches c1 = min(b, c + D[c] / 2).</span>
+    <span class="n">c1</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="n">b</span><span class="p">,</span> <span class="n">c</span> <span class="o">+</span> <span class="n">D</span><span class="p">[</span><span class="n">c</span><span class="p">]</span> <span class="o">/</span> <span class="mi">2</span><span class="p">)</span>
+    <span class="n">xs1</span><span class="p">,</span> <span class="n">ts1</span> <span class="o">=</span> <span class="n">Store</span><span class="p">(</span><span class="n">xs0</span><span class="p">,</span> <span class="n">n0</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">c1</span><span class="p">),</span> <span class="n">Store</span><span class="p">(</span><span class="n">ts0</span><span class="p">,</span> <span class="n">n0</span><span class="p">,</span> <span class="n">c</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">And</span><span class="p">(</span><span class="n">c</span> <span class="o">&lt;=</span> <span class="n">c1</span><span class="p">,</span> <span class="n">c1</span> <span class="o">&lt;</span> <span class="n">c</span> <span class="o">+</span> <span class="n">D</span><span class="p">[</span><span class="n">c</span><span class="p">],</span> <span class="n">c1</span> <span class="o">&lt;=</span> <span class="n">b</span><span class="p">),</span> <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="nb">min</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">b</span><span class="p">,</span> <span class="n">c</span> <span class="o">+</span> <span class="n">D</span><span class="p">[</span><span class="n">c</span><span class="p">]</span> <span class="o">/</span> <span class="mi">2</span><span class="p">)])</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">unfold</span><span class="p">(</span><span class="n">is_tagged_partition</span><span class="p">,</span> <span class="n">is_fine</span><span class="p">,</span> <span class="n">at</span><span class="o">=</span><span class="n">htag</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span>
+        <span class="n">is_tagged_partition</span><span class="p">(</span><span class="n">xs1</span><span class="p">,</span> <span class="n">ts1</span><span class="p">,</span> <span class="n">n0</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">c1</span><span class="p">),</span>
+        <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">is_tagged_partition</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">xs1</span><span class="p">,</span> <span class="n">ts1</span><span class="p">,</span> <span class="n">n0</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">c1</span><span class="p">)],</span>
+    <span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">is_fine</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">xs1</span><span class="p">,</span> <span class="n">ts1</span><span class="p">,</span> <span class="n">n0</span> <span class="o">+</span> <span class="mi">1</span><span class="p">),</span> <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">is_fine</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">xs1</span><span class="p">,</span> <span class="n">ts1</span><span class="p">,</span> <span class="n">n0</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)])</span>
+    <span class="c1"># So c1 is reachable, hence c1 &lt;= c, which forces c = b = c1.</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">S</span><span class="p">[</span><span class="n">c1</span><span class="p">])</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">beta</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">xs1</span><span class="p">,</span> <span class="n">ts1</span><span class="p">,</span> <span class="n">n0</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">c1</span> <span class="o">&lt;=</span> <span class="n">c</span><span class="p">,</span> <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">is_lub</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">S</span><span class="p">,</span> <span class="n">c</span><span class="p">),</span> <span class="n">is_ub</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">S</span><span class="p">,</span> <span class="n">c</span><span class="p">)])</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">c1</span> <span class="o">==</span> <span class="n">b</span><span class="p">,</span> <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="nb">min</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">b</span><span class="p">,</span> <span class="n">c</span> <span class="o">+</span> <span class="n">D</span><span class="p">[</span><span class="n">c</span><span class="p">]</span> <span class="o">/</span> <span class="mi">2</span><span class="p">)])</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">xs1</span><span class="p">,</span> <span class="n">ts1</span><span class="p">,</span> <span class="n">n0</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">(</span>
+        <span class="p">[</span><span class="n">D</span><span class="p">,</span> <span class="n">E</span><span class="p">,</span> <span class="n">xs</span><span class="p">,</span> <span class="n">ts</span><span class="p">,</span> <span class="n">n</span><span class="p">],</span>
+        <span class="n">ForAll</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">D</span><span class="p">[</span><span class="n">x</span><span class="p">]</span> <span class="o">&lt;=</span> <span class="n">E</span><span class="p">[</span><span class="n">x</span><span class="p">]),</span>
+        <span class="n">is_fine</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">xs</span><span class="p">,</span> <span class="n">ts</span><span class="p">,</span> <span class="n">n</span><span class="p">),</span>
+        <span class="n">is_fine</span><span class="p">(</span><span class="n">E</span><span class="p">,</span> <span class="n">xs</span><span class="p">,</span> <span class="n">ts</span><span class="p">,</span> <span class="n">n</span><span class="p">),</span>
+    <span class="p">)</span>
+<span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">is_fine_mono</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+    <span class="n">D</span><span class="p">,</span> <span class="n">E</span><span class="p">,</span> <span class="n">_xs</span><span class="p">,</span> <span class="n">ts</span><span class="p">,</span> <span class="n">_n</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fixes</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">unfold</span><span class="p">(</span><span class="n">is_fine</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intros</span><span class="p">()</span>
+    <span class="n">j</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intros</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">E</span><span class="p">[</span><span class="n">ts</span><span class="p">[</span><span class="n">j</span><span class="p">]]</span> <span class="o">&gt;=</span> <span class="n">D</span><span class="p">[</span><span class="n">ts</span><span class="p">[</span><span class="n">j</span><span class="p">]],</span> <span class="n">by</span><span class="o">=</span><span class="p">[])</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">(</span>
+        <span class="p">[</span><span class="n">f</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">I</span><span class="p">,</span> <span class="n">J</span><span class="p">],</span>
+        <span class="n">a</span> <span class="o">&lt;=</span> <span class="n">b</span><span class="p">,</span>
+        <span class="n">has_integral</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">I</span><span class="p">),</span>
+        <span class="n">has_integral</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">J</span><span class="p">),</span>
+        <span class="n">I</span> <span class="o">==</span> <span class="n">J</span><span class="p">,</span>
+    <span class="p">)</span>
+<span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">has_integral_unique</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+    <span class="n">f</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">I</span><span class="p">,</span> <span class="n">J</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fixes</span><span class="p">()</span>
+    <span class="n">_</span><span class="p">,</span> <span class="n">hI</span><span class="p">,</span> <span class="n">hJ</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">intros</span><span class="p">()</span>
+    <span class="c1"># Two different values would both be within |I - J| / 2 of one Riemann sum.</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">unfold</span><span class="p">(</span><span class="n">has_integral</span><span class="p">,</span> <span class="n">at</span><span class="o">=</span><span class="n">hI</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">unfold</span><span class="p">(</span><span class="n">has_integral</span><span class="p">,</span> <span class="n">at</span><span class="o">=</span><span class="n">hJ</span><span class="p">)</span>
+    <span class="n">hI</span><span class="p">,</span> <span class="n">hJ</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">top_goal</span><span class="p">()</span><span class="o">.</span><span class="n">ctx</span><span class="p">[</span><span class="o">-</span><span class="mi">2</span><span class="p">:]</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">contra</span><span class="p">()</span>
+    <span class="n">eps</span> <span class="o">=</span> <span class="nb">abs</span><span class="p">(</span><span class="n">I</span> <span class="o">-</span> <span class="n">J</span><span class="p">)</span> <span class="o">/</span> <span class="mi">2</span>
+    <span class="n">hpos</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">eps</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">,</span> <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="nb">abs</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">I</span> <span class="o">-</span> <span class="n">J</span><span class="p">)])</span>
+    <span class="n">hI</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">specialize</span><span class="p">(</span><span class="n">hI</span><span class="p">,</span> <span class="n">eps</span><span class="p">,</span> <span class="n">hpos</span><span class="p">)</span>
+    <span class="n">hJ</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">specialize</span><span class="p">(</span><span class="n">hJ</span><span class="p">,</span> <span class="n">eps</span><span class="p">,</span> <span class="n">hpos</span><span class="p">)</span>
+    <span class="n">D1</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">obtain</span><span class="p">(</span><span class="n">hI</span><span class="p">)</span>
+    <span class="n">D2</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">obtain</span><span class="p">(</span><span class="n">hJ</span><span class="p">)</span>
+    <span class="c1"># Refine both gauges at once and take a partition fine for both.</span>
+    <span class="n">G</span> <span class="o">=</span> <span class="n">Lambda</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="nb">min</span><span class="p">(</span><span class="n">D1</span><span class="p">[</span><span class="n">x</span><span class="p">],</span> <span class="n">D2</span><span class="p">[</span><span class="n">x</span><span class="p">]))</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">ForAll</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">G</span><span class="p">[</span><span class="n">x</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">),</span> <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="nb">min</span><span class="o">.</span><span class="n">defn</span><span class="p">])</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">ForAll</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">G</span><span class="p">[</span><span class="n">x</span><span class="p">]</span> <span class="o">&lt;=</span> <span class="n">D1</span><span class="p">[</span><span class="n">x</span><span class="p">]),</span> <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="nb">min</span><span class="o">.</span><span class="n">defn</span><span class="p">])</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">ForAll</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">G</span><span class="p">[</span><span class="n">x</span><span class="p">]</span> <span class="o">&lt;=</span> <span class="n">D2</span><span class="p">[</span><span class="n">x</span><span class="p">]),</span> <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="nb">min</span><span class="o">.</span><span class="n">defn</span><span class="p">])</span>
+    <span class="n">hpart</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span>
+        <span class="n">Exists</span><span class="p">(</span>
+            <span class="p">[</span><span class="n">xs</span><span class="p">,</span> <span class="n">ts</span><span class="p">,</span> <span class="n">n</span><span class="p">],</span> <span class="n">is_tagged_partition</span><span class="p">(</span><span class="n">xs</span><span class="p">,</span> <span class="n">ts</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">),</span> <span class="n">is_fine</span><span class="p">(</span><span class="n">G</span><span class="p">,</span> <span class="n">xs</span><span class="p">,</span> <span class="n">ts</span><span class="p">,</span> <span class="n">n</span><span class="p">)</span>
+        <span class="p">),</span>
+        <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">exists_tagged_partition_is_fine</span><span class="p">(</span><span class="n">G</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">)],</span>
+    <span class="p">)</span>
+    <span class="p">(</span><span class="n">xs0</span><span class="p">,</span> <span class="n">ts0</span><span class="p">,</span> <span class="n">n0</span><span class="p">),</span> <span class="n">_</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">obtain</span><span class="p">(</span><span class="n">hpart</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">is_fine</span><span class="p">(</span><span class="n">D1</span><span class="p">,</span> <span class="n">xs0</span><span class="p">,</span> <span class="n">ts0</span><span class="p">,</span> <span class="n">n0</span><span class="p">),</span> <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">is_fine_mono</span><span class="p">(</span><span class="n">G</span><span class="p">,</span> <span class="n">D1</span><span class="p">,</span> <span class="n">xs0</span><span class="p">,</span> <span class="n">ts0</span><span class="p">,</span> <span class="n">n0</span><span class="p">)])</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">is_fine</span><span class="p">(</span><span class="n">D2</span><span class="p">,</span> <span class="n">xs0</span><span class="p">,</span> <span class="n">ts0</span><span class="p">,</span> <span class="n">n0</span><span class="p">),</span> <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">is_fine_mono</span><span class="p">(</span><span class="n">G</span><span class="p">,</span> <span class="n">D2</span><span class="p">,</span> <span class="n">xs0</span><span class="p">,</span> <span class="n">ts0</span><span class="p">,</span> <span class="n">n0</span><span class="p">)])</span>
+    <span class="n">sm</span> <span class="o">=</span> <span class="n">riemann_sum</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">xs0</span><span class="p">,</span> <span class="n">ts0</span><span class="p">,</span> <span class="n">n0</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">And</span><span class="p">(</span><span class="nb">abs</span><span class="p">(</span><span class="n">sm</span> <span class="o">-</span> <span class="n">I</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">eps</span><span class="p">,</span> <span class="nb">abs</span><span class="p">(</span><span class="n">sm</span> <span class="o">-</span> <span class="n">J</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">eps</span><span class="p">),</span> <span class="n">by</span><span class="o">=</span><span class="p">[])</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span><span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="nb">abs</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">sm</span> <span class="o">-</span> <span class="n">I</span><span class="p">),</span> <span class="nb">abs</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">sm</span> <span class="o">-</span> <span class="n">J</span><span class="p">),</span> <span class="nb">abs</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">I</span> <span class="o">-</span> <span class="n">J</span><span class="p">)])</span>
+
+
+<span class="n">is_integrable</span> <span class="o">=</span> <span class="n">define</span><span class="p">(</span><span class="s2">&quot;is_integrable&quot;</span><span class="p">,</span> <span class="p">[</span><span class="n">f</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">],</span> <span class="n">Exists</span><span class="p">(</span><span class="n">I</span><span class="p">,</span> <span class="n">has_integral</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">I</span><span class="p">)))</span>
+
+<span class="c1"># Choose the integral where it exists; uniqueness makes the choice canonical.</span>
+<span class="p">(</span><span class="n">_integral</span><span class="p">,),</span> <span class="n">_integral_spec</span> <span class="o">=</span> <span class="n">choose_fun</span><span class="p">([</span><span class="n">f</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">],</span> <span class="n">Exists</span><span class="p">(</span><span class="n">I</span><span class="p">,</span> <span class="n">has_integral</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">I</span><span class="p">)))</span>
+<span class="n">integral</span> <span class="o">=</span> <span class="n">define</span><span class="p">(</span><span class="s2">&quot;integral&quot;</span><span class="p">,</span> <span class="p">[</span><span class="n">f</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">],</span> <span class="n">_integral</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">))</span>
+
+<span class="n">has_integral_integral</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">([</span><span class="n">f</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">],</span> <span class="n">is_integrable</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">),</span> <span class="n">has_integral</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">integral</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">))),</span>
+    <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">is_integrable</span><span class="o">.</span><span class="n">defn</span><span class="p">,</span> <span class="n">integral</span><span class="o">.</span><span class="n">defn</span><span class="p">,</span> <span class="n">_integral_spec</span><span class="p">],</span>
+<span class="p">)</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">f</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">I</span><span class="p">],</span> <span class="n">a</span> <span class="o">&lt;=</span> <span class="n">b</span><span class="p">,</span> <span class="n">has_integral</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">I</span><span class="p">),</span> <span class="n">integral</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">)</span> <span class="o">==</span> <span class="n">I</span><span class="p">))</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">integral_eq_of_has_integral</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+    <span class="n">f</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">I</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fixes</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intros</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">is_integrable</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">),</span> <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">is_integrable</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">)])</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span>
+        <span class="n">has_integral</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">integral</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">)),</span> <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">has_integral_integral</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">)]</span>
+    <span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span><span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">has_integral_unique</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">integral</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">),</span> <span class="n">I</span><span class="p">)])</span>
+</pre></div>
+</div>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="kdrag.contrib.analysis.funseries.html" class="btn btn-neutral float-left" title="kdrag.contrib.analysis.funseries" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="kdrag.contrib.analysis.interpolation.html" class="btn btn-neutral float-right" title="kdrag.contrib.analysis.interpolation" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2024, Philip Zucker.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

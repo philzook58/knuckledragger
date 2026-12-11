@@ -1,0 +1,38 @@
+kdrag.contrib.junk\_drawer.theories.algebra.kleene
+==================================================
+
+.. automodule:: kdrag.contrib.junk_drawer.theories.algebra.kleene
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+      :toctree:
+   
+      while_
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.contrib.junk_drawer.theories.algebra.kleene
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/junk_drawer/theories/algebra/kleene.py
+   :language: python

@@ -1,0 +1,723 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>kdrag.contrib.junk_drawer.theories.bitvec &mdash; knuckledragger 0.1 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/theorems.css?v=5b5cfd35" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=2709fde1"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script defer="defer" src="../_static/theorem-search.js?v=d6edcd84"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="kdrag.contrib.junk_drawer.theories.bitvec.BVNot" href="kdrag.contrib.junk_drawer.theories.bitvec.BVNot.html" />
+    <link rel="prev" title="kdrag.contrib.junk_drawer.theories.algebra.vector" href="kdrag.contrib.junk_drawer.theories.algebra.vector.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            knuckledragger
+          </a>
+<form action="../theorems.html" method="get" role="search" aria-label="Theorem search">
+  <input type="text" name="theorem" placeholder="Find theorem names or symbols" aria-label="Theorem name or symbol" />
+</form>
+
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+
+
+              <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="kdrag.int.html">kdrag.int</a></li>
+<li class="toctree-l1"><a class="reference internal" href="kdrag.real.html">kdrag.real</a></li>
+<li class="toctree-l1"><a class="reference internal" href="kdrag.zf.html">kdrag.zf</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="kdrag.html">kdrag</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="kdrag.AStruct.html">kdrag.AStruct</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.ComplexSort.html">kdrag.ComplexSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.FinP.html">kdrag.FinP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.GFP.html">kdrag.GFP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Guard.html">kdrag.Guard</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Head.html">kdrag.Head</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Id.html">kdrag.Id</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.LFP.html">kdrag.LFP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.ListSort.html">kdrag.ListSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.MetaVar.html">kdrag.MetaVar</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.NatSort.html">kdrag.NatSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.OptionSort.html">kdrag.OptionSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Pf.html">kdrag.Pf</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.PostFix.html">kdrag.PostFix</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.PreFix.html">kdrag.PreFix</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.SeqStore.html">kdrag.SeqStore</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.SetMonotone.html">kdrag.SetMonotone</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Some.html">kdrag.Some</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Tail.html">kdrag.Tail</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.TupleSort.html">kdrag.TupleSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Undef.html">kdrag.Undef</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.UnitSort.html">kdrag.UnitSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Vec.html">kdrag.Vec</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.astruct.html">kdrag.astruct</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.define_const.html">kdrag.define_const</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.guard.html">kdrag.guard</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_astruct.html">kdrag.is_astruct</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_astruct_sort.html">kdrag.is_astruct_sort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_complex.html">kdrag.is_complex</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_metavar.html">kdrag.is_metavar</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_tuple.html">kdrag.is_tuple</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_tuple_sort.html">kdrag.is_tuple_sort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.list.html">kdrag.list</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.seq.html">kdrag.seq</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.suggest.html">kdrag.suggest</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.trans.html">kdrag.trans</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.tuple_.html">kdrag.tuple_</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Calc"><code class="docutils literal notranslate"><span class="pre">Calc</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Fun"><code class="docutils literal notranslate"><span class="pre">Fun()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Inductive"><code class="docutils literal notranslate"><span class="pre">Inductive()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Lemma"><code class="docutils literal notranslate"><span class="pre">Lemma()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.NewType"><code class="docutils literal notranslate"><span class="pre">NewType()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.PTheorem"><code class="docutils literal notranslate"><span class="pre">PTheorem()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Proof"><code class="docutils literal notranslate"><span class="pre">Proof</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.QExists"><code class="docutils literal notranslate"><span class="pre">QExists()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.QForAll"><code class="docutils literal notranslate"><span class="pre">QForAll()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.QImplies"><code class="docutils literal notranslate"><span class="pre">QImplies()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Struct"><code class="docutils literal notranslate"><span class="pre">Struct()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Theorem"><code class="docutils literal notranslate"><span class="pre">Theorem()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.axiom"><code class="docutils literal notranslate"><span class="pre">axiom()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.cond"><code class="docutils literal notranslate"><span class="pre">cond()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.define"><code class="docutils literal notranslate"><span class="pre">define()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.exact"><code class="docutils literal notranslate"><span class="pre">exact()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.pretty_expr"><code class="docutils literal notranslate"><span class="pre">pretty_expr()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.prove"><code class="docutils literal notranslate"><span class="pre">prove()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.register_infix"><code class="docutils literal notranslate"><span class="pre">register_infix()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.search"><code class="docutils literal notranslate"><span class="pre">search()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.simp"><code class="docutils literal notranslate"><span class="pre">simp()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.suggest"><code class="docutils literal notranslate"><span class="pre">suggest()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.symdef"><code class="docutils literal notranslate"><span class="pre">symdef()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.all.html">kdrag.all</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.cast.html">kdrag.cast</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.config.html">kdrag.config</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="kdrag.contrib.html">kdrag.contrib</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.absint.html">kdrag.contrib.absint</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.analysis.html">kdrag.contrib.analysis</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.cert.html">kdrag.contrib.cert</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.cpp.html">kdrag.contrib.cpp</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.data_modulo.html">kdrag.contrib.data_modulo</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.expr.html">kdrag.contrib.expr</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.fast.html">kdrag.contrib.fast</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.hoare.html">kdrag.contrib.hoare</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.ir.html">kdrag.contrib.ir</a></li>
+<li class="toctree-l3 current"><a class="reference internal" href="kdrag.contrib.junk_drawer.html">kdrag.contrib.junk_drawer</a><ul class="current">
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.junk_drawer.algebra.html">kdrag.contrib.junk_drawer.algebra</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.junk_drawer.contracts.html">kdrag.contrib.junk_drawer.contracts</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.junk_drawer.freshvar.html">kdrag.contrib.junk_drawer.freshvar</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.junk_drawer.generic.html">kdrag.contrib.junk_drawer.generic</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.junk_drawer.hypothesis.html">kdrag.contrib.junk_drawer.hypothesis</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.junk_drawer.list.html">kdrag.contrib.junk_drawer.list</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.junk_drawer.property.html">kdrag.contrib.junk_drawer.property</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.junk_drawer.tele.html">kdrag.contrib.junk_drawer.tele</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.junk_drawer.termination.html">kdrag.contrib.junk_drawer.termination</a></li>
+<li class="toctree-l4 current"><a class="reference internal" href="kdrag.contrib.junk_drawer.theories.html">kdrag.contrib.junk_drawer.theories</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.modal.html">kdrag.contrib.modal</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.nand2tetris.html">kdrag.contrib.nand2tetris</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.pcode.html">kdrag.contrib.pcode</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.refine.html">kdrag.contrib.refine</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.rust.html">kdrag.contrib.rust</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.term.html">kdrag.contrib.term</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.yosys.html">kdrag.contrib.yosys</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.zf.html">kdrag.contrib.zf</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.datatype.html">kdrag.datatype</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.diagnose.html">kdrag.diagnose</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.int.html">kdrag.int</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.kernel.html">kdrag.kernel</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.notation.html">kdrag.notation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.parsers.html">kdrag.parsers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.printers.html">kdrag.printers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.real.html">kdrag.real</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.reflect.html">kdrag.reflect</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.rewrite.html">kdrag.rewrite</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.smt.html">kdrag.smt</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.solvers.html">kdrag.solvers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.tactics.html">kdrag.tactics</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.utils.html">kdrag.utils</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.zf.html">kdrag.zf</a></li>
+</ul>
+</li>
+</ul>
+
+
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">knuckledragger</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="kdrag.html">kdrag</a></li>
+          <li class="breadcrumb-item"><a href="kdrag.contrib.html">kdrag.contrib</a></li>
+          <li class="breadcrumb-item"><a href="kdrag.contrib.junk_drawer.html">kdrag.contrib.junk_drawer</a></li>
+          <li class="breadcrumb-item"><a href="kdrag.contrib.junk_drawer.theories.html">kdrag.contrib.junk_drawer.theories</a></li>
+      <li class="breadcrumb-item active">kdrag.contrib.junk_drawer.theories.bitvec</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/_autosummary/kdrag.contrib.junk_drawer.theories.bitvec.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="module-kdrag.contrib.junk_drawer.theories.bitvec">
+<span id="kdrag-contrib-junk-drawer-theories-bitvec"></span><h1>kdrag.contrib.junk_drawer.theories.bitvec<a class="headerlink" href="#module-kdrag.contrib.junk_drawer.theories.bitvec" title="Link to this heading"></a></h1>
+<p>Theorems about bitvectors. These are theorems about the built in smtlib bitvector types</p>
+<p class="rubric">Module Attributes</p>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#kdrag.contrib.junk_drawer.theories.bitvec.BitVecN" title="kdrag.contrib.junk_drawer.theories.bitvec.BitVecN"><code class="xref py py-obj docutils literal notranslate"><span class="pre">BitVecN</span></code></a></p></td>
+<td><p>Arbitrary length bitvectors.</p></td>
+</tr>
+</tbody>
+</table>
+<p class="rubric">Functions</p>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="kdrag.contrib.junk_drawer.theories.bitvec.BVNot.html#kdrag.contrib.junk_drawer.theories.bitvec.BVNot" title="kdrag.contrib.junk_drawer.theories.bitvec.BVNot"><code class="xref py py-obj docutils literal notranslate"><span class="pre">BVNot</span></code></a>(x)</p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="kdrag.contrib.junk_drawer.theories.bitvec.BitVecNConst.html#kdrag.contrib.junk_drawer.theories.bitvec.BitVecNConst" title="kdrag.contrib.junk_drawer.theories.bitvec.BitVecNConst"><code class="xref py py-obj docutils literal notranslate"><span class="pre">BitVecNConst</span></code></a>(name, N)</p></td>
+<td><p>There is a lot of confusion possible with this construct.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="kdrag.contrib.junk_drawer.theories.bitvec.BitVecNVal.html#kdrag.contrib.junk_drawer.theories.bitvec.BitVecNVal" title="kdrag.contrib.junk_drawer.theories.bitvec.BitVecNVal"><code class="xref py py-obj docutils literal notranslate"><span class="pre">BitVecNVal</span></code></a>(x, N)</p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="kdrag.contrib.junk_drawer.theories.bitvec.BitVecSort.html#kdrag.contrib.junk_drawer.theories.bitvec.BitVecSort" title="kdrag.contrib.junk_drawer.theories.bitvec.BitVecSort"><code class="xref py py-obj docutils literal notranslate"><span class="pre">BitVecSort</span></code></a>(N)</p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="kdrag.contrib.junk_drawer.theories.bitvec.UnConcat.html#kdrag.contrib.junk_drawer.theories.bitvec.UnConcat" title="kdrag.contrib.junk_drawer.theories.bitvec.UnConcat"><code class="xref py py-obj docutils literal notranslate"><span class="pre">UnConcat</span></code></a>(x, lane_num)</p></td>
+<td><p>Unpack a bitvector into lanes.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="kdrag.contrib.junk_drawer.theories.bitvec.fromBV.html#kdrag.contrib.junk_drawer.theories.bitvec.fromBV" title="kdrag.contrib.junk_drawer.theories.bitvec.fromBV"><code class="xref py py-obj docutils literal notranslate"><span class="pre">fromBV</span></code></a>(x)</p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="kdrag.contrib.junk_drawer.theories.bitvec.toBV.html#kdrag.contrib.junk_drawer.theories.bitvec.toBV" title="kdrag.contrib.junk_drawer.theories.bitvec.toBV"><code class="xref py py-obj docutils literal notranslate"><span class="pre">toBV</span></code></a>(x, N)</p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="kdrag.contrib.junk_drawer.theories.bitvec.vmap.html#kdrag.contrib.junk_drawer.theories.bitvec.vmap" title="kdrag.contrib.junk_drawer.theories.bitvec.vmap"><code class="xref py py-obj docutils literal notranslate"><span class="pre">vmap</span></code></a>(f, n)</p></td>
+<td><p></p></td>
+</tr>
+</tbody>
+</table>
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.contrib.junk_drawer.theories.bitvec.BVNot">
+<span class="sig-prename descclassname"><span class="pre">kdrag.contrib.junk_drawer.theories.bitvec.</span></span><span class="sig-name descname"><span class="pre">BVNot</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">x</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">DatatypeRef</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">DatatypeRef</span></span></span><a class="headerlink" href="#kdrag.contrib.junk_drawer.theories.bitvec.BVNot" title="Link to this definition"></a></dt>
+<dd><div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">simplify</span><span class="p">(</span><span class="n">BVNot</span><span class="p">(</span><span class="n">BitVecNVal</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">3</span><span class="p">)))</span>
+<span class="go">BitVecN(Concat(Unit(0), Concat(Unit(1), Unit(1))))</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>x</strong> (<em>DatatypeRef</em>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><em>DatatypeRef</em></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="kdrag.contrib.junk_drawer.theories.bitvec.BitVecN">
+<span class="sig-prename descclassname"><span class="pre">kdrag.contrib.junk_drawer.theories.bitvec.</span></span><span class="sig-name descname"><span class="pre">BitVecN</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">BitVecN</span></span><a class="headerlink" href="#kdrag.contrib.junk_drawer.theories.bitvec.BitVecN" title="Link to this definition"></a></dt>
+<dd><p>Arbitrary length bitvectors. Least significant bit comes first (index 0). Concat is unfortunately reversed compared to bitvector convetions.</p>
+<p>Fix via Newtype wrapper? I guess I want overloading anyway</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>args</strong> (<em>ExprRef</em>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><em>DatatypeRef</em></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.contrib.junk_drawer.theories.bitvec.BitVecNConst">
+<span class="sig-prename descclassname"><span class="pre">kdrag.contrib.junk_drawer.theories.bitvec.</span></span><span class="sig-name descname"><span class="pre">BitVecNConst</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">N</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">DatatypeRef</span></span></span><a class="headerlink" href="#kdrag.contrib.junk_drawer.theories.bitvec.BitVecNConst" title="Link to this definition"></a></dt>
+<dd><p>There is a lot of confusion possible with this construct. Maybe it shouldn’t exist.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">BitVecNConst</span><span class="p">(</span><span class="s2">&quot;x&quot;</span><span class="p">,</span> <span class="mi">3</span><span class="p">)</span>
+<span class="go">BitVecN(Concat(Unit(x[0]), Concat(Unit(x[1]), Unit(x[2]))))</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>name</strong> (<em>str</em>)</p></li>
+<li><p><strong>N</strong> (<em>int</em>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><em>DatatypeRef</em></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.contrib.junk_drawer.theories.bitvec.BitVecNVal">
+<span class="sig-prename descclassname"><span class="pre">kdrag.contrib.junk_drawer.theories.bitvec.</span></span><span class="sig-name descname"><span class="pre">BitVecNVal</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">x</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">N</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">DatatypeRef</span></span></span><a class="headerlink" href="#kdrag.contrib.junk_drawer.theories.bitvec.BitVecNVal" title="Link to this definition"></a></dt>
+<dd><div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">BitVecNVal</span><span class="p">(</span><span class="mi">6</span><span class="p">,</span> <span class="mi">3</span><span class="p">)</span>
+<span class="go">BitVecN(Concat(Unit(0), Concat(Unit(1), Unit(1))))</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>x</strong> (<em>int</em>)</p></li>
+<li><p><strong>N</strong> (<em>int</em>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><em>DatatypeRef</em></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.contrib.junk_drawer.theories.bitvec.BitVecSort">
+<span class="sig-prename descclassname"><span class="pre">kdrag.contrib.junk_drawer.theories.bitvec.</span></span><span class="sig-name descname"><span class="pre">BitVecSort</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">N</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#kdrag.contrib.junk_drawer.theories.bitvec.BitVecSort" title="Link to this definition"></a></dt>
+<dd><div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">BV32</span> <span class="o">=</span> <span class="n">BitVecSort</span><span class="p">(</span><span class="mi">32</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">BV32</span><span class="o">.</span><span class="n">bvadd_comm</span>
+<span class="go">|= ForAll([x, y], x + y == y + x)</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.contrib.junk_drawer.theories.bitvec.UnConcat">
+<span class="sig-prename descclassname"><span class="pre">kdrag.contrib.junk_drawer.theories.bitvec.</span></span><span class="sig-name descname"><span class="pre">UnConcat</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">x</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">BitVecRef</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">lane_num</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">BitVecRef</span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#kdrag.contrib.junk_drawer.theories.bitvec.UnConcat" title="Link to this definition"></a></dt>
+<dd><p>Unpack a bitvector into lanes.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">x</span><span class="p">,</span><span class="n">y</span> <span class="o">=</span> <span class="n">BitVecs</span><span class="p">(</span><span class="s2">&quot;x y&quot;</span><span class="p">,</span> <span class="mi">32</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">prove</span><span class="p">(</span><span class="n">Concat</span><span class="p">(</span><span class="n">UnConcat</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="mi">4</span><span class="p">))</span> <span class="o">==</span> <span class="n">x</span><span class="p">)</span>
+<span class="go">|= Concat(Concat(Concat(Extract(31, 24, x), Extract(23, 16, x)),</span>
+<span class="go">              Extract(15, 8, x)),</span>
+<span class="go">       Extract(7, 0, x)) == x</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">prove</span><span class="p">(</span><span class="n">UnConcat</span><span class="p">(</span><span class="n">Concat</span><span class="p">(</span><span class="n">x</span><span class="p">,</span><span class="n">y</span><span class="p">),</span> <span class="mi">2</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span> <span class="o">==</span> <span class="n">x</span><span class="p">)</span>
+<span class="go">|= Extract(63, 32, Concat(x, y)) == x</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>x</strong> (<em>BitVecRef</em>)</p></li>
+<li><p><strong>lane_num</strong> (<em>int</em>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>list[<em>BitVecRef</em>]</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.contrib.junk_drawer.theories.bitvec.fromBV">
+<span class="sig-prename descclassname"><span class="pre">kdrag.contrib.junk_drawer.theories.bitvec.</span></span><span class="sig-name descname"><span class="pre">fromBV</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">x</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">BitVecRef</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">DatatypeRef</span></span></span><a class="headerlink" href="#kdrag.contrib.junk_drawer.theories.bitvec.fromBV" title="Link to this definition"></a></dt>
+<dd><div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">fromBV</span><span class="p">(</span><span class="n">BitVecVal</span><span class="p">(</span><span class="mi">6</span><span class="p">,</span> <span class="mi">3</span><span class="p">))</span>
+<span class="go">BitVecN(Concat(Unit(0), Concat(Unit(1), Unit(1))))</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>x</strong> (<em>BitVecRef</em>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><em>DatatypeRef</em></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.contrib.junk_drawer.theories.bitvec.toBV">
+<span class="sig-prename descclassname"><span class="pre">kdrag.contrib.junk_drawer.theories.bitvec.</span></span><span class="sig-name descname"><span class="pre">toBV</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">x</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">DatatypeRef</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">N</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">BitVecRef</span></span></span><a class="headerlink" href="#kdrag.contrib.junk_drawer.theories.bitvec.toBV" title="Link to this definition"></a></dt>
+<dd><div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">simplify</span><span class="p">(</span><span class="n">toBV</span><span class="p">(</span><span class="n">BitVecNVal</span><span class="p">(</span><span class="mi">6</span><span class="p">,</span> <span class="mi">3</span><span class="p">),</span> <span class="mi">3</span><span class="p">))</span>
+<span class="go">6</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>x</strong> (<em>DatatypeRef</em>)</p></li>
+<li><p><strong>N</strong> (<em>int</em>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><em>BitVecRef</em></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.contrib.junk_drawer.theories.bitvec.vmap">
+<span class="sig-prename descclassname"><span class="pre">kdrag.contrib.junk_drawer.theories.bitvec.</span></span><span class="sig-name descname"><span class="pre">vmap</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">f</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#kdrag.contrib.junk_drawer.theories.bitvec.vmap" title="Link to this definition"></a></dt>
+<dd><div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">x</span><span class="p">,</span><span class="n">y</span> <span class="o">=</span> <span class="n">BitVecs</span><span class="p">(</span><span class="s2">&quot;x y&quot;</span><span class="p">,</span> <span class="mi">16</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">prove</span><span class="p">(</span><span class="n">vmap</span><span class="p">(</span><span class="k">lambda</span> <span class="n">a</span><span class="p">:</span> <span class="n">a</span><span class="p">,</span> <span class="mi">2</span><span class="p">)(</span><span class="n">x</span><span class="p">)</span> <span class="o">==</span> <span class="n">x</span><span class="p">)</span>
+<span class="go">|= Concat(Extract(15, 8, x), Extract(7, 0, x)) == x</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">vmap</span><span class="p">(</span><span class="k">lambda</span> <span class="n">a</span><span class="p">,</span><span class="n">b</span><span class="p">:</span> <span class="n">a</span> <span class="o">-</span> <span class="n">b</span><span class="p">,</span> <span class="mi">2</span><span class="p">)(</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">)</span>
+<span class="go">Concat(Extract(15, 8, x) - Extract(15, 8, y),</span>
+<span class="go">       Extract(7, 0, x) - Extract(7, 0, y))</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<table class="theorem-table docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Theorem</p></th>
+<th class="head"><p>Statement</p></th>
+<th class="head"><p></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="theorem-entry row-even" id="kdrag-contrib-junk-drawer-theories-bitvec-to-int-empty"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/contrib/junk_drawer/theories/bitvec.py#L177"><code class="docutils literal notranslate"><span class="pre">bitvec.to_int_empty</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">0</span> <span class="pre">=</span> <span class="pre">BitVecN.to_int(BitVecN((as</span> <span class="pre">seq.empty</span> <span class="pre">(Seq</span> <span class="pre">(_</span> <span class="pre">BitVec</span> <span class="pre">1)))))</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.contrib.junk_drawer.theories.bitvec.to_int_empty&quot;, [&quot;=&quot;, &quot;BitVecN&quot;, &quot;BitVecN.to_int&quot;, &quot;Int&quot;, &quot;seq.empty&quot;]]"></span></td>
+<td><a class="theorem-try" href="lite/repl/index.html?kernel=python&amp;execute=0&amp;clearCodeContentOnExecute=0&amp;code=%23+Shift%2BEnter+to+run.+Python+runs+in+your+browser+via+Pyodide.%0A%23+The+first+run+installs+knuckledragger+and+z3%2C+which+takes+a+few+seconds.%0A%25pip+install+-q+--no-deps+knuckledragger+z3-solver+lark+graphviz%0Afrom+kdrag.all+import+%2A%0Afrom+kdrag.contrib.junk_drawer.theories.bitvec+import+%2A%0A%0Ato_int_empty+%3D+prove%28to_int%28BitVecNVal%280%2C+0%29%29+%3D%3D+IntVal%280%29%2C+unfold%3D1%29%0Ato_int_empty" target="_blank" title="Edit and rerun in the browser"><img src="lite/icon-120x120.png" alt="try"></a></td>
+</tr>
+<tr class="theorem-entry row-odd" id="kdrag-contrib-junk-drawer-theories-bitvec-to-int-false"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/contrib/junk_drawer/theories/bitvec.py#L178"><code class="docutils literal notranslate"><span class="pre">bitvec.to_int_false</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">0</span> <span class="pre">=</span> <span class="pre">BitVecN.to_int(BitVecN(seq.unit(#b0)))</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.contrib.junk_drawer.theories.bitvec.to_int_false&quot;, [&quot;=&quot;, &quot;BitVecN&quot;, &quot;BitVecN.to_int&quot;, &quot;Int&quot;, &quot;bv&quot;, &quot;seq.unit&quot;]]"></span></td>
+<td><a class="theorem-try" href="lite/repl/index.html?kernel=python&amp;execute=0&amp;clearCodeContentOnExecute=0&amp;code=%23+Shift%2BEnter+to+run.+Python+runs+in+your+browser+via+Pyodide.%0A%23+The+first+run+installs+knuckledragger+and+z3%2C+which+takes+a+few+seconds.%0A%25pip+install+-q+--no-deps+knuckledragger+z3-solver+lark+graphviz%0Afrom+kdrag.all+import+%2A%0Afrom+kdrag.contrib.junk_drawer.theories.bitvec+import+%2A%0A%0Ato_int_false+%3D+prove%28BitVecNVal%280%2C+1%29.to_int%28%29+%3D%3D+IntVal%280%29%2C+by%3D%5Bto_int.defn%5D%29%0Ato_int_false" target="_blank" title="Edit and rerun in the browser"><img src="lite/icon-120x120.png" alt="try"></a></td>
+</tr>
+<tr class="theorem-entry row-even" id="kdrag-contrib-junk-drawer-theories-bitvec-to-int-true"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/contrib/junk_drawer/theories/bitvec.py#L179"><code class="docutils literal notranslate"><span class="pre">bitvec.to_int_true</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">1</span> <span class="pre">=</span> <span class="pre">BitVecN.to_int(BitVecN(seq.unit(#b1)))</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.contrib.junk_drawer.theories.bitvec.to_int_true&quot;, [&quot;=&quot;, &quot;BitVecN&quot;, &quot;BitVecN.to_int&quot;, &quot;Int&quot;, &quot;bv&quot;, &quot;seq.unit&quot;]]"></span></td>
+<td><a class="theorem-try" href="lite/repl/index.html?kernel=python&amp;execute=0&amp;clearCodeContentOnExecute=0&amp;code=%23+Shift%2BEnter+to+run.+Python+runs+in+your+browser+via+Pyodide.%0A%23+The+first+run+installs+knuckledragger+and+z3%2C+which+takes+a+few+seconds.%0A%25pip+install+-q+--no-deps+knuckledragger+z3-solver+lark+graphviz%0Afrom+kdrag.all+import+%2A%0Afrom+kdrag.contrib.junk_drawer.theories.bitvec+import+%2A%0A%0Ato_int_true+%3D+prove%28BitVecNVal%281%2C+1%29.to_int%28%29+%3D%3D+IntVal%281%29%2C+by%3D%5Bto_int.defn%5D%29%0Ato_int_true" target="_blank" title="Edit and rerun in the browser"><img src="lite/icon-120x120.png" alt="try"></a></td>
+</tr>
+</tbody>
+</table>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">Theorems about bitvectors. These are theorems about the built in smtlib bitvector types</span>
+<span class="sd">&quot;&quot;&quot;</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">kdrag</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">kd</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">kdrag</span><span class="w"> </span><span class="kn">import</span> <span class="n">NewType</span><span class="p">,</span> <span class="n">prove</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">kdrag.smt</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">smt</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">kdrag.smt</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">Array</span><span class="p">,</span>
+    <span class="n">BV2Int</span><span class="p">,</span>
+    <span class="n">BitVecVal</span><span class="p">,</span>
+    <span class="n">BitVecs</span><span class="p">,</span>
+    <span class="n">Concat</span><span class="p">,</span>
+    <span class="n">Const</span><span class="p">,</span>
+    <span class="n">Consts</span><span class="p">,</span>
+    <span class="n">Empty</span><span class="p">,</span>
+    <span class="n">Extract</span><span class="p">,</span>
+    <span class="n">ForAll</span><span class="p">,</span>
+    <span class="n">Function</span><span class="p">,</span>
+    <span class="n">If</span><span class="p">,</span>
+    <span class="n">IntSort</span><span class="p">,</span>
+    <span class="n">IntVal</span><span class="p">,</span>
+    <span class="n">LShR</span><span class="p">,</span>
+    <span class="n">Lambda</span><span class="p">,</span>
+    <span class="n">Length</span><span class="p">,</span>
+    <span class="n">SeqMap</span><span class="p">,</span>
+    <span class="n">SubSeq</span><span class="p">,</span>
+    <span class="n">Unit</span><span class="p">,</span>
+    <span class="n">simplify</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">kdrag.contrib.junk_drawer.theories.seq</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">seq</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">functools</span>
+
+
+<span class="nd">@functools</span><span class="o">.</span><span class="n">cache</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">BitVecSort</span><span class="p">(</span><span class="n">N</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+
+<span class="sd">    &gt;&gt;&gt; BV32 = BitVecSort(32)</span>
+<span class="sd">    &gt;&gt;&gt; BV32.bvadd_comm</span>
+<span class="sd">    |= ForAll([x, y], x + y == y + x)</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="n">S</span> <span class="o">=</span> <span class="n">smt</span><span class="o">.</span><span class="n">BitVecSort</span><span class="p">(</span><span class="n">N</span><span class="p">)</span>
+    <span class="n">smt</span><span class="o">.</span><span class="n">sort_registry</span><span class="p">[</span><span class="n">S</span><span class="o">.</span><span class="n">get_id</span><span class="p">()]</span> <span class="o">=</span> <span class="n">S</span>
+    <span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">z</span> <span class="o">=</span> <span class="n">BitVecs</span><span class="p">(</span><span class="s2">&quot;x y z&quot;</span><span class="p">,</span> <span class="n">N</span><span class="p">)</span>
+    <span class="n">zero</span> <span class="o">=</span> <span class="n">BitVecVal</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">N</span><span class="p">)</span>
+    <span class="n">S</span><span class="o">.</span><span class="n">BVNot</span> <span class="o">=</span> <span class="p">(</span><span class="o">~</span><span class="n">x</span><span class="p">)</span><span class="o">.</span><span class="n">decl</span><span class="p">()</span>
+    <span class="n">S</span><span class="o">.</span><span class="n">zero</span> <span class="o">=</span> <span class="n">zero</span>
+    <span class="n">one</span> <span class="o">=</span> <span class="n">BitVecVal</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">N</span><span class="p">)</span>
+    <span class="n">S</span><span class="o">.</span><span class="n">one</span> <span class="o">=</span> <span class="n">one</span>
+
+    <span class="n">S</span><span class="o">.</span><span class="n">bvadd_comm</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">],</span> <span class="n">x</span> <span class="o">+</span> <span class="n">y</span> <span class="o">==</span> <span class="n">y</span> <span class="o">+</span> <span class="n">x</span><span class="p">))</span>
+    <span class="n">S</span><span class="o">.</span><span class="n">bvadd_assoc</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">z</span><span class="p">],</span> <span class="p">(</span><span class="n">x</span> <span class="o">+</span> <span class="n">y</span><span class="p">)</span> <span class="o">+</span> <span class="n">z</span> <span class="o">==</span> <span class="n">x</span> <span class="o">+</span> <span class="p">(</span><span class="n">y</span> <span class="o">+</span> <span class="n">z</span><span class="p">)))</span>
+    <span class="n">S</span><span class="o">.</span><span class="n">bvadd_id</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">],</span> <span class="n">x</span> <span class="o">+</span> <span class="n">zero</span> <span class="o">==</span> <span class="n">x</span><span class="p">))</span>
+    <span class="n">S</span><span class="o">.</span><span class="n">bvadd_neg</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">],</span> <span class="n">x</span> <span class="o">+</span> <span class="p">(</span><span class="o">-</span><span class="n">x</span><span class="p">)</span> <span class="o">==</span> <span class="n">zero</span><span class="p">))</span>
+
+    <span class="n">S</span><span class="o">.</span><span class="n">bvsub_self</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">],</span> <span class="n">x</span> <span class="o">-</span> <span class="n">x</span> <span class="o">==</span> <span class="n">zero</span><span class="p">))</span>
+    <span class="n">S</span><span class="o">.</span><span class="n">bvsub_def</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">],</span> <span class="n">x</span> <span class="o">-</span> <span class="n">y</span> <span class="o">==</span> <span class="n">x</span> <span class="o">+</span> <span class="p">(</span><span class="o">-</span><span class="n">y</span><span class="p">)))</span>
+
+    <span class="n">S</span><span class="o">.</span><span class="n">bvmul_comm</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">],</span> <span class="n">x</span> <span class="o">*</span> <span class="n">y</span> <span class="o">==</span> <span class="n">y</span> <span class="o">*</span> <span class="n">x</span><span class="p">))</span>
+    <span class="n">S</span><span class="o">.</span><span class="n">bvmul_assoc</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">z</span><span class="p">],</span> <span class="p">(</span><span class="n">x</span> <span class="o">*</span> <span class="n">y</span><span class="p">)</span> <span class="o">*</span> <span class="n">z</span> <span class="o">==</span> <span class="n">x</span> <span class="o">*</span> <span class="p">(</span><span class="n">y</span> <span class="o">*</span> <span class="n">z</span><span class="p">)))</span>
+    <span class="n">S</span><span class="o">.</span><span class="n">bvmul_id</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">],</span> <span class="n">x</span> <span class="o">*</span> <span class="n">BitVecVal</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">N</span><span class="p">)</span> <span class="o">==</span> <span class="n">x</span><span class="p">))</span>
+    <span class="n">S</span><span class="o">.</span><span class="n">bvmul_zero</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">],</span> <span class="n">x</span> <span class="o">*</span> <span class="n">zero</span> <span class="o">==</span> <span class="n">zero</span><span class="p">))</span>
+
+    <span class="n">S</span><span class="o">.</span><span class="n">bvand_comm</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">],</span> <span class="n">x</span> <span class="o">&amp;</span> <span class="n">y</span> <span class="o">==</span> <span class="n">y</span> <span class="o">&amp;</span> <span class="n">x</span><span class="p">))</span>
+    <span class="n">S</span><span class="o">.</span><span class="n">bvand_assoc</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">z</span><span class="p">],</span> <span class="p">(</span><span class="n">x</span> <span class="o">&amp;</span> <span class="n">y</span><span class="p">)</span> <span class="o">&amp;</span> <span class="n">z</span> <span class="o">==</span> <span class="n">x</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">y</span> <span class="o">&amp;</span> <span class="n">z</span><span class="p">)))</span>
+    <span class="n">S</span><span class="o">.</span><span class="n">bvand_id</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">],</span> <span class="n">x</span> <span class="o">&amp;</span> <span class="n">BitVecVal</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="n">N</span><span class="p">)</span> <span class="o">==</span> <span class="n">x</span><span class="p">))</span>
+    <span class="n">S</span><span class="o">.</span><span class="n">bvand_zero</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">],</span> <span class="n">x</span> <span class="o">&amp;</span> <span class="n">zero</span> <span class="o">==</span> <span class="n">zero</span><span class="p">))</span>
+
+    <span class="n">S</span><span class="o">.</span><span class="n">bvor_comm</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">],</span> <span class="n">x</span> <span class="o">|</span> <span class="n">y</span> <span class="o">==</span> <span class="n">y</span> <span class="o">|</span> <span class="n">x</span><span class="p">))</span>
+    <span class="n">S</span><span class="o">.</span><span class="n">bvor_assoc</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">z</span><span class="p">],</span> <span class="p">(</span><span class="n">x</span> <span class="o">|</span> <span class="n">y</span><span class="p">)</span> <span class="o">|</span> <span class="n">z</span> <span class="o">==</span> <span class="n">x</span> <span class="o">|</span> <span class="p">(</span><span class="n">y</span> <span class="o">|</span> <span class="n">z</span><span class="p">)))</span>
+    <span class="n">S</span><span class="o">.</span><span class="n">bvor_id</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">],</span> <span class="n">x</span> <span class="o">|</span> <span class="n">zero</span> <span class="o">==</span> <span class="n">x</span><span class="p">))</span>
+    <span class="n">S</span><span class="o">.</span><span class="n">bvor_neg</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">],</span> <span class="n">x</span> <span class="o">|</span> <span class="o">~</span><span class="n">x</span> <span class="o">==</span> <span class="n">BitVecVal</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="n">N</span><span class="p">)))</span>
+
+    <span class="n">S</span><span class="o">.</span><span class="n">bvxor_comm</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">],</span> <span class="n">x</span> <span class="o">^</span> <span class="n">y</span> <span class="o">==</span> <span class="n">y</span> <span class="o">^</span> <span class="n">x</span><span class="p">))</span>
+    <span class="n">S</span><span class="o">.</span><span class="n">bvxor_assoc</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">z</span><span class="p">],</span> <span class="p">(</span><span class="n">x</span> <span class="o">^</span> <span class="n">y</span><span class="p">)</span> <span class="o">^</span> <span class="n">z</span> <span class="o">==</span> <span class="n">x</span> <span class="o">^</span> <span class="p">(</span><span class="n">y</span> <span class="o">^</span> <span class="n">z</span><span class="p">)))</span>
+    <span class="n">S</span><span class="o">.</span><span class="n">bvxor_id</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">],</span> <span class="n">x</span> <span class="o">^</span> <span class="n">zero</span> <span class="o">==</span> <span class="n">x</span><span class="p">))</span>
+    <span class="n">S</span><span class="o">.</span><span class="n">bvxor_self</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">],</span> <span class="n">x</span> <span class="o">^</span> <span class="n">x</span> <span class="o">==</span> <span class="n">zero</span><span class="p">))</span>
+
+    <span class="n">S</span><span class="o">.</span><span class="n">bvshl_zero</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">],</span> <span class="n">x</span> <span class="o">&lt;&lt;</span> <span class="n">zero</span> <span class="o">==</span> <span class="n">x</span><span class="p">))</span>
+    <span class="n">S</span><span class="o">.</span><span class="n">bvshr_zero</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">],</span> <span class="n">LShR</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">zero</span><span class="p">)</span> <span class="o">==</span> <span class="n">x</span><span class="p">))</span>
+
+    <span class="c1"># Bitwise simplification rules</span>
+    <span class="n">S</span><span class="o">.</span><span class="n">bvand_self</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">],</span> <span class="n">x</span> <span class="o">&amp;</span> <span class="n">x</span> <span class="o">==</span> <span class="n">x</span><span class="p">))</span>
+    <span class="n">S</span><span class="o">.</span><span class="n">bvor_self</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">],</span> <span class="n">x</span> <span class="o">|</span> <span class="n">x</span> <span class="o">==</span> <span class="n">x</span><span class="p">))</span>
+    <span class="n">S</span><span class="o">.</span><span class="n">bvxor_zero</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">],</span> <span class="n">x</span> <span class="o">^</span> <span class="n">zero</span> <span class="o">==</span> <span class="n">x</span><span class="p">))</span>
+    <span class="n">S</span><span class="o">.</span><span class="n">bvnot_self</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">],</span> <span class="o">~</span><span class="n">x</span> <span class="o">==</span> <span class="o">-</span><span class="n">x</span> <span class="o">-</span> <span class="mi">1</span><span class="p">))</span>
+
+    <span class="c1"># Rules for shifting and rotating</span>
+    <span class="n">S</span><span class="o">.</span><span class="n">bvshl_self</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span>
+        <span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">],</span> <span class="n">x</span> <span class="o">&lt;&lt;</span> <span class="n">y</span> <span class="o">==</span> <span class="n">x</span> <span class="o">*</span> <span class="p">(</span><span class="n">one</span> <span class="o">&lt;&lt;</span> <span class="n">y</span><span class="p">))</span>
+    <span class="p">)</span>  <span class="c1"># Left shift as multiplication</span>
+    <span class="c1"># bvshr_self = kd.prove(smt.ForAll([x, y], smt.LShR(x, y) == x / (one &lt;&lt; y)))  # Logical right shift as division</span>
+    <span class="c1"># bvashr_self = kd.prove(smt.ForAll([x, y], smt.AShr(x, y) == smt.If(x &gt;&gt; 31 == 0, smt.LShR(x, y), ~smt.LShR(~x, y))))  # Arithmetic right shift rule</span>
+
+    <span class="c1"># Simplification with negation and subtraction</span>
+    <span class="n">S</span><span class="o">.</span><span class="n">bvsub_zero</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">],</span> <span class="n">x</span> <span class="o">-</span> <span class="n">zero</span> <span class="o">==</span> <span class="n">x</span><span class="p">))</span>
+    <span class="n">S</span><span class="o">.</span><span class="n">bvsub_id</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">],</span> <span class="n">zero</span> <span class="o">-</span> <span class="n">x</span> <span class="o">==</span> <span class="o">-</span><span class="n">x</span><span class="p">))</span>
+    <span class="n">S</span><span class="o">.</span><span class="n">bvadd_sub</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">],</span> <span class="n">x</span> <span class="o">+</span> <span class="p">(</span><span class="o">-</span><span class="n">y</span><span class="p">)</span> <span class="o">==</span> <span class="n">x</span> <span class="o">-</span> <span class="n">y</span><span class="p">))</span>
+    <span class="n">S</span><span class="o">.</span><span class="n">bvsub_add</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">],</span> <span class="n">x</span> <span class="o">-</span> <span class="p">(</span><span class="o">-</span><span class="n">y</span><span class="p">)</span> <span class="o">==</span> <span class="n">x</span> <span class="o">+</span> <span class="n">y</span><span class="p">))</span>
+
+    <span class="c1"># Bitwise AND, OR, and XOR with constants</span>
+    <span class="n">S</span><span class="o">.</span><span class="n">bvand_allones</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">],</span> <span class="n">x</span> <span class="o">&amp;</span> <span class="n">BitVecVal</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="n">N</span><span class="p">)</span> <span class="o">==</span> <span class="n">x</span><span class="p">))</span>
+    <span class="n">S</span><span class="o">.</span><span class="n">bvor_allzeros</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">],</span> <span class="n">x</span> <span class="o">|</span> <span class="n">zero</span> <span class="o">==</span> <span class="n">x</span><span class="p">))</span>
+    <span class="n">S</span><span class="o">.</span><span class="n">bvxor_allzeros</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">],</span> <span class="n">x</span> <span class="o">^</span> <span class="n">zero</span> <span class="o">==</span> <span class="n">x</span><span class="p">))</span>
+
+    <span class="c1"># Distribution and absorption laws</span>
+    <span class="n">S</span><span class="o">.</span><span class="n">bvand_or</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">z</span><span class="p">],</span> <span class="n">x</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">y</span> <span class="o">|</span> <span class="n">z</span><span class="p">)</span> <span class="o">==</span> <span class="p">(</span><span class="n">x</span> <span class="o">&amp;</span> <span class="n">y</span><span class="p">)</span> <span class="o">|</span> <span class="p">(</span><span class="n">x</span> <span class="o">&amp;</span> <span class="n">z</span><span class="p">)))</span>
+    <span class="n">S</span><span class="o">.</span><span class="n">bvor_and</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">z</span><span class="p">],</span> <span class="n">x</span> <span class="o">|</span> <span class="p">(</span><span class="n">y</span> <span class="o">&amp;</span> <span class="n">z</span><span class="p">)</span> <span class="o">==</span> <span class="p">(</span><span class="n">x</span> <span class="o">|</span> <span class="n">y</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">x</span> <span class="o">|</span> <span class="n">z</span><span class="p">)))</span>
+    <span class="n">S</span><span class="o">.</span><span class="n">bvand_absorb</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">],</span> <span class="n">x</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">x</span> <span class="o">|</span> <span class="n">y</span><span class="p">)</span> <span class="o">==</span> <span class="n">x</span><span class="p">))</span>
+    <span class="n">S</span><span class="o">.</span><span class="n">bvor_absorb</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">],</span> <span class="n">x</span> <span class="o">|</span> <span class="p">(</span><span class="n">x</span> <span class="o">&amp;</span> <span class="n">y</span><span class="p">)</span> <span class="o">==</span> <span class="n">x</span><span class="p">))</span>
+
+    <span class="c1"># Shifting rules with zero and identity</span>
+    <span class="n">S</span><span class="o">.</span><span class="n">bvshl_zero_shift</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">],</span> <span class="n">x</span> <span class="o">&lt;&lt;</span> <span class="n">zero</span> <span class="o">==</span> <span class="n">x</span><span class="p">))</span>
+    <span class="n">S</span><span class="o">.</span><span class="n">bvshr_zero_shift</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">],</span> <span class="n">LShR</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">zero</span><span class="p">)</span> <span class="o">==</span> <span class="n">x</span><span class="p">))</span>
+    <span class="c1"># bvashr_zero_shift = kd.prove(smt.ForAll([x], smt.AShr(x, zero) == x))  # Arithmetic right shift by zero is identity</span>
+    <span class="n">S</span><span class="o">.</span><span class="n">bvshl_allzeros</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">y</span><span class="p">],</span> <span class="n">zero</span> <span class="o">&lt;&lt;</span> <span class="n">y</span> <span class="o">==</span> <span class="n">zero</span><span class="p">))</span>
+    <span class="n">S</span><span class="o">.</span><span class="n">bvshr_allzeros</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">y</span><span class="p">],</span> <span class="n">LShR</span><span class="p">(</span><span class="n">zero</span><span class="p">,</span> <span class="n">y</span><span class="p">)</span> <span class="o">==</span> <span class="n">zero</span><span class="p">))</span>
+    <span class="c1"># bvashr_allzeros = kd.prove(smt.ForAll([y], smt.AShr(zero, y) == zero))  # Arithmetic right shift of zero is zero</span>
+
+    <span class="c1"># Additional rules for combining operations</span>
+    <span class="c1"># bvadd_and = kd.prove(smt.ForAll([x, y, z], (x &amp; y) + (x &amp; z) == x &amp; (y + z)))  # AND distribution over addition</span>
+    <span class="n">S</span><span class="o">.</span><span class="n">bvor_and_not</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">],</span> <span class="p">(</span><span class="n">x</span> <span class="o">&amp;</span> <span class="n">y</span><span class="p">)</span> <span class="o">|</span> <span class="p">(</span><span class="n">x</span> <span class="o">&amp;</span> <span class="o">~</span><span class="n">y</span><span class="p">)</span> <span class="o">==</span> <span class="n">x</span><span class="p">))</span>
+    <span class="c1"># bvxor_and_not = kd.prove(smt.ForAll([x, y], (x &amp; y) ^ (x &amp; ~y) == y))  # Distribution of XOR and AND with negation</span>
+
+    <span class="c1"># Properties involving shifts and bit manipulations</span>
+    <span class="n">S</span><span class="o">.</span><span class="n">bvshl_and</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">z</span><span class="p">],</span> <span class="p">(</span><span class="n">x</span> <span class="o">&amp;</span> <span class="n">y</span><span class="p">)</span> <span class="o">&lt;&lt;</span> <span class="n">z</span> <span class="o">==</span> <span class="p">(</span><span class="n">x</span> <span class="o">&lt;&lt;</span> <span class="n">z</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">y</span> <span class="o">&lt;&lt;</span> <span class="n">z</span><span class="p">)))</span>
+    <span class="n">S</span><span class="o">.</span><span class="n">bvshr_and</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">z</span><span class="p">],</span> <span class="n">LShR</span><span class="p">(</span><span class="n">x</span> <span class="o">&amp;</span> <span class="n">y</span><span class="p">,</span> <span class="n">z</span><span class="p">)</span> <span class="o">==</span> <span class="n">LShR</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">z</span><span class="p">)</span> <span class="o">&amp;</span> <span class="n">LShR</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="n">z</span><span class="p">)))</span>
+    <span class="k">return</span> <span class="n">S</span>
+
+
+<span class="n">BV1</span> <span class="o">=</span> <span class="n">BitVecSort</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+<span class="n">BV8</span> <span class="o">=</span> <span class="n">BitVecSort</span><span class="p">(</span><span class="mi">8</span><span class="p">)</span>
+<span class="c1"># Annoyingly slow ~ 1s</span>
+<span class="c1"># BV16 = BitVecSort(16)</span>
+<span class="c1"># BV32 = BitVecSort(32)</span>
+<span class="c1"># Annoyingly slow ~ 1s</span>
+<span class="c1"># BV64 = BitVecSort(64)</span>
+
+
+<span class="n">BitVecN</span> <span class="o">=</span> <span class="n">NewType</span><span class="p">(</span><span class="s2">&quot;BitVecN&quot;</span><span class="p">,</span> <span class="n">seq</span><span class="o">.</span><span class="n">Seq</span><span class="p">(</span><span class="n">BV1</span><span class="p">))</span>
+<span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">Arbitrary length bitvectors. Least significant bit comes first (index 0). Concat is unfortunately reversed compared to bitvector convetions.</span>
+
+<span class="sd">Fix via Newtype wrapper? I guess I want overloading anyway</span>
+
+<span class="sd">&quot;&quot;&quot;</span>
+
+<span class="n">BVN</span> <span class="o">=</span> <span class="n">BitVecN</span>
+<span class="n">BVN</span><span class="o">.</span><span class="n">empty</span> <span class="o">=</span> <span class="n">BVN</span><span class="p">(</span><span class="n">Empty</span><span class="p">(</span><span class="n">seq</span><span class="o">.</span><span class="n">Seq</span><span class="p">(</span><span class="n">BV1</span><span class="p">)))</span>
+<span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">z</span> <span class="o">=</span> <span class="n">Consts</span><span class="p">(</span><span class="s2">&quot;x y z&quot;</span><span class="p">,</span> <span class="n">BitVecN</span><span class="p">)</span>
+<span class="n">to_int</span> <span class="o">=</span> <span class="n">Function</span><span class="p">(</span><span class="s2">&quot;BitVecN.to_int&quot;</span><span class="p">,</span> <span class="n">BitVecN</span><span class="p">,</span> <span class="n">IntSort</span><span class="p">())</span>
+<span class="n">to_int</span> <span class="o">=</span> <span class="n">kd</span><span class="o">.</span><span class="n">notation</span><span class="o">.</span><span class="n">to_int</span><span class="o">.</span><span class="n">define</span><span class="p">(</span>
+    <span class="p">[</span><span class="n">x</span><span class="p">],</span>
+    <span class="n">If</span><span class="p">(</span>
+        <span class="n">Length</span><span class="p">(</span><span class="n">x</span><span class="o">.</span><span class="n">val</span><span class="p">)</span> <span class="o">==</span> <span class="mi">0</span><span class="p">,</span>
+        <span class="n">IntVal</span><span class="p">(</span><span class="mi">0</span><span class="p">),</span>
+        <span class="n">BV2Int</span><span class="p">(</span><span class="n">x</span><span class="o">.</span><span class="n">val</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">is_signed</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+        <span class="o">+</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">to_int</span><span class="p">(</span><span class="n">BitVecN</span><span class="p">(</span><span class="n">SubSeq</span><span class="p">(</span><span class="n">x</span><span class="o">.</span><span class="n">val</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="n">Length</span><span class="p">(</span><span class="n">x</span><span class="o">.</span><span class="n">val</span><span class="p">)</span> <span class="o">-</span> <span class="mi">1</span><span class="p">))),</span>
+    <span class="p">),</span>
+<span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">BitVecNVal</span><span class="p">(</span><span class="n">x</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">N</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">smt</span><span class="o">.</span><span class="n">DatatypeRef</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    &gt;&gt;&gt; BitVecNVal(6, 3)</span>
+<span class="sd">    BitVecN(Concat(Unit(0), Concat(Unit(1), Unit(1))))</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="k">if</span> <span class="n">N</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">BVN</span><span class="o">.</span><span class="n">empty</span>
+    <span class="k">elif</span> <span class="n">N</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">BVN</span><span class="p">(</span><span class="n">Unit</span><span class="p">(</span><span class="n">BitVecVal</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="mi">1</span><span class="p">)))</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">BVN</span><span class="p">(</span><span class="n">Concat</span><span class="p">([</span><span class="n">Unit</span><span class="p">(</span><span class="n">BitVecVal</span><span class="p">((</span><span class="n">x</span> <span class="o">&gt;&gt;</span> <span class="n">i</span><span class="p">)</span> <span class="o">&amp;</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">))</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">N</span><span class="p">)]))</span>
+
+
+<span class="n">to_int_empty</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">to_int</span><span class="p">(</span><span class="n">BitVecNVal</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">))</span> <span class="o">==</span> <span class="n">IntVal</span><span class="p">(</span><span class="mi">0</span><span class="p">),</span> <span class="n">unfold</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+<span class="n">to_int_false</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">BitVecNVal</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">to_int</span><span class="p">()</span> <span class="o">==</span> <span class="n">IntVal</span><span class="p">(</span><span class="mi">0</span><span class="p">),</span> <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">to_int</span><span class="o">.</span><span class="n">defn</span><span class="p">])</span>
+<span class="n">to_int_true</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">BitVecNVal</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">to_int</span><span class="p">()</span> <span class="o">==</span> <span class="n">IntVal</span><span class="p">(</span><span class="mi">1</span><span class="p">),</span> <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">to_int</span><span class="o">.</span><span class="n">defn</span><span class="p">])</span>
+<span class="c1"># (x + y).to_int() == x.to_int() + 2**(smt.Length(x)) * y.to_int()</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">fromBV</span><span class="p">(</span><span class="n">x</span><span class="p">:</span> <span class="n">smt</span><span class="o">.</span><span class="n">BitVecRef</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">smt</span><span class="o">.</span><span class="n">DatatypeRef</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    &gt;&gt;&gt; fromBV(BitVecVal(6, 3))</span>
+<span class="sd">    BitVecN(Concat(Unit(0), Concat(Unit(1), Unit(1))))</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="k">return</span> <span class="n">simplify</span><span class="p">(</span><span class="n">BitVecN</span><span class="p">(</span><span class="n">Concat</span><span class="p">([</span><span class="n">Unit</span><span class="p">(</span><span class="n">Extract</span><span class="p">(</span><span class="n">i</span><span class="p">,</span> <span class="n">i</span><span class="p">,</span> <span class="n">x</span><span class="p">))</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">x</span><span class="o">.</span><span class="n">size</span><span class="p">())])))</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">toBV</span><span class="p">(</span><span class="n">x</span><span class="p">:</span> <span class="n">smt</span><span class="o">.</span><span class="n">DatatypeRef</span><span class="p">,</span> <span class="n">N</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">smt</span><span class="o">.</span><span class="n">BitVecRef</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    &gt;&gt;&gt; simplify(toBV(BitVecNVal(6, 3), 3))</span>
+<span class="sd">    6</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="n">BV</span> <span class="o">=</span> <span class="n">BitVecSort</span><span class="p">(</span><span class="n">N</span><span class="p">)</span>
+    <span class="n">undef</span> <span class="o">=</span> <span class="n">Function</span><span class="p">(</span><span class="s2">&quot;toBV_undef&quot;</span><span class="p">,</span> <span class="n">BitVecN</span><span class="p">,</span> <span class="n">BV</span><span class="p">)</span>
+    <span class="n">unpack</span> <span class="o">=</span> <span class="n">Concat</span><span class="p">(</span><span class="o">*</span><span class="nb">reversed</span><span class="p">([</span><span class="n">x</span><span class="o">.</span><span class="n">val</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">N</span><span class="p">)]))</span>
+    <span class="c1"># could possibly raise error here if we _know_ you&#39;ve reduced to undef</span>
+    <span class="c1"># assert not smt.simplify(expr).eq(smt.simplify(undef(x)))</span>
+    <span class="k">return</span> <span class="n">If</span><span class="p">(</span>
+        <span class="n">Length</span><span class="p">(</span><span class="n">x</span><span class="o">.</span><span class="n">val</span><span class="p">)</span> <span class="o">==</span> <span class="n">N</span><span class="p">,</span>
+        <span class="n">unpack</span><span class="p">,</span>  <span class="c1"># smt.Int2BV(to_int(x), N),  # Or could do full unpack</span>
+        <span class="n">undef</span><span class="p">(</span><span class="n">x</span><span class="p">),</span>
+    <span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">BitVecNConst</span><span class="p">(</span><span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">N</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">smt</span><span class="o">.</span><span class="n">DatatypeRef</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    There is a lot of confusion possible with this construct. Maybe it shouldn&#39;t exist.</span>
+
+<span class="sd">    &gt;&gt;&gt; BitVecNConst(&quot;x&quot;, 3)</span>
+<span class="sd">    BitVecN(Concat(Unit(x[0]), Concat(Unit(x[1]), Unit(x[2]))))</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="n">x</span> <span class="o">=</span> <span class="n">Array</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">IntSort</span><span class="p">(),</span> <span class="n">BV1</span><span class="p">)</span>  <span class="c1"># array vs function vs seq?</span>
+    <span class="k">return</span> <span class="n">BitVecN</span><span class="p">(</span><span class="n">Concat</span><span class="p">([</span><span class="n">Unit</span><span class="p">(</span><span class="n">x</span><span class="p">[</span><span class="n">i</span><span class="p">])</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">N</span><span class="p">)]))</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">BVNot</span><span class="p">(</span><span class="n">x</span><span class="p">:</span> <span class="n">smt</span><span class="o">.</span><span class="n">DatatypeRef</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">smt</span><span class="o">.</span><span class="n">DatatypeRef</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    &gt;&gt;&gt; simplify(BVNot(BitVecNVal(1, 3)))</span>
+<span class="sd">    BitVecN(Concat(Unit(0), Concat(Unit(1), Unit(1))))</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="n">z</span> <span class="o">=</span> <span class="n">Const</span><span class="p">(</span><span class="s2">&quot;z&quot;</span><span class="p">,</span> <span class="n">smt</span><span class="o">.</span><span class="n">BitVecSort</span><span class="p">(</span><span class="mi">1</span><span class="p">))</span>
+    <span class="k">return</span> <span class="n">BitVecN</span><span class="p">(</span><span class="n">SeqMap</span><span class="p">(</span><span class="n">Lambda</span><span class="p">([</span><span class="n">z</span><span class="p">],</span> <span class="n">BV1</span><span class="o">.</span><span class="n">BVNot</span><span class="p">(</span><span class="n">z</span><span class="p">)),</span> <span class="n">x</span><span class="o">.</span><span class="n">val</span><span class="p">))</span>
+
+
+<span class="c1"># BVAdd SeqFold</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">UnConcat</span><span class="p">(</span><span class="n">x</span><span class="p">:</span> <span class="n">smt</span><span class="o">.</span><span class="n">BitVecRef</span><span class="p">,</span> <span class="n">lane_num</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">smt</span><span class="o">.</span><span class="n">BitVecRef</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    Unpack a bitvector into lanes.</span>
+
+<span class="sd">    &gt;&gt;&gt; x,y = BitVecs(&quot;x y&quot;, 32)</span>
+<span class="sd">    &gt;&gt;&gt; prove(Concat(UnConcat(x, 4)) == x)</span>
+<span class="sd">    |= Concat(Concat(Concat(Extract(31, 24, x), Extract(23, 16, x)),</span>
+<span class="sd">                  Extract(15, 8, x)),</span>
+<span class="sd">           Extract(7, 0, x)) == x</span>
+<span class="sd">    &gt;&gt;&gt; prove(UnConcat(Concat(x,y), 2)[0] == x)</span>
+<span class="sd">    |= Extract(63, 32, Concat(x, y)) == x</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="k">assert</span> <span class="n">x</span><span class="o">.</span><span class="n">size</span><span class="p">()</span> <span class="o">%</span> <span class="n">lane_num</span> <span class="o">==</span> <span class="mi">0</span>
+    <span class="n">lanesize</span> <span class="o">=</span> <span class="n">x</span><span class="o">.</span><span class="n">size</span><span class="p">()</span> <span class="o">//</span> <span class="n">lane_num</span>
+    <span class="k">return</span> <span class="p">[</span>
+        <span class="n">Extract</span><span class="p">((</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="o">*</span> <span class="n">lanesize</span> <span class="o">-</span> <span class="mi">1</span><span class="p">,</span> <span class="n">i</span> <span class="o">*</span> <span class="n">lanesize</span><span class="p">,</span> <span class="n">x</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">reversed</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="n">lane_num</span><span class="p">))</span>
+    <span class="p">]</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">vmap</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">n</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+
+<span class="sd">    &gt;&gt;&gt; x,y = BitVecs(&quot;x y&quot;, 16)</span>
+<span class="sd">    &gt;&gt;&gt; prove(vmap(lambda a: a, 2)(x) == x)</span>
+<span class="sd">    |= Concat(Extract(15, 8, x), Extract(7, 0, x)) == x</span>
+<span class="sd">    &gt;&gt;&gt; vmap(lambda a,b: a - b, 2)(x, y)</span>
+<span class="sd">    Concat(Extract(15, 8, x) - Extract(15, 8, y),</span>
+<span class="sd">           Extract(7, 0, x) - Extract(7, 0, y))</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">res</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">Concat</span><span class="p">(</span>
+            <span class="p">[</span><span class="n">f</span><span class="p">(</span><span class="o">*</span><span class="n">smallargs</span><span class="p">)</span> <span class="k">for</span> <span class="n">smallargs</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="o">*</span><span class="p">[</span><span class="n">UnConcat</span><span class="p">(</span><span class="n">arg</span><span class="p">,</span> <span class="n">n</span><span class="p">)</span> <span class="k">for</span> <span class="n">arg</span> <span class="ow">in</span> <span class="n">args</span><span class="p">])]</span>
+        <span class="p">)</span>
+
+    <span class="k">return</span> <span class="n">res</span>
+</pre></div>
+</div>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="kdrag.contrib.junk_drawer.theories.algebra.vector.html" class="btn btn-neutral float-left" title="kdrag.contrib.junk_drawer.theories.algebra.vector" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="kdrag.contrib.junk_drawer.theories.bitvec.BVNot.html" class="btn btn-neutral float-right" title="kdrag.contrib.junk_drawer.theories.bitvec.BVNot" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2024, Philip Zucker.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

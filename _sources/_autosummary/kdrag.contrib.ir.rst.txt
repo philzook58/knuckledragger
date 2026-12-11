@@ -1,0 +1,52 @@
+kdrag.contrib.ir
+================
+
+.. automodule:: kdrag.contrib.ir
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+      :toctree:
+   
+      pp_sort
+   
+   
+
+   
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      Block
+      Function
+      Spec
+   
+   
+
+   
+   
+   
+
+
+
+
+.. rubric:: Modules
+
+.. autosummary::
+   :toctree:
+   :recursive:
+
+   mlir
+   qbe
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/ir/__init__.py
+   :language: python

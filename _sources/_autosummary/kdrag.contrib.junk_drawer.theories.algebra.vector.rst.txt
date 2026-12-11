@@ -1,0 +1,44 @@
+kdrag.contrib.junk\_drawer.theories.algebra.vector
+==================================================
+
+.. automodule:: kdrag.contrib.junk_drawer.theories.algebra.vector
+
+   
+   
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      zero_add
+   
+   
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      Normed
+      VectorSpace
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.contrib.junk_drawer.theories.algebra.vector
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/junk_drawer/theories/algebra/vector.py
+   :language: python

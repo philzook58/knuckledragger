@@ -1,0 +1,44 @@
+kdrag.contrib.junk\_drawer.theories.logic.sep
+=============================================
+
+.. automodule:: kdrag.contrib.junk_drawer.theories.logic.sep
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+      :toctree:
+   
+      make_sep
+   
+   
+
+   
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      Sep
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.contrib.junk_drawer.theories.logic.sep
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/junk_drawer/theories/logic/sep.py
+   :language: python

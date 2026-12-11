@@ -1,0 +1,38 @@
+kdrag.contrib.junk\_drawer.theories.logic.nominal
+=================================================
+
+.. automodule:: kdrag.contrib.junk_drawer.theories.logic.nominal
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+      :toctree:
+   
+      test
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.contrib.junk_drawer.theories.logic.nominal
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/junk_drawer/theories/logic/nominal.py
+   :language: python

@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.theories.float.in\_range
+===================================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.theories.float
+
+.. autofunction:: in_range

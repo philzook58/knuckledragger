@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.freshvar.open\_binder
+================================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.freshvar
+
+.. autofunction:: open_binder

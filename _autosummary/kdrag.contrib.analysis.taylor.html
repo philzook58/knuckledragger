@@ -1,0 +1,987 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>kdrag.contrib.analysis.taylor &mdash; knuckledragger 0.1 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/theorems.css?v=5b5cfd35" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=2709fde1"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script defer="defer" src="../_static/theorem-search.js?v=d6edcd84"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="kdrag.contrib.analysis.taylor.derivative_coefficients_recursion" href="kdrag.contrib.analysis.taylor.derivative_coefficients_recursion.html" />
+    <link rel="prev" title="kdrag.contrib.analysis.subsequence" href="kdrag.contrib.analysis.subsequence.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            knuckledragger
+          </a>
+<form action="../theorems.html" method="get" role="search" aria-label="Theorem search">
+  <input type="text" name="theorem" placeholder="Find theorem names or symbols" aria-label="Theorem name or symbol" />
+</form>
+
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+
+
+              <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="kdrag.int.html">kdrag.int</a></li>
+<li class="toctree-l1"><a class="reference internal" href="kdrag.real.html">kdrag.real</a></li>
+<li class="toctree-l1"><a class="reference internal" href="kdrag.zf.html">kdrag.zf</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="kdrag.html">kdrag</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="kdrag.AStruct.html">kdrag.AStruct</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.ComplexSort.html">kdrag.ComplexSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.FinP.html">kdrag.FinP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.GFP.html">kdrag.GFP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Guard.html">kdrag.Guard</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Head.html">kdrag.Head</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Id.html">kdrag.Id</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.LFP.html">kdrag.LFP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.ListSort.html">kdrag.ListSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.MetaVar.html">kdrag.MetaVar</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.NatSort.html">kdrag.NatSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.OptionSort.html">kdrag.OptionSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Pf.html">kdrag.Pf</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.PostFix.html">kdrag.PostFix</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.PreFix.html">kdrag.PreFix</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.SeqStore.html">kdrag.SeqStore</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.SetMonotone.html">kdrag.SetMonotone</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Some.html">kdrag.Some</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Tail.html">kdrag.Tail</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.TupleSort.html">kdrag.TupleSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Undef.html">kdrag.Undef</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.UnitSort.html">kdrag.UnitSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Vec.html">kdrag.Vec</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.astruct.html">kdrag.astruct</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.define_const.html">kdrag.define_const</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.guard.html">kdrag.guard</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_astruct.html">kdrag.is_astruct</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_astruct_sort.html">kdrag.is_astruct_sort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_complex.html">kdrag.is_complex</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_metavar.html">kdrag.is_metavar</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_tuple.html">kdrag.is_tuple</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_tuple_sort.html">kdrag.is_tuple_sort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.list.html">kdrag.list</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.seq.html">kdrag.seq</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.suggest.html">kdrag.suggest</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.trans.html">kdrag.trans</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.tuple_.html">kdrag.tuple_</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Calc"><code class="docutils literal notranslate"><span class="pre">Calc</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Fun"><code class="docutils literal notranslate"><span class="pre">Fun()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Inductive"><code class="docutils literal notranslate"><span class="pre">Inductive()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Lemma"><code class="docutils literal notranslate"><span class="pre">Lemma()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.NewType"><code class="docutils literal notranslate"><span class="pre">NewType()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.PTheorem"><code class="docutils literal notranslate"><span class="pre">PTheorem()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Proof"><code class="docutils literal notranslate"><span class="pre">Proof</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.QExists"><code class="docutils literal notranslate"><span class="pre">QExists()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.QForAll"><code class="docutils literal notranslate"><span class="pre">QForAll()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.QImplies"><code class="docutils literal notranslate"><span class="pre">QImplies()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Struct"><code class="docutils literal notranslate"><span class="pre">Struct()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Theorem"><code class="docutils literal notranslate"><span class="pre">Theorem()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.axiom"><code class="docutils literal notranslate"><span class="pre">axiom()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.cond"><code class="docutils literal notranslate"><span class="pre">cond()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.define"><code class="docutils literal notranslate"><span class="pre">define()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.exact"><code class="docutils literal notranslate"><span class="pre">exact()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.pretty_expr"><code class="docutils literal notranslate"><span class="pre">pretty_expr()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.prove"><code class="docutils literal notranslate"><span class="pre">prove()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.register_infix"><code class="docutils literal notranslate"><span class="pre">register_infix()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.search"><code class="docutils literal notranslate"><span class="pre">search()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.simp"><code class="docutils literal notranslate"><span class="pre">simp()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.suggest"><code class="docutils literal notranslate"><span class="pre">suggest()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.symdef"><code class="docutils literal notranslate"><span class="pre">symdef()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.all.html">kdrag.all</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.cast.html">kdrag.cast</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.config.html">kdrag.config</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="kdrag.contrib.html">kdrag.contrib</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.absint.html">kdrag.contrib.absint</a></li>
+<li class="toctree-l3 current"><a class="reference internal" href="kdrag.contrib.analysis.html">kdrag.contrib.analysis</a><ul class="current">
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.abel.html">kdrag.contrib.analysis.abel</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.all.html">kdrag.contrib.analysis.all</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.cauchy.html">kdrag.contrib.analysis.cauchy</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.compact.html">kdrag.contrib.analysis.compact</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.connected.html">kdrag.contrib.analysis.connected</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.cont.html">kdrag.contrib.analysis.cont</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.contraction.html">kdrag.contrib.analysis.contraction</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.cos.html">kdrag.contrib.analysis.cos</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.cover_length.html">kdrag.contrib.analysis.cover_length</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.darboux.html">kdrag.contrib.analysis.darboux</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.darboux_algebra.html">kdrag.contrib.analysis.darboux_algebra</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.darboux_discontinuity.html">kdrag.contrib.analysis.darboux_discontinuity</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.darboux_ftc.html">kdrag.contrib.analysis.darboux_ftc</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.darboux_integral.html">kdrag.contrib.analysis.darboux_integral</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.darboux_interval.html">kdrag.contrib.analysis.darboux_interval</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.darboux_limit.html">kdrag.contrib.analysis.darboux_limit</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.darboux_refinement.html">kdrag.contrib.analysis.darboux_refinement</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.darboux_split.html">kdrag.contrib.analysis.darboux_split</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.deriv.html">kdrag.contrib.analysis.deriv</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.diff_limit.html">kdrag.contrib.analysis.diff_limit</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.double_sum.html">kdrag.contrib.analysis.double_sum</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.finsum.html">kdrag.contrib.analysis.finsum</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.ftc.html">kdrag.contrib.analysis.ftc</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.funseq.html">kdrag.contrib.analysis.funseq</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.funseries.html">kdrag.contrib.analysis.funseries</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.integral.html">kdrag.contrib.analysis.integral</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.interpolation.html">kdrag.contrib.analysis.interpolation</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.ivt.html">kdrag.contrib.analysis.ivt</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.lebesgue_criterion.html">kdrag.contrib.analysis.lebesgue_criterion</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.lebesgue_necessity.html">kdrag.contrib.analysis.lebesgue_necessity</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.lhopital.html">kdrag.contrib.analysis.lhopital</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.mvt.html">kdrag.contrib.analysis.mvt</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.null_cover.html">kdrag.contrib.analysis.null_cover</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.null_union.html">kdrag.contrib.analysis.null_union</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.oscillation.html">kdrag.contrib.analysis.oscillation</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.power_series_derivative.html">kdrag.contrib.analysis.power_series_derivative</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.powerseries.html">kdrag.contrib.analysis.powerseries</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.rational.html">kdrag.contrib.analysis.rational</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.rseq.html">kdrag.contrib.analysis.rseq</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.series.html">kdrag.contrib.analysis.series</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.sin.html">kdrag.contrib.analysis.sin</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.sine.html">kdrag.contrib.analysis.sine</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.subsequence.html">kdrag.contrib.analysis.subsequence</a></li>
+<li class="toctree-l4 current"><a class="current reference internal" href="#">kdrag.contrib.analysis.taylor</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.topology.html">kdrag.contrib.analysis.topology</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.analysis.weierstrass.html">kdrag.contrib.analysis.weierstrass</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.cert.html">kdrag.contrib.cert</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.cpp.html">kdrag.contrib.cpp</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.data_modulo.html">kdrag.contrib.data_modulo</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.expr.html">kdrag.contrib.expr</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.fast.html">kdrag.contrib.fast</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.hoare.html">kdrag.contrib.hoare</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.ir.html">kdrag.contrib.ir</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.junk_drawer.html">kdrag.contrib.junk_drawer</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.modal.html">kdrag.contrib.modal</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.nand2tetris.html">kdrag.contrib.nand2tetris</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.pcode.html">kdrag.contrib.pcode</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.refine.html">kdrag.contrib.refine</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.rust.html">kdrag.contrib.rust</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.term.html">kdrag.contrib.term</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.yosys.html">kdrag.contrib.yosys</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.zf.html">kdrag.contrib.zf</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.datatype.html">kdrag.datatype</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.diagnose.html">kdrag.diagnose</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.int.html">kdrag.int</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.kernel.html">kdrag.kernel</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.notation.html">kdrag.notation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.parsers.html">kdrag.parsers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.printers.html">kdrag.printers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.real.html">kdrag.real</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.reflect.html">kdrag.reflect</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.rewrite.html">kdrag.rewrite</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.smt.html">kdrag.smt</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.solvers.html">kdrag.solvers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.tactics.html">kdrag.tactics</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.utils.html">kdrag.utils</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.zf.html">kdrag.zf</a></li>
+</ul>
+</li>
+</ul>
+
+
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">knuckledragger</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="kdrag.html">kdrag</a></li>
+          <li class="breadcrumb-item"><a href="kdrag.contrib.html">kdrag.contrib</a></li>
+          <li class="breadcrumb-item"><a href="kdrag.contrib.analysis.html">kdrag.contrib.analysis</a></li>
+      <li class="breadcrumb-item active">kdrag.contrib.analysis.taylor</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/_autosummary/kdrag.contrib.analysis.taylor.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="module-kdrag.contrib.analysis.taylor">
+<span id="kdrag-contrib-analysis-taylor"></span><h1>kdrag.contrib.analysis.taylor<a class="headerlink" href="#module-kdrag.contrib.analysis.taylor" title="Link to this heading"></a></h1>
+<p>Taylor coefficients and Taylor polynomials for real functions.</p>
+<p class="rubric">Functions</p>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="kdrag.contrib.analysis.taylor.derivative_coefficients_recursion.html#kdrag.contrib.analysis.taylor.derivative_coefficients_recursion" title="kdrag.contrib.analysis.taylor.derivative_coefficients_recursion"><code class="xref py py-obj docutils literal notranslate"><span class="pre">derivative_coefficients_recursion</span></code></a>(C)</p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="kdrag.contrib.analysis.taylor.taylor_weight.html#kdrag.contrib.analysis.taylor.taylor_weight" title="kdrag.contrib.analysis.taylor.taylor_weight"><code class="xref py py-obj docutils literal notranslate"><span class="pre">taylor_weight</span></code></a>(n, h)</p></td>
+<td><p></p></td>
+</tr>
+</tbody>
+</table>
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.contrib.analysis.taylor.derivative_coefficients_recursion">
+<span class="sig-prename descclassname"><span class="pre">kdrag.contrib.analysis.taylor.</span></span><span class="sig-name descname"><span class="pre">derivative_coefficients_recursion</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">C</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#kdrag.contrib.analysis.taylor.derivative_coefficients_recursion" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.contrib.analysis.taylor.taylor_weight">
+<span class="sig-prename descclassname"><span class="pre">kdrag.contrib.analysis.taylor.</span></span><span class="sig-name descname"><span class="pre">taylor_weight</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">n</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">h</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#kdrag.contrib.analysis.taylor.taylor_weight" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="sd">&quot;&quot;&quot;Taylor coefficients and Taylor polynomials for real functions.&quot;&quot;&quot;</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">cast</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">kdrag</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">kd</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">kdrag</span><span class="w"> </span><span class="kn">import</span> <span class="n">Theorem</span><span class="p">,</span> <span class="n">define</span><span class="p">,</span> <span class="n">define_const</span><span class="p">,</span> <span class="n">prove</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">kdrag.smt</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">ArrayRef</span><span class="p">,</span>
+    <span class="n">ArraySort</span><span class="p">,</span>
+    <span class="n">Const</span><span class="p">,</span>
+    <span class="n">Consts</span><span class="p">,</span>
+    <span class="n">Exists</span><span class="p">,</span>
+    <span class="n">ForAll</span><span class="p">,</span>
+    <span class="n">IntSort</span><span class="p">,</span>
+    <span class="n">IntVal</span><span class="p">,</span>
+    <span class="n">Ints</span><span class="p">,</span>
+    <span class="n">Lambda</span><span class="p">,</span>
+    <span class="n">RealVal</span><span class="p">,</span>
+    <span class="n">Reals</span><span class="p">,</span>
+    <span class="n">ToReal</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">kdrag.int</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">int_</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">kdrag.real</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">real</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">kdrag.real</span><span class="w"> </span><span class="kn">import</span> <span class="n">rseq</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">._int_recursion</span><span class="w"> </span><span class="kn">import</span> <span class="n">int_recursion</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.cont</span><span class="w"> </span><span class="kn">import</span> <span class="n">cont_on</span><span class="p">,</span> <span class="n">cont_within_at_of_cont_at</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.deriv</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">cont_at_of_has_deriv_at</span><span class="p">,</span>
+    <span class="n">has_deriv_at</span><span class="p">,</span>
+    <span class="n">has_deriv_at_add</span><span class="p">,</span>
+    <span class="n">has_deriv_at_comp</span><span class="p">,</span>
+    <span class="n">has_deriv_at_const</span><span class="p">,</span>
+    <span class="n">has_deriv_at_const_mul</span><span class="p">,</span>
+    <span class="n">has_deriv_at_id</span><span class="p">,</span>
+    <span class="n">has_deriv_at_mul</span> <span class="k">as</span> <span class="n">has_deriv_at_mul</span><span class="p">,</span>
+    <span class="n">has_deriv_at_sub</span><span class="p">,</span>
+    <span class="n">has_deriv_at_unique</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.mvt</span><span class="w"> </span><span class="kn">import</span> <span class="n">rolle</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.power_series_derivative</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">deriv_coefficients</span><span class="p">,</span>
+    <span class="n">has_deriv_at_pownat_succ</span><span class="p">,</span>
+    <span class="n">power_series_iterated_derivatives</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.powerseries</span><span class="w"> </span><span class="kn">import</span> <span class="n">power_series_at</span><span class="p">,</span> <span class="n">power_series_sum</span>
+
+<span class="n">n</span><span class="p">,</span> <span class="n">k</span><span class="p">,</span> <span class="n">j</span> <span class="o">=</span> <span class="n">Ints</span><span class="p">(</span><span class="s2">&quot;n k j&quot;</span><span class="p">)</span>
+<span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">R</span><span class="p">,</span> <span class="n">v</span> <span class="o">=</span> <span class="n">Reals</span><span class="p">(</span><span class="s2">&quot;x y c R v&quot;</span><span class="p">)</span>
+<span class="n">a</span> <span class="o">=</span> <span class="n">rseq</span><span class="o">.</span><span class="n">a</span>
+<span class="n">C</span> <span class="o">=</span> <span class="n">Const</span><span class="p">(</span><span class="s2">&quot;C&quot;</span><span class="p">,</span> <span class="n">ArraySort</span><span class="p">(</span><span class="n">IntSort</span><span class="p">(),</span> <span class="n">rseq</span><span class="o">.</span><span class="n">RSeq</span><span class="p">))</span>
+<span class="n">D</span> <span class="o">=</span> <span class="n">Const</span><span class="p">(</span><span class="s2">&quot;D&quot;</span><span class="p">,</span> <span class="n">ArraySort</span><span class="p">(</span><span class="n">IntSort</span><span class="p">(),</span> <span class="n">real</span><span class="o">.</span><span class="n">RFun</span><span class="p">))</span>
+
+<span class="n">_factorial_exists</span> <span class="o">=</span> <span class="n">int_recursion</span><span class="p">(</span><span class="n">real</span><span class="o">.</span><span class="n">R</span><span class="p">)(</span><span class="n">Lambda</span><span class="p">([</span><span class="n">n</span><span class="p">,</span> <span class="n">v</span><span class="p">],</span> <span class="n">ToReal</span><span class="p">(</span><span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="o">*</span> <span class="n">v</span><span class="p">),</span> <span class="n">RealVal</span><span class="p">(</span><span class="mi">1</span><span class="p">))</span>
+<span class="p">(</span><span class="n">_factorial</span><span class="p">,),</span> <span class="n">_factorial_choice</span> <span class="o">=</span> <span class="n">kd</span><span class="o">.</span><span class="n">kernel</span><span class="o">.</span><span class="n">obtain</span><span class="p">(</span><span class="n">_factorial_exists</span><span class="o">.</span><span class="n">thm</span><span class="p">)</span>
+<span class="n">factorial</span> <span class="o">=</span> <span class="n">cast</span><span class="p">(</span><span class="n">ArrayRef</span><span class="p">,</span> <span class="n">define_const</span><span class="p">(</span><span class="s2">&quot;analysis.factorial&quot;</span><span class="p">,</span> <span class="n">_factorial</span><span class="p">))</span>
+<span class="n">_factorial_facts</span> <span class="o">=</span> <span class="n">kd</span><span class="o">.</span><span class="n">kernel</span><span class="o">.</span><span class="n">modus</span><span class="p">(</span><span class="n">_factorial_choice</span><span class="p">,</span> <span class="n">_factorial_exists</span><span class="p">)</span>
+<span class="n">_factorial_recurrence</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">n</span> <span class="o">&lt;=</span> <span class="mi">0</span><span class="p">,</span> <span class="n">factorial</span><span class="p">[</span><span class="n">n</span><span class="p">]</span> <span class="o">==</span> <span class="mi">1</span><span class="p">),</span>
+    <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">factorial</span><span class="o">.</span><span class="n">defn</span><span class="p">,</span> <span class="n">_factorial_facts</span><span class="p">],</span>
+<span class="p">)</span>
+<span class="n">factorial_zero</span> <span class="o">=</span> <span class="n">_factorial_recurrence</span><span class="p">(</span><span class="n">IntVal</span><span class="p">(</span><span class="mi">0</span><span class="p">))</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span><span class="n">ForAll</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">n</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">,</span> <span class="n">factorial</span><span class="p">[</span><span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]</span> <span class="o">==</span> <span class="n">ToReal</span><span class="p">(</span><span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="o">*</span> <span class="n">factorial</span><span class="p">[</span><span class="n">n</span><span class="p">]))</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">factorial_succ</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intro</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span><span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">factorial</span><span class="o">.</span><span class="n">defn</span><span class="p">,</span> <span class="n">_factorial_facts</span><span class="p">])</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span><span class="n">ForAll</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">n</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">,</span> <span class="n">factorial</span><span class="p">[</span><span class="n">n</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">))</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">factorial_pos</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+    <span class="n">n</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intro</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">induct</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">using</span><span class="o">=</span><span class="n">int_</span><span class="o">.</span><span class="n">induct_nat</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span><span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">factorial_zero</span><span class="p">])</span>
+    <span class="n">j</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intros</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span><span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">factorial_succ</span><span class="p">(</span><span class="n">j</span><span class="p">)])</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span><span class="n">ForAll</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">n</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">,</span> <span class="n">real</span><span class="o">.</span><span class="n">pownat</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">n</span><span class="p">)</span> <span class="o">==</span> <span class="mi">0</span><span class="p">))</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">pownat_zero_base</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+    <span class="n">n</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intro</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span><span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">real</span><span class="o">.</span><span class="n">pownat_succ</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">n</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)])</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">([</span><span class="n">a</span><span class="p">,</span> <span class="n">n</span><span class="p">],</span> <span class="n">n</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">,</span> <span class="n">rseq</span><span class="o">.</span><span class="n">cumsum</span><span class="p">(</span><span class="n">power_series_at</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">RealVal</span><span class="p">(</span><span class="mi">0</span><span class="p">)))[</span><span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]</span> <span class="o">==</span> <span class="n">a</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
+<span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_power_series_partial_sum_at_zero</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+    <span class="n">a</span><span class="p">,</span> <span class="n">n</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fixes</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intro</span><span class="p">()</span>
+    <span class="n">terms</span> <span class="o">=</span> <span class="n">power_series_at</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">RealVal</span><span class="p">(</span><span class="mi">0</span><span class="p">))</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">induct</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">using</span><span class="o">=</span><span class="n">int_</span><span class="o">.</span><span class="n">induct_nat</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span>
+        <span class="n">by</span><span class="o">=</span><span class="p">[</span>
+            <span class="n">rseq</span><span class="o">.</span><span class="n">cumsum</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">terms</span><span class="p">),</span>
+            <span class="n">rseq</span><span class="o">.</span><span class="n">cumsum_succ</span><span class="p">(</span><span class="n">terms</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span>
+            <span class="n">real</span><span class="o">.</span><span class="n">pownat_zero</span><span class="p">(</span><span class="mi">0</span><span class="p">),</span>
+        <span class="p">]</span>
+    <span class="p">)</span>
+    <span class="n">j</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intros</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span><span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">rseq</span><span class="o">.</span><span class="n">cumsum_succ</span><span class="p">(</span><span class="n">terms</span><span class="p">,</span> <span class="n">j</span> <span class="o">+</span> <span class="mi">1</span><span class="p">),</span> <span class="n">pownat_zero_base</span><span class="p">(</span><span class="n">j</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)])</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span><span class="n">ForAll</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">power_series_sum</span><span class="p">(</span><span class="n">a</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span> <span class="o">==</span> <span class="n">a</span><span class="p">[</span><span class="mi">0</span><span class="p">]))</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">power_series_sum_zero</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+    <span class="n">a</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+    <span class="n">sums</span> <span class="o">=</span> <span class="n">rseq</span><span class="o">.</span><span class="n">cumsum</span><span class="p">(</span><span class="n">power_series_at</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">RealVal</span><span class="p">(</span><span class="mi">0</span><span class="p">)))</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">rseq</span><span class="o">.</span><span class="n">has_lim</span><span class="p">(</span><span class="n">sums</span><span class="p">,</span> <span class="n">a</span><span class="p">[</span><span class="mi">0</span><span class="p">]))</span>
+    <span class="k">with</span> <span class="n">l</span><span class="p">:</span>
+        <span class="n">l</span><span class="o">.</span><span class="n">unfold</span><span class="p">(</span><span class="n">rseq</span><span class="o">.</span><span class="n">has_lim</span><span class="p">)</span>
+        <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+        <span class="n">l</span><span class="o">.</span><span class="n">intro</span><span class="p">()</span>
+        <span class="n">l</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">IntVal</span><span class="p">(</span><span class="mi">0</span><span class="p">))</span>
+        <span class="n">j</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+        <span class="n">l</span><span class="o">.</span><span class="n">intro</span><span class="p">()</span>
+        <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span><span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">_power_series_partial_sum_at_zero</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">j</span> <span class="o">-</span> <span class="mi">1</span><span class="p">),</span> <span class="n">real</span><span class="o">.</span><span class="n">abs</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="mi">0</span><span class="p">)])</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">rseq</span><span class="o">.</span><span class="n">is_conv</span><span class="p">(</span><span class="n">sums</span><span class="p">),</span> <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">rseq</span><span class="o">.</span><span class="n">is_conv</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">sums</span><span class="p">)])</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span>
+        <span class="n">by</span><span class="o">=</span><span class="p">[</span>
+            <span class="n">power_series_sum</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">a</span><span class="p">),</span>
+            <span class="n">rseq</span><span class="o">.</span><span class="n">lim_defn</span><span class="p">(</span><span class="n">sums</span><span class="p">),</span>
+            <span class="n">rseq</span><span class="o">.</span><span class="n">lim_unique</span><span class="p">(</span><span class="n">sums</span><span class="p">,</span> <span class="n">rseq</span><span class="o">.</span><span class="n">lim</span><span class="p">(</span><span class="n">sums</span><span class="p">),</span> <span class="n">a</span><span class="p">[</span><span class="mi">0</span><span class="p">]),</span>
+        <span class="p">]</span>
+    <span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">derivative_coefficients_recursion</span><span class="p">(</span><span class="n">C</span><span class="p">):</span>
+    <span class="k">return</span> <span class="n">ForAll</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">n</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">,</span> <span class="n">C</span><span class="p">[</span><span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]</span> <span class="o">==</span> <span class="n">deriv_coefficients</span><span class="p">(</span><span class="n">C</span><span class="p">[</span><span class="n">n</span><span class="p">]))</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">(</span>
+        <span class="p">[</span><span class="n">a</span><span class="p">,</span> <span class="n">C</span><span class="p">],</span>
+        <span class="n">C</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">==</span> <span class="n">a</span><span class="p">,</span>
+        <span class="n">derivative_coefficients_recursion</span><span class="p">(</span><span class="n">C</span><span class="p">),</span>
+        <span class="n">ForAll</span><span class="p">(</span>
+            <span class="n">k</span><span class="p">,</span>
+            <span class="n">k</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">,</span>
+            <span class="n">ForAll</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">n</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">,</span> <span class="n">factorial</span><span class="p">[</span><span class="n">n</span><span class="p">]</span> <span class="o">*</span> <span class="n">C</span><span class="p">[</span><span class="n">k</span><span class="p">][</span><span class="n">n</span><span class="p">]</span> <span class="o">==</span> <span class="n">factorial</span><span class="p">[</span><span class="n">n</span> <span class="o">+</span> <span class="n">k</span><span class="p">]</span> <span class="o">*</span> <span class="n">a</span><span class="p">[</span><span class="n">n</span> <span class="o">+</span> <span class="n">k</span><span class="p">]),</span>
+        <span class="p">),</span>
+    <span class="p">)</span>
+<span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">factorial_mul_iterated_coefficients</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+    <span class="n">a</span><span class="p">,</span> <span class="n">C</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fixes</span><span class="p">()</span>
+    <span class="n">_</span><span class="p">,</span> <span class="n">step</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">intros</span><span class="p">()</span>
+    <span class="n">order</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intro</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">induct</span><span class="p">(</span><span class="n">order</span><span class="p">,</span> <span class="n">using</span><span class="o">=</span><span class="n">int_</span><span class="o">.</span><span class="n">induct_nat</span><span class="p">)</span>
+    <span class="k">with</span> <span class="n">l</span><span class="p">:</span>
+        <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+        <span class="n">l</span><span class="o">.</span><span class="n">intro</span><span class="p">()</span>
+        <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+    <span class="n">j</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+    <span class="n">nonnegative</span><span class="p">,</span> <span class="n">earlier</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">intros</span><span class="p">()</span>
+    <span class="n">index</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intro</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">specialize</span><span class="p">(</span><span class="n">step</span><span class="p">,</span> <span class="n">j</span><span class="p">,</span> <span class="n">nonnegative</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">specialize</span><span class="p">(</span><span class="n">earlier</span><span class="p">,</span> <span class="n">index</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span><span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">factorial_succ</span><span class="p">(</span><span class="n">index</span><span class="p">),</span> <span class="n">deriv_coefficients</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">C</span><span class="p">[</span><span class="n">j</span><span class="p">])])</span>
+
+
+<span class="n">taylor_coefficients</span> <span class="o">=</span> <span class="n">define</span><span class="p">(</span>
+    <span class="s2">&quot;analysis.taylor_coefficients&quot;</span><span class="p">,</span>
+    <span class="p">[</span><span class="n">D</span><span class="p">,</span> <span class="n">c</span><span class="p">],</span>
+    <span class="n">Lambda</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">D</span><span class="p">[</span><span class="n">n</span><span class="p">][</span><span class="n">c</span><span class="p">]</span> <span class="o">/</span> <span class="n">factorial</span><span class="p">[</span><span class="n">n</span><span class="p">]),</span>
+<span class="p">)</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">(</span>
+        <span class="p">[</span><span class="n">a</span><span class="p">,</span> <span class="n">R</span><span class="p">],</span>
+        <span class="n">ForAll</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">real</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">x</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">R</span><span class="p">,</span> <span class="n">rseq</span><span class="o">.</span><span class="n">is_summable</span><span class="p">(</span><span class="n">power_series_at</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">x</span><span class="p">))),</span>
+        <span class="n">Exists</span><span class="p">(</span>
+            <span class="n">D</span><span class="p">,</span>
+            <span class="n">D</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">==</span> <span class="n">power_series_sum</span><span class="p">(</span><span class="n">a</span><span class="p">),</span>
+            <span class="n">ForAll</span><span class="p">([</span><span class="n">k</span><span class="p">,</span> <span class="n">x</span><span class="p">],</span> <span class="n">k</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">,</span> <span class="n">real</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">x</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">R</span><span class="p">,</span> <span class="n">has_deriv_at</span><span class="p">(</span><span class="n">D</span><span class="p">[</span><span class="n">k</span><span class="p">],</span> <span class="n">D</span><span class="p">[</span><span class="n">k</span> <span class="o">+</span> <span class="mi">1</span><span class="p">][</span><span class="n">x</span><span class="p">],</span> <span class="n">x</span><span class="p">)),</span>
+            <span class="n">ForAll</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">n</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">,</span> <span class="n">a</span><span class="p">[</span><span class="n">n</span><span class="p">]</span> <span class="o">==</span> <span class="n">taylor_coefficients</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">RealVal</span><span class="p">(</span><span class="mi">0</span><span class="p">))[</span><span class="n">n</span><span class="p">]),</span>
+        <span class="p">),</span>
+    <span class="p">)</span>
+<span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">taylor_formula</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Abbott 6.6.2. The power-series coefficients are the Taylor coefficients.&quot;&quot;&quot;</span>
+    <span class="n">a</span><span class="p">,</span> <span class="n">R</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fixes</span><span class="p">()</span>
+    <span class="n">converges</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">intro</span><span class="p">()</span>
+    <span class="n">C</span><span class="p">,</span> <span class="n">facts</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">obtain</span><span class="p">(</span>
+        <span class="n">l</span><span class="o">.</span><span class="n">specialize</span><span class="p">(</span><span class="n">power_series_iterated_derivatives</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">R</span><span class="p">,</span> <span class="n">converges</span><span class="p">)</span>
+    <span class="p">)</span>
+    <span class="n">base</span><span class="p">,</span> <span class="n">next_coefficients</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">derivatives</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">andE</span><span class="p">(</span><span class="n">facts</span><span class="p">)</span>
+    <span class="n">tower</span> <span class="o">=</span> <span class="n">Lambda</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="n">power_series_sum</span><span class="p">(</span><span class="n">C</span><span class="p">[</span><span class="n">k</span><span class="p">]))</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">tower</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">beta</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+    <span class="k">with</span> <span class="n">l</span><span class="p">:</span>
+        <span class="n">j</span><span class="p">,</span> <span class="n">point</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fixes</span><span class="p">()</span>
+        <span class="n">l</span><span class="o">.</span><span class="n">intros</span><span class="p">()</span>
+        <span class="n">l</span><span class="o">.</span><span class="n">specialize</span><span class="p">(</span><span class="n">derivatives</span><span class="p">,</span> <span class="n">j</span><span class="p">,</span> <span class="n">point</span><span class="p">)</span>
+        <span class="n">l</span><span class="o">.</span><span class="n">beta</span><span class="p">()</span>
+        <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+    <span class="n">j</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+    <span class="n">nonnegative</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">intro</span><span class="p">()</span>
+    <span class="c1"># Only the constant term survives evaluation at the center.</span>
+    <span class="n">fact</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">specialize</span><span class="p">(</span>
+        <span class="n">factorial_mul_iterated_coefficients</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">C</span><span class="p">,</span> <span class="n">base</span><span class="p">,</span> <span class="n">next_coefficients</span>
+    <span class="p">)</span>
+    <span class="n">at_order</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">specialize</span><span class="p">(</span><span class="n">fact</span><span class="p">,</span> <span class="n">j</span><span class="p">,</span> <span class="n">nonnegative</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">specialize</span><span class="p">(</span><span class="n">at_order</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">unfold</span><span class="p">(</span><span class="n">taylor_coefficients</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span><span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">factorial_zero</span><span class="p">,</span> <span class="n">factorial_pos</span><span class="p">(</span><span class="n">j</span><span class="p">),</span> <span class="n">power_series_sum_zero</span><span class="p">(</span><span class="n">C</span><span class="p">[</span><span class="n">j</span><span class="p">])])</span>
+
+
+<span class="n">f</span><span class="p">,</span> <span class="n">g</span> <span class="o">=</span> <span class="n">Consts</span><span class="p">(</span><span class="s2">&quot;f g&quot;</span><span class="p">,</span> <span class="n">real</span><span class="o">.</span><span class="n">RFun</span><span class="p">)</span>
+<span class="n">p</span><span class="p">,</span> <span class="n">df</span><span class="p">,</span> <span class="n">dg</span> <span class="o">=</span> <span class="n">Reals</span><span class="p">(</span><span class="s2">&quot;p df dg&quot;</span><span class="p">)</span>
+<span class="n">A</span> <span class="o">=</span> <span class="n">real</span><span class="o">.</span><span class="n">A</span>
+
+
+<span class="n">taylor_polynomial</span> <span class="o">=</span> <span class="n">define</span><span class="p">(</span>
+    <span class="s2">&quot;analysis.taylor_polynomial&quot;</span><span class="p">,</span>
+    <span class="p">[</span><span class="n">D</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">x</span><span class="p">],</span>
+    <span class="n">rseq</span><span class="o">.</span><span class="n">cumsum</span><span class="p">(</span><span class="n">power_series_at</span><span class="p">(</span><span class="n">taylor_coefficients</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">c</span><span class="p">),</span> <span class="n">x</span> <span class="o">-</span> <span class="n">c</span><span class="p">))[</span><span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">],</span>
+<span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">taylor_weight</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">h</span><span class="p">):</span>
+    <span class="k">return</span> <span class="n">real</span><span class="o">.</span><span class="n">pownat</span><span class="p">(</span><span class="n">h</span><span class="p">,</span> <span class="n">n</span><span class="p">)</span> <span class="o">/</span> <span class="n">factorial</span><span class="p">[</span><span class="n">n</span><span class="p">]</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span><span class="n">ForAll</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">taylor_weight</span><span class="p">(</span><span class="n">IntVal</span><span class="p">(</span><span class="mi">0</span><span class="p">),</span> <span class="n">x</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span><span class="p">))</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_taylor_weight_zero</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+    <span class="n">x</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span><span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">factorial_zero</span><span class="p">,</span> <span class="n">real</span><span class="o">.</span><span class="n">pownat_zero</span><span class="p">(</span><span class="n">x</span><span class="p">)])</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">(</span>
+        <span class="p">[</span><span class="n">f</span><span class="p">,</span> <span class="n">g</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">df</span><span class="p">,</span> <span class="n">dg</span><span class="p">],</span>
+        <span class="n">f</span> <span class="o">==</span> <span class="n">g</span><span class="p">,</span>
+        <span class="n">df</span> <span class="o">==</span> <span class="n">dg</span><span class="p">,</span>
+        <span class="n">has_deriv_at</span><span class="p">(</span><span class="n">g</span><span class="p">,</span> <span class="n">dg</span><span class="p">,</span> <span class="n">p</span><span class="p">),</span>
+        <span class="n">has_deriv_at</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">df</span><span class="p">,</span> <span class="n">p</span><span class="p">),</span>
+    <span class="p">)</span>
+<span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_has_deriv_at_of_eq</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">fixes</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intros</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">(</span>
+        <span class="p">[</span><span class="n">x</span><span class="p">,</span> <span class="n">n</span><span class="p">],</span>
+        <span class="n">n</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">,</span>
+        <span class="o">-</span><span class="p">(</span><span class="n">x</span> <span class="o">/</span> <span class="n">factorial</span><span class="p">[</span><span class="n">n</span><span class="p">])</span> <span class="o">==</span> <span class="p">(</span><span class="mi">1</span> <span class="o">/</span> <span class="n">factorial</span><span class="p">[</span><span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">])</span> <span class="o">*</span> <span class="o">-</span><span class="p">(</span><span class="n">ToReal</span><span class="p">(</span><span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="o">*</span> <span class="n">x</span><span class="p">),</span>
+    <span class="p">)</span>
+<span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_neg_div_factorial_succ</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Cancel the successor factor independently of derivative hypotheses.&quot;&quot;&quot;</span>
+    <span class="n">x</span><span class="p">,</span> <span class="n">n</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fixes</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intro</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span><span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">factorial_succ</span><span class="p">(</span><span class="n">n</span><span class="p">),</span> <span class="n">factorial_pos</span><span class="p">(</span><span class="n">n</span><span class="p">),</span> <span class="n">factorial_pos</span><span class="p">(</span><span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)])</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">(</span>
+        <span class="p">[</span><span class="n">x</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">n</span><span class="p">],</span>
+        <span class="n">n</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">,</span>
+        <span class="n">has_deriv_at</span><span class="p">(</span>
+            <span class="n">Lambda</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="n">taylor_weight</span><span class="p">(</span><span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">x</span> <span class="o">-</span> <span class="n">y</span><span class="p">)),</span>
+            <span class="o">-</span><span class="n">taylor_weight</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">x</span> <span class="o">-</span> <span class="n">p</span><span class="p">),</span>
+            <span class="n">p</span><span class="p">,</span>
+        <span class="p">),</span>
+    <span class="p">)</span>
+<span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_has_deriv_at_taylor_weight</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+    <span class="n">x</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">n</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fixes</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intro</span><span class="p">()</span>
+    <span class="n">displacement</span> <span class="o">=</span> <span class="n">Lambda</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="n">x</span> <span class="o">-</span> <span class="n">y</span><span class="p">)</span>
+    <span class="n">power</span> <span class="o">=</span> <span class="n">Lambda</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="n">real</span><span class="o">.</span><span class="n">pownat</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">))</span>
+    <span class="n">derivative</span> <span class="o">=</span> <span class="n">ToReal</span><span class="p">(</span><span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="o">*</span> <span class="n">real</span><span class="o">.</span><span class="n">pownat</span><span class="p">(</span><span class="n">x</span> <span class="o">-</span> <span class="n">p</span><span class="p">,</span> <span class="n">n</span><span class="p">)</span>
+    <span class="n">scale</span> <span class="o">=</span> <span class="mi">1</span> <span class="o">/</span> <span class="n">factorial</span><span class="p">[</span><span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span>
+        <span class="n">has_deriv_at</span><span class="p">(</span><span class="n">displacement</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="n">p</span><span class="p">),</span>
+        <span class="n">by</span><span class="o">=</span><span class="p">[</span>
+            <span class="n">has_deriv_at_const</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">p</span><span class="p">),</span>
+            <span class="n">has_deriv_at_id</span><span class="p">(</span><span class="n">p</span><span class="p">),</span>
+            <span class="n">has_deriv_at_sub</span><span class="p">(</span><span class="n">Lambda</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="n">x</span><span class="p">),</span> <span class="n">Lambda</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="n">y</span><span class="p">),</span> <span class="n">p</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span>
+        <span class="p">],</span>
+    <span class="p">)</span>
+    <span class="n">composed</span> <span class="o">=</span> <span class="n">Lambda</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="n">power</span><span class="p">[</span><span class="n">displacement</span><span class="p">[</span><span class="n">y</span><span class="p">]])</span>
+    <span class="n">composed_derivative</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span>
+        <span class="n">has_deriv_at</span><span class="p">(</span><span class="n">composed</span><span class="p">,</span> <span class="o">-</span><span class="n">derivative</span><span class="p">,</span> <span class="n">p</span><span class="p">),</span>
+        <span class="n">by</span><span class="o">=</span><span class="p">[</span>
+            <span class="n">has_deriv_at_pownat_succ</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">x</span> <span class="o">-</span> <span class="n">p</span><span class="p">),</span>
+            <span class="n">has_deriv_at_comp</span><span class="p">(</span><span class="n">displacement</span><span class="p">,</span> <span class="n">power</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="n">derivative</span><span class="p">),</span>
+        <span class="p">],</span>
+    <span class="p">)</span>
+    <span class="n">scaled</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">specialize</span><span class="p">(</span>
+        <span class="n">has_deriv_at_const_mul</span><span class="p">,</span> <span class="n">scale</span><span class="p">,</span> <span class="n">composed</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="o">-</span><span class="n">derivative</span><span class="p">,</span> <span class="n">composed_derivative</span>
+    <span class="p">)</span>
+    <span class="n">goal</span> <span class="o">=</span> <span class="n">Lambda</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="n">taylor_weight</span><span class="p">(</span><span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">x</span> <span class="o">-</span> <span class="n">y</span><span class="p">))</span>
+    <span class="n">scaled_function</span> <span class="o">=</span> <span class="n">scaled</span><span class="o">.</span><span class="n">arg</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+    <span class="n">same_function</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">goal</span> <span class="o">==</span> <span class="n">scaled_function</span><span class="p">)</span>
+    <span class="k">with</span> <span class="n">l</span><span class="p">:</span>
+        <span class="n">l</span><span class="o">.</span><span class="n">ext</span><span class="p">()</span>
+        <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+        <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span><span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">factorial_pos</span><span class="p">(</span><span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)])</span>
+    <span class="n">value</span> <span class="o">=</span> <span class="o">-</span><span class="n">taylor_weight</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">x</span> <span class="o">-</span> <span class="n">p</span><span class="p">)</span>
+    <span class="n">same_value</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span>
+        <span class="n">value</span> <span class="o">==</span> <span class="n">scale</span> <span class="o">*</span> <span class="o">-</span><span class="n">derivative</span><span class="p">,</span>
+        <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">_neg_div_factorial_succ</span><span class="p">(</span><span class="n">real</span><span class="o">.</span><span class="n">pownat</span><span class="p">(</span><span class="n">x</span> <span class="o">-</span> <span class="n">p</span><span class="p">,</span> <span class="n">n</span><span class="p">),</span> <span class="n">n</span><span class="p">)],</span>
+    <span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">specialize</span><span class="p">(</span>
+        <span class="n">_has_deriv_at_of_eq</span><span class="p">,</span>
+        <span class="n">goal</span><span class="p">,</span>
+        <span class="n">scaled_function</span><span class="p">,</span>
+        <span class="n">p</span><span class="p">,</span>
+        <span class="n">value</span><span class="p">,</span>
+        <span class="n">scale</span> <span class="o">*</span> <span class="o">-</span><span class="n">derivative</span><span class="p">,</span>
+        <span class="n">same_function</span><span class="p">,</span>
+        <span class="n">same_value</span><span class="p">,</span>
+        <span class="n">scaled</span><span class="p">,</span>
+    <span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">assumption</span><span class="p">()</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">D</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">x</span><span class="p">],</span> <span class="n">taylor_polynomial</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">x</span><span class="p">)</span> <span class="o">==</span> <span class="n">D</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="n">c</span><span class="p">]))</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">taylor_polynomial_zero</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+    <span class="n">D</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">x</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fixes</span><span class="p">()</span>
+    <span class="n">coeff</span> <span class="o">=</span> <span class="n">taylor_coefficients</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">c</span><span class="p">)</span>
+    <span class="n">terms</span> <span class="o">=</span> <span class="n">power_series_at</span><span class="p">(</span><span class="n">coeff</span><span class="p">,</span> <span class="n">x</span> <span class="o">-</span> <span class="n">c</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">rseq</span><span class="o">.</span><span class="n">cumsum</span><span class="p">(</span><span class="n">terms</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span> <span class="o">==</span> <span class="mi">0</span><span class="p">,</span> <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">rseq</span><span class="o">.</span><span class="n">cumsum</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">terms</span><span class="p">)])</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">coeff</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">==</span> <span class="n">D</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="n">c</span><span class="p">],</span> <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">taylor_coefficients</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">c</span><span class="p">),</span> <span class="n">factorial_zero</span><span class="p">])</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">unfold</span><span class="p">(</span><span class="n">taylor_polynomial</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">rseq</span><span class="o">.</span><span class="n">cumsum_succ</span><span class="p">(</span><span class="n">terms</span><span class="p">,</span> <span class="mi">0</span><span class="p">))</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span><span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">real</span><span class="o">.</span><span class="n">pownat_zero</span><span class="p">(</span><span class="n">x</span> <span class="o">-</span> <span class="n">c</span><span class="p">)])</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">(</span>
+        <span class="p">[</span><span class="n">D</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">x</span><span class="p">],</span>
+        <span class="n">n</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">,</span>
+        <span class="n">taylor_polynomial</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">x</span><span class="p">)</span>
+        <span class="o">==</span> <span class="n">taylor_polynomial</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">x</span><span class="p">)</span> <span class="o">+</span> <span class="n">D</span><span class="p">[</span><span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">][</span><span class="n">c</span><span class="p">]</span> <span class="o">*</span> <span class="n">taylor_weight</span><span class="p">(</span><span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">x</span> <span class="o">-</span> <span class="n">c</span><span class="p">),</span>
+    <span class="p">)</span>
+<span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">taylor_polynomial_succ</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+    <span class="n">D</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">x</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fixes</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intro</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">unfold</span><span class="p">(</span><span class="n">taylor_polynomial</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span>
+        <span class="n">by</span><span class="o">=</span><span class="p">[</span>
+            <span class="n">rseq</span><span class="o">.</span><span class="n">cumsum_succ</span><span class="p">(</span><span class="n">power_series_at</span><span class="p">(</span><span class="n">taylor_coefficients</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">c</span><span class="p">),</span> <span class="n">x</span> <span class="o">-</span> <span class="n">c</span><span class="p">),</span> <span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">),</span>
+            <span class="n">taylor_coefficients</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">c</span><span class="p">),</span>
+            <span class="n">factorial_pos</span><span class="p">(</span><span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">),</span>
+        <span class="p">]</span>
+    <span class="p">)</span>
+
+
+<span class="n">has_derivatives_through</span> <span class="o">=</span> <span class="n">define</span><span class="p">(</span>
+    <span class="s2">&quot;analysis.has_derivatives_through&quot;</span><span class="p">,</span>
+    <span class="p">[</span><span class="n">D</span><span class="p">,</span> <span class="n">A</span><span class="p">,</span> <span class="n">n</span><span class="p">],</span>
+    <span class="n">ForAll</span><span class="p">([</span><span class="n">k</span><span class="p">,</span> <span class="n">y</span><span class="p">],</span> <span class="n">k</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">,</span> <span class="n">k</span> <span class="o">&lt;</span> <span class="n">n</span><span class="p">,</span> <span class="n">A</span><span class="p">[</span><span class="n">y</span><span class="p">],</span> <span class="n">has_deriv_at</span><span class="p">(</span><span class="n">D</span><span class="p">[</span><span class="n">k</span><span class="p">],</span> <span class="n">D</span><span class="p">[</span><span class="n">k</span> <span class="o">+</span> <span class="mi">1</span><span class="p">][</span><span class="n">y</span><span class="p">],</span> <span class="n">y</span><span class="p">)),</span>
+<span class="p">)</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">(</span>
+        <span class="p">[</span><span class="n">D</span><span class="p">,</span> <span class="n">A</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">k</span><span class="p">,</span> <span class="n">p</span><span class="p">],</span>
+        <span class="n">has_derivatives_through</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">A</span><span class="p">,</span> <span class="n">n</span><span class="p">),</span>
+        <span class="n">k</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">,</span>
+        <span class="n">k</span> <span class="o">&lt;</span> <span class="n">n</span><span class="p">,</span>
+        <span class="n">A</span><span class="p">[</span><span class="n">p</span><span class="p">],</span>
+        <span class="n">has_deriv_at</span><span class="p">(</span><span class="n">D</span><span class="p">[</span><span class="n">k</span><span class="p">],</span> <span class="n">D</span><span class="p">[</span><span class="n">k</span> <span class="o">+</span> <span class="mi">1</span><span class="p">][</span><span class="n">p</span><span class="p">],</span> <span class="n">p</span><span class="p">),</span>
+    <span class="p">)</span>
+<span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">has_deriv_at_of_has_derivatives_through</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+    <span class="n">D</span><span class="p">,</span> <span class="n">A</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">k</span><span class="p">,</span> <span class="n">p</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fixes</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">unfold</span><span class="p">(</span><span class="n">has_derivatives_through</span><span class="p">)</span>
+    <span class="n">derivatives</span><span class="p">,</span> <span class="o">*</span><span class="n">_</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">intros</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">specialize</span><span class="p">(</span><span class="n">derivatives</span><span class="p">,</span> <span class="n">k</span><span class="p">,</span> <span class="n">p</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">(</span>
+        <span class="p">[</span><span class="n">D</span><span class="p">,</span> <span class="n">A</span><span class="p">,</span> <span class="n">n</span><span class="p">],</span>
+        <span class="n">has_derivatives_through</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">A</span><span class="p">,</span> <span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">),</span>
+        <span class="n">has_derivatives_through</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">A</span><span class="p">,</span> <span class="n">n</span><span class="p">),</span>
+    <span class="p">)</span>
+<span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_has_derivatives_through_pred</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+    <span class="n">D</span><span class="p">,</span> <span class="n">A</span><span class="p">,</span> <span class="n">n</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fixes</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">unfold</span><span class="p">(</span><span class="n">has_derivatives_through</span><span class="p">)</span>
+    <span class="n">derivatives</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">intro</span><span class="p">()</span>
+    <span class="n">k</span><span class="p">,</span> <span class="n">p</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fixes</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intros</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">specialize</span><span class="p">(</span><span class="n">derivatives</span><span class="p">,</span> <span class="n">k</span><span class="p">,</span> <span class="n">p</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_moving_polynomial</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">target</span><span class="p">):</span>
+    <span class="k">return</span> <span class="n">Lambda</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="n">taylor_polynomial</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">target</span><span class="p">))</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">(</span>
+        <span class="p">[</span><span class="n">D</span><span class="p">,</span> <span class="n">A</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">n</span><span class="p">],</span>
+        <span class="n">n</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">,</span>
+        <span class="n">A</span><span class="p">[</span><span class="n">p</span><span class="p">],</span>
+        <span class="n">has_derivatives_through</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">A</span><span class="p">,</span> <span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">),</span>
+        <span class="n">has_deriv_at</span><span class="p">(</span>
+            <span class="n">_moving_polynomial</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">x</span><span class="p">),</span> <span class="n">D</span><span class="p">[</span><span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">][</span><span class="n">p</span><span class="p">]</span> <span class="o">*</span> <span class="n">taylor_weight</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">x</span> <span class="o">-</span> <span class="n">p</span><span class="p">),</span> <span class="n">p</span>
+        <span class="p">),</span>
+    <span class="p">)</span>
+<span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">has_deriv_at_moving_taylor_polynomial</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+    <span class="n">D</span><span class="p">,</span> <span class="n">A</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">n</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fixes</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intro</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intro</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">induct</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">using</span><span class="o">=</span><span class="n">int_</span><span class="o">.</span><span class="n">induct_nat</span><span class="p">)</span>
+    <span class="k">with</span> <span class="n">l</span><span class="p">:</span>
+        <span class="n">l</span><span class="o">.</span><span class="n">intro</span><span class="p">()</span>
+        <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">_moving_polynomial</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">IntVal</span><span class="p">(</span><span class="mi">0</span><span class="p">),</span> <span class="n">x</span><span class="p">)</span> <span class="o">==</span> <span class="n">D</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
+        <span class="k">with</span> <span class="n">l</span><span class="p">:</span>
+            <span class="n">l</span><span class="o">.</span><span class="n">ext</span><span class="p">()</span>
+            <span class="n">t</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+            <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span><span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">taylor_polynomial_zero</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">t</span><span class="p">,</span> <span class="n">x</span><span class="p">)])</span>
+        <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span>
+            <span class="n">by</span><span class="o">=</span><span class="p">[</span>
+                <span class="n">_taylor_weight_zero</span><span class="p">(</span><span class="n">x</span> <span class="o">-</span> <span class="n">p</span><span class="p">),</span>
+                <span class="n">has_deriv_at_of_has_derivatives_through</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">A</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">p</span><span class="p">),</span>
+            <span class="p">]</span>
+        <span class="p">)</span>
+    <span class="k">with</span> <span class="n">l</span><span class="p">:</span>
+        <span class="n">k</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+        <span class="n">_</span><span class="p">,</span> <span class="n">previous</span><span class="p">,</span> <span class="n">tower</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">intros</span><span class="p">()</span>
+        <span class="n">previous_tower</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span>
+            <span class="n">has_derivatives_through</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">A</span><span class="p">,</span> <span class="n">k</span> <span class="o">+</span> <span class="mi">1</span><span class="p">),</span>
+            <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">_has_derivatives_through_pred</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">A</span><span class="p">,</span> <span class="n">k</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)],</span>
+        <span class="p">)</span>
+        <span class="n">previous</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">specialize</span><span class="p">(</span><span class="n">previous</span><span class="p">,</span> <span class="n">previous_tower</span><span class="p">)</span>
+        <span class="n">prior</span> <span class="o">=</span> <span class="n">_moving_polynomial</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">k</span><span class="p">,</span> <span class="n">x</span><span class="p">)</span>
+        <span class="n">coeff</span> <span class="o">=</span> <span class="n">D</span><span class="p">[</span><span class="n">k</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]</span>
+        <span class="n">weight</span> <span class="o">=</span> <span class="n">Lambda</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="n">taylor_weight</span><span class="p">(</span><span class="n">k</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">x</span> <span class="o">-</span> <span class="n">y</span><span class="p">))</span>
+        <span class="n">prior_slope</span> <span class="o">=</span> <span class="n">coeff</span><span class="p">[</span><span class="n">p</span><span class="p">]</span> <span class="o">*</span> <span class="n">taylor_weight</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="n">x</span> <span class="o">-</span> <span class="n">p</span><span class="p">)</span>
+        <span class="n">goal_slope</span> <span class="o">=</span> <span class="n">D</span><span class="p">[</span><span class="n">k</span> <span class="o">+</span> <span class="mi">2</span><span class="p">][</span><span class="n">p</span><span class="p">]</span> <span class="o">*</span> <span class="n">taylor_weight</span><span class="p">(</span><span class="n">k</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">x</span> <span class="o">-</span> <span class="n">p</span><span class="p">)</span>
+        <span class="n">new_slope</span> <span class="o">=</span> <span class="n">goal_slope</span> <span class="o">-</span> <span class="n">prior_slope</span>
+        <span class="n">term_derivative</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span>
+            <span class="n">has_deriv_at</span><span class="p">(</span><span class="n">coeff</span> <span class="o">*</span> <span class="n">weight</span><span class="p">,</span> <span class="n">new_slope</span><span class="p">,</span> <span class="n">p</span><span class="p">),</span>
+            <span class="n">by</span><span class="o">=</span><span class="p">[</span>
+                <span class="n">has_deriv_at_of_has_derivatives_through</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">A</span><span class="p">,</span> <span class="n">k</span> <span class="o">+</span> <span class="mi">2</span><span class="p">,</span> <span class="n">k</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">p</span><span class="p">),</span>
+                <span class="n">_has_deriv_at_taylor_weight</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">k</span><span class="p">),</span>
+                <span class="n">has_deriv_at_mul</span><span class="p">(</span>
+                    <span class="n">coeff</span><span class="p">,</span> <span class="n">weight</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">D</span><span class="p">[</span><span class="n">k</span> <span class="o">+</span> <span class="mi">2</span><span class="p">][</span><span class="n">p</span><span class="p">],</span> <span class="o">-</span><span class="n">taylor_weight</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="n">x</span> <span class="o">-</span> <span class="n">p</span><span class="p">)</span>
+                <span class="p">),</span>
+            <span class="p">],</span>
+        <span class="p">)</span>
+        <span class="c1"># The contribution from the old highest derivative cancels.</span>
+        <span class="n">summed</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">specialize</span><span class="p">(</span>
+            <span class="n">has_deriv_at_add</span><span class="p">(</span><span class="n">prior</span><span class="p">,</span> <span class="n">coeff</span> <span class="o">*</span> <span class="n">weight</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">prior_slope</span><span class="p">,</span> <span class="n">new_slope</span><span class="p">),</span>
+            <span class="n">previous</span><span class="p">,</span>
+            <span class="n">term_derivative</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="n">sum_function</span> <span class="o">=</span> <span class="n">summed</span><span class="o">.</span><span class="n">arg</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+        <span class="n">successor</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">_moving_polynomial</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">k</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">x</span><span class="p">)</span> <span class="o">==</span> <span class="n">sum_function</span><span class="p">)</span>
+        <span class="k">with</span> <span class="n">l</span><span class="p">:</span>
+            <span class="n">l</span><span class="o">.</span><span class="n">ext</span><span class="p">()</span>
+            <span class="n">t</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+            <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span>
+                <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">taylor_polynomial_succ</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">t</span><span class="p">,</span> <span class="n">k</span><span class="p">,</span> <span class="n">x</span><span class="p">),</span> <span class="n">real</span><span class="o">.</span><span class="n">fmul</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">coeff</span><span class="p">,</span> <span class="n">weight</span><span class="p">)]</span>
+            <span class="p">)</span>
+        <span class="n">equal_slopes</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span>
+            <span class="n">D</span><span class="p">[</span><span class="n">k</span> <span class="o">+</span> <span class="mi">1</span> <span class="o">+</span> <span class="mi">1</span><span class="p">][</span><span class="n">p</span><span class="p">]</span> <span class="o">*</span> <span class="n">taylor_weight</span><span class="p">(</span><span class="n">k</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">x</span> <span class="o">-</span> <span class="n">p</span><span class="p">)</span> <span class="o">==</span> <span class="n">prior_slope</span> <span class="o">+</span> <span class="n">new_slope</span><span class="p">,</span>
+            <span class="n">by</span><span class="o">=</span><span class="p">[],</span>
+        <span class="p">)</span>
+        <span class="n">l</span><span class="o">.</span><span class="n">specialize</span><span class="p">(</span>
+            <span class="n">_has_deriv_at_of_eq</span><span class="p">,</span>
+            <span class="n">_moving_polynomial</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">k</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">x</span><span class="p">),</span>
+            <span class="n">sum_function</span><span class="p">,</span>
+            <span class="n">p</span><span class="p">,</span>
+            <span class="n">D</span><span class="p">[</span><span class="n">k</span> <span class="o">+</span> <span class="mi">1</span> <span class="o">+</span> <span class="mi">1</span><span class="p">][</span><span class="n">p</span><span class="p">]</span> <span class="o">*</span> <span class="n">taylor_weight</span><span class="p">(</span><span class="n">k</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">x</span> <span class="o">-</span> <span class="n">p</span><span class="p">),</span>
+            <span class="n">prior_slope</span> <span class="o">+</span> <span class="n">new_slope</span><span class="p">,</span>
+            <span class="n">successor</span><span class="p">,</span>
+            <span class="n">equal_slopes</span><span class="p">,</span>
+            <span class="n">summed</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="n">l</span><span class="o">.</span><span class="n">assumption</span><span class="p">()</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">D</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">n</span><span class="p">],</span> <span class="n">n</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">,</span> <span class="n">taylor_polynomial</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">c</span><span class="p">)</span> <span class="o">==</span> <span class="n">D</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="n">c</span><span class="p">]))</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">taylor_polynomial_at_center</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+    <span class="n">D</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">n</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fixes</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intro</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">induct</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">using</span><span class="o">=</span><span class="n">int_</span><span class="o">.</span><span class="n">induct_nat</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span><span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">taylor_polynomial_zero</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">c</span><span class="p">)])</span>
+    <span class="n">k</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intros</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span>
+        <span class="n">by</span><span class="o">=</span><span class="p">[</span>
+            <span class="n">taylor_polynomial_succ</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">k</span><span class="p">,</span> <span class="n">c</span><span class="p">),</span>
+            <span class="n">pownat_zero_base</span><span class="p">(</span><span class="n">k</span> <span class="o">+</span> <span class="mi">1</span><span class="p">),</span>
+            <span class="n">factorial_pos</span><span class="p">(</span><span class="n">k</span> <span class="o">+</span> <span class="mi">1</span><span class="p">),</span>
+        <span class="p">]</span>
+    <span class="p">)</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">,</span> <span class="n">n</span><span class="p">],</span> <span class="n">x</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">,</span> <span class="n">n</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">,</span> <span class="n">taylor_weight</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">x</span><span class="p">)</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">))</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_taylor_weight_ne_zero</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+    <span class="n">x</span><span class="p">,</span> <span class="n">n</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fixes</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intros</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">induct</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">using</span><span class="o">=</span><span class="n">int_</span><span class="o">.</span><span class="n">induct_nat</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span><span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">_taylor_weight_zero</span><span class="p">(</span><span class="n">x</span><span class="p">)])</span>
+    <span class="n">k</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intros</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span><span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">real</span><span class="o">.</span><span class="n">pownat_succ</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">k</span><span class="p">),</span> <span class="n">factorial_pos</span><span class="p">(</span><span class="n">k</span><span class="p">),</span> <span class="n">factorial_pos</span><span class="p">(</span><span class="n">k</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)])</span>
+
+
+<span class="n">lo</span><span class="p">,</span> <span class="n">hi</span> <span class="o">=</span> <span class="n">Reals</span><span class="p">(</span><span class="s2">&quot;lo hi&quot;</span><span class="p">)</span>
+<span class="n">dfun</span> <span class="o">=</span> <span class="n">Const</span><span class="p">(</span><span class="s2">&quot;dfun&quot;</span><span class="p">,</span> <span class="n">real</span><span class="o">.</span><span class="n">RFun</span><span class="p">)</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">(</span>
+        <span class="p">[</span><span class="n">f</span><span class="p">,</span> <span class="n">dfun</span><span class="p">,</span> <span class="n">lo</span><span class="p">,</span> <span class="n">hi</span><span class="p">],</span>
+        <span class="n">lo</span> <span class="o">&lt;</span> <span class="n">hi</span><span class="p">,</span>
+        <span class="n">ForAll</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="n">real</span><span class="o">.</span><span class="n">icc</span><span class="p">(</span><span class="n">lo</span><span class="p">,</span> <span class="n">hi</span><span class="p">)[</span><span class="n">y</span><span class="p">],</span> <span class="n">has_deriv_at</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">dfun</span><span class="p">[</span><span class="n">y</span><span class="p">],</span> <span class="n">y</span><span class="p">)),</span>
+        <span class="n">f</span><span class="p">[</span><span class="n">lo</span><span class="p">]</span> <span class="o">==</span> <span class="n">f</span><span class="p">[</span><span class="n">hi</span><span class="p">],</span>
+        <span class="n">Exists</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="n">lo</span> <span class="o">&lt;</span> <span class="n">y</span><span class="p">,</span> <span class="n">y</span> <span class="o">&lt;</span> <span class="n">hi</span><span class="p">,</span> <span class="n">dfun</span><span class="p">[</span><span class="n">y</span><span class="p">]</span> <span class="o">==</span> <span class="mi">0</span><span class="p">),</span>
+    <span class="p">)</span>
+<span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_rolle_of_closed_interval_derivatives</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+    <span class="n">f</span><span class="p">,</span> <span class="n">dfun</span><span class="p">,</span> <span class="n">lo</span><span class="p">,</span> <span class="n">hi</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fixes</span><span class="p">()</span>
+    <span class="n">_</span><span class="p">,</span> <span class="n">derivative</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">intros</span><span class="p">()</span>
+    <span class="n">interval</span> <span class="o">=</span> <span class="n">real</span><span class="o">.</span><span class="n">icc</span><span class="p">(</span><span class="n">lo</span><span class="p">,</span> <span class="n">hi</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">cont_on</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">interval</span><span class="p">))</span>
+    <span class="k">with</span> <span class="n">l</span><span class="p">:</span>
+        <span class="n">l</span><span class="o">.</span><span class="n">unfold</span><span class="p">(</span><span class="n">cont_on</span><span class="p">)</span>
+        <span class="n">t</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+        <span class="n">member</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">intro</span><span class="p">()</span>
+        <span class="n">l</span><span class="o">.</span><span class="n">specialize</span><span class="p">(</span><span class="n">derivative</span><span class="p">,</span> <span class="n">t</span><span class="p">,</span> <span class="n">member</span><span class="p">)</span>
+        <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span>
+            <span class="n">by</span><span class="o">=</span><span class="p">[</span>
+                <span class="n">cont_at_of_has_deriv_at</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">t</span><span class="p">,</span> <span class="n">dfun</span><span class="p">[</span><span class="n">t</span><span class="p">]),</span>
+                <span class="n">cont_within_at_of_cont_at</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">interval</span><span class="p">,</span> <span class="n">t</span><span class="p">),</span>
+            <span class="p">]</span>
+        <span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">ForAll</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">lo</span> <span class="o">&lt;</span> <span class="n">x</span><span class="p">,</span> <span class="n">x</span> <span class="o">&lt;</span> <span class="n">hi</span><span class="p">,</span> <span class="n">has_deriv_at</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">dfun</span><span class="p">[</span><span class="n">x</span><span class="p">],</span> <span class="n">x</span><span class="p">)))</span>
+    <span class="k">with</span> <span class="n">l</span><span class="p">:</span>
+        <span class="n">t</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+        <span class="n">l</span><span class="o">.</span><span class="n">intros</span><span class="p">()</span>
+        <span class="n">l</span><span class="o">.</span><span class="n">specialize</span><span class="p">(</span><span class="n">derivative</span><span class="p">,</span> <span class="n">t</span><span class="p">)</span>
+        <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span><span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">real</span><span class="o">.</span><span class="n">icc</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">lo</span><span class="p">,</span> <span class="n">hi</span><span class="p">)])</span>
+    <span class="n">zero</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span>
+        <span class="n">Exists</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="n">lo</span> <span class="o">&lt;</span> <span class="n">y</span><span class="p">,</span> <span class="n">y</span> <span class="o">&lt;</span> <span class="n">hi</span><span class="p">,</span> <span class="n">has_deriv_at</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">y</span><span class="p">)),</span> <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">rolle</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">dfun</span><span class="p">,</span> <span class="n">lo</span><span class="p">,</span> <span class="n">hi</span><span class="p">)]</span>
+    <span class="p">)</span>
+    <span class="n">t</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">obtain</span><span class="p">(</span><span class="n">zero</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">t</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">specialize</span><span class="p">(</span><span class="n">derivative</span><span class="p">,</span> <span class="n">t</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span><span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">real</span><span class="o">.</span><span class="n">icc</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">lo</span><span class="p">,</span> <span class="n">hi</span><span class="p">),</span> <span class="n">has_deriv_at_unique</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">t</span><span class="p">,</span> <span class="n">dfun</span><span class="p">[</span><span class="n">t</span><span class="p">],</span> <span class="mi">0</span><span class="p">)])</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">(</span>
+        <span class="p">[</span><span class="n">D</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">n</span><span class="p">],</span>
+        <span class="n">n</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">,</span>
+        <span class="n">x</span> <span class="o">!=</span> <span class="n">c</span><span class="p">,</span>
+        <span class="n">has_derivatives_through</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">real</span><span class="o">.</span><span class="n">icc</span><span class="p">(</span><span class="n">real</span><span class="o">.</span><span class="n">min</span><span class="p">(</span><span class="n">c</span><span class="p">,</span> <span class="n">x</span><span class="p">),</span> <span class="n">real</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">c</span><span class="p">,</span> <span class="n">x</span><span class="p">)),</span> <span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">),</span>
+        <span class="n">Exists</span><span class="p">(</span>
+            <span class="n">y</span><span class="p">,</span>
+            <span class="n">real</span><span class="o">.</span><span class="n">min</span><span class="p">(</span><span class="n">c</span><span class="p">,</span> <span class="n">x</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">y</span><span class="p">,</span>
+            <span class="n">y</span> <span class="o">&lt;</span> <span class="n">real</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">c</span><span class="p">,</span> <span class="n">x</span><span class="p">),</span>
+            <span class="n">D</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="n">x</span><span class="p">]</span> <span class="o">-</span> <span class="n">taylor_polynomial</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">x</span><span class="p">)</span>
+            <span class="o">==</span> <span class="n">D</span><span class="p">[</span><span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">][</span><span class="n">y</span><span class="p">]</span> <span class="o">*</span> <span class="n">taylor_weight</span><span class="p">(</span><span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">x</span> <span class="o">-</span> <span class="n">c</span><span class="p">),</span>
+        <span class="p">),</span>
+    <span class="p">)</span>
+<span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">lagrange_remainder</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Abbott 6.6.3. The next derivative at an intermediate point gives the error.&quot;&quot;&quot;</span>
+    <span class="n">D</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">n</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fixes</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intros</span><span class="p">()</span>
+    <span class="n">lo</span><span class="p">,</span> <span class="n">hi</span> <span class="o">=</span> <span class="n">real</span><span class="o">.</span><span class="n">min</span><span class="p">(</span><span class="n">c</span><span class="p">,</span> <span class="n">x</span><span class="p">),</span> <span class="n">real</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">c</span><span class="p">,</span> <span class="n">x</span><span class="p">)</span>
+    <span class="n">interval</span> <span class="o">=</span> <span class="n">real</span><span class="o">.</span><span class="n">icc</span><span class="p">(</span><span class="n">lo</span><span class="p">,</span> <span class="n">hi</span><span class="p">)</span>
+    <span class="n">error</span> <span class="o">=</span> <span class="n">D</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="n">x</span><span class="p">]</span> <span class="o">-</span> <span class="n">taylor_polynomial</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">x</span><span class="p">)</span>
+    <span class="n">displacement</span> <span class="o">=</span> <span class="n">taylor_weight</span><span class="p">(</span><span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">x</span> <span class="o">-</span> <span class="n">c</span><span class="p">)</span>
+    <span class="n">scale</span> <span class="o">=</span> <span class="n">error</span> <span class="o">/</span> <span class="n">displacement</span>
+    <span class="n">moving</span> <span class="o">=</span> <span class="n">_moving_polynomial</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">x</span><span class="p">)</span>
+    <span class="n">weight</span> <span class="o">=</span> <span class="n">Lambda</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="n">taylor_weight</span><span class="p">(</span><span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">x</span> <span class="o">-</span> <span class="n">y</span><span class="p">))</span>
+    <span class="n">correction</span> <span class="o">=</span> <span class="n">Lambda</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="n">scale</span> <span class="o">*</span> <span class="n">weight</span><span class="p">[</span><span class="n">y</span><span class="p">])</span>
+    <span class="n">aux</span> <span class="o">=</span> <span class="n">moving</span> <span class="o">+</span> <span class="n">correction</span>
+    <span class="n">daux</span> <span class="o">=</span> <span class="n">Lambda</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="p">(</span><span class="n">D</span><span class="p">[</span><span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">][</span><span class="n">y</span><span class="p">]</span> <span class="o">-</span> <span class="n">scale</span><span class="p">)</span> <span class="o">*</span> <span class="n">taylor_weight</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">x</span> <span class="o">-</span> <span class="n">y</span><span class="p">))</span>
+
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">displacement</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">,</span> <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">_taylor_weight_ne_zero</span><span class="p">(</span><span class="n">x</span> <span class="o">-</span> <span class="n">c</span><span class="p">,</span> <span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)])</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span>
+        <span class="n">aux</span><span class="p">[</span><span class="n">c</span><span class="p">]</span> <span class="o">==</span> <span class="n">aux</span><span class="p">[</span><span class="n">x</span><span class="p">],</span>
+        <span class="n">by</span><span class="o">=</span><span class="p">[</span>
+            <span class="n">taylor_polynomial_at_center</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">n</span><span class="p">),</span>
+            <span class="n">pownat_zero_base</span><span class="p">(</span><span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">),</span>
+            <span class="n">factorial_pos</span><span class="p">(</span><span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">),</span>
+        <span class="p">],</span>
+    <span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">ForAll</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="n">interval</span><span class="p">[</span><span class="n">y</span><span class="p">],</span> <span class="n">has_deriv_at</span><span class="p">(</span><span class="n">aux</span><span class="p">,</span> <span class="n">daux</span><span class="p">[</span><span class="n">y</span><span class="p">],</span> <span class="n">y</span><span class="p">)))</span>
+    <span class="k">with</span> <span class="n">l</span><span class="p">:</span>
+        <span class="n">t</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+        <span class="n">l</span><span class="o">.</span><span class="n">intro</span><span class="p">()</span>
+        <span class="n">slope</span> <span class="o">=</span> <span class="o">-</span><span class="n">taylor_weight</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">x</span> <span class="o">-</span> <span class="n">t</span><span class="p">)</span>
+        <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span>
+            <span class="n">has_deriv_at</span><span class="p">(</span><span class="n">correction</span><span class="p">,</span> <span class="n">scale</span> <span class="o">*</span> <span class="n">slope</span><span class="p">,</span> <span class="n">t</span><span class="p">),</span>
+            <span class="n">by</span><span class="o">=</span><span class="p">[</span>
+                <span class="n">_has_deriv_at_taylor_weight</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">t</span><span class="p">,</span> <span class="n">n</span><span class="p">),</span>
+                <span class="n">has_deriv_at_const_mul</span><span class="p">(</span><span class="n">scale</span><span class="p">,</span> <span class="n">weight</span><span class="p">,</span> <span class="n">t</span><span class="p">,</span> <span class="n">slope</span><span class="p">),</span>
+            <span class="p">],</span>
+        <span class="p">)</span>
+        <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span>
+            <span class="n">has_deriv_at</span><span class="p">(</span><span class="n">moving</span><span class="p">,</span> <span class="n">D</span><span class="p">[</span><span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">][</span><span class="n">t</span><span class="p">]</span> <span class="o">*</span> <span class="n">taylor_weight</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">x</span> <span class="o">-</span> <span class="n">t</span><span class="p">),</span> <span class="n">t</span><span class="p">),</span>
+            <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">has_deriv_at_moving_taylor_polynomial</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">interval</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">t</span><span class="p">,</span> <span class="n">n</span><span class="p">)],</span>
+        <span class="p">)</span>
+        <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span>
+            <span class="n">by</span><span class="o">=</span><span class="p">[</span>
+                <span class="n">has_deriv_at_add</span><span class="p">(</span>
+                    <span class="n">moving</span><span class="p">,</span>
+                    <span class="n">correction</span><span class="p">,</span>
+                    <span class="n">t</span><span class="p">,</span>
+                    <span class="n">D</span><span class="p">[</span><span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">][</span><span class="n">t</span><span class="p">]</span> <span class="o">*</span> <span class="n">taylor_weight</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">x</span> <span class="o">-</span> <span class="n">t</span><span class="p">),</span>
+                    <span class="n">scale</span> <span class="o">*</span> <span class="n">slope</span><span class="p">,</span>
+                <span class="p">)</span>
+            <span class="p">]</span>
+        <span class="p">)</span>
+    <span class="n">zero</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span>
+        <span class="n">Exists</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="n">lo</span> <span class="o">&lt;</span> <span class="n">y</span><span class="p">,</span> <span class="n">y</span> <span class="o">&lt;</span> <span class="n">hi</span><span class="p">,</span> <span class="n">daux</span><span class="p">[</span><span class="n">y</span><span class="p">]</span> <span class="o">==</span> <span class="mi">0</span><span class="p">),</span>
+        <span class="n">by</span><span class="o">=</span><span class="p">[</span>
+            <span class="n">real</span><span class="o">.</span><span class="n">min</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">c</span><span class="p">,</span> <span class="n">x</span><span class="p">),</span>
+            <span class="n">real</span><span class="o">.</span><span class="n">max</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">c</span><span class="p">,</span> <span class="n">x</span><span class="p">),</span>
+            <span class="n">_rolle_of_closed_interval_derivatives</span><span class="p">(</span><span class="n">aux</span><span class="p">,</span> <span class="n">daux</span><span class="p">,</span> <span class="n">lo</span><span class="p">,</span> <span class="n">hi</span><span class="p">),</span>
+        <span class="p">],</span>
+    <span class="p">)</span>
+    <span class="n">t</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">obtain</span><span class="p">(</span><span class="n">zero</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">t</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">x</span> <span class="o">!=</span> <span class="n">t</span><span class="p">,</span> <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">real</span><span class="o">.</span><span class="n">min</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">c</span><span class="p">,</span> <span class="n">x</span><span class="p">),</span> <span class="n">real</span><span class="o">.</span><span class="n">max</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">c</span><span class="p">,</span> <span class="n">x</span><span class="p">)])</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span><span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">_taylor_weight_ne_zero</span><span class="p">(</span><span class="n">x</span> <span class="o">-</span> <span class="n">t</span><span class="p">,</span> <span class="n">n</span><span class="p">)])</span>
+
+
+<span class="n">B</span> <span class="o">=</span> <span class="n">Reals</span><span class="p">(</span><span class="s2">&quot;B&quot;</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">(</span>
+        <span class="p">[</span><span class="n">D</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">B</span><span class="p">],</span>
+        <span class="n">n</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">,</span>
+        <span class="n">B</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">,</span>
+        <span class="n">has_derivatives_through</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">real</span><span class="o">.</span><span class="n">icc</span><span class="p">(</span><span class="n">real</span><span class="o">.</span><span class="n">min</span><span class="p">(</span><span class="n">c</span><span class="p">,</span> <span class="n">x</span><span class="p">),</span> <span class="n">real</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">c</span><span class="p">,</span> <span class="n">x</span><span class="p">)),</span> <span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">),</span>
+        <span class="n">ForAll</span><span class="p">(</span>
+            <span class="n">y</span><span class="p">,</span> <span class="n">real</span><span class="o">.</span><span class="n">icc</span><span class="p">(</span><span class="n">real</span><span class="o">.</span><span class="n">min</span><span class="p">(</span><span class="n">c</span><span class="p">,</span> <span class="n">x</span><span class="p">),</span> <span class="n">real</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">c</span><span class="p">,</span> <span class="n">x</span><span class="p">))[</span><span class="n">y</span><span class="p">],</span> <span class="n">real</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">D</span><span class="p">[</span><span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">][</span><span class="n">y</span><span class="p">])</span> <span class="o">&lt;=</span> <span class="n">B</span>
+        <span class="p">),</span>
+        <span class="n">real</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">D</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="n">x</span><span class="p">]</span> <span class="o">-</span> <span class="n">taylor_polynomial</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">x</span><span class="p">))</span>
+        <span class="o">&lt;=</span> <span class="n">B</span> <span class="o">*</span> <span class="n">real</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">taylor_weight</span><span class="p">(</span><span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">x</span> <span class="o">-</span> <span class="n">c</span><span class="p">)),</span>
+    <span class="p">)</span>
+<span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">abs_taylor_remainder_le</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Abbott 6.6.8. A bound on the next derivative bounds the error.&quot;&quot;&quot;</span>
+    <span class="n">D</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">B</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fixes</span><span class="p">()</span>
+    <span class="o">*</span><span class="n">_</span><span class="p">,</span> <span class="n">bounded</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">intros</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">cases</span><span class="p">(</span><span class="n">x</span> <span class="o">==</span> <span class="n">c</span><span class="p">,</span> <span class="n">x</span> <span class="o">!=</span> <span class="n">c</span><span class="p">)</span>
+    <span class="k">with</span> <span class="n">l</span><span class="o">.</span><span class="n">case</span><span class="p">(</span><span class="n">x</span> <span class="o">==</span> <span class="n">c</span><span class="p">):</span>
+        <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span>
+            <span class="n">by</span><span class="o">=</span><span class="p">[</span>
+                <span class="n">taylor_polynomial_at_center</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">n</span><span class="p">),</span>
+                <span class="n">real</span><span class="o">.</span><span class="n">abs</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="mi">0</span><span class="p">),</span>
+                <span class="n">real</span><span class="o">.</span><span class="n">abs_pos</span><span class="p">(</span><span class="n">taylor_weight</span><span class="p">(</span><span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">x</span> <span class="o">-</span> <span class="n">c</span><span class="p">)),</span>
+            <span class="p">]</span>
+        <span class="p">)</span>
+    <span class="k">with</span> <span class="n">l</span><span class="o">.</span><span class="n">case</span><span class="p">(</span><span class="n">x</span> <span class="o">!=</span> <span class="n">c</span><span class="p">):</span>
+        <span class="n">witness</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span>
+            <span class="n">Exists</span><span class="p">(</span>
+                <span class="n">y</span><span class="p">,</span>
+                <span class="n">real</span><span class="o">.</span><span class="n">min</span><span class="p">(</span><span class="n">c</span><span class="p">,</span> <span class="n">x</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">y</span><span class="p">,</span>
+                <span class="n">y</span> <span class="o">&lt;</span> <span class="n">real</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">c</span><span class="p">,</span> <span class="n">x</span><span class="p">),</span>
+                <span class="n">D</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="n">x</span><span class="p">]</span> <span class="o">-</span> <span class="n">taylor_polynomial</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">x</span><span class="p">)</span>
+                <span class="o">==</span> <span class="n">D</span><span class="p">[</span><span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">][</span><span class="n">y</span><span class="p">]</span> <span class="o">*</span> <span class="n">taylor_weight</span><span class="p">(</span><span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">x</span> <span class="o">-</span> <span class="n">c</span><span class="p">),</span>
+            <span class="p">),</span>
+            <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">lagrange_remainder</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">n</span><span class="p">)],</span>
+        <span class="p">)</span>
+        <span class="n">p</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">obtain</span><span class="p">(</span><span class="n">witness</span><span class="p">)</span>
+        <span class="n">l</span><span class="o">.</span><span class="n">specialize</span><span class="p">(</span><span class="n">bounded</span><span class="p">,</span> <span class="n">p</span><span class="p">)</span>
+        <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span>
+            <span class="n">by</span><span class="o">=</span><span class="p">[</span>
+                <span class="n">real</span><span class="o">.</span><span class="n">icc</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">real</span><span class="o">.</span><span class="n">min</span><span class="p">(</span><span class="n">c</span><span class="p">,</span> <span class="n">x</span><span class="p">),</span> <span class="n">real</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">c</span><span class="p">,</span> <span class="n">x</span><span class="p">)),</span>
+                <span class="n">real</span><span class="o">.</span><span class="n">abs_mul</span><span class="p">(</span><span class="n">D</span><span class="p">[</span><span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">][</span><span class="n">p</span><span class="p">],</span> <span class="n">taylor_weight</span><span class="p">(</span><span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">x</span> <span class="o">-</span> <span class="n">c</span><span class="p">)),</span>
+                <span class="n">real</span><span class="o">.</span><span class="n">abs_pos</span><span class="p">(</span><span class="n">taylor_weight</span><span class="p">(</span><span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">x</span> <span class="o">-</span> <span class="n">c</span><span class="p">)),</span>
+            <span class="p">]</span>
+        <span class="p">)</span>
+</pre></div>
+</div>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="kdrag.contrib.analysis.subsequence.html" class="btn btn-neutral float-left" title="kdrag.contrib.analysis.subsequence" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="kdrag.contrib.analysis.taylor.derivative_coefficients_recursion.html" class="btn btn-neutral float-right" title="kdrag.contrib.analysis.taylor.derivative_coefficients_recursion" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2024, Philip Zucker.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.theories.bitvec.toBV
+===============================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.theories.bitvec
+
+.. autofunction:: toBV

@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.theories.real.arb.arb\_lt\_ax
+========================================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.theories.real.arb
+
+.. autofunction:: arb_lt_ax

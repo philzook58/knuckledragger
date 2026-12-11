@@ -1,0 +1,541 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>kdrag.contrib.zf.poset &mdash; knuckledragger 0.1 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/theorems.css?v=5b5cfd35" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=2709fde1"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script defer="defer" src="../_static/theorem-search.js?v=d6edcd84"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="kdrag.contrib.zf.rec" href="kdrag.contrib.zf.rec.html" />
+    <link rel="prev" title="kdrag.contrib.zf.osub" href="kdrag.contrib.zf.osub.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            knuckledragger
+          </a>
+<form action="../theorems.html" method="get" role="search" aria-label="Theorem search">
+  <input type="text" name="theorem" placeholder="Find theorem names or symbols" aria-label="Theorem name or symbol" />
+</form>
+
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+
+
+              <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="kdrag.int.html">kdrag.int</a></li>
+<li class="toctree-l1"><a class="reference internal" href="kdrag.real.html">kdrag.real</a></li>
+<li class="toctree-l1"><a class="reference internal" href="kdrag.zf.html">kdrag.zf</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="kdrag.html">kdrag</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="kdrag.AStruct.html">kdrag.AStruct</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.ComplexSort.html">kdrag.ComplexSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.FinP.html">kdrag.FinP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.GFP.html">kdrag.GFP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Guard.html">kdrag.Guard</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Head.html">kdrag.Head</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Id.html">kdrag.Id</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.LFP.html">kdrag.LFP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.ListSort.html">kdrag.ListSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.MetaVar.html">kdrag.MetaVar</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.NatSort.html">kdrag.NatSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.OptionSort.html">kdrag.OptionSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Pf.html">kdrag.Pf</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.PostFix.html">kdrag.PostFix</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.PreFix.html">kdrag.PreFix</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.SeqStore.html">kdrag.SeqStore</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.SetMonotone.html">kdrag.SetMonotone</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Some.html">kdrag.Some</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Tail.html">kdrag.Tail</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.TupleSort.html">kdrag.TupleSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Undef.html">kdrag.Undef</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.UnitSort.html">kdrag.UnitSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Vec.html">kdrag.Vec</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.astruct.html">kdrag.astruct</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.define_const.html">kdrag.define_const</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.guard.html">kdrag.guard</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_astruct.html">kdrag.is_astruct</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_astruct_sort.html">kdrag.is_astruct_sort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_complex.html">kdrag.is_complex</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_metavar.html">kdrag.is_metavar</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_tuple.html">kdrag.is_tuple</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_tuple_sort.html">kdrag.is_tuple_sort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.list.html">kdrag.list</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.seq.html">kdrag.seq</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.suggest.html">kdrag.suggest</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.trans.html">kdrag.trans</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.tuple_.html">kdrag.tuple_</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Calc"><code class="docutils literal notranslate"><span class="pre">Calc</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Fun"><code class="docutils literal notranslate"><span class="pre">Fun()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Inductive"><code class="docutils literal notranslate"><span class="pre">Inductive()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Lemma"><code class="docutils literal notranslate"><span class="pre">Lemma()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.NewType"><code class="docutils literal notranslate"><span class="pre">NewType()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.PTheorem"><code class="docutils literal notranslate"><span class="pre">PTheorem()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Proof"><code class="docutils literal notranslate"><span class="pre">Proof</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.QExists"><code class="docutils literal notranslate"><span class="pre">QExists()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.QForAll"><code class="docutils literal notranslate"><span class="pre">QForAll()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.QImplies"><code class="docutils literal notranslate"><span class="pre">QImplies()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Struct"><code class="docutils literal notranslate"><span class="pre">Struct()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Theorem"><code class="docutils literal notranslate"><span class="pre">Theorem()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.axiom"><code class="docutils literal notranslate"><span class="pre">axiom()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.cond"><code class="docutils literal notranslate"><span class="pre">cond()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.define"><code class="docutils literal notranslate"><span class="pre">define()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.exact"><code class="docutils literal notranslate"><span class="pre">exact()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.pretty_expr"><code class="docutils literal notranslate"><span class="pre">pretty_expr()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.prove"><code class="docutils literal notranslate"><span class="pre">prove()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.register_infix"><code class="docutils literal notranslate"><span class="pre">register_infix()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.search"><code class="docutils literal notranslate"><span class="pre">search()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.simp"><code class="docutils literal notranslate"><span class="pre">simp()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.suggest"><code class="docutils literal notranslate"><span class="pre">suggest()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.symdef"><code class="docutils literal notranslate"><span class="pre">symdef()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.all.html">kdrag.all</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.cast.html">kdrag.cast</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.config.html">kdrag.config</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="kdrag.contrib.html">kdrag.contrib</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.absint.html">kdrag.contrib.absint</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.analysis.html">kdrag.contrib.analysis</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.cert.html">kdrag.contrib.cert</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.cpp.html">kdrag.contrib.cpp</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.data_modulo.html">kdrag.contrib.data_modulo</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.expr.html">kdrag.contrib.expr</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.fast.html">kdrag.contrib.fast</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.hoare.html">kdrag.contrib.hoare</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.ir.html">kdrag.contrib.ir</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.junk_drawer.html">kdrag.contrib.junk_drawer</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.modal.html">kdrag.contrib.modal</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.nand2tetris.html">kdrag.contrib.nand2tetris</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.pcode.html">kdrag.contrib.pcode</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.refine.html">kdrag.contrib.refine</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.rust.html">kdrag.contrib.rust</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.term.html">kdrag.contrib.term</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.yosys.html">kdrag.contrib.yosys</a></li>
+<li class="toctree-l3 current"><a class="reference internal" href="kdrag.contrib.zf.html">kdrag.contrib.zf</a><ul class="current">
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.arith.html">kdrag.contrib.zf.arith</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.axioms.html">kdrag.contrib.zf.axioms</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.card.html">kdrag.contrib.zf.card</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.cardarith.html">kdrag.contrib.zf.cardarith</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.cardinal.html">kdrag.contrib.zf.cardinal</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.choice.html">kdrag.contrib.zf.choice</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.cls.html">kdrag.contrib.zf.cls</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.count.html">kdrag.contrib.zf.count</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.countable.html">kdrag.contrib.zf.countable</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.dsum.html">kdrag.contrib.zf.dsum</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.finite.html">kdrag.contrib.zf.finite</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.fun.html">kdrag.contrib.zf.fun</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.nat.html">kdrag.contrib.zf.nat</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.nat_int.html">kdrag.contrib.zf.nat_int</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.oarith.html">kdrag.contrib.zf.oarith</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.omul.html">kdrag.contrib.zf.omul</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.opow.html">kdrag.contrib.zf.opow</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.order.html">kdrag.contrib.zf.order</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.ordinal.html">kdrag.contrib.zf.ordinal</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.ordset.html">kdrag.contrib.zf.ordset</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.orec.html">kdrag.contrib.zf.orec</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.osub.html">kdrag.contrib.zf.osub</a></li>
+<li class="toctree-l4 current"><a class="current reference internal" href="#">kdrag.contrib.zf.poset</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.rec.html">kdrag.contrib.zf.rec</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.sim.html">kdrag.contrib.zf.sim</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.trec.html">kdrag.contrib.zf.trec</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.wellord.html">kdrag.contrib.zf.wellord</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.zorn.html">kdrag.contrib.zf.zorn</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.datatype.html">kdrag.datatype</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.diagnose.html">kdrag.diagnose</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.int.html">kdrag.int</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.kernel.html">kdrag.kernel</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.notation.html">kdrag.notation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.parsers.html">kdrag.parsers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.printers.html">kdrag.printers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.real.html">kdrag.real</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.reflect.html">kdrag.reflect</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.rewrite.html">kdrag.rewrite</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.smt.html">kdrag.smt</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.solvers.html">kdrag.solvers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.tactics.html">kdrag.tactics</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.utils.html">kdrag.utils</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.zf.html">kdrag.zf</a></li>
+</ul>
+</li>
+</ul>
+
+
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">knuckledragger</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="kdrag.html">kdrag</a></li>
+          <li class="breadcrumb-item"><a href="kdrag.contrib.html">kdrag.contrib</a></li>
+          <li class="breadcrumb-item"><a href="kdrag.contrib.zf.html">kdrag.contrib.zf</a></li>
+      <li class="breadcrumb-item active">kdrag.contrib.zf.poset</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/_autosummary/kdrag.contrib.zf.poset.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="module-kdrag.contrib.zf.poset">
+<span id="kdrag-contrib-zf-poset"></span><h1>kdrag.contrib.zf.poset<a class="headerlink" href="#module-kdrag.contrib.zf.poset" title="Link to this heading"></a></h1>
+<p>Partially ordered sets (Halmos §14), and well-orderings (Halmos §17).</p>
+<p>A relation in X is a HOL predicate <cite>R[x, y]</cite> considered on elements of X,
+just as one-to-one correspondences are HOL functions.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">Partially ordered sets (Halmos §14), and well-orderings (Halmos §17).</span>
+
+<span class="sd">A relation in X is a HOL predicate `R[x, y]` considered on elements of X,</span>
+<span class="sd">just as one-to-one correspondences are HOL functions.</span>
+<span class="sd">&quot;&quot;&quot;</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">kdrag</span><span class="w"> </span><span class="kn">import</span> <span class="n">Theorem</span><span class="p">,</span> <span class="n">define</span><span class="p">,</span> <span class="n">prove</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">kdrag.smt</span><span class="w"> </span><span class="kn">import</span> <span class="n">And</span><span class="p">,</span> <span class="n">ArraySort</span><span class="p">,</span> <span class="n">BoolSort</span><span class="p">,</span> <span class="n">Consts</span><span class="p">,</span> <span class="n">Exists</span><span class="p">,</span> <span class="n">ForAll</span><span class="p">,</span> <span class="n">Lambda</span><span class="p">,</span> <span class="n">Not</span><span class="p">,</span> <span class="n">Or</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">kdrag.zf</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">zf</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">kdrag.zf</span><span class="w"> </span><span class="kn">import</span> <span class="n">ZFSet</span><span class="p">,</span> <span class="n">elem</span><span class="p">,</span> <span class="n">le</span><span class="p">,</span> <span class="nb">pow</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">kdrag.contrib.zf.nat</span><span class="w"> </span><span class="kn">import</span> <span class="n">nat_not_elem_self</span><span class="p">,</span> <span class="n">omega</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">kdrag.contrib.zf.order</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">exists_least_of_nonempty</span><span class="p">,</span>
+    <span class="n">nat_le</span><span class="p">,</span>
+    <span class="n">nat_le_antisymm</span><span class="p">,</span>
+    <span class="n">nat_le_trans</span><span class="p">,</span>
+    <span class="n">nat_of_elem</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">kdrag.contrib.zf._sep</span><span class="w"> </span><span class="kn">import</span> <span class="n">define_sep</span>
+
+<span class="n">E</span><span class="p">,</span> <span class="n">X</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">z</span> <span class="o">=</span> <span class="n">Consts</span><span class="p">(</span><span class="s2">&quot;E X a b x y z&quot;</span><span class="p">,</span> <span class="n">ZFSet</span><span class="p">)</span>
+<span class="n">R</span> <span class="o">=</span> <span class="n">Consts</span><span class="p">(</span><span class="s2">&quot;R&quot;</span><span class="p">,</span> <span class="n">ArraySort</span><span class="p">(</span><span class="n">ZFSet</span><span class="p">,</span> <span class="n">ZFSet</span><span class="p">,</span> <span class="n">BoolSort</span><span class="p">()))[</span><span class="mi">0</span><span class="p">]</span>
+
+<span class="n">is_partial_order</span> <span class="o">=</span> <span class="n">define</span><span class="p">(</span>
+    <span class="s2">&quot;is_partial_order&quot;</span><span class="p">,</span>
+    <span class="p">[</span><span class="n">R</span><span class="p">,</span> <span class="n">X</span><span class="p">],</span>
+    <span class="n">And</span><span class="p">(</span>
+        <span class="n">ForAll</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">elem</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">X</span><span class="p">),</span> <span class="n">R</span><span class="p">[</span><span class="n">x</span><span class="p">,</span> <span class="n">x</span><span class="p">]),</span>
+        <span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">],</span> <span class="n">elem</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">X</span><span class="p">),</span> <span class="n">elem</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="n">X</span><span class="p">),</span> <span class="n">R</span><span class="p">[</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">],</span> <span class="n">R</span><span class="p">[</span><span class="n">y</span><span class="p">,</span> <span class="n">x</span><span class="p">],</span> <span class="n">x</span> <span class="o">==</span> <span class="n">y</span><span class="p">),</span>
+        <span class="n">ForAll</span><span class="p">(</span>
+            <span class="p">[</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">z</span><span class="p">],</span> <span class="n">elem</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">X</span><span class="p">),</span> <span class="n">elem</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="n">X</span><span class="p">),</span> <span class="n">elem</span><span class="p">(</span><span class="n">z</span><span class="p">,</span> <span class="n">X</span><span class="p">),</span> <span class="n">R</span><span class="p">[</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">],</span> <span class="n">R</span><span class="p">[</span><span class="n">y</span><span class="p">,</span> <span class="n">z</span><span class="p">],</span> <span class="n">R</span><span class="p">[</span><span class="n">x</span><span class="p">,</span> <span class="n">z</span><span class="p">]</span>
+        <span class="p">),</span>
+    <span class="p">),</span>
+<span class="p">)</span>
+<span class="n">is_total_order</span> <span class="o">=</span> <span class="n">define</span><span class="p">(</span>
+    <span class="s2">&quot;is_total_order&quot;</span><span class="p">,</span>
+    <span class="p">[</span><span class="n">R</span><span class="p">,</span> <span class="n">X</span><span class="p">],</span>
+    <span class="n">And</span><span class="p">(</span>
+        <span class="n">is_partial_order</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">X</span><span class="p">),</span>
+        <span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">],</span> <span class="n">elem</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">X</span><span class="p">),</span> <span class="n">elem</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="n">X</span><span class="p">),</span> <span class="n">Or</span><span class="p">(</span><span class="n">R</span><span class="p">[</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">],</span> <span class="n">R</span><span class="p">[</span><span class="n">y</span><span class="p">,</span> <span class="n">x</span><span class="p">])),</span>
+    <span class="p">),</span>
+<span class="p">)</span>
+
+<span class="c1"># a is the least element of E: a ∈ E and a ≤ x for all x ∈ E.</span>
+<span class="n">is_least</span> <span class="o">=</span> <span class="n">define</span><span class="p">(</span>
+    <span class="s2">&quot;is_least&quot;</span><span class="p">,</span> <span class="p">[</span><span class="n">R</span><span class="p">,</span> <span class="n">E</span><span class="p">,</span> <span class="n">a</span><span class="p">],</span> <span class="n">And</span><span class="p">(</span><span class="n">elem</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">E</span><span class="p">),</span> <span class="n">ForAll</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">elem</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">E</span><span class="p">),</span> <span class="n">R</span><span class="p">[</span><span class="n">a</span><span class="p">,</span> <span class="n">x</span><span class="p">]))</span>
+<span class="p">)</span>
+<span class="c1"># a is minimal in E: no element of E is strictly below a.</span>
+<span class="n">is_minimal</span> <span class="o">=</span> <span class="n">define</span><span class="p">(</span>
+    <span class="s2">&quot;is_minimal&quot;</span><span class="p">,</span>
+    <span class="p">[</span><span class="n">R</span><span class="p">,</span> <span class="n">E</span><span class="p">,</span> <span class="n">a</span><span class="p">],</span>
+    <span class="n">And</span><span class="p">(</span><span class="n">elem</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">E</span><span class="p">),</span> <span class="n">ForAll</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">elem</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">E</span><span class="p">),</span> <span class="n">R</span><span class="p">[</span><span class="n">x</span><span class="p">,</span> <span class="n">a</span><span class="p">],</span> <span class="n">x</span> <span class="o">==</span> <span class="n">a</span><span class="p">)),</span>
+<span class="p">)</span>
+
+<span class="c1"># Halmos §17: a well ordering is a partial order in which every nonempty subset</span>
+<span class="c1"># has a least element.</span>
+<span class="n">is_well_order</span> <span class="o">=</span> <span class="n">define</span><span class="p">(</span>
+    <span class="s2">&quot;is_well_order&quot;</span><span class="p">,</span>
+    <span class="p">[</span><span class="n">R</span><span class="p">,</span> <span class="n">X</span><span class="p">],</span>
+    <span class="n">And</span><span class="p">(</span>
+        <span class="n">is_partial_order</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">X</span><span class="p">),</span>
+        <span class="n">ForAll</span><span class="p">(</span><span class="n">E</span><span class="p">,</span> <span class="n">E</span> <span class="o">&lt;=</span> <span class="n">X</span><span class="p">,</span> <span class="n">E</span> <span class="o">!=</span> <span class="n">zf</span><span class="o">.</span><span class="n">emp</span><span class="p">,</span> <span class="n">Exists</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">is_least</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">E</span><span class="p">,</span> <span class="n">a</span><span class="p">))),</span>
+    <span class="p">),</span>
+<span class="p">)</span>
+
+<span class="c1"># The order laws one at a time, for instantiating in proofs.</span>
+<span class="n">partial_order_of_well_order</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">([</span><span class="n">R</span><span class="p">,</span> <span class="n">X</span><span class="p">],</span> <span class="n">is_well_order</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">X</span><span class="p">),</span> <span class="n">is_partial_order</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">X</span><span class="p">)),</span>
+    <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">is_well_order</span><span class="o">.</span><span class="n">defn</span><span class="p">],</span>
+<span class="p">)</span>
+<span class="n">partial_order_refl</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">([</span><span class="n">R</span><span class="p">,</span> <span class="n">X</span><span class="p">,</span> <span class="n">x</span><span class="p">],</span> <span class="n">is_partial_order</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">X</span><span class="p">),</span> <span class="n">elem</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">X</span><span class="p">),</span> <span class="n">R</span><span class="p">[</span><span class="n">x</span><span class="p">,</span> <span class="n">x</span><span class="p">]),</span>
+    <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">is_partial_order</span><span class="o">.</span><span class="n">defn</span><span class="p">],</span>
+<span class="p">)</span>
+<span class="n">partial_order_antisymm</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">(</span>
+        <span class="p">[</span><span class="n">R</span><span class="p">,</span> <span class="n">X</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">],</span>
+        <span class="n">is_partial_order</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">X</span><span class="p">),</span>
+        <span class="n">elem</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">X</span><span class="p">),</span>
+        <span class="n">elem</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="n">X</span><span class="p">),</span>
+        <span class="n">R</span><span class="p">[</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">],</span>
+        <span class="n">R</span><span class="p">[</span><span class="n">y</span><span class="p">,</span> <span class="n">x</span><span class="p">],</span>
+        <span class="n">x</span> <span class="o">==</span> <span class="n">y</span><span class="p">,</span>
+    <span class="p">),</span>
+    <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">is_partial_order</span><span class="o">.</span><span class="n">defn</span><span class="p">],</span>
+<span class="p">)</span>
+<span class="n">partial_order_trans</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">(</span>
+        <span class="p">[</span><span class="n">R</span><span class="p">,</span> <span class="n">X</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">z</span><span class="p">],</span>
+        <span class="n">is_partial_order</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">X</span><span class="p">),</span>
+        <span class="n">elem</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">X</span><span class="p">),</span>
+        <span class="n">elem</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="n">X</span><span class="p">),</span>
+        <span class="n">elem</span><span class="p">(</span><span class="n">z</span><span class="p">,</span> <span class="n">X</span><span class="p">),</span>
+        <span class="n">R</span><span class="p">[</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">],</span>
+        <span class="n">R</span><span class="p">[</span><span class="n">y</span><span class="p">,</span> <span class="n">z</span><span class="p">],</span>
+        <span class="n">R</span><span class="p">[</span><span class="n">x</span><span class="p">,</span> <span class="n">z</span><span class="p">],</span>
+    <span class="p">),</span>
+    <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">is_partial_order</span><span class="o">.</span><span class="n">defn</span><span class="p">],</span>
+<span class="p">)</span>
+<span class="n">exists_least</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">(</span>
+        <span class="p">[</span><span class="n">R</span><span class="p">,</span> <span class="n">X</span><span class="p">,</span> <span class="n">E</span><span class="p">],</span>
+        <span class="n">is_well_order</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">X</span><span class="p">),</span>
+        <span class="n">E</span> <span class="o">&lt;=</span> <span class="n">X</span><span class="p">,</span>
+        <span class="n">E</span> <span class="o">!=</span> <span class="n">zf</span><span class="o">.</span><span class="n">emp</span><span class="p">,</span>
+        <span class="n">Exists</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">is_least</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">E</span><span class="p">,</span> <span class="n">a</span><span class="p">)),</span>
+    <span class="p">),</span>
+    <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">is_well_order</span><span class="o">.</span><span class="n">defn</span><span class="p">],</span>
+<span class="p">)</span>
+
+<span class="c1"># The initial segment s(a) = {x ∈ X | x &lt; a}.</span>
+<span class="n">seg</span><span class="p">,</span> <span class="n">elem_seg_iff</span> <span class="o">=</span> <span class="n">define_sep</span><span class="p">(</span><span class="s2">&quot;seg&quot;</span><span class="p">,</span> <span class="p">[</span><span class="n">R</span><span class="p">,</span> <span class="n">X</span><span class="p">,</span> <span class="n">a</span><span class="p">],</span> <span class="n">X</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">And</span><span class="p">(</span><span class="n">R</span><span class="p">[</span><span class="n">x</span><span class="p">,</span> <span class="n">a</span><span class="p">],</span> <span class="n">x</span> <span class="o">!=</span> <span class="n">a</span><span class="p">))</span>
+
+
+<span class="n">subset_rel</span> <span class="o">=</span> <span class="n">Lambda</span><span class="p">([</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">],</span> <span class="n">x</span> <span class="o">&lt;=</span> <span class="n">y</span><span class="p">)</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span><span class="n">ForAll</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">is_partial_order</span><span class="p">(</span><span class="n">subset_rel</span><span class="p">,</span> <span class="nb">pow</span><span class="p">(</span><span class="n">X</span><span class="p">))))</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">subset_partial_order</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Halmos: inclusion is a partial order in the power set.&quot;&quot;&quot;</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">unfold</span><span class="p">(</span><span class="n">is_partial_order</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span><span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">le</span><span class="o">.</span><span class="n">defn</span><span class="p">])</span>
+    <span class="c1"># Antisymmetry is extensionality.</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span><span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">le</span><span class="o">.</span><span class="n">defn</span><span class="p">,</span> <span class="n">zf</span><span class="o">.</span><span class="n">ext_ax</span><span class="p">])</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span><span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">le</span><span class="o">.</span><span class="n">defn</span><span class="p">])</span>
+
+
+<span class="c1"># The antisymmetry of an order makes least elements unique.</span>
+<span class="n">least_unique</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">(</span>
+        <span class="p">[</span><span class="n">R</span><span class="p">,</span> <span class="n">X</span><span class="p">,</span> <span class="n">E</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">],</span>
+        <span class="n">is_partial_order</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">X</span><span class="p">),</span>
+        <span class="n">E</span> <span class="o">&lt;=</span> <span class="n">X</span><span class="p">,</span>
+        <span class="n">is_least</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">E</span><span class="p">,</span> <span class="n">a</span><span class="p">),</span>
+        <span class="n">is_least</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">E</span><span class="p">,</span> <span class="n">b</span><span class="p">),</span>
+        <span class="n">a</span> <span class="o">==</span> <span class="n">b</span><span class="p">,</span>
+    <span class="p">),</span>
+    <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">is_partial_order</span><span class="o">.</span><span class="n">defn</span><span class="p">,</span> <span class="n">is_least</span><span class="o">.</span><span class="n">defn</span><span class="p">,</span> <span class="n">le</span><span class="o">.</span><span class="n">defn</span><span class="p">],</span>
+<span class="p">)</span>
+
+<span class="c1"># A least element is minimal; Halmos&#39; nonempty subsets show the converse fails.</span>
+<span class="n">minimal_of_least</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">(</span>
+        <span class="p">[</span><span class="n">R</span><span class="p">,</span> <span class="n">X</span><span class="p">,</span> <span class="n">E</span><span class="p">,</span> <span class="n">a</span><span class="p">],</span>
+        <span class="n">is_partial_order</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">X</span><span class="p">),</span>
+        <span class="n">E</span> <span class="o">&lt;=</span> <span class="n">X</span><span class="p">,</span>
+        <span class="n">is_least</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">E</span><span class="p">,</span> <span class="n">a</span><span class="p">),</span>
+        <span class="n">is_minimal</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">E</span><span class="p">,</span> <span class="n">a</span><span class="p">),</span>
+    <span class="p">),</span>
+    <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">is_partial_order</span><span class="o">.</span><span class="n">defn</span><span class="p">,</span> <span class="n">is_least</span><span class="o">.</span><span class="n">defn</span><span class="p">,</span> <span class="n">is_minimal</span><span class="o">.</span><span class="n">defn</span><span class="p">,</span> <span class="n">le</span><span class="o">.</span><span class="n">defn</span><span class="p">],</span>
+<span class="p">)</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">R</span><span class="p">,</span> <span class="n">X</span><span class="p">],</span> <span class="n">is_well_order</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">X</span><span class="p">),</span> <span class="n">is_total_order</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">X</span><span class="p">)))</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">total_order_of_well_order</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Halmos §17: a well ordering is total, since {x, y} has a least element.&quot;&quot;&quot;</span>
+    <span class="n">R</span><span class="p">,</span> <span class="n">X</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fixes</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intro</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">unfold</span><span class="p">(</span><span class="n">is_total_order</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span><span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">is_well_order</span><span class="o">.</span><span class="n">defn</span><span class="p">])</span>
+    <span class="n">x</span><span class="p">,</span> <span class="n">y</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fixes</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intros</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">upair</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="n">X</span><span class="p">,</span> <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">le</span><span class="o">.</span><span class="n">defn</span><span class="p">,</span> <span class="n">zf</span><span class="o">.</span><span class="n">elem_upair</span><span class="p">])</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">upair</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">)</span> <span class="o">!=</span> <span class="n">zf</span><span class="o">.</span><span class="n">emp</span><span class="p">,</span> <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">zf</span><span class="o">.</span><span class="n">upair_not_emp</span><span class="p">])</span>
+    <span class="n">a0</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">obtain</span><span class="p">(</span><span class="n">Exists</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">is_least</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">zf</span><span class="o">.</span><span class="n">upair</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">),</span> <span class="n">a</span><span class="p">)),</span> <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">is_well_order</span><span class="o">.</span><span class="n">defn</span><span class="p">])</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span><span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">is_least</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">zf</span><span class="o">.</span><span class="n">upair</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">),</span> <span class="n">a0</span><span class="p">),</span> <span class="n">zf</span><span class="o">.</span><span class="n">elem_upair</span><span class="p">])</span>
+
+
+<span class="n">nat_le_rel</span> <span class="o">=</span> <span class="n">Lambda</span><span class="p">([</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">],</span> <span class="n">nat_le</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">))</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span><span class="n">is_well_order</span><span class="p">(</span><span class="n">nat_le_rel</span><span class="p">,</span> <span class="n">omega</span><span class="p">))</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">omega_well_order</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;ω is well ordered by ≤ (Halmos §13 exercise, in the language of §17).&quot;&quot;&quot;</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">unfold</span><span class="p">(</span><span class="n">is_well_order</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">unfold</span><span class="p">(</span><span class="n">is_partial_order</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span><span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">nat_le</span><span class="o">.</span><span class="n">defn</span><span class="p">])</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span><span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">nat_le_antisymm</span><span class="p">])</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span><span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">nat_le_trans</span><span class="p">])</span>
+    <span class="c1"># Every nonempty set of naturals has a least element.</span>
+    <span class="n">E</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intros</span><span class="p">()</span>
+    <span class="n">k</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">obtain</span><span class="p">(</span>
+        <span class="n">Exists</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">And</span><span class="p">(</span><span class="n">elem</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">E</span><span class="p">),</span> <span class="n">ForAll</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">elem</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">E</span><span class="p">),</span> <span class="n">nat_le</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">x</span><span class="p">)))),</span>
+        <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">exists_least_of_nonempty</span><span class="p">(</span><span class="n">E</span><span class="p">)],</span>
+    <span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">k</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span><span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">is_least</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">nat_le_rel</span><span class="p">,</span> <span class="n">E</span><span class="p">,</span> <span class="n">k</span><span class="p">)])</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span><span class="n">ForAll</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">elem</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">omega</span><span class="p">),</span> <span class="n">seg</span><span class="p">(</span><span class="n">nat_le_rel</span><span class="p">,</span> <span class="n">omega</span><span class="p">,</span> <span class="n">a</span><span class="p">)</span> <span class="o">==</span> <span class="n">a</span><span class="p">))</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">seg_nat</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Each natural number is the initial segment of its predecessors.&quot;&quot;&quot;</span>
+    <span class="n">n</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intro</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">unfold</span><span class="p">(</span><span class="n">seg</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">ext_ax</span><span class="p">)</span>
+    <span class="n">z</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_sep</span><span class="p">)</span>
+    <span class="c1"># z &lt; n in ω means z ∈ n, and elements of n are natural numbers.</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span><span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">nat_le</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">z</span><span class="p">,</span> <span class="n">n</span><span class="p">),</span> <span class="n">nat_of_elem</span><span class="p">(</span><span class="n">z</span><span class="p">,</span> <span class="n">n</span><span class="p">),</span> <span class="n">nat_not_elem_self</span><span class="p">(</span><span class="n">n</span><span class="p">)])</span>
+
+
+<span class="n">P</span> <span class="o">=</span> <span class="n">Consts</span><span class="p">(</span><span class="s2">&quot;P&quot;</span><span class="p">,</span> <span class="n">ArraySort</span><span class="p">(</span><span class="n">ZFSet</span><span class="p">,</span> <span class="n">BoolSort</span><span class="p">()))[</span><span class="mi">0</span><span class="p">]</span>
+
+
+<span class="c1"># The elements of X without property P, named so that later steps never see the</span>
+<span class="c1"># predicate given to sep (see #106).</span>
+<span class="n">without</span><span class="p">,</span> <span class="n">elem_without</span> <span class="o">=</span> <span class="n">define_sep</span><span class="p">(</span><span class="s2">&quot;without&quot;</span><span class="p">,</span> <span class="p">[</span><span class="n">X</span><span class="p">,</span> <span class="n">P</span><span class="p">],</span> <span class="n">X</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">Not</span><span class="p">(</span><span class="n">P</span><span class="p">[</span><span class="n">x</span><span class="p">]))</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">(</span>
+        <span class="p">[</span><span class="n">R</span><span class="p">,</span> <span class="n">X</span><span class="p">,</span> <span class="n">P</span><span class="p">],</span>
+        <span class="n">is_well_order</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">X</span><span class="p">),</span>
+        <span class="n">ForAll</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">elem</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">X</span><span class="p">),</span> <span class="n">ForAll</span><span class="p">(</span><span class="n">b</span><span class="p">,</span> <span class="n">elem</span><span class="p">(</span><span class="n">b</span><span class="p">,</span> <span class="n">seg</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">X</span><span class="p">,</span> <span class="n">a</span><span class="p">)),</span> <span class="n">P</span><span class="p">[</span><span class="n">b</span><span class="p">]),</span> <span class="n">P</span><span class="p">[</span><span class="n">a</span><span class="p">]),</span>
+        <span class="n">ForAll</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">elem</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">X</span><span class="p">),</span> <span class="n">P</span><span class="p">[</span><span class="n">a</span><span class="p">]),</span>
+    <span class="p">)</span>
+<span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">well_order_induction</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Halmos §17, the principle of transfinite induction: if all predecessors of x</span>
+<span class="sd">    having a property forces x to have it, then every element has it.&quot;&quot;&quot;</span>
+    <span class="n">R</span><span class="p">,</span> <span class="n">X</span><span class="p">,</span> <span class="n">P</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fixes</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intros</span><span class="p">()</span>
+    <span class="n">a0</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intro</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">contra</span><span class="p">()</span>
+    <span class="c1"># Otherwise the elements without the property have a least one, a.</span>
+    <span class="n">Bad</span> <span class="o">=</span> <span class="n">without</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">P</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">Bad</span> <span class="o">&lt;=</span> <span class="n">X</span><span class="p">,</span> <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">le</span><span class="o">.</span><span class="n">defn</span><span class="p">,</span> <span class="n">elem_without</span><span class="p">])</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">Bad</span> <span class="o">!=</span> <span class="n">zf</span><span class="o">.</span><span class="n">emp</span><span class="p">,</span> <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">elem_without</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">P</span><span class="p">,</span> <span class="n">a0</span><span class="p">),</span> <span class="n">zf</span><span class="o">.</span><span class="n">elem_emp</span><span class="p">(</span><span class="n">a0</span><span class="p">)])</span>
+    <span class="n">a1</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">obtain</span><span class="p">(</span><span class="n">Exists</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">is_least</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">Bad</span><span class="p">,</span> <span class="n">a</span><span class="p">)),</span> <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">exists_least</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">X</span><span class="p">,</span> <span class="n">Bad</span><span class="p">)])</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span>
+        <span class="n">And</span><span class="p">(</span><span class="n">elem</span><span class="p">(</span><span class="n">a1</span><span class="p">,</span> <span class="n">X</span><span class="p">),</span> <span class="n">Not</span><span class="p">(</span><span class="n">P</span><span class="p">[</span><span class="n">a1</span><span class="p">])),</span>
+        <span class="n">by</span><span class="o">=</span><span class="p">[</span><span class="n">is_least</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">Bad</span><span class="p">,</span> <span class="n">a1</span><span class="p">),</span> <span class="n">elem_without</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">P</span><span class="p">,</span> <span class="n">a1</span><span class="p">)],</span>
+    <span class="p">)</span>
+    <span class="c1"># Every b &lt; a has the property: otherwise b ∈ Bad and a ≤ b &lt; a.</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">ForAll</span><span class="p">(</span><span class="n">b</span><span class="p">,</span> <span class="n">elem</span><span class="p">(</span><span class="n">b</span><span class="p">,</span> <span class="n">seg</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">X</span><span class="p">,</span> <span class="n">a1</span><span class="p">)),</span> <span class="n">P</span><span class="p">[</span><span class="n">b</span><span class="p">]))</span>
+    <span class="k">with</span> <span class="n">l</span><span class="p">:</span>
+        <span class="n">b0</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+        <span class="n">l</span><span class="o">.</span><span class="n">intros</span><span class="p">()</span>
+        <span class="n">l</span><span class="o">.</span><span class="n">contra</span><span class="p">()</span>
+        <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span>
+            <span class="n">by</span><span class="o">=</span><span class="p">[</span>
+                <span class="n">elem_seg_iff</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">X</span><span class="p">,</span> <span class="n">a1</span><span class="p">,</span> <span class="n">b0</span><span class="p">),</span>
+                <span class="n">elem_without</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">P</span><span class="p">,</span> <span class="n">b0</span><span class="p">),</span>
+                <span class="n">is_least</span><span class="o">.</span><span class="n">defn</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">Bad</span><span class="p">,</span> <span class="n">a1</span><span class="p">),</span>
+                <span class="n">partial_order_antisymm</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">X</span><span class="p">,</span> <span class="n">a1</span><span class="p">,</span> <span class="n">b0</span><span class="p">),</span>
+                <span class="n">partial_order_of_well_order</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">X</span><span class="p">),</span>
+            <span class="p">]</span>
+        <span class="p">)</span>
+    <span class="c1"># So a has the property, but a ∈ Bad.</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">(</span>
+        <span class="p">[</span><span class="n">R</span><span class="p">,</span> <span class="n">X</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">],</span>
+        <span class="n">is_partial_order</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">X</span><span class="p">),</span>
+        <span class="n">elem</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">X</span><span class="p">),</span>
+        <span class="n">elem</span><span class="p">(</span><span class="n">b</span><span class="p">,</span> <span class="n">seg</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">X</span><span class="p">,</span> <span class="n">a</span><span class="p">)),</span>
+        <span class="n">seg</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">seg</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">X</span><span class="p">,</span> <span class="n">a</span><span class="p">),</span> <span class="n">b</span><span class="p">)</span> <span class="o">==</span> <span class="n">seg</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">X</span><span class="p">,</span> <span class="n">b</span><span class="p">),</span>
+    <span class="p">)</span>
+<span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">seg_seg</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;An initial segment of an initial segment s(a) is an initial segment of X.&quot;&quot;&quot;</span>
+    <span class="n">R</span><span class="p">,</span> <span class="n">X</span><span class="p">,</span> <span class="n">a0</span><span class="p">,</span> <span class="n">b0</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fixes</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intros</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">ext_ax</span><span class="p">)</span>
+    <span class="n">y0</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+    <span class="c1"># y &lt; b &lt; a gives y &lt; a, and y = a would force a = b by antisymmetry.</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">(</span>
+        <span class="n">by</span><span class="o">=</span><span class="p">[</span>
+            <span class="n">elem_seg_iff</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">seg</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">X</span><span class="p">,</span> <span class="n">a0</span><span class="p">),</span> <span class="n">b0</span><span class="p">,</span> <span class="n">y0</span><span class="p">),</span>
+            <span class="n">elem_seg_iff</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">X</span><span class="p">,</span> <span class="n">a0</span><span class="p">,</span> <span class="n">y0</span><span class="p">),</span>
+            <span class="n">elem_seg_iff</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">X</span><span class="p">,</span> <span class="n">b0</span><span class="p">,</span> <span class="n">y0</span><span class="p">),</span>
+            <span class="n">elem_seg_iff</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">X</span><span class="p">,</span> <span class="n">a0</span><span class="p">,</span> <span class="n">b0</span><span class="p">),</span>
+            <span class="n">partial_order_trans</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">X</span><span class="p">,</span> <span class="n">y0</span><span class="p">,</span> <span class="n">b0</span><span class="p">,</span> <span class="n">a0</span><span class="p">),</span>
+            <span class="n">partial_order_antisymm</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">X</span><span class="p">,</span> <span class="n">a0</span><span class="p">,</span> <span class="n">b0</span><span class="p">),</span>
+        <span class="p">]</span>
+    <span class="p">)</span>
+</pre></div>
+</div>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="kdrag.contrib.zf.osub.html" class="btn btn-neutral float-left" title="kdrag.contrib.zf.osub" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="kdrag.contrib.zf.rec.html" class="btn btn-neutral float-right" title="kdrag.contrib.zf.rec" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2024, Philip Zucker.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

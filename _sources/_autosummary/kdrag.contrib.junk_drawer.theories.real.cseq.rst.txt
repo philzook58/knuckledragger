@@ -1,0 +1,31 @@
+kdrag.contrib.junk\_drawer.theories.real.cseq
+=============================================
+
+.. automodule:: kdrag.contrib.junk_drawer.theories.real.cseq
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.contrib.junk_drawer.theories.real.cseq
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/junk_drawer/theories/real/cseq.py
+   :language: python

@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.theories.float.NoOverflow
+====================================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.theories.float
+
+.. autofunction:: NoOverflow

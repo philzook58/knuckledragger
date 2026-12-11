@@ -1,0 +1,35 @@
+kdrag.contrib.analysis.double\_sum
+==================================
+
+.. automodule:: kdrag.contrib.analysis.double_sum
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+      :toctree:
+   
+      diagonal_enum
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/analysis/double_sum.py
+   :language: python

@@ -1,0 +1,6 @@
+kdrag.real.sin\_lower
+=====================
+
+.. currentmodule:: kdrag.real
+
+.. autofunction:: sin_lower

@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.theories.real.arb.z3\_of\_exact\_arb
+===============================================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.theories.real.arb
+
+.. autofunction:: z3_of_exact_arb

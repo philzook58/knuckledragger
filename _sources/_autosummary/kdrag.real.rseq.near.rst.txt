@@ -1,0 +1,6 @@
+kdrag.real.rseq.near
+====================
+
+.. currentmodule:: kdrag.real.rseq
+
+.. autofunction:: near

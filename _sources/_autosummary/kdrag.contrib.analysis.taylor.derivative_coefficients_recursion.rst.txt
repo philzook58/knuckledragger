@@ -1,0 +1,6 @@
+kdrag.contrib.analysis.taylor.derivative\_coefficients\_recursion
+=================================================================
+
+.. currentmodule:: kdrag.contrib.analysis.taylor
+
+.. autofunction:: derivative_coefficients_recursion

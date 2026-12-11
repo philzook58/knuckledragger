@@ -1,0 +1,31 @@
+kdrag.contrib.junk\_drawer.theories.real.extended
+=================================================
+
+.. automodule:: kdrag.contrib.junk_drawer.theories.real.extended
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.contrib.junk_drawer.theories.real.extended
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/junk_drawer/theories/real/extended.py
+   :language: python

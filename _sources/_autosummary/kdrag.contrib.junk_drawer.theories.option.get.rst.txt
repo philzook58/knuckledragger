@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.theories.option.get
+==============================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.theories.option
+
+.. autofunction:: get

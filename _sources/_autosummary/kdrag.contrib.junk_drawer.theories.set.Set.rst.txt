@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.theories.set.Set
+===========================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.theories.set
+
+.. autofunction:: Set

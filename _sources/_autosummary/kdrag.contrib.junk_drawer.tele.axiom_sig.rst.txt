@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.tele.axiom\_sig
+==========================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.tele
+
+.. autofunction:: axiom_sig

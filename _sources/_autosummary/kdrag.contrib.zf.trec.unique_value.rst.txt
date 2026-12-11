@@ -1,0 +1,6 @@
+kdrag.contrib.zf.trec.unique\_value
+===================================
+
+.. currentmodule:: kdrag.contrib.zf.trec
+
+.. autofunction:: unique_value

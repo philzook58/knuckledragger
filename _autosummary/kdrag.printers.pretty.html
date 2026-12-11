@@ -1,0 +1,769 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>kdrag.printers.pretty &mdash; knuckledragger 0.1 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/theorems.css?v=5b5cfd35" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=2709fde1"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script defer="defer" src="../_static/theorem-search.js?v=d6edcd84"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="kdrag.printers.pretty.pretty_expr" href="kdrag.printers.pretty.pretty_expr.html" />
+    <link rel="prev" title="kdrag.printers.llvm" href="kdrag.printers.llvm.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            knuckledragger
+          </a>
+<form action="../theorems.html" method="get" role="search" aria-label="Theorem search">
+  <input type="text" name="theorem" placeholder="Find theorem names or symbols" aria-label="Theorem name or symbol" />
+</form>
+
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+
+
+              <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="kdrag.int.html">kdrag.int</a></li>
+<li class="toctree-l1"><a class="reference internal" href="kdrag.real.html">kdrag.real</a></li>
+<li class="toctree-l1"><a class="reference internal" href="kdrag.zf.html">kdrag.zf</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="kdrag.html">kdrag</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="kdrag.AStruct.html">kdrag.AStruct</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.ComplexSort.html">kdrag.ComplexSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.FinP.html">kdrag.FinP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.GFP.html">kdrag.GFP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Guard.html">kdrag.Guard</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Head.html">kdrag.Head</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Id.html">kdrag.Id</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.LFP.html">kdrag.LFP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.ListSort.html">kdrag.ListSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.MetaVar.html">kdrag.MetaVar</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.NatSort.html">kdrag.NatSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.OptionSort.html">kdrag.OptionSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Pf.html">kdrag.Pf</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.PostFix.html">kdrag.PostFix</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.PreFix.html">kdrag.PreFix</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.SeqStore.html">kdrag.SeqStore</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.SetMonotone.html">kdrag.SetMonotone</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Some.html">kdrag.Some</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Tail.html">kdrag.Tail</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.TupleSort.html">kdrag.TupleSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Undef.html">kdrag.Undef</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.UnitSort.html">kdrag.UnitSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Vec.html">kdrag.Vec</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.astruct.html">kdrag.astruct</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.define_const.html">kdrag.define_const</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.guard.html">kdrag.guard</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_astruct.html">kdrag.is_astruct</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_astruct_sort.html">kdrag.is_astruct_sort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_complex.html">kdrag.is_complex</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_metavar.html">kdrag.is_metavar</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_tuple.html">kdrag.is_tuple</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_tuple_sort.html">kdrag.is_tuple_sort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.list.html">kdrag.list</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.seq.html">kdrag.seq</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.suggest.html">kdrag.suggest</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.trans.html">kdrag.trans</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.tuple_.html">kdrag.tuple_</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Calc"><code class="docutils literal notranslate"><span class="pre">Calc</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Fun"><code class="docutils literal notranslate"><span class="pre">Fun()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Inductive"><code class="docutils literal notranslate"><span class="pre">Inductive()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Lemma"><code class="docutils literal notranslate"><span class="pre">Lemma()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.NewType"><code class="docutils literal notranslate"><span class="pre">NewType()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.PTheorem"><code class="docutils literal notranslate"><span class="pre">PTheorem()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Proof"><code class="docutils literal notranslate"><span class="pre">Proof</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.QExists"><code class="docutils literal notranslate"><span class="pre">QExists()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.QForAll"><code class="docutils literal notranslate"><span class="pre">QForAll()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.QImplies"><code class="docutils literal notranslate"><span class="pre">QImplies()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Struct"><code class="docutils literal notranslate"><span class="pre">Struct()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Theorem"><code class="docutils literal notranslate"><span class="pre">Theorem()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.axiom"><code class="docutils literal notranslate"><span class="pre">axiom()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.cond"><code class="docutils literal notranslate"><span class="pre">cond()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.define"><code class="docutils literal notranslate"><span class="pre">define()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.exact"><code class="docutils literal notranslate"><span class="pre">exact()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.pretty_expr"><code class="docutils literal notranslate"><span class="pre">pretty_expr()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.prove"><code class="docutils literal notranslate"><span class="pre">prove()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.register_infix"><code class="docutils literal notranslate"><span class="pre">register_infix()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.search"><code class="docutils literal notranslate"><span class="pre">search()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.simp"><code class="docutils literal notranslate"><span class="pre">simp()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.suggest"><code class="docutils literal notranslate"><span class="pre">suggest()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.symdef"><code class="docutils literal notranslate"><span class="pre">symdef()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.all.html">kdrag.all</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.cast.html">kdrag.cast</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.config.html">kdrag.config</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.contrib.html">kdrag.contrib</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.datatype.html">kdrag.datatype</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.diagnose.html">kdrag.diagnose</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.int.html">kdrag.int</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.kernel.html">kdrag.kernel</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.notation.html">kdrag.notation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.parsers.html">kdrag.parsers</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="kdrag.printers.html">kdrag.printers</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="kdrag.printers.finsize.html">kdrag.printers.finsize</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.printers.html#kdrag.printers.finsize"><code class="docutils literal notranslate"><span class="pre">finsize()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.printers.c.html">kdrag.printers.c</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.printers.latex.html">kdrag.printers.latex</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.printers.lean.html">kdrag.printers.lean</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.printers.llvm.html">kdrag.printers.llvm</a></li>
+<li class="toctree-l3 current"><a class="current reference internal" href="#">kdrag.printers.pretty</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.printers.pretty.pretty_expr.html">kdrag.printers.pretty.pretty_expr</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.printers.pretty.pretty_goal.html">kdrag.printers.pretty.pretty_goal</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.printers.pretty.register_infix.html">kdrag.printers.pretty.register_infix</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#kdrag.printers.pretty.pretty_expr"><code class="docutils literal notranslate"><span class="pre">pretty_expr()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#kdrag.printers.pretty.pretty_goal"><code class="docutils literal notranslate"><span class="pre">pretty_goal()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#kdrag.printers.pretty.register_infix"><code class="docutils literal notranslate"><span class="pre">register_infix()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.printers.prolog.html">kdrag.printers.prolog</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.printers.rust.html">kdrag.printers.rust</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.printers.smtlib.html">kdrag.printers.smtlib</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.printers.tptp.html">kdrag.printers.tptp</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.printers.verilog.html">kdrag.printers.verilog</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.real.html">kdrag.real</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.reflect.html">kdrag.reflect</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.rewrite.html">kdrag.rewrite</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.smt.html">kdrag.smt</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.solvers.html">kdrag.solvers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.tactics.html">kdrag.tactics</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.utils.html">kdrag.utils</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.zf.html">kdrag.zf</a></li>
+</ul>
+</li>
+</ul>
+
+
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">knuckledragger</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="kdrag.html">kdrag</a></li>
+          <li class="breadcrumb-item"><a href="kdrag.printers.html">kdrag.printers</a></li>
+      <li class="breadcrumb-item active">kdrag.printers.pretty</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/_autosummary/kdrag.printers.pretty.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="module-kdrag.printers.pretty">
+<span id="kdrag-printers-pretty"></span><h1>kdrag.printers.pretty<a class="headerlink" href="#module-kdrag.printers.pretty" title="Link to this heading"></a></h1>
+<p>Compact, width-aware display of SMT expressions and tactic goals.</p>
+<p class="rubric">Functions</p>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="kdrag.printers.pretty.pretty_expr.html#kdrag.printers.pretty.pretty_expr" title="kdrag.printers.pretty.pretty_expr"><code class="xref py py-obj docutils literal notranslate"><span class="pre">pretty_expr</span></code></a>(expr, *[, width])</p></td>
+<td><p>Display an SMT expression using compact mathematical notation.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="kdrag.printers.pretty.pretty_goal.html#kdrag.printers.pretty.pretty_goal" title="kdrag.printers.pretty.pretty_goal"><code class="xref py py-obj docutils literal notranslate"><span class="pre">pretty_goal</span></code></a>(goal, *[, width])</p></td>
+<td><p>Display locals, numbered hypotheses, and the conclusion.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="kdrag.printers.pretty.register_infix.html#kdrag.printers.pretty.register_infix" title="kdrag.printers.pretty.register_infix"><code class="xref py py-obj docutils literal notranslate"><span class="pre">register_infix</span></code></a>(decl, symbol, precedence, *)</p></td>
+<td><p>Set a binary display rule with precedence from 1 to 8 (tightest).</p></td>
+</tr>
+</tbody>
+</table>
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.printers.pretty.pretty_expr">
+<span class="sig-prename descclassname"><span class="pre">kdrag.printers.pretty.</span></span><span class="sig-name descname"><span class="pre">pretty_expr</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">expr</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ExprRef</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">width</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">80</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">str</span></span></span><a class="headerlink" href="#kdrag.printers.pretty.pretty_expr" title="Link to this definition"></a></dt>
+<dd><p>Display an SMT expression using compact mathematical notation.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>expr</strong> (<em>ExprRef</em>)</p></li>
+<li><p><strong>width</strong> (<em>int</em>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>str</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.printers.pretty.pretty_goal">
+<span class="sig-prename descclassname"><span class="pre">kdrag.printers.pretty.</span></span><span class="sig-name descname"><span class="pre">pretty_goal</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">goal</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="kdrag.tactics.html#kdrag.tactics.Goal" title="kdrag.tactics.Goal"><span class="pre">Goal</span></a></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">width</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">80</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">str</span></span></span><a class="headerlink" href="#kdrag.printers.pretty.pretty_goal" title="Link to this definition"></a></dt>
+<dd><p>Display locals, numbered hypotheses, and the conclusion.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>goal</strong> (<a class="reference internal" href="kdrag.tactics.html#kdrag.tactics.Goal" title="kdrag.tactics.Goal"><em>Goal</em></a>)</p></li>
+<li><p><strong>width</strong> (<em>int</em>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>str</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.printers.pretty.register_infix">
+<span class="sig-prename descclassname"><span class="pre">kdrag.printers.pretty.</span></span><span class="sig-name descname"><span class="pre">register_infix</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">decl</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">FuncDeclRef</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">symbol</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">precedence</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">association</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Literal</span><span class="p"><span class="pre">[</span></span><span class="s"><span class="pre">'left'</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="s"><span class="pre">'right'</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="s"><span class="pre">'none'</span></span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'none'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">breaks</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#kdrag.printers.pretty.register_infix" title="Link to this definition"></a></dt>
+<dd><p>Set a binary display rule with precedence from 1 to 8 (tightest).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>decl</strong> (<em>FuncDeclRef</em>)</p></li>
+<li><p><strong>symbol</strong> (<em>str</em>)</p></li>
+<li><p><strong>precedence</strong> (<em>int</em>)</p></li>
+<li><p><strong>association</strong> (<em>Literal</em><em>[</em><em>'left'</em><em>, </em><em>'right'</em><em>, </em><em>'none'</em><em>]</em>)</p></li>
+<li><p><strong>breaks</strong> (<em>bool</em>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>None</p>
+</dd>
+</dl>
+</dd></dl>
+
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="sd">&quot;&quot;&quot;Compact, width-aware display of SMT expressions and tactic goals.&quot;&quot;&quot;</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">TYPE_CHECKING</span><span class="p">,</span> <span class="n">Literal</span><span class="p">,</span> <span class="n">NamedTuple</span><span class="p">,</span> <span class="n">cast</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">kdrag</span><span class="w"> </span><span class="kn">import</span> <span class="n">notation</span><span class="p">,</span> <span class="n">smt</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">kdrag.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">ite_to_cases</span>
+
+<span class="k">if</span> <span class="n">TYPE_CHECKING</span><span class="p">:</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">kdrag.tactics</span><span class="w"> </span><span class="kn">import</span> <span class="n">Goal</span>
+
+
+<span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">_Break</span><span class="p">:</span>
+    <span class="n">flat</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">&quot; &quot;</span>
+
+
+<span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">_Nest</span><span class="p">:</span>
+    <span class="n">doc</span><span class="p">:</span> <span class="s2">&quot;_Doc&quot;</span>
+
+
+<span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">_Group</span><span class="p">:</span>
+    <span class="n">doc</span><span class="p">:</span> <span class="s2">&quot;_Doc&quot;</span>
+
+
+<span class="nb">type</span> <span class="n">_Doc</span> <span class="o">=</span> <span class="nb">str</span> <span class="o">|</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">_Doc</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">|</span> <span class="n">_Break</span> <span class="o">|</span> <span class="n">_Nest</span> <span class="o">|</span> <span class="n">_Group</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_layout</span><span class="p">(</span><span class="n">doc</span><span class="p">:</span> <span class="n">_Doc</span><span class="p">,</span> <span class="n">width</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">fits</span><span class="p">(</span><span class="n">column</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">pending</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">bool</span><span class="p">,</span> <span class="n">_Doc</span><span class="p">]])</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+        <span class="k">while</span> <span class="n">pending</span> <span class="ow">and</span> <span class="n">column</span> <span class="o">&lt;=</span> <span class="n">width</span><span class="p">:</span>
+            <span class="n">indent</span><span class="p">,</span> <span class="n">flat</span><span class="p">,</span> <span class="n">part</span> <span class="o">=</span> <span class="n">pending</span><span class="o">.</span><span class="n">pop</span><span class="p">()</span>
+            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">part</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
+                <span class="n">column</span> <span class="o">+=</span> <span class="nb">len</span><span class="p">(</span><span class="n">part</span><span class="p">)</span>
+            <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">part</span><span class="p">,</span> <span class="n">_Break</span><span class="p">):</span>
+                <span class="k">if</span> <span class="ow">not</span> <span class="n">flat</span><span class="p">:</span>
+                    <span class="k">return</span> <span class="kc">True</span>
+                <span class="n">column</span> <span class="o">+=</span> <span class="nb">len</span><span class="p">(</span><span class="n">part</span><span class="o">.</span><span class="n">flat</span><span class="p">)</span>
+            <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">part</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">):</span>
+                <span class="n">pending</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span>
+                    <span class="p">(</span><span class="n">indent</span><span class="p">,</span> <span class="n">flat</span><span class="p">,</span> <span class="n">item</span><span class="p">)</span>
+                    <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="nb">reversed</span><span class="p">(</span><span class="n">cast</span><span class="p">(</span><span class="nb">tuple</span><span class="p">[</span><span class="n">_Doc</span><span class="p">,</span> <span class="o">...</span><span class="p">],</span> <span class="n">part</span><span class="p">))</span>
+                <span class="p">)</span>
+            <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">part</span><span class="p">,</span> <span class="n">_Nest</span><span class="p">):</span>
+                <span class="n">pending</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">indent</span> <span class="o">+</span> <span class="mi">2</span><span class="p">,</span> <span class="n">flat</span><span class="p">,</span> <span class="n">part</span><span class="o">.</span><span class="n">doc</span><span class="p">))</span>
+            <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">part</span><span class="p">,</span> <span class="n">_Group</span><span class="p">):</span>
+                <span class="n">pending</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">indent</span><span class="p">,</span> <span class="n">flat</span><span class="p">,</span> <span class="n">part</span><span class="o">.</span><span class="n">doc</span><span class="p">))</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Unexpected layout node: </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">part</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">column</span> <span class="o">&lt;=</span> <span class="n">width</span>
+
+    <span class="n">pending</span> <span class="o">=</span> <span class="p">[(</span><span class="mi">0</span><span class="p">,</span> <span class="kc">False</span><span class="p">,</span> <span class="n">doc</span><span class="p">)]</span>
+    <span class="n">out</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="n">column</span> <span class="o">=</span> <span class="mi">0</span>
+    <span class="k">while</span> <span class="n">pending</span><span class="p">:</span>
+        <span class="n">indent</span><span class="p">,</span> <span class="n">flat</span><span class="p">,</span> <span class="n">part</span> <span class="o">=</span> <span class="n">pending</span><span class="o">.</span><span class="n">pop</span><span class="p">()</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">part</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
+            <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">part</span><span class="p">)</span>
+            <span class="n">column</span> <span class="o">+=</span> <span class="nb">len</span><span class="p">(</span><span class="n">part</span><span class="p">)</span>
+        <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">part</span><span class="p">,</span> <span class="n">_Break</span><span class="p">):</span>
+            <span class="k">if</span> <span class="n">flat</span><span class="p">:</span>
+                <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">part</span><span class="o">.</span><span class="n">flat</span><span class="p">)</span>
+                <span class="n">column</span> <span class="o">+=</span> <span class="nb">len</span><span class="p">(</span><span class="n">part</span><span class="o">.</span><span class="n">flat</span><span class="p">)</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">&quot;</span><span class="se">\n</span><span class="s2">&quot;</span> <span class="o">+</span> <span class="s2">&quot; &quot;</span> <span class="o">*</span> <span class="n">indent</span><span class="p">)</span>
+                <span class="n">column</span> <span class="o">=</span> <span class="n">indent</span>
+        <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">part</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">):</span>
+            <span class="n">pending</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span>
+                <span class="p">(</span><span class="n">indent</span><span class="p">,</span> <span class="n">flat</span><span class="p">,</span> <span class="n">item</span><span class="p">)</span> <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="nb">reversed</span><span class="p">(</span><span class="n">cast</span><span class="p">(</span><span class="nb">tuple</span><span class="p">[</span><span class="n">_Doc</span><span class="p">,</span> <span class="o">...</span><span class="p">],</span> <span class="n">part</span><span class="p">))</span>
+            <span class="p">)</span>
+        <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">part</span><span class="p">,</span> <span class="n">_Nest</span><span class="p">):</span>
+            <span class="n">pending</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">indent</span> <span class="o">+</span> <span class="mi">2</span><span class="p">,</span> <span class="n">flat</span><span class="p">,</span> <span class="n">part</span><span class="o">.</span><span class="n">doc</span><span class="p">))</span>
+        <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">part</span><span class="p">,</span> <span class="n">_Group</span><span class="p">):</span>
+            <span class="n">flat</span> <span class="o">=</span> <span class="n">flat</span> <span class="ow">or</span> <span class="n">fits</span><span class="p">(</span><span class="n">column</span><span class="p">,</span> <span class="p">[</span><span class="o">*</span><span class="n">pending</span><span class="p">,</span> <span class="p">(</span><span class="n">indent</span><span class="p">,</span> <span class="kc">True</span><span class="p">,</span> <span class="n">part</span><span class="o">.</span><span class="n">doc</span><span class="p">)])</span>
+            <span class="n">pending</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">indent</span><span class="p">,</span> <span class="n">flat</span><span class="p">,</span> <span class="n">part</span><span class="o">.</span><span class="n">doc</span><span class="p">))</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Unexpected layout node: </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">part</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+    <span class="k">return</span> <span class="s2">&quot;&quot;</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">out</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_join</span><span class="p">(</span><span class="n">sep</span><span class="p">:</span> <span class="n">_Doc</span><span class="p">,</span> <span class="n">parts</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">_Doc</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">_Doc</span><span class="p">:</span>
+    <span class="n">result</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">part</span> <span class="ow">in</span> <span class="n">parts</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">result</span><span class="p">:</span>
+            <span class="n">result</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">sep</span><span class="p">)</span>
+        <span class="n">result</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">part</span><span class="p">)</span>
+    <span class="k">return</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">result</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_delimited</span><span class="p">(</span><span class="n">left</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">parts</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">_Doc</span><span class="p">],</span> <span class="n">right</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">_Doc</span><span class="p">:</span>
+    <span class="k">return</span> <span class="n">_Group</span><span class="p">((</span><span class="n">left</span><span class="p">,</span> <span class="n">_Nest</span><span class="p">(</span><span class="n">_join</span><span class="p">((</span><span class="s2">&quot;,&quot;</span><span class="p">,</span> <span class="n">_Break</span><span class="p">()),</span> <span class="n">parts</span><span class="p">)),</span> <span class="n">right</span><span class="p">))</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_sort</span><span class="p">(</span><span class="n">sort</span><span class="p">:</span> <span class="n">smt</span><span class="o">.</span><span class="n">SortRef</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">sort</span><span class="p">,</span> <span class="n">smt</span><span class="o">.</span><span class="n">ArraySortRef</span><span class="p">):</span>
+        <span class="n">domains</span> <span class="o">=</span> <span class="n">smt</span><span class="o">.</span><span class="n">domains</span><span class="p">(</span><span class="n">sort</span><span class="p">)</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">domains</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
+            <span class="n">domain</span> <span class="o">=</span> <span class="n">_sort</span><span class="p">(</span><span class="n">domains</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
+            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">domains</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">smt</span><span class="o">.</span><span class="n">ArraySortRef</span><span class="p">):</span>
+                <span class="n">domain</span> <span class="o">=</span> <span class="s2">&quot;(&quot;</span> <span class="o">+</span> <span class="n">domain</span> <span class="o">+</span> <span class="s2">&quot;)&quot;</span>
+            <span class="k">return</span> <span class="n">domain</span> <span class="o">+</span> <span class="s2">&quot; → &quot;</span> <span class="o">+</span> <span class="n">_sort</span><span class="p">(</span><span class="n">sort</span><span class="o">.</span><span class="n">range</span><span class="p">())</span>
+    <span class="k">return</span> <span class="p">{</span><span class="s2">&quot;Int&quot;</span><span class="p">:</span> <span class="s2">&quot;ℤ&quot;</span><span class="p">,</span> <span class="s2">&quot;Real&quot;</span><span class="p">:</span> <span class="s2">&quot;ℝ&quot;</span><span class="p">,</span> <span class="s2">&quot;Bool&quot;</span><span class="p">:</span> <span class="s2">&quot;Bool&quot;</span><span class="p">}</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">sort</span><span class="o">.</span><span class="n">sexpr</span><span class="p">(),</span> <span class="nb">str</span><span class="p">(</span><span class="n">sort</span><span class="p">))</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_declarations</span><span class="p">(</span><span class="n">names</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="n">sorts</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">smt</span><span class="o">.</span><span class="n">SortRef</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+    <span class="n">groups</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="n">smt</span><span class="o">.</span><span class="n">SortRef</span><span class="p">]]</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">sort</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">names</span><span class="p">,</span> <span class="n">sorts</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">groups</span> <span class="ow">and</span> <span class="n">groups</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">][</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">eq</span><span class="p">(</span><span class="n">sort</span><span class="p">):</span>
+            <span class="n">groups</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">name</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">groups</span><span class="o">.</span><span class="n">append</span><span class="p">(([</span><span class="n">name</span><span class="p">],</span> <span class="n">sort</span><span class="p">))</span>
+    <span class="k">return</span> <span class="p">[</span><span class="s2">&quot; &quot;</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">names</span><span class="p">)</span> <span class="o">+</span> <span class="s2">&quot; : &quot;</span> <span class="o">+</span> <span class="n">_sort</span><span class="p">(</span><span class="n">sort</span><span class="p">)</span> <span class="k">for</span> <span class="n">names</span><span class="p">,</span> <span class="n">sort</span> <span class="ow">in</span> <span class="n">groups</span><span class="p">]</span>
+
+
+<span class="n">_GREEK</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span>
+    <span class="nb">zip</span><span class="p">(</span>
+        <span class="s2">&quot;alpha beta gamma delta eps epsilon theta lambda mu pi rho sigma tau phi psi omega&quot;</span><span class="o">.</span><span class="n">split</span><span class="p">(),</span>
+        <span class="s2">&quot;α β γ δ ε ε θ λ μ π ρ σ τ φ ψ ω&quot;</span><span class="o">.</span><span class="n">split</span><span class="p">(),</span>
+    <span class="p">)</span>
+<span class="p">)</span>
+<span class="n">_SUBSCRIPT</span> <span class="o">=</span> <span class="nb">str</span><span class="o">.</span><span class="n">maketrans</span><span class="p">(</span><span class="s2">&quot;0123456789&quot;</span><span class="p">,</span> <span class="s2">&quot;₀₁₂₃₄₅₆₇₈₉&quot;</span><span class="p">)</span>
+
+
+<span class="n">_FRESH_NAME</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">&quot;(.+)!([0-9]+|(?:herb|obtain)[0-9a-f]</span><span class="si">{8}</span><span class="s2">(?:_[0-9]+)?)&quot;</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">_Infix</span><span class="p">(</span><span class="n">NamedTuple</span><span class="p">):</span>
+    <span class="n">symbol</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">precedence</span><span class="p">:</span> <span class="nb">int</span>
+    <span class="n">association</span><span class="p">:</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">&quot;left&quot;</span><span class="p">,</span> <span class="s2">&quot;right&quot;</span><span class="p">,</span> <span class="s2">&quot;none&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="s2">&quot;none&quot;</span>
+    <span class="n">breaks</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
+
+
+<span class="c1"># The compact printer uses the default SMT backend&#39;s AST inspection.</span>
+<span class="n">_USE_COMPACT_PRINTER</span> <span class="o">=</span> <span class="n">smt</span><span class="o">.</span><span class="n">solver</span> <span class="o">==</span> <span class="n">smt</span><span class="o">.</span><span class="n">Z3SOLVER</span>
+<span class="k">if</span> <span class="n">_USE_COMPACT_PRINTER</span><span class="p">:</span>
+    <span class="n">_INFIX</span> <span class="o">=</span> <span class="p">{</span>
+        <span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_IMPLIES</span><span class="p">:</span> <span class="n">_Infix</span><span class="p">(</span><span class="s2">&quot;→&quot;</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">&quot;right&quot;</span><span class="p">,</span> <span class="kc">True</span><span class="p">),</span>
+        <span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_OR</span><span class="p">:</span> <span class="n">_Infix</span><span class="p">(</span><span class="s2">&quot;∨&quot;</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="s2">&quot;left&quot;</span><span class="p">,</span> <span class="kc">True</span><span class="p">),</span>
+        <span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_AND</span><span class="p">:</span> <span class="n">_Infix</span><span class="p">(</span><span class="s2">&quot;∧&quot;</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="s2">&quot;left&quot;</span><span class="p">,</span> <span class="kc">True</span><span class="p">),</span>
+        <span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_EQ</span><span class="p">:</span> <span class="n">_Infix</span><span class="p">(</span><span class="s2">&quot;=&quot;</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span>
+        <span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_LT</span><span class="p">:</span> <span class="n">_Infix</span><span class="p">(</span><span class="s2">&quot;&lt;&quot;</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span>
+        <span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_LE</span><span class="p">:</span> <span class="n">_Infix</span><span class="p">(</span><span class="s2">&quot;≤&quot;</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span>
+        <span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_GT</span><span class="p">:</span> <span class="n">_Infix</span><span class="p">(</span><span class="s2">&quot;&gt;&quot;</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span>
+        <span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_GE</span><span class="p">:</span> <span class="n">_Infix</span><span class="p">(</span><span class="s2">&quot;≥&quot;</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span>
+        <span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_ADD</span><span class="p">:</span> <span class="n">_Infix</span><span class="p">(</span><span class="s2">&quot;+&quot;</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="s2">&quot;left&quot;</span><span class="p">),</span>
+        <span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_SUB</span><span class="p">:</span> <span class="n">_Infix</span><span class="p">(</span><span class="s2">&quot;-&quot;</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="s2">&quot;left&quot;</span><span class="p">),</span>
+        <span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_MUL</span><span class="p">:</span> <span class="n">_Infix</span><span class="p">(</span><span class="s2">&quot;*&quot;</span><span class="p">,</span> <span class="mi">6</span><span class="p">,</span> <span class="s2">&quot;left&quot;</span><span class="p">),</span>
+        <span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_DIV</span><span class="p">:</span> <span class="n">_Infix</span><span class="p">(</span><span class="s2">&quot;/&quot;</span><span class="p">,</span> <span class="mi">6</span><span class="p">,</span> <span class="s2">&quot;left&quot;</span><span class="p">),</span>
+        <span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_IDIV</span><span class="p">:</span> <span class="n">_Infix</span><span class="p">(</span><span class="s2">&quot;div&quot;</span><span class="p">,</span> <span class="mi">6</span><span class="p">,</span> <span class="s2">&quot;left&quot;</span><span class="p">),</span>
+        <span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_MOD</span><span class="p">:</span> <span class="n">_Infix</span><span class="p">(</span><span class="s2">&quot;mod&quot;</span><span class="p">,</span> <span class="mi">6</span><span class="p">,</span> <span class="s2">&quot;left&quot;</span><span class="p">),</span>
+        <span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_POWER</span><span class="p">:</span> <span class="n">_Infix</span><span class="p">(</span><span class="s2">&quot;^&quot;</span><span class="p">,</span> <span class="mi">8</span><span class="p">,</span> <span class="s2">&quot;right&quot;</span><span class="p">),</span>
+        <span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_SET_UNION</span><span class="p">:</span> <span class="n">_Infix</span><span class="p">(</span><span class="s2">&quot;∪&quot;</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="s2">&quot;right&quot;</span><span class="p">,</span> <span class="kc">True</span><span class="p">),</span>
+        <span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_SET_INTERSECT</span><span class="p">:</span> <span class="n">_Infix</span><span class="p">(</span><span class="s2">&quot;∩&quot;</span><span class="p">,</span> <span class="mi">6</span><span class="p">,</span> <span class="s2">&quot;right&quot;</span><span class="p">,</span> <span class="kc">True</span><span class="p">),</span>
+        <span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_SET_DIFFERENCE</span><span class="p">:</span> <span class="n">_Infix</span><span class="p">(</span><span class="s2">&quot;∖&quot;</span><span class="p">,</span> <span class="mi">5</span><span class="p">),</span>
+        <span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_SET_SUBSET</span><span class="p">:</span> <span class="n">_Infix</span><span class="p">(</span><span class="s2">&quot;⊆&quot;</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span>
+        <span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_BADD</span><span class="p">:</span> <span class="n">_Infix</span><span class="p">(</span><span class="s2">&quot;+&quot;</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="s2">&quot;left&quot;</span><span class="p">),</span>
+        <span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_BSUB</span><span class="p">:</span> <span class="n">_Infix</span><span class="p">(</span><span class="s2">&quot;-&quot;</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="s2">&quot;left&quot;</span><span class="p">),</span>
+        <span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_BMUL</span><span class="p">:</span> <span class="n">_Infix</span><span class="p">(</span><span class="s2">&quot;*&quot;</span><span class="p">,</span> <span class="mi">6</span><span class="p">,</span> <span class="s2">&quot;left&quot;</span><span class="p">),</span>
+        <span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_BAND</span><span class="p">:</span> <span class="n">_Infix</span><span class="p">(</span><span class="s2">&quot;&amp;&quot;</span><span class="p">,</span> <span class="mi">3</span><span class="p">),</span>
+        <span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_BXOR</span><span class="p">:</span> <span class="n">_Infix</span><span class="p">(</span><span class="s2">&quot;⊕&quot;</span><span class="p">,</span> <span class="mi">3</span><span class="p">),</span>
+        <span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_BOR</span><span class="p">:</span> <span class="n">_Infix</span><span class="p">(</span><span class="s2">&quot;|&quot;</span><span class="p">,</span> <span class="mi">3</span><span class="p">),</span>
+        <span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_BSHL</span><span class="p">:</span> <span class="n">_Infix</span><span class="p">(</span><span class="s2">&quot;&lt;&lt;&quot;</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span>
+        <span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_BLSHR</span><span class="p">:</span> <span class="n">_Infix</span><span class="p">(</span><span class="s2">&quot;&gt;&gt;ᵤ&quot;</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span>
+        <span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_BASHR</span><span class="p">:</span> <span class="n">_Infix</span><span class="p">(</span><span class="s2">&quot;&gt;&gt;ₛ&quot;</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span>
+        <span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_BSDIV</span><span class="p">:</span> <span class="n">_Infix</span><span class="p">(</span><span class="s2">&quot;/ₛ&quot;</span><span class="p">,</span> <span class="mi">6</span><span class="p">,</span> <span class="s2">&quot;left&quot;</span><span class="p">),</span>
+        <span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_BUDIV</span><span class="p">:</span> <span class="n">_Infix</span><span class="p">(</span><span class="s2">&quot;/ᵤ&quot;</span><span class="p">,</span> <span class="mi">6</span><span class="p">,</span> <span class="s2">&quot;left&quot;</span><span class="p">),</span>
+        <span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_SLT</span><span class="p">:</span> <span class="n">_Infix</span><span class="p">(</span><span class="s2">&quot;&lt;ₛ&quot;</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span>
+        <span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_SLEQ</span><span class="p">:</span> <span class="n">_Infix</span><span class="p">(</span><span class="s2">&quot;≤ₛ&quot;</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span>
+        <span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_SGT</span><span class="p">:</span> <span class="n">_Infix</span><span class="p">(</span><span class="s2">&quot;&gt;ₛ&quot;</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span>
+        <span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_SGEQ</span><span class="p">:</span> <span class="n">_Infix</span><span class="p">(</span><span class="s2">&quot;≥ₛ&quot;</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span>
+        <span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_ULT</span><span class="p">:</span> <span class="n">_Infix</span><span class="p">(</span><span class="s2">&quot;&lt;ᵤ&quot;</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span>
+        <span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_ULEQ</span><span class="p">:</span> <span class="n">_Infix</span><span class="p">(</span><span class="s2">&quot;≤ᵤ&quot;</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span>
+        <span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_UGT</span><span class="p">:</span> <span class="n">_Infix</span><span class="p">(</span><span class="s2">&quot;&gt;ᵤ&quot;</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span>
+        <span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_UGEQ</span><span class="p">:</span> <span class="n">_Infix</span><span class="p">(</span><span class="s2">&quot;≥ᵤ&quot;</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span>
+    <span class="p">}</span>
+    <span class="n">_PREFIX</span> <span class="o">=</span> <span class="p">{</span>
+        <span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_NOT</span><span class="p">:</span> <span class="p">(</span><span class="s2">&quot;¬&quot;</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span>
+        <span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_UMINUS</span><span class="p">:</span> <span class="p">(</span><span class="s2">&quot;-&quot;</span><span class="p">,</span> <span class="mi">7</span><span class="p">),</span>
+        <span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_BNEG</span><span class="p">:</span> <span class="p">(</span><span class="s2">&quot;-&quot;</span><span class="p">,</span> <span class="mi">7</span><span class="p">),</span>
+        <span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_BNOT</span><span class="p">:</span> <span class="p">(</span><span class="s2">&quot;~&quot;</span><span class="p">,</span> <span class="mi">7</span><span class="p">),</span>
+    <span class="p">}</span>
+    <span class="n">_SORT_DISPATCH_INFIX</span> <span class="o">=</span> <span class="p">(</span>
+        <span class="p">(</span><span class="n">notation</span><span class="o">.</span><span class="n">add</span><span class="p">,</span> <span class="n">_INFIX</span><span class="p">[</span><span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_ADD</span><span class="p">]),</span>
+        <span class="p">(</span><span class="n">notation</span><span class="o">.</span><span class="n">radd</span><span class="p">,</span> <span class="n">_INFIX</span><span class="p">[</span><span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_ADD</span><span class="p">]),</span>
+        <span class="p">(</span><span class="n">notation</span><span class="o">.</span><span class="n">sub</span><span class="p">,</span> <span class="n">_INFIX</span><span class="p">[</span><span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_SUB</span><span class="p">]),</span>
+        <span class="p">(</span><span class="n">notation</span><span class="o">.</span><span class="n">mul</span><span class="p">,</span> <span class="n">_INFIX</span><span class="p">[</span><span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_MUL</span><span class="p">]),</span>
+        <span class="p">(</span><span class="n">notation</span><span class="o">.</span><span class="n">rmul</span><span class="p">,</span> <span class="n">_INFIX</span><span class="p">[</span><span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_MUL</span><span class="p">]),</span>
+        <span class="p">(</span><span class="n">notation</span><span class="o">.</span><span class="n">matmul</span><span class="p">,</span> <span class="n">_Infix</span><span class="p">(</span><span class="s2">&quot;@&quot;</span><span class="p">,</span> <span class="mi">6</span><span class="p">,</span> <span class="s2">&quot;left&quot;</span><span class="p">)),</span>
+        <span class="p">(</span><span class="n">notation</span><span class="o">.</span><span class="n">div</span><span class="p">,</span> <span class="n">_INFIX</span><span class="p">[</span><span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_DIV</span><span class="p">]),</span>
+        <span class="p">(</span><span class="n">notation</span><span class="o">.</span><span class="n">and_</span><span class="p">,</span> <span class="n">_INFIX</span><span class="p">[</span><span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_AND</span><span class="p">]),</span>
+        <span class="p">(</span><span class="n">notation</span><span class="o">.</span><span class="n">or_</span><span class="p">,</span> <span class="n">_INFIX</span><span class="p">[</span><span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_OR</span><span class="p">]),</span>
+        <span class="p">(</span><span class="n">notation</span><span class="o">.</span><span class="n">lt</span><span class="p">,</span> <span class="n">_INFIX</span><span class="p">[</span><span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_LT</span><span class="p">]),</span>
+        <span class="p">(</span><span class="n">notation</span><span class="o">.</span><span class="n">le</span><span class="p">,</span> <span class="n">_INFIX</span><span class="p">[</span><span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_LE</span><span class="p">]),</span>
+        <span class="p">(</span><span class="n">notation</span><span class="o">.</span><span class="n">gt</span><span class="p">,</span> <span class="n">_INFIX</span><span class="p">[</span><span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_GT</span><span class="p">]),</span>
+        <span class="p">(</span><span class="n">notation</span><span class="o">.</span><span class="n">ge</span><span class="p">,</span> <span class="n">_INFIX</span><span class="p">[</span><span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_GE</span><span class="p">]),</span>
+        <span class="p">(</span><span class="n">notation</span><span class="o">.</span><span class="n">eq</span><span class="p">,</span> <span class="n">_INFIX</span><span class="p">[</span><span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_EQ</span><span class="p">]),</span>
+        <span class="p">(</span><span class="n">notation</span><span class="o">.</span><span class="n">ne</span><span class="p">,</span> <span class="n">_Infix</span><span class="p">(</span><span class="s2">&quot;≠&quot;</span><span class="p">,</span> <span class="mi">4</span><span class="p">)),</span>
+    <span class="p">)</span>
+    <span class="n">_SORT_DISPATCH_PREFIX</span> <span class="o">=</span> <span class="p">(</span>
+        <span class="p">(</span><span class="n">notation</span><span class="o">.</span><span class="n">neg</span><span class="p">,</span> <span class="n">_PREFIX</span><span class="p">[</span><span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_UMINUS</span><span class="p">]),</span>
+        <span class="p">(</span><span class="n">notation</span><span class="o">.</span><span class="n">invert</span><span class="p">,</span> <span class="n">_PREFIX</span><span class="p">[</span><span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_NOT</span><span class="p">]),</span>
+    <span class="p">)</span>
+    <span class="n">_POSTFIX</span> <span class="o">=</span> <span class="p">{</span><span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_SET_COMPLEMENT</span><span class="p">:</span> <span class="s2">&quot;ᶜ&quot;</span><span class="p">}</span>
+<span class="k">else</span><span class="p">:</span>
+    <span class="n">_INFIX</span> <span class="o">=</span> <span class="n">_PREFIX</span> <span class="o">=</span> <span class="n">_POSTFIX</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="n">_SORT_DISPATCH_INFIX</span> <span class="o">=</span> <span class="n">_SORT_DISPATCH_PREFIX</span> <span class="o">=</span> <span class="p">()</span>
+
+<span class="n">_custom_infix</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="n">smt</span><span class="o">.</span><span class="n">FuncDeclRef</span><span class="p">,</span> <span class="n">_Infix</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
+<span class="c1"># Theory modules can opt a specific declaration into paired delimiters.</span>
+<span class="n">_delimiters</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="n">smt</span><span class="o">.</span><span class="n">FuncDeclRef</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="p">{}</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">register_infix</span><span class="p">(</span>
+    <span class="n">decl</span><span class="p">:</span> <span class="n">smt</span><span class="o">.</span><span class="n">FuncDeclRef</span><span class="p">,</span>
+    <span class="n">symbol</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">precedence</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">association</span><span class="p">:</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">&quot;left&quot;</span><span class="p">,</span> <span class="s2">&quot;right&quot;</span><span class="p">,</span> <span class="s2">&quot;none&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="s2">&quot;none&quot;</span><span class="p">,</span>
+    <span class="n">breaks</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Set a binary display rule with precedence from 1 to 8 (tightest).&quot;&quot;&quot;</span>
+    <span class="k">if</span> <span class="n">decl</span><span class="o">.</span><span class="n">arity</span><span class="p">()</span> <span class="o">!=</span> <span class="mi">2</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">&quot;Infix notation requires a binary declaration&quot;</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="mi">1</span> <span class="o">&lt;=</span> <span class="n">precedence</span> <span class="o">&lt;=</span> <span class="mi">8</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">&quot;Infix precedence must be between 1 and 8&quot;</span><span class="p">)</span>
+    <span class="n">_custom_infix</span><span class="p">[</span><span class="n">decl</span><span class="p">]</span> <span class="o">=</span> <span class="n">_Infix</span><span class="p">(</span><span class="n">symbol</span><span class="p">,</span> <span class="n">precedence</span><span class="p">,</span> <span class="n">association</span><span class="p">,</span> <span class="n">breaks</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">_Printer</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">expressions</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">smt</span><span class="o">.</span><span class="n">ExprRef</span><span class="p">]):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">infix</span> <span class="o">=</span> <span class="p">{</span>
+            <span class="n">decl</span><span class="p">:</span> <span class="n">rule</span>
+            <span class="k">for</span> <span class="n">dispatch</span><span class="p">,</span> <span class="n">rule</span> <span class="ow">in</span> <span class="n">_SORT_DISPATCH_INFIX</span>
+            <span class="k">for</span> <span class="n">decl</span> <span class="ow">in</span> <span class="n">dispatch</span><span class="o">.</span><span class="n">methods</span><span class="o">.</span><span class="n">values</span><span class="p">()</span>
+            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">decl</span><span class="p">,</span> <span class="n">smt</span><span class="o">.</span><span class="n">FuncDeclRef</span><span class="p">)</span> <span class="ow">and</span> <span class="n">decl</span><span class="o">.</span><span class="n">arity</span><span class="p">()</span> <span class="o">==</span> <span class="mi">2</span>
+        <span class="p">}</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">prefix</span> <span class="o">=</span> <span class="p">{</span>
+            <span class="n">decl</span><span class="p">:</span> <span class="n">rule</span>
+            <span class="k">for</span> <span class="n">dispatch</span><span class="p">,</span> <span class="n">rule</span> <span class="ow">in</span> <span class="n">_SORT_DISPATCH_PREFIX</span>
+            <span class="k">for</span> <span class="n">decl</span> <span class="ow">in</span> <span class="n">dispatch</span><span class="o">.</span><span class="n">methods</span><span class="o">.</span><span class="n">values</span><span class="p">()</span>
+            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">decl</span><span class="p">,</span> <span class="n">smt</span><span class="o">.</span><span class="n">FuncDeclRef</span><span class="p">)</span> <span class="ow">and</span> <span class="n">decl</span><span class="o">.</span><span class="n">arity</span><span class="p">()</span> <span class="o">==</span> <span class="mi">1</span>
+        <span class="p">}</span>
+        <span class="c1"># Collect binder and declaration names across the whole display. This lets</span>
+        <span class="c1"># us rank fresh suffixes per base and avoid collisions with existing names.</span>
+        <span class="n">decls</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="n">binder_names</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
+        <span class="n">seen</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="n">pending</span> <span class="o">=</span> <span class="p">[(</span><span class="n">expr</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span> <span class="k">for</span> <span class="n">expr</span> <span class="ow">in</span> <span class="nb">reversed</span><span class="p">(</span><span class="n">expressions</span><span class="p">)]</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">too_deep</span> <span class="o">=</span> <span class="kc">False</span>
+        <span class="k">while</span> <span class="n">pending</span><span class="p">:</span>
+            <span class="n">expr</span><span class="p">,</span> <span class="n">depth</span> <span class="o">=</span> <span class="n">pending</span><span class="o">.</span><span class="n">pop</span><span class="p">()</span>
+            <span class="c1"># Rendering uses several Python frames per expression level.</span>
+            <span class="k">if</span> <span class="n">depth</span> <span class="o">&gt;</span> <span class="mi">150</span><span class="p">:</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">too_deep</span> <span class="o">=</span> <span class="kc">True</span>
+                <span class="k">return</span>
+            <span class="n">expr_id</span> <span class="o">=</span> <span class="n">expr</span><span class="o">.</span><span class="n">get_id</span><span class="p">()</span>
+            <span class="k">if</span> <span class="n">seen</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">expr_id</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">)</span> <span class="o">&gt;=</span> <span class="n">depth</span><span class="p">:</span>
+                <span class="k">continue</span>
+            <span class="n">seen</span><span class="p">[</span><span class="n">expr_id</span><span class="p">]</span> <span class="o">=</span> <span class="n">depth</span>
+            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">expr</span><span class="p">,</span> <span class="n">smt</span><span class="o">.</span><span class="n">QuantifierRef</span><span class="p">):</span>
+                <span class="n">binder_names</span><span class="o">.</span><span class="n">update</span><span class="p">(</span>
+                    <span class="nb">str</span><span class="p">(</span><span class="n">expr</span><span class="o">.</span><span class="n">var_name</span><span class="p">(</span><span class="n">i</span><span class="p">))</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">expr</span><span class="o">.</span><span class="n">num_vars</span><span class="p">())</span>
+                <span class="p">)</span>
+                <span class="n">pending</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">expr</span><span class="o">.</span><span class="n">body</span><span class="p">(),</span> <span class="n">depth</span> <span class="o">+</span> <span class="mi">1</span><span class="p">))</span>
+            <span class="k">elif</span> <span class="n">smt</span><span class="o">.</span><span class="n">is_app</span><span class="p">(</span><span class="n">expr</span><span class="p">):</span>
+                <span class="k">if</span> <span class="p">(</span>
+                    <span class="n">smt</span><span class="o">.</span><span class="n">is_uninterp</span><span class="p">(</span><span class="n">expr</span><span class="p">)</span>
+                    <span class="ow">or</span> <span class="n">smt</span><span class="o">.</span><span class="n">is_constructor</span><span class="p">(</span><span class="n">expr</span><span class="p">)</span>
+                    <span class="ow">or</span> <span class="n">smt</span><span class="o">.</span><span class="n">is_accessor</span><span class="p">(</span><span class="n">expr</span><span class="p">)</span>
+                <span class="p">):</span>
+                    <span class="n">decls</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="n">expr</span><span class="o">.</span><span class="n">decl</span><span class="p">(),</span> <span class="nb">str</span><span class="p">(</span><span class="n">expr</span><span class="o">.</span><span class="n">decl</span><span class="p">()</span><span class="o">.</span><span class="n">name</span><span class="p">()))</span>
+                <span class="k">elif</span> <span class="p">(</span>
+                    <span class="n">expr</span><span class="o">.</span><span class="n">decl</span><span class="p">()</span><span class="o">.</span><span class="n">kind</span><span class="p">()</span> <span class="o">==</span> <span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_DT_UPDATE_FIELD</span>
+                    <span class="ow">or</span> <span class="n">smt</span><span class="o">.</span><span class="n">is_recognizer</span><span class="p">(</span><span class="n">expr</span><span class="p">)</span>
+                <span class="p">):</span>
+                    <span class="n">params</span> <span class="o">=</span> <span class="n">expr</span><span class="o">.</span><span class="n">decl</span><span class="p">()</span><span class="o">.</span><span class="n">params</span><span class="p">()</span>
+                    <span class="k">if</span> <span class="n">params</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">params</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">smt</span><span class="o">.</span><span class="n">FuncDeclRef</span><span class="p">):</span>
+                        <span class="n">member</span> <span class="o">=</span> <span class="n">params</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+                        <span class="n">decls</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="n">member</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">member</span><span class="o">.</span><span class="n">name</span><span class="p">()))</span>
+                <span class="n">pending</span><span class="o">.</span><span class="n">extend</span><span class="p">((</span><span class="n">arg</span><span class="p">,</span> <span class="n">depth</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="k">for</span> <span class="n">arg</span> <span class="ow">in</span> <span class="nb">reversed</span><span class="p">(</span><span class="n">expr</span><span class="o">.</span><span class="n">children</span><span class="p">()))</span>
+        <span class="n">raw</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">decls</span><span class="o">.</span><span class="n">values</span><span class="p">())</span>
+        <span class="c1"># Counter suffixes (x!12) number by value, hashed ones (x!herb3fa29c01) by first appearance</span>
+        <span class="n">suffixes</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="p">[</span><span class="o">*</span><span class="n">decls</span><span class="o">.</span><span class="n">values</span><span class="p">(),</span> <span class="o">*</span><span class="nb">sorted</span><span class="p">(</span><span class="n">binder_names</span><span class="p">)]:</span>
+            <span class="k">if</span> <span class="n">match</span> <span class="o">:=</span> <span class="n">_FRESH_NAME</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="n">name</span><span class="p">):</span>
+                <span class="n">base</span><span class="p">,</span> <span class="n">suffix</span> <span class="o">=</span> <span class="n">match</span><span class="o">.</span><span class="n">groups</span><span class="p">()</span>
+                <span class="k">if</span> <span class="n">suffix</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">suffixes</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="n">base</span><span class="p">,</span> <span class="p">[]):</span>
+                    <span class="n">suffixes</span><span class="p">[</span><span class="n">base</span><span class="p">]</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">suffix</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">fresh_indices</span> <span class="o">=</span> <span class="p">{</span>
+            <span class="p">(</span><span class="n">base</span><span class="p">,</span> <span class="n">suffix</span><span class="p">):</span> <span class="nb">str</span><span class="p">(</span><span class="n">i</span><span class="p">)</span><span class="o">.</span><span class="n">translate</span><span class="p">(</span><span class="n">_SUBSCRIPT</span><span class="p">)</span>
+            <span class="k">for</span> <span class="n">base</span><span class="p">,</span> <span class="n">found</span> <span class="ow">in</span> <span class="n">suffixes</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
+            <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">suffix</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span>
+                <span class="nb">sorted</span><span class="p">(</span>
+                    <span class="n">found</span><span class="p">,</span>
+                    <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">s</span><span class="p">:</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="nb">int</span><span class="p">(</span><span class="n">s</span><span class="p">))</span> <span class="k">if</span> <span class="n">s</span><span class="o">.</span><span class="n">isdigit</span><span class="p">()</span> <span class="k">else</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">found</span><span class="o">.</span><span class="n">index</span><span class="p">(</span><span class="n">s</span><span class="p">)),</span>
+                <span class="p">)</span>
+            <span class="p">)</span>
+        <span class="p">}</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">names</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="n">smt</span><span class="o">.</span><span class="n">FuncDeclRef</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">used</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
+        <span class="k">for</span> <span class="n">decl</span><span class="p">,</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">decls</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+            <span class="n">alias</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">alias</span><span class="p">(</span><span class="n">name</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">alias</span> <span class="o">!=</span> <span class="n">name</span> <span class="ow">and</span> <span class="p">(</span><span class="n">alias</span> <span class="ow">in</span> <span class="n">raw</span> <span class="ow">or</span> <span class="n">alias</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">used</span><span class="p">):</span>
+                <span class="n">alias</span> <span class="o">=</span> <span class="n">name</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">names</span><span class="p">[</span><span class="n">decl</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">fresh</span><span class="p">(</span><span class="n">alias</span><span class="p">,</span> <span class="n">raw</span> <span class="k">if</span> <span class="n">alias</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">used</span> <span class="k">else</span> <span class="nb">set</span><span class="p">())</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">used</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">names</span><span class="p">[</span><span class="n">decl</span><span class="p">])</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">alias</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">match</span> <span class="o">:=</span> <span class="n">_FRESH_NAME</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="n">name</span><span class="p">):</span>
+            <span class="n">base</span><span class="p">,</span> <span class="n">suffix</span> <span class="o">=</span> <span class="n">match</span><span class="o">.</span><span class="n">groups</span><span class="p">()</span>
+            <span class="k">return</span> <span class="n">_GREEK</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">base</span><span class="p">,</span> <span class="n">base</span><span class="p">)</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">fresh_indices</span><span class="p">[</span><span class="n">base</span><span class="p">,</span> <span class="n">suffix</span><span class="p">]</span>
+        <span class="k">return</span> <span class="n">_GREEK</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">name</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">fresh</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">reserved</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">name</span> <span class="ow">not</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">used</span> <span class="ow">and</span> <span class="n">name</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">reserved</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">name</span>
+        <span class="n">index</span> <span class="o">=</span> <span class="mi">1</span>
+        <span class="k">while</span> <span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">′</span><span class="si">{</span><span class="n">index</span><span class="si">}</span><span class="s2">&quot;</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">used</span> <span class="ow">or</span> <span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">′</span><span class="si">{</span><span class="n">index</span><span class="si">}</span><span class="s2">&quot;</span> <span class="ow">in</span> <span class="n">reserved</span><span class="p">:</span>
+            <span class="n">index</span> <span class="o">+=</span> <span class="mi">1</span>
+        <span class="k">return</span> <span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">′</span><span class="si">{</span><span class="n">index</span><span class="si">}</span><span class="s2">&quot;</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">expr</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">expr</span><span class="p">:</span> <span class="n">smt</span><span class="o">.</span><span class="n">ExprRef</span><span class="p">,</span> <span class="n">outer</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span> <span class="n">bound</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">()</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">_Doc</span><span class="p">:</span>
+        <span class="k">def</span><span class="w"> </span><span class="nf">child</span><span class="p">(</span><span class="n">term</span><span class="p">:</span> <span class="n">smt</span><span class="o">.</span><span class="n">ExprRef</span><span class="p">,</span> <span class="n">prec</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">_Doc</span><span class="p">:</span>
+            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">expr</span><span class="p">(</span><span class="n">term</span><span class="p">,</span> <span class="n">prec</span><span class="p">,</span> <span class="n">bound</span><span class="p">)</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">wrap</span><span class="p">(</span><span class="n">doc</span><span class="p">:</span> <span class="n">_Doc</span><span class="p">,</span> <span class="n">prec</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">_Doc</span><span class="p">:</span>
+            <span class="k">return</span> <span class="p">(</span><span class="s2">&quot;(&quot;</span><span class="p">,</span> <span class="n">doc</span><span class="p">,</span> <span class="s2">&quot;)&quot;</span><span class="p">)</span> <span class="k">if</span> <span class="n">prec</span> <span class="o">&lt;</span> <span class="n">outer</span> <span class="k">else</span> <span class="n">doc</span>
+
+        <span class="k">if</span> <span class="n">smt</span><span class="o">.</span><span class="n">is_var</span><span class="p">(</span><span class="n">expr</span><span class="p">):</span>
+            <span class="n">index</span> <span class="o">=</span> <span class="n">smt</span><span class="o">.</span><span class="n">get_var_index</span><span class="p">(</span><span class="n">expr</span><span class="p">)</span>
+            <span class="k">return</span> <span class="n">bound</span><span class="p">[</span><span class="n">index</span><span class="p">]</span> <span class="k">if</span> <span class="n">index</span> <span class="o">&lt;</span> <span class="nb">len</span><span class="p">(</span><span class="n">bound</span><span class="p">)</span> <span class="k">else</span> <span class="n">expr</span><span class="o">.</span><span class="n">sexpr</span><span class="p">()</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">expr</span><span class="p">,</span> <span class="n">smt</span><span class="o">.</span><span class="n">QuantifierRef</span><span class="p">):</span>
+            <span class="n">raw</span> <span class="o">=</span> <span class="p">[</span><span class="nb">str</span><span class="p">(</span><span class="n">expr</span><span class="o">.</span><span class="n">var_name</span><span class="p">(</span><span class="n">i</span><span class="p">))</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">expr</span><span class="o">.</span><span class="n">num_vars</span><span class="p">())]</span>
+            <span class="n">sorts</span> <span class="o">=</span> <span class="p">[</span><span class="n">expr</span><span class="o">.</span><span class="n">var_sort</span><span class="p">(</span><span class="n">i</span><span class="p">)</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">expr</span><span class="o">.</span><span class="n">num_vars</span><span class="p">())]</span>
+            <span class="n">reserved</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">raw</span><span class="p">)</span>
+            <span class="n">names</span> <span class="o">=</span> <span class="p">[]</span>
+            <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">raw</span><span class="p">:</span>
+                <span class="n">alias</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">alias</span><span class="p">(</span><span class="n">name</span><span class="p">)</span>
+                <span class="k">if</span> <span class="n">alias</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">used</span> <span class="ow">or</span> <span class="p">(</span><span class="n">alias</span> <span class="o">!=</span> <span class="n">name</span> <span class="ow">and</span> <span class="n">alias</span> <span class="ow">in</span> <span class="n">raw</span><span class="p">):</span>
+                    <span class="n">alias</span> <span class="o">=</span> <span class="n">name</span>
+                <span class="n">name</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">fresh</span><span class="p">(</span><span class="n">alias</span><span class="p">,</span> <span class="n">reserved</span> <span class="o">-</span> <span class="p">{</span><span class="n">name</span><span class="p">})</span>
+                <span class="n">names</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">name</span><span class="p">)</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">used</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">name</span><span class="p">)</span>
+            <span class="n">body</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">expr</span><span class="p">(</span><span class="n">expr</span><span class="o">.</span><span class="n">body</span><span class="p">(),</span> <span class="n">bound</span><span class="o">=</span><span class="nb">tuple</span><span class="p">(</span><span class="nb">reversed</span><span class="p">(</span><span class="n">names</span><span class="p">))</span> <span class="o">+</span> <span class="n">bound</span><span class="p">)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">used</span><span class="o">.</span><span class="n">difference_update</span><span class="p">(</span><span class="n">names</span><span class="p">)</span>
+            <span class="n">symbol</span> <span class="o">=</span> <span class="s2">&quot;∀&quot;</span> <span class="k">if</span> <span class="n">expr</span><span class="o">.</span><span class="n">is_forall</span><span class="p">()</span> <span class="k">else</span> <span class="s2">&quot;∃&quot;</span> <span class="k">if</span> <span class="n">expr</span><span class="o">.</span><span class="n">is_exists</span><span class="p">()</span> <span class="k">else</span> <span class="s2">&quot;λ&quot;</span>
+            <span class="n">header</span> <span class="o">=</span> <span class="n">symbol</span> <span class="o">+</span> <span class="s2">&quot;, &quot;</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">_declarations</span><span class="p">(</span><span class="n">names</span><span class="p">,</span> <span class="n">sorts</span><span class="p">))</span> <span class="o">+</span> <span class="s2">&quot;,&quot;</span>
+            <span class="k">return</span> <span class="n">wrap</span><span class="p">(</span><span class="n">_Group</span><span class="p">((</span><span class="n">header</span><span class="p">,</span> <span class="n">_Nest</span><span class="p">((</span><span class="n">_Break</span><span class="p">(),</span> <span class="n">body</span><span class="p">)))),</span> <span class="mi">0</span><span class="p">)</span>
+
+        <span class="n">decl</span> <span class="o">=</span> <span class="n">expr</span><span class="o">.</span><span class="n">decl</span><span class="p">()</span>
+        <span class="n">kind</span> <span class="o">=</span> <span class="n">decl</span><span class="o">.</span><span class="n">kind</span><span class="p">()</span>
+        <span class="n">args</span> <span class="o">=</span> <span class="n">expr</span><span class="o">.</span><span class="n">children</span><span class="p">()</span>
+        <span class="k">if</span> <span class="n">smt</span><span class="o">.</span><span class="n">is_const_array</span><span class="p">(</span><span class="n">expr</span><span class="p">)</span> <span class="ow">and</span> <span class="n">smt</span><span class="o">.</span><span class="n">is_set</span><span class="p">(</span><span class="n">expr</span><span class="p">):</span>
+            <span class="k">if</span> <span class="n">smt</span><span class="o">.</span><span class="n">is_false</span><span class="p">(</span><span class="n">args</span><span class="p">[</span><span class="mi">0</span><span class="p">]):</span>
+                <span class="k">return</span> <span class="s2">&quot;∅&quot;</span>
+            <span class="k">if</span> <span class="n">smt</span><span class="o">.</span><span class="n">is_true</span><span class="p">(</span><span class="n">args</span><span class="p">[</span><span class="mi">0</span><span class="p">]):</span>
+                <span class="k">return</span> <span class="s2">&quot;univ&quot;</span>
+        <span class="k">if</span> <span class="n">smt</span><span class="o">.</span><span class="n">is_if</span><span class="p">(</span><span class="n">expr</span><span class="p">):</span>
+            <span class="n">cases</span><span class="p">,</span> <span class="n">default</span> <span class="o">=</span> <span class="n">ite_to_cases</span><span class="p">(</span><span class="n">expr</span><span class="p">)</span>
+            <span class="n">clauses</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">_Doc</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span>
+                <span class="p">(</span><span class="s2">&quot;else if &quot;</span> <span class="k">if</span> <span class="n">i</span> <span class="k">else</span> <span class="s2">&quot;if &quot;</span><span class="p">,</span> <span class="n">child</span><span class="p">(</span><span class="n">guard</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="s2">&quot; then &quot;</span><span class="p">,</span> <span class="n">child</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="mi">1</span><span class="p">))</span>
+                <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="p">(</span><span class="n">guard</span><span class="p">,</span> <span class="n">value</span><span class="p">)</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">cases</span><span class="p">)</span>
+            <span class="p">]</span>
+            <span class="n">clauses</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="s2">&quot;else &quot;</span><span class="p">,</span> <span class="n">child</span><span class="p">(</span><span class="n">default</span><span class="p">,</span> <span class="mi">1</span><span class="p">)))</span>
+            <span class="k">return</span> <span class="n">wrap</span><span class="p">(</span><span class="n">_Group</span><span class="p">(</span><span class="n">_join</span><span class="p">(</span><span class="n">_Break</span><span class="p">(),</span> <span class="n">clauses</span><span class="p">)),</span> <span class="mi">0</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">smt</span><span class="o">.</span><span class="n">is_recognizer</span><span class="p">(</span><span class="n">decl</span><span class="p">):</span>
+            <span class="n">params</span> <span class="o">=</span> <span class="n">decl</span><span class="o">.</span><span class="n">params</span><span class="p">()</span>
+            <span class="k">if</span> <span class="n">params</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">params</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">smt</span><span class="o">.</span><span class="n">FuncDeclRef</span><span class="p">):</span>
+                <span class="n">name</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">names</span><span class="p">[</span><span class="n">params</span><span class="p">[</span><span class="mi">0</span><span class="p">]]</span>
+                <span class="n">test</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">&quot;is_</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">&quot;</span>
+                <span class="k">if</span> <span class="ow">not</span> <span class="n">name</span><span class="o">.</span><span class="n">isidentifier</span><span class="p">()</span> <span class="ow">or</span> <span class="n">test</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">used</span><span class="p">:</span>
+                    <span class="n">test</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">&quot;is_[</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">]&quot;</span>
+                <span class="k">return</span> <span class="p">(</span><span class="n">child</span><span class="p">(</span><span class="n">args</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="mi">9</span><span class="p">),</span> <span class="s2">&quot;.&quot;</span><span class="p">,</span> <span class="n">test</span><span class="p">)</span>
+        <span class="n">builtin</span> <span class="o">=</span> <span class="n">_INFIX</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">kind</span><span class="p">)</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">args</span><span class="p">)</span> <span class="o">==</span> <span class="mi">2</span> <span class="ow">and</span> <span class="n">smt</span><span class="o">.</span><span class="n">is_distinct</span><span class="p">(</span><span class="n">expr</span><span class="p">):</span>
+            <span class="n">builtin</span> <span class="o">=</span> <span class="n">_Infix</span><span class="p">(</span><span class="s2">&quot;≠&quot;</span><span class="p">,</span> <span class="mi">4</span><span class="p">)</span>
+        <span class="n">infix</span> <span class="o">=</span> <span class="n">_custom_infix</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">decl</span><span class="p">)</span> <span class="ow">or</span> <span class="n">builtin</span> <span class="ow">or</span> <span class="bp">self</span><span class="o">.</span><span class="n">infix</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">decl</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">infix</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="n">args</span><span class="p">)</span> <span class="o">&gt;=</span> <span class="mi">2</span><span class="p">:</span>
+            <span class="n">symbol</span><span class="p">,</span> <span class="n">prec</span><span class="p">,</span> <span class="n">association</span><span class="p">,</span> <span class="n">breaks</span> <span class="o">=</span> <span class="n">infix</span>
+            <span class="n">left_prec</span> <span class="o">=</span> <span class="n">prec</span> <span class="k">if</span> <span class="n">association</span> <span class="o">==</span> <span class="s2">&quot;left&quot;</span> <span class="k">else</span> <span class="n">prec</span> <span class="o">+</span> <span class="mi">1</span>
+            <span class="n">right_prec</span> <span class="o">=</span> <span class="n">prec</span> <span class="k">if</span> <span class="n">association</span> <span class="o">==</span> <span class="s2">&quot;right&quot;</span> <span class="k">else</span> <span class="n">prec</span> <span class="o">+</span> <span class="mi">1</span>
+            <span class="k">if</span> <span class="n">smt</span><span class="o">.</span><span class="n">is_implies</span><span class="p">(</span><span class="n">expr</span><span class="p">)</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">args</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span> <span class="n">smt</span><span class="o">.</span><span class="n">QuantifierRef</span><span class="p">):</span>
+                <span class="n">right_prec</span> <span class="o">=</span> <span class="mi">0</span>
+            <span class="n">parts</span> <span class="o">=</span> <span class="p">[</span><span class="n">child</span><span class="p">(</span><span class="n">args</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">left_prec</span><span class="p">)]</span>
+            <span class="n">parts</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">child</span><span class="p">(</span><span class="n">arg</span><span class="p">,</span> <span class="n">prec</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="k">for</span> <span class="n">arg</span> <span class="ow">in</span> <span class="n">args</span><span class="p">[</span><span class="mi">1</span><span class="p">:</span><span class="o">-</span><span class="mi">1</span><span class="p">])</span>
+            <span class="n">parts</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">child</span><span class="p">(</span><span class="n">args</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span> <span class="n">right_prec</span><span class="p">))</span>
+            <span class="n">separator</span> <span class="o">=</span> <span class="p">(</span><span class="s2">&quot; &quot;</span> <span class="o">+</span> <span class="n">symbol</span><span class="p">,</span> <span class="n">_Break</span><span class="p">())</span> <span class="k">if</span> <span class="n">breaks</span> <span class="k">else</span> <span class="s2">&quot; &quot;</span> <span class="o">+</span> <span class="n">symbol</span> <span class="o">+</span> <span class="s2">&quot; &quot;</span>
+            <span class="k">return</span> <span class="n">wrap</span><span class="p">(</span><span class="n">_Group</span><span class="p">(</span><span class="n">_join</span><span class="p">(</span><span class="n">separator</span><span class="p">,</span> <span class="n">parts</span><span class="p">)),</span> <span class="n">prec</span><span class="p">)</span>
+        <span class="n">prefix</span> <span class="o">=</span> <span class="n">_PREFIX</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">kind</span><span class="p">)</span> <span class="ow">or</span> <span class="bp">self</span><span class="o">.</span><span class="n">prefix</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">decl</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">prefix</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">symbol</span><span class="p">,</span> <span class="n">prec</span> <span class="o">=</span> <span class="n">prefix</span>
+            <span class="k">return</span> <span class="n">wrap</span><span class="p">((</span><span class="n">symbol</span><span class="p">,</span> <span class="n">child</span><span class="p">(</span><span class="n">args</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">prec</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)),</span> <span class="n">prec</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">decl</span> <span class="ow">in</span> <span class="n">_delimiters</span><span class="p">:</span>
+            <span class="n">left</span><span class="p">,</span> <span class="n">right</span> <span class="o">=</span> <span class="n">_delimiters</span><span class="p">[</span><span class="n">decl</span><span class="p">]</span>
+            <span class="k">return</span> <span class="p">(</span><span class="n">left</span><span class="p">,</span> <span class="n">child</span><span class="p">(</span><span class="n">args</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="mi">1</span><span class="p">),</span> <span class="n">right</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">kind</span> <span class="ow">in</span> <span class="n">_POSTFIX</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">wrap</span><span class="p">((</span><span class="n">child</span><span class="p">(</span><span class="n">args</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="mi">9</span><span class="p">),</span> <span class="n">_POSTFIX</span><span class="p">[</span><span class="n">kind</span><span class="p">]),</span> <span class="mi">9</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">smt</span><span class="o">.</span><span class="n">is_accessor</span><span class="p">(</span><span class="n">decl</span><span class="p">):</span>
+            <span class="k">return</span> <span class="p">(</span><span class="n">child</span><span class="p">(</span><span class="n">args</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="mi">9</span><span class="p">),</span> <span class="s2">&quot;.&quot;</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">names</span><span class="p">[</span><span class="n">decl</span><span class="p">])</span>
+        <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="n">smt</span><span class="o">.</span><span class="n">Z3_OP_DT_UPDATE_FIELD</span><span class="p">:</span>
+            <span class="n">base</span> <span class="o">=</span> <span class="n">expr</span>
+            <span class="n">updates</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">_Doc</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+            <span class="k">while</span> <span class="n">smt</span><span class="o">.</span><span class="n">is_app_of</span><span class="p">(</span><span class="n">base</span><span class="p">,</span> <span class="n">kind</span><span class="p">):</span>
+                <span class="p">(</span><span class="n">field</span><span class="p">,)</span> <span class="o">=</span> <span class="n">base</span><span class="o">.</span><span class="n">decl</span><span class="p">()</span><span class="o">.</span><span class="n">params</span><span class="p">()</span>
+                <span class="n">base</span><span class="p">,</span> <span class="n">value</span> <span class="o">=</span> <span class="n">base</span><span class="o">.</span><span class="n">children</span><span class="p">()</span>
+                <span class="n">updates</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="bp">self</span><span class="o">.</span><span class="n">names</span><span class="p">[</span><span class="n">field</span><span class="p">],</span> <span class="s2">&quot; := &quot;</span><span class="p">,</span> <span class="n">child</span><span class="p">(</span><span class="n">value</span><span class="p">)))</span>
+            <span class="n">updates</span><span class="o">.</span><span class="n">reverse</span><span class="p">()</span>
+            <span class="k">return</span> <span class="n">_Group</span><span class="p">(</span>
+                <span class="p">(</span>
+                    <span class="s2">&quot;{ &quot;</span><span class="p">,</span>
+                    <span class="n">child</span><span class="p">(</span><span class="n">base</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span>
+                    <span class="s2">&quot; with&quot;</span><span class="p">,</span>
+                    <span class="n">_Nest</span><span class="p">((</span><span class="n">_Break</span><span class="p">(),</span> <span class="n">_join</span><span class="p">((</span><span class="s2">&quot;,&quot;</span><span class="p">,</span> <span class="n">_Break</span><span class="p">()),</span> <span class="n">updates</span><span class="p">))),</span>
+                    <span class="s2">&quot; }&quot;</span><span class="p">,</span>
+                <span class="p">)</span>
+            <span class="p">)</span>
+        <span class="k">if</span> <span class="n">smt</span><span class="o">.</span><span class="n">is_select</span><span class="p">(</span><span class="n">expr</span><span class="p">):</span>
+            <span class="k">return</span> <span class="p">(</span>
+                <span class="n">child</span><span class="p">(</span><span class="n">args</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="mi">9</span><span class="p">),</span>
+                <span class="n">_delimited</span><span class="p">(</span><span class="s2">&quot;[&quot;</span><span class="p">,</span> <span class="p">[</span><span class="n">child</span><span class="p">(</span><span class="n">a</span><span class="p">)</span> <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">args</span><span class="p">[</span><span class="mi">1</span><span class="p">:]],</span> <span class="s2">&quot;]&quot;</span><span class="p">),</span>
+            <span class="p">)</span>
+        <span class="k">if</span> <span class="n">smt</span><span class="o">.</span><span class="n">is_int_value</span><span class="p">(</span><span class="n">expr</span><span class="p">)</span> <span class="ow">or</span> <span class="n">smt</span><span class="o">.</span><span class="n">is_rational_value</span><span class="p">(</span><span class="n">expr</span><span class="p">):</span>
+            <span class="n">value</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">expr</span><span class="p">)</span>
+            <span class="n">prec</span> <span class="o">=</span> <span class="mi">6</span> <span class="k">if</span> <span class="s2">&quot;/&quot;</span> <span class="ow">in</span> <span class="n">value</span> <span class="k">else</span> <span class="mi">7</span> <span class="k">if</span> <span class="n">value</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">&quot;-&quot;</span><span class="p">)</span> <span class="k">else</span> <span class="mi">9</span>
+            <span class="k">return</span> <span class="n">wrap</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="n">prec</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">args</span><span class="p">:</span>
+            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">names</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">decl</span><span class="p">,</span> <span class="n">expr</span><span class="o">.</span><span class="n">sexpr</span><span class="p">())</span>
+        <span class="n">name</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">names</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">decl</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">decl</span><span class="o">.</span><span class="n">name</span><span class="p">()))</span>
+        <span class="k">if</span> <span class="n">decl</span> <span class="ow">not</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">names</span> <span class="ow">and</span> <span class="n">decl</span><span class="o">.</span><span class="n">params</span><span class="p">():</span>
+            <span class="n">name</span> <span class="o">+=</span> <span class="s2">&quot;[&quot;</span> <span class="o">+</span> <span class="s2">&quot;, &quot;</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">param</span><span class="p">)</span> <span class="k">for</span> <span class="n">param</span> <span class="ow">in</span> <span class="n">decl</span><span class="o">.</span><span class="n">params</span><span class="p">())</span> <span class="o">+</span> <span class="s2">&quot;]&quot;</span>
+        <span class="k">return</span> <span class="n">_delimited</span><span class="p">(</span><span class="n">name</span> <span class="o">+</span> <span class="s2">&quot;(&quot;</span><span class="p">,</span> <span class="p">[</span><span class="n">child</span><span class="p">(</span><span class="n">arg</span><span class="p">)</span> <span class="k">for</span> <span class="n">arg</span> <span class="ow">in</span> <span class="n">args</span><span class="p">],</span> <span class="s2">&quot;)&quot;</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">pretty_expr</span><span class="p">(</span><span class="n">expr</span><span class="p">:</span> <span class="n">smt</span><span class="o">.</span><span class="n">ExprRef</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">width</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">80</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Display an SMT expression using compact mathematical notation.&quot;&quot;&quot;</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">_USE_COMPACT_PRINTER</span><span class="p">:</span>
+        <span class="k">return</span> <span class="nb">str</span><span class="p">(</span><span class="n">expr</span><span class="p">)</span>
+    <span class="n">printer</span> <span class="o">=</span> <span class="n">_Printer</span><span class="p">([</span><span class="n">expr</span><span class="p">])</span>
+    <span class="k">if</span> <span class="n">printer</span><span class="o">.</span><span class="n">too_deep</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">expr</span><span class="o">.</span><span class="n">sexpr</span><span class="p">()</span>
+    <span class="k">return</span> <span class="n">_layout</span><span class="p">(</span><span class="n">printer</span><span class="o">.</span><span class="n">expr</span><span class="p">(</span><span class="n">expr</span><span class="p">),</span> <span class="n">width</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">pretty_goal</span><span class="p">(</span><span class="n">goal</span><span class="p">:</span> <span class="s2">&quot;Goal&quot;</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">width</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">80</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Display locals, numbered hypotheses, and the conclusion.&quot;&quot;&quot;</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">_USE_COMPACT_PRINTER</span> <span class="ow">or</span> <span class="n">goal</span><span class="o">.</span><span class="n">is_empty</span><span class="p">():</span>
+        <span class="k">return</span> <span class="nb">repr</span><span class="p">(</span><span class="n">goal</span><span class="p">)</span>
+    <span class="n">printer</span> <span class="o">=</span> <span class="n">_Printer</span><span class="p">([</span><span class="o">*</span><span class="n">goal</span><span class="o">.</span><span class="n">sig</span><span class="p">,</span> <span class="o">*</span><span class="n">goal</span><span class="o">.</span><span class="n">ctx</span><span class="p">,</span> <span class="n">goal</span><span class="o">.</span><span class="n">goal</span><span class="p">])</span>
+    <span class="k">if</span> <span class="n">printer</span><span class="o">.</span><span class="n">too_deep</span><span class="p">:</span>
+        <span class="n">rows</span> <span class="o">=</span> <span class="p">[</span><span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">local</span><span class="o">.</span><span class="n">sexpr</span><span class="p">()</span><span class="si">}</span><span class="s2"> : </span><span class="si">{</span><span class="n">local</span><span class="o">.</span><span class="n">sort</span><span class="p">()</span><span class="o">.</span><span class="n">sexpr</span><span class="p">()</span><span class="si">}</span><span class="s2">&quot;</span> <span class="k">for</span> <span class="n">local</span> <span class="ow">in</span> <span class="n">goal</span><span class="o">.</span><span class="n">sig</span><span class="p">]</span>
+        <span class="n">hypotheses</span> <span class="o">=</span> <span class="p">[</span><span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">i</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">hyp</span><span class="o">.</span><span class="n">sexpr</span><span class="p">()</span><span class="si">}</span><span class="s2">&quot;</span> <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">hyp</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">goal</span><span class="o">.</span><span class="n">ctx</span><span class="p">)]</span>
+        <span class="n">conclusion</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">&quot;⊢ </span><span class="si">{</span><span class="n">goal</span><span class="o">.</span><span class="n">goal</span><span class="o">.</span><span class="n">sexpr</span><span class="p">()</span><span class="si">}</span><span class="s2">&quot;</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">rows</span> <span class="o">=</span> <span class="n">_declarations</span><span class="p">(</span>
+            <span class="p">[</span><span class="n">printer</span><span class="o">.</span><span class="n">names</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">local</span><span class="o">.</span><span class="n">decl</span><span class="p">(),</span> <span class="nb">str</span><span class="p">(</span><span class="n">local</span><span class="p">))</span> <span class="k">for</span> <span class="n">local</span> <span class="ow">in</span> <span class="n">goal</span><span class="o">.</span><span class="n">sig</span><span class="p">],</span>
+            <span class="p">[</span><span class="n">local</span><span class="o">.</span><span class="n">sort</span><span class="p">()</span> <span class="k">for</span> <span class="n">local</span> <span class="ow">in</span> <span class="n">goal</span><span class="o">.</span><span class="n">sig</span><span class="p">],</span>
+        <span class="p">)</span>
+        <span class="n">hypotheses</span> <span class="o">=</span> <span class="p">[</span>
+            <span class="n">_layout</span><span class="p">((</span><span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">index</span><span class="si">}</span><span class="s2">: &quot;</span><span class="p">,</span> <span class="n">_Nest</span><span class="p">(</span><span class="n">printer</span><span class="o">.</span><span class="n">expr</span><span class="p">(</span><span class="n">hyp</span><span class="p">))),</span> <span class="n">width</span><span class="p">)</span>
+            <span class="k">for</span> <span class="n">index</span><span class="p">,</span> <span class="n">hyp</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">goal</span><span class="o">.</span><span class="n">ctx</span><span class="p">)</span>
+        <span class="p">]</span>
+        <span class="n">conclusion</span> <span class="o">=</span> <span class="n">_layout</span><span class="p">((</span><span class="s2">&quot;⊢ &quot;</span><span class="p">,</span> <span class="n">_Nest</span><span class="p">(</span><span class="n">printer</span><span class="o">.</span><span class="n">expr</span><span class="p">(</span><span class="n">goal</span><span class="o">.</span><span class="n">goal</span><span class="p">))),</span> <span class="n">width</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">rows</span> <span class="ow">or</span> <span class="n">hypotheses</span><span class="p">:</span>
+        <span class="n">longest</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span>
+            <span class="nb">len</span><span class="p">(</span><span class="n">line</span><span class="p">)</span>
+            <span class="k">for</span> <span class="n">row</span> <span class="ow">in</span> <span class="p">[</span><span class="o">*</span><span class="p">(</span><span class="n">hypotheses</span> <span class="ow">or</span> <span class="n">rows</span><span class="p">),</span> <span class="n">conclusion</span><span class="p">]</span>
+            <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="n">row</span><span class="o">.</span><span class="n">splitlines</span><span class="p">()</span>
+        <span class="p">)</span>
+        <span class="n">rows</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">hypotheses</span><span class="p">)</span>
+        <span class="n">rows</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">&quot;─&quot;</span> <span class="o">*</span> <span class="nb">max</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="nb">min</span><span class="p">(</span><span class="n">width</span><span class="p">,</span> <span class="n">longest</span><span class="p">)))</span>
+    <span class="n">rows</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">conclusion</span><span class="p">)</span>
+    <span class="k">return</span> <span class="s2">&quot;</span><span class="se">\n</span><span class="s2">&quot;</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">rows</span><span class="p">)</span>
+</pre></div>
+</div>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="kdrag.printers.llvm.html" class="btn btn-neutral float-left" title="kdrag.printers.llvm" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="kdrag.printers.pretty.pretty_expr.html" class="btn btn-neutral float-right" title="kdrag.printers.pretty.pretty_expr" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2024, Philip Zucker.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

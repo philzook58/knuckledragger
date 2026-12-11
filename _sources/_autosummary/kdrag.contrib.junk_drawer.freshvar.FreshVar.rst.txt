@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.freshvar.FreshVar
+============================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.freshvar
+
+.. autofunction:: FreshVar

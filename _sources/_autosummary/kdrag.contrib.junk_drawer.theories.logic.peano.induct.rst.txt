@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.theories.logic.peano.induct
+======================================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.theories.logic.peano
+
+.. autofunction:: induct

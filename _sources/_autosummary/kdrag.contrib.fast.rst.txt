@@ -1,0 +1,38 @@
+kdrag.contrib.fast
+==================
+
+.. automodule:: kdrag.contrib.fast
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+      :toctree:
+   
+      astptr
+      ctxptr
+      intify
+      test
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/fast.py
+   :language: python

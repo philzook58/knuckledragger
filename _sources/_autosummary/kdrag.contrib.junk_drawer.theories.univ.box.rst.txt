@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.theories.univ.box
+============================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.theories.univ
+
+.. autofunction:: box

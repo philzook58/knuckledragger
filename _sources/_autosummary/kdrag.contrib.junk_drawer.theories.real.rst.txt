@@ -1,0 +1,50 @@
+kdrag.contrib.junk\_drawer.theories.real
+========================================
+
+.. automodule:: kdrag.contrib.junk_drawer.theories.real
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.contrib.junk_drawer.theories.real
+
+
+
+
+.. rubric:: Modules
+
+.. autosummary::
+   :toctree:
+   :recursive:
+
+   arb
+   complex
+   cseq
+   extended
+   fun
+   geometry
+   interval
+   measure
+   ndarray
+   vec
+   vec2
+   vec3
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/junk_drawer/theories/real/__init__.py
+   :language: python

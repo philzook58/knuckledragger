@@ -1,0 +1,6 @@
+kdrag.contrib.pcode.bitvec.select\_concat
+=========================================
+
+.. currentmodule:: kdrag.contrib.pcode.bitvec
+
+.. autofunction:: select_concat

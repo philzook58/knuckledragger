@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.theories.real.arb.arb\_over\_of\_mid\_rad
+====================================================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.theories.real.arb
+
+.. autofunction:: arb_over_of_mid_rad

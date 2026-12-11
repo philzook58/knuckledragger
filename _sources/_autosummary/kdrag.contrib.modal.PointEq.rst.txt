@@ -1,0 +1,6 @@
+kdrag.contrib.modal.PointEq
+===========================
+
+.. currentmodule:: kdrag.contrib.modal
+
+.. autofunction:: PointEq

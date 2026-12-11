@@ -1,0 +1,41 @@
+kdrag.contrib.junk\_drawer.freshvar
+===================================
+
+.. automodule:: kdrag.contrib.junk_drawer.freshvar
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+      :toctree:
+   
+      ForAllI
+      FreshVar
+      FreshVars
+      generalize
+      is_fresh_var
+      open_binder
+      substitute_fresh_vars
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/junk_drawer/freshvar.py
+   :language: python

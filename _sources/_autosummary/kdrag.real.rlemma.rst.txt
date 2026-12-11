@@ -1,0 +1,6 @@
+kdrag.real.rlemma
+=================
+
+.. currentmodule:: kdrag.real
+
+.. autofunction:: rlemma

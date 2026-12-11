@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.property.LeftIdentity
+================================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.property
+
+.. autofunction:: LeftIdentity

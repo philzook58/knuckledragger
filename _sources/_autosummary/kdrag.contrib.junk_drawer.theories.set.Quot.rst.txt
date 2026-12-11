@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.theories.set.Quot
+============================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.theories.set
+
+.. autofunction:: Quot

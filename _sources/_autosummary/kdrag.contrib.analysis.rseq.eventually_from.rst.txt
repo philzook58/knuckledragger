@@ -1,0 +1,6 @@
+kdrag.contrib.analysis.rseq.eventually\_from
+============================================
+
+.. currentmodule:: kdrag.contrib.analysis.rseq
+
+.. autofunction:: eventually_from

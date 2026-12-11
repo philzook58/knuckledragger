@@ -1,0 +1,36 @@
+kdrag.contrib.absint
+====================
+
+.. automodule:: kdrag.contrib.absint
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+
+.. rubric:: Modules
+
+.. autosummary::
+   :toctree:
+   :recursive:
+
+   knownbit
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/absint/__init__.py
+   :language: python

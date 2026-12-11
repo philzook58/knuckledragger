@@ -1,0 +1,6 @@
+kdrag.contrib.zf.dsum.inl
+=========================
+
+.. currentmodule:: kdrag.contrib.zf.dsum
+
+.. autofunction:: inl

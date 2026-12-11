@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.theories.algebra.check\_semigroup
+============================================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.theories.algebra
+
+.. autofunction:: check_semigroup

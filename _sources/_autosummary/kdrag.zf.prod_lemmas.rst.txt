@@ -1,0 +1,31 @@
+kdrag.zf.prod\_lemmas
+=====================
+
+.. automodule:: kdrag.zf.prod_lemmas
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.zf.prod_lemmas
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/zf/prod_lemmas.py
+   :language: python

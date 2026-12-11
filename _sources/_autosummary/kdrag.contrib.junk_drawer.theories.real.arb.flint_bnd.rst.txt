@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.theories.real.arb.flint\_bnd
+=======================================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.theories.real.arb
+
+.. autofunction:: flint_bnd

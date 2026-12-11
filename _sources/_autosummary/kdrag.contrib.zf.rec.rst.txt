@@ -1,0 +1,35 @@
+kdrag.contrib.zf.rec
+====================
+
+.. automodule:: kdrag.contrib.zf.rec
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+      :toctree:
+   
+      unique_value
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/zf/rec.py
+   :language: python

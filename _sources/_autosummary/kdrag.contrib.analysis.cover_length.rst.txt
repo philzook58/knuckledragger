@@ -1,0 +1,28 @@
+kdrag.contrib.analysis.cover\_length
+====================================
+
+.. automodule:: kdrag.contrib.analysis.cover_length
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/analysis/cover_length.py
+   :language: python

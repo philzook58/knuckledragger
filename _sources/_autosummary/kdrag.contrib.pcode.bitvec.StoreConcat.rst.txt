@@ -1,0 +1,6 @@
+kdrag.contrib.pcode.bitvec.StoreConcat
+======================================
+
+.. currentmodule:: kdrag.contrib.pcode.bitvec
+
+.. autofunction:: StoreConcat

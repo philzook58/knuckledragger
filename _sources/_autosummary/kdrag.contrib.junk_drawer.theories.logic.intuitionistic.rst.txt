@@ -1,0 +1,51 @@
+kdrag.contrib.junk\_drawer.theories.logic.intuitionistic
+========================================================
+
+.. automodule:: kdrag.contrib.junk_drawer.theories.logic.intuitionistic
+
+   
+   
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      Prop
+      or_intro2
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+      :toctree:
+   
+      And
+      Const
+      Implies
+      Not
+      Or
+      Sort
+      Valid
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.contrib.junk_drawer.theories.logic.intuitionistic
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/junk_drawer/theories/logic/intuitionistic.py
+   :language: python

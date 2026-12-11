@@ -1,0 +1,6 @@
+kdrag.zf.test
+=============
+
+.. currentmodule:: kdrag.zf
+
+.. autofunction:: test

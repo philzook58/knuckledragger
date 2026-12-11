@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.theories.float.is\_finite
+====================================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.theories.float
+
+.. autofunction:: is_finite

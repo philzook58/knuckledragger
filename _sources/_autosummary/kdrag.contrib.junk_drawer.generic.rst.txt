@@ -1,0 +1,45 @@
+kdrag.contrib.junk\_drawer.generic
+==================================
+
+.. automodule:: kdrag.contrib.junk_drawer.generic
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+      :toctree:
+   
+      assoc_comm
+      assoc_norm
+      comm_norm
+      idem_norm
+   
+   
+
+   
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      GenericProof
+      TypeClass
+   
+   
+
+   
+   
+   
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/junk_drawer/generic.py
+   :language: python

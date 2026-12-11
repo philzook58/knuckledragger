@@ -1,0 +1,39 @@
+kdrag.contrib.junk\_drawer.theories.real.geometry
+=================================================
+
+.. automodule:: kdrag.contrib.junk_drawer.theories.real.geometry
+
+   
+   
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      is_point
+      unit
+      unit_defn
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.contrib.junk_drawer.theories.real.geometry
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/junk_drawer/theories/real/geometry.py
+   :language: python

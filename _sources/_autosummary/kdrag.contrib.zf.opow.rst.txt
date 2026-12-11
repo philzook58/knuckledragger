@@ -1,0 +1,28 @@
+kdrag.contrib.zf.opow
+=====================
+
+.. automodule:: kdrag.contrib.zf.opow
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/zf/opow.py
+   :language: python

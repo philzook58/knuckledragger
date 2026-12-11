@@ -1,0 +1,28 @@
+kdrag.contrib.zf.cardinal
+=========================
+
+.. automodule:: kdrag.contrib.zf.cardinal
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/zf/cardinal.py
+   :language: python

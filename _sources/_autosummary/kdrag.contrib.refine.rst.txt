@@ -1,0 +1,35 @@
+kdrag.contrib.refine
+====================
+
+.. automodule:: kdrag.contrib.refine
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      OpenDefn
+      RefinedDefn
+   
+   
+
+   
+   
+   
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/refine.py
+   :language: python

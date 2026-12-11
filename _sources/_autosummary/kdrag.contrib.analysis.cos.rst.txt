@@ -1,0 +1,28 @@
+kdrag.contrib.analysis.cos
+==========================
+
+.. automodule:: kdrag.contrib.analysis.cos
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/analysis/cos.py
+   :language: python

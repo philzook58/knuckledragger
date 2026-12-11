@@ -1,0 +1,6 @@
+kdrag.contrib.modal.PDistinct
+=============================
+
+.. currentmodule:: kdrag.contrib.modal
+
+.. autofunction:: PDistinct

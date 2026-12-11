@@ -1,0 +1,6 @@
+kdrag.contrib.analysis.abel.tail
+================================
+
+.. currentmodule:: kdrag.contrib.analysis.abel
+
+.. autofunction:: tail

@@ -1,0 +1,61 @@
+kdrag.contrib.junk\_drawer.theories.logic.temporal
+==================================================
+
+.. automodule:: kdrag.contrib.junk_drawer.theories.logic.temporal
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+      :toctree:
+   
+      Always
+      And
+      Bool
+      Bools
+      Eq
+      Eventually
+      F
+      G
+      If
+      Implies
+      Int
+      Ints
+      NEq
+      Next
+      Not
+      Or
+      TLift
+      TSort
+      UNCHANGED
+      Valid
+      X
+      is_T
+      lift_binop
+      lift_unop
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.contrib.junk_drawer.theories.logic.temporal
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/junk_drawer/theories/logic/temporal.py
+   :language: python

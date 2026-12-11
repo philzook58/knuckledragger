@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.freshvar.substitute\_fresh\_vars
+===========================================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.freshvar
+
+.. autofunction:: substitute_fresh_vars

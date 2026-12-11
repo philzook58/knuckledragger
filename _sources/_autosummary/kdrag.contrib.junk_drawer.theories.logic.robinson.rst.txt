@@ -1,0 +1,31 @@
+kdrag.contrib.junk\_drawer.theories.logic.robinson
+==================================================
+
+.. automodule:: kdrag.contrib.junk_drawer.theories.logic.robinson
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.contrib.junk_drawer.theories.logic.robinson
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/junk_drawer/theories/logic/robinson.py
+   :language: python

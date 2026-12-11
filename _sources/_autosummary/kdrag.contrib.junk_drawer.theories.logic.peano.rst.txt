@@ -1,0 +1,38 @@
+kdrag.contrib.junk\_drawer.theories.logic.peano
+===============================================
+
+.. automodule:: kdrag.contrib.junk_drawer.theories.logic.peano
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+      :toctree:
+   
+      induct
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.contrib.junk_drawer.theories.logic.peano
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/junk_drawer/theories/logic/peano.py
+   :language: python

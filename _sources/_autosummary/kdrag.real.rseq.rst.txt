@@ -1,0 +1,51 @@
+kdrag.real.rseq
+===============
+
+.. automodule:: kdrag.real.rseq
+
+   
+   
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      cauchy_mod
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+      :toctree:
+   
+      near
+      test
+   
+   
+
+   
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      Series
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.real.rseq
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/real/rseq.py
+   :language: python

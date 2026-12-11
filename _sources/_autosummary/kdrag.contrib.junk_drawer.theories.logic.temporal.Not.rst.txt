@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.theories.logic.temporal.Not
+======================================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.theories.logic.temporal
+
+.. autofunction:: Not

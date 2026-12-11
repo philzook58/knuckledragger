@@ -1,0 +1,573 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>kdrag.contrib.pcode.bitvec &mdash; knuckledragger 0.1 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/theorems.css?v=5b5cfd35" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=2709fde1"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script defer="defer" src="../_static/theorem-search.js?v=d6edcd84"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="kdrag.contrib.pcode.bitvec.PopCount" href="kdrag.contrib.pcode.bitvec.PopCount.html" />
+    <link rel="prev" title="kdrag.contrib.pcode.asmspec.update_write_and_num_insn" href="kdrag.contrib.pcode.asmspec.update_write_and_num_insn.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            knuckledragger
+          </a>
+<form action="../theorems.html" method="get" role="search" aria-label="Theorem search">
+  <input type="text" name="theorem" placeholder="Find theorem names or symbols" aria-label="Theorem name or symbol" />
+</form>
+
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+
+
+              <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="kdrag.int.html">kdrag.int</a></li>
+<li class="toctree-l1"><a class="reference internal" href="kdrag.real.html">kdrag.real</a></li>
+<li class="toctree-l1"><a class="reference internal" href="kdrag.zf.html">kdrag.zf</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="kdrag.html">kdrag</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="kdrag.AStruct.html">kdrag.AStruct</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.ComplexSort.html">kdrag.ComplexSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.FinP.html">kdrag.FinP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.GFP.html">kdrag.GFP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Guard.html">kdrag.Guard</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Head.html">kdrag.Head</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Id.html">kdrag.Id</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.LFP.html">kdrag.LFP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.ListSort.html">kdrag.ListSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.MetaVar.html">kdrag.MetaVar</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.NatSort.html">kdrag.NatSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.OptionSort.html">kdrag.OptionSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Pf.html">kdrag.Pf</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.PostFix.html">kdrag.PostFix</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.PreFix.html">kdrag.PreFix</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.SeqStore.html">kdrag.SeqStore</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.SetMonotone.html">kdrag.SetMonotone</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Some.html">kdrag.Some</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Tail.html">kdrag.Tail</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.TupleSort.html">kdrag.TupleSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Undef.html">kdrag.Undef</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.UnitSort.html">kdrag.UnitSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Vec.html">kdrag.Vec</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.astruct.html">kdrag.astruct</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.define_const.html">kdrag.define_const</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.guard.html">kdrag.guard</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_astruct.html">kdrag.is_astruct</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_astruct_sort.html">kdrag.is_astruct_sort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_complex.html">kdrag.is_complex</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_metavar.html">kdrag.is_metavar</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_tuple.html">kdrag.is_tuple</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_tuple_sort.html">kdrag.is_tuple_sort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.list.html">kdrag.list</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.seq.html">kdrag.seq</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.suggest.html">kdrag.suggest</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.trans.html">kdrag.trans</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.tuple_.html">kdrag.tuple_</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Calc"><code class="docutils literal notranslate"><span class="pre">Calc</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Fun"><code class="docutils literal notranslate"><span class="pre">Fun()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Inductive"><code class="docutils literal notranslate"><span class="pre">Inductive()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Lemma"><code class="docutils literal notranslate"><span class="pre">Lemma()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.NewType"><code class="docutils literal notranslate"><span class="pre">NewType()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.PTheorem"><code class="docutils literal notranslate"><span class="pre">PTheorem()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Proof"><code class="docutils literal notranslate"><span class="pre">Proof</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.QExists"><code class="docutils literal notranslate"><span class="pre">QExists()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.QForAll"><code class="docutils literal notranslate"><span class="pre">QForAll()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.QImplies"><code class="docutils literal notranslate"><span class="pre">QImplies()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Struct"><code class="docutils literal notranslate"><span class="pre">Struct()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Theorem"><code class="docutils literal notranslate"><span class="pre">Theorem()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.axiom"><code class="docutils literal notranslate"><span class="pre">axiom()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.cond"><code class="docutils literal notranslate"><span class="pre">cond()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.define"><code class="docutils literal notranslate"><span class="pre">define()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.exact"><code class="docutils literal notranslate"><span class="pre">exact()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.pretty_expr"><code class="docutils literal notranslate"><span class="pre">pretty_expr()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.prove"><code class="docutils literal notranslate"><span class="pre">prove()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.register_infix"><code class="docutils literal notranslate"><span class="pre">register_infix()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.search"><code class="docutils literal notranslate"><span class="pre">search()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.simp"><code class="docutils literal notranslate"><span class="pre">simp()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.suggest"><code class="docutils literal notranslate"><span class="pre">suggest()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.symdef"><code class="docutils literal notranslate"><span class="pre">symdef()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.all.html">kdrag.all</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.cast.html">kdrag.cast</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.config.html">kdrag.config</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="kdrag.contrib.html">kdrag.contrib</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.absint.html">kdrag.contrib.absint</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.analysis.html">kdrag.contrib.analysis</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.cert.html">kdrag.contrib.cert</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.cpp.html">kdrag.contrib.cpp</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.data_modulo.html">kdrag.contrib.data_modulo</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.expr.html">kdrag.contrib.expr</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.fast.html">kdrag.contrib.fast</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.hoare.html">kdrag.contrib.hoare</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.ir.html">kdrag.contrib.ir</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.junk_drawer.html">kdrag.contrib.junk_drawer</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.modal.html">kdrag.contrib.modal</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.nand2tetris.html">kdrag.contrib.nand2tetris</a></li>
+<li class="toctree-l3 current"><a class="reference internal" href="kdrag.contrib.pcode.html">kdrag.contrib.pcode</a><ul class="current">
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.pcode.executeBinary.html">kdrag.contrib.pcode.executeBinary</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.pcode.executeCBranch.html">kdrag.contrib.pcode.executeCBranch</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.pcode.executeLoad.html">kdrag.contrib.pcode.executeLoad</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.pcode.executePopcount.html">kdrag.contrib.pcode.executePopcount</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.pcode.executeSignExtend.html">kdrag.contrib.pcode.executeSignExtend</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.pcode.executeStore.html">kdrag.contrib.pcode.executeStore</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.pcode.executeSubpiece.html">kdrag.contrib.pcode.executeSubpiece</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.pcode.executeUnary.html">kdrag.contrib.pcode.executeUnary</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.pcode.executeZeroExtend.html">kdrag.contrib.pcode.executeZeroExtend</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.pcode.pc_of_addr.html">kdrag.contrib.pcode.pc_of_addr</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.pcode.pretty_insn.html">kdrag.contrib.pcode.pretty_insn</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.pcode.pretty_op.html">kdrag.contrib.pcode.pretty_op</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.pcode.test_pcode.html">kdrag.contrib.pcode.test_pcode</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.pcode.varnode_eq.html">kdrag.contrib.pcode.varnode_eq</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.pcode.varnode_hash.html">kdrag.contrib.pcode.varnode_hash</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.pcode.html#kdrag.contrib.pcode.BinaryContext"><code class="docutils literal notranslate"><span class="pre">BinaryContext</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.pcode.html#kdrag.contrib.pcode.CachedArray"><code class="docutils literal notranslate"><span class="pre">CachedArray</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.pcode.html#kdrag.contrib.pcode.MemSorts"><code class="docutils literal notranslate"><span class="pre">MemSorts</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.pcode.html#kdrag.contrib.pcode.MemState"><code class="docutils literal notranslate"><span class="pre">MemState</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.pcode.html#kdrag.contrib.pcode.MemStateSort"><code class="docutils literal notranslate"><span class="pre">MemStateSort</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.pcode.html#kdrag.contrib.pcode.PC"><code class="docutils literal notranslate"><span class="pre">PC</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.pcode.html#kdrag.contrib.pcode.SimState"><code class="docutils literal notranslate"><span class="pre">SimState</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.pcode.html#kdrag.contrib.pcode.StateExpr"><code class="docutils literal notranslate"><span class="pre">StateExpr</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.pcode.html#kdrag.contrib.pcode.StateProp"><code class="docutils literal notranslate"><span class="pre">StateProp</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.pcode.html#kdrag.contrib.pcode.executeBinary"><code class="docutils literal notranslate"><span class="pre">executeBinary()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.pcode.html#kdrag.contrib.pcode.executeCBranch"><code class="docutils literal notranslate"><span class="pre">executeCBranch()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.pcode.html#kdrag.contrib.pcode.executeLoad"><code class="docutils literal notranslate"><span class="pre">executeLoad()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.pcode.html#kdrag.contrib.pcode.executePopcount"><code class="docutils literal notranslate"><span class="pre">executePopcount()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.pcode.html#kdrag.contrib.pcode.executeSignExtend"><code class="docutils literal notranslate"><span class="pre">executeSignExtend()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.pcode.html#kdrag.contrib.pcode.executeStore"><code class="docutils literal notranslate"><span class="pre">executeStore()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.pcode.html#kdrag.contrib.pcode.executeSubpiece"><code class="docutils literal notranslate"><span class="pre">executeSubpiece()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.pcode.html#kdrag.contrib.pcode.executeUnary"><code class="docutils literal notranslate"><span class="pre">executeUnary()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.pcode.html#kdrag.contrib.pcode.executeZeroExtend"><code class="docutils literal notranslate"><span class="pre">executeZeroExtend()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.pcode.html#kdrag.contrib.pcode.pc_of_addr"><code class="docutils literal notranslate"><span class="pre">pc_of_addr()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.pcode.html#kdrag.contrib.pcode.pretty_insn"><code class="docutils literal notranslate"><span class="pre">pretty_insn()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.pcode.html#kdrag.contrib.pcode.pretty_op"><code class="docutils literal notranslate"><span class="pre">pretty_op()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.pcode.html#kdrag.contrib.pcode.test_pcode"><code class="docutils literal notranslate"><span class="pre">test_pcode()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.pcode.html#kdrag.contrib.pcode.varnode_eq"><code class="docutils literal notranslate"><span class="pre">varnode_eq()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.pcode.html#kdrag.contrib.pcode.varnode_hash"><code class="docutils literal notranslate"><span class="pre">varnode_hash()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.pcode.asmspec.html">kdrag.contrib.pcode.asmspec</a></li>
+<li class="toctree-l4 current"><a class="current reference internal" href="#">kdrag.contrib.pcode.bitvec</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.refine.html">kdrag.contrib.refine</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.rust.html">kdrag.contrib.rust</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.term.html">kdrag.contrib.term</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.yosys.html">kdrag.contrib.yosys</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.zf.html">kdrag.contrib.zf</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.datatype.html">kdrag.datatype</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.diagnose.html">kdrag.diagnose</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.int.html">kdrag.int</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.kernel.html">kdrag.kernel</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.notation.html">kdrag.notation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.parsers.html">kdrag.parsers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.printers.html">kdrag.printers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.real.html">kdrag.real</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.reflect.html">kdrag.reflect</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.rewrite.html">kdrag.rewrite</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.smt.html">kdrag.smt</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.solvers.html">kdrag.solvers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.tactics.html">kdrag.tactics</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.utils.html">kdrag.utils</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.zf.html">kdrag.zf</a></li>
+</ul>
+</li>
+</ul>
+
+
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">knuckledragger</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="kdrag.html">kdrag</a></li>
+          <li class="breadcrumb-item"><a href="kdrag.contrib.html">kdrag.contrib</a></li>
+          <li class="breadcrumb-item"><a href="kdrag.contrib.pcode.html">kdrag.contrib.pcode</a></li>
+      <li class="breadcrumb-item active">kdrag.contrib.pcode.bitvec</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/_autosummary/kdrag.contrib.pcode.bitvec.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="module-kdrag.contrib.pcode.bitvec">
+<span id="kdrag-contrib-pcode-bitvec"></span><h1>kdrag.contrib.pcode.bitvec<a class="headerlink" href="#module-kdrag.contrib.pcode.bitvec" title="Link to this heading"></a></h1>
+<p>Bit-vector memory accesses and population counts for p-code.</p>
+<p class="rubric">Functions</p>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="kdrag.contrib.pcode.bitvec.PopCount.html#kdrag.contrib.pcode.bitvec.PopCount" title="kdrag.contrib.pcode.bitvec.PopCount"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PopCount</span></code></a>(x)</p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="kdrag.contrib.pcode.bitvec.SelectConcat.html#kdrag.contrib.pcode.bitvec.SelectConcat" title="kdrag.contrib.pcode.bitvec.SelectConcat"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SelectConcat</span></code></a>(a, addr, n[, le])</p></td>
+<td><p>Concat out of an array.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="kdrag.contrib.pcode.bitvec.StoreConcat.html#kdrag.contrib.pcode.bitvec.StoreConcat" title="kdrag.contrib.pcode.bitvec.StoreConcat"><code class="xref py py-obj docutils literal notranslate"><span class="pre">StoreConcat</span></code></a>(a, addr, data[, le])</p></td>
+<td><p>Store multiple bytes into an array.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="kdrag.contrib.pcode.bitvec.popcount.html#kdrag.contrib.pcode.bitvec.popcount" title="kdrag.contrib.pcode.bitvec.popcount"><code class="xref py py-obj docutils literal notranslate"><span class="pre">popcount</span></code></a>(x)</p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="kdrag.contrib.pcode.bitvec.popcounts.html#kdrag.contrib.pcode.bitvec.popcounts" title="kdrag.contrib.pcode.bitvec.popcounts"><code class="xref py py-obj docutils literal notranslate"><span class="pre">popcounts</span></code></a>(size)</p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="kdrag.contrib.pcode.bitvec.select_concat.html#kdrag.contrib.pcode.bitvec.select_concat" title="kdrag.contrib.pcode.bitvec.select_concat"><code class="xref py py-obj docutils literal notranslate"><span class="pre">select_concat</span></code></a>(a, addr, n[, le])</p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="kdrag.contrib.pcode.bitvec.select_concats.html#kdrag.contrib.pcode.bitvec.select_concats" title="kdrag.contrib.pcode.bitvec.select_concats"><code class="xref py py-obj docutils literal notranslate"><span class="pre">select_concats</span></code></a>(bits, size[, le])</p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="kdrag.contrib.pcode.bitvec.store_concat.html#kdrag.contrib.pcode.bitvec.store_concat" title="kdrag.contrib.pcode.bitvec.store_concat"><code class="xref py py-obj docutils literal notranslate"><span class="pre">store_concat</span></code></a>(a, addr, data[, le])</p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="kdrag.contrib.pcode.bitvec.store_concats.html#kdrag.contrib.pcode.bitvec.store_concats" title="kdrag.contrib.pcode.bitvec.store_concats"><code class="xref py py-obj docutils literal notranslate"><span class="pre">store_concats</span></code></a>(bits, size[, le])</p></td>
+<td><p></p></td>
+</tr>
+</tbody>
+</table>
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode.bitvec.PopCount">
+<span class="sig-prename descclassname"><span class="pre">kdrag.contrib.pcode.bitvec.</span></span><span class="sig-name descname"><span class="pre">PopCount</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">x</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">BitVecRef</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">BitVecRef</span></span></span><a class="headerlink" href="#kdrag.contrib.pcode.bitvec.PopCount" title="Link to this definition"></a></dt>
+<dd><div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">smt</span><span class="o">.</span><span class="n">simplify</span><span class="p">(</span><span class="n">PopCount</span><span class="p">(</span><span class="n">BitVecVal</span><span class="p">(</span><span class="mi">6</span><span class="p">,</span> <span class="mi">3</span><span class="p">)))</span>
+<span class="go">2</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>x</strong> (<em>BitVecRef</em>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><em>BitVecRef</em></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode.bitvec.SelectConcat">
+<span class="sig-prename descclassname"><span class="pre">kdrag.contrib.pcode.bitvec.</span></span><span class="sig-name descname"><span class="pre">SelectConcat</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">a</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayRef</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">addr</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">BitVecRef</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">le</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">BitVecRef</span></span></span><a class="headerlink" href="#kdrag.contrib.pcode.bitvec.SelectConcat" title="Link to this definition"></a></dt>
+<dd><p>Concat out of an array.
+n is number of bytes.
+Flag is for little endian concatenation vs big endian.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">x</span> <span class="o">=</span> <span class="n">smt</span><span class="o">.</span><span class="n">BitVec</span><span class="p">(</span><span class="s2">&quot;x&quot;</span><span class="p">,</span> <span class="mi">8</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">a</span> <span class="o">=</span> <span class="n">smt</span><span class="o">.</span><span class="n">Lambda</span><span class="p">([</span><span class="n">x</span><span class="p">],</span> <span class="n">x</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">smt</span><span class="o">.</span><span class="n">simplify</span><span class="p">(</span><span class="n">SelectConcat</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">))</span>
+<span class="go">1</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">smt</span><span class="o">.</span><span class="n">simplify</span><span class="p">(</span><span class="n">SelectConcat</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">))</span>
+<span class="go">256</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">smt</span><span class="o">.</span><span class="n">simplify</span><span class="p">(</span><span class="n">SelectConcat</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="n">le</span><span class="o">=</span><span class="kc">False</span><span class="p">))</span>
+<span class="go">1</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>a</strong> (<em>ArrayRef</em>)</p></li>
+<li><p><strong>addr</strong> (<em>BitVecRef</em><em> | </em><em>int</em>)</p></li>
+<li><p><strong>n</strong> (<em>int</em>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><em>BitVecRef</em></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode.bitvec.StoreConcat">
+<span class="sig-prename descclassname"><span class="pre">kdrag.contrib.pcode.bitvec.</span></span><span class="sig-name descname"><span class="pre">StoreConcat</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">a</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayRef</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">addr</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">BitVecRef</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">data</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">BitVecRef</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">le</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">ArrayRef</span></span></span><a class="headerlink" href="#kdrag.contrib.pcode.bitvec.StoreConcat" title="Link to this definition"></a></dt>
+<dd><p>Store multiple bytes into an array.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">a</span> <span class="o">=</span> <span class="n">Array</span><span class="p">(</span><span class="s2">&quot;a&quot;</span><span class="p">,</span> <span class="n">smt</span><span class="o">.</span><span class="n">BitVecSort</span><span class="p">(</span><span class="mi">8</span><span class="p">),</span> <span class="n">smt</span><span class="o">.</span><span class="n">BitVecSort</span><span class="p">(</span><span class="mi">8</span><span class="p">))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">smt</span><span class="o">.</span><span class="n">simplify</span><span class="p">(</span><span class="n">StoreConcat</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">BitVecVal</span><span class="p">(</span><span class="mi">258</span><span class="p">,</span> <span class="mi">16</span><span class="p">)))</span>
+<span class="go">Store(Store(a, 0, 2), 1, 1)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">smt</span><span class="o">.</span><span class="n">simplify</span><span class="p">(</span><span class="n">SelectConcat</span><span class="p">(</span><span class="n">StoreConcat</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="mi">6</span><span class="p">,</span> <span class="n">BitVecVal</span><span class="p">(</span><span class="mi">258</span><span class="p">,</span> <span class="mi">16</span><span class="p">)),</span> <span class="mi">6</span><span class="p">,</span> <span class="mi">2</span><span class="p">))</span>
+<span class="go">258</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">smt</span><span class="o">.</span><span class="n">simplify</span><span class="p">(</span><span class="n">SelectConcat</span><span class="p">(</span><span class="n">StoreConcat</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="mi">6</span><span class="p">,</span> <span class="n">BitVecVal</span><span class="p">(</span><span class="mi">258</span><span class="p">,</span> <span class="mi">16</span><span class="p">),</span> <span class="n">le</span><span class="o">=</span><span class="kc">False</span><span class="p">),</span> <span class="mi">6</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="n">le</span><span class="o">=</span><span class="kc">False</span><span class="p">))</span>
+<span class="go">258</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>a</strong> (<em>ArrayRef</em>)</p></li>
+<li><p><strong>addr</strong> (<em>BitVecRef</em><em> | </em><em>int</em>)</p></li>
+<li><p><strong>data</strong> (<em>BitVecRef</em>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><em>ArrayRef</em></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode.bitvec.popcount">
+<span class="sig-prename descclassname"><span class="pre">kdrag.contrib.pcode.bitvec.</span></span><span class="sig-name descname"><span class="pre">popcount</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">x</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">BitVecRef</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#kdrag.contrib.pcode.bitvec.popcount" title="Link to this definition"></a></dt>
+<dd><dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>x</strong> (<em>BitVecRef</em>)</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode.bitvec.popcounts">
+<span class="sig-prename descclassname"><span class="pre">kdrag.contrib.pcode.bitvec.</span></span><span class="sig-name descname"><span class="pre">popcounts</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">size</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">FuncDeclRef</span></span></span><a class="headerlink" href="#kdrag.contrib.pcode.bitvec.popcounts" title="Link to this definition"></a></dt>
+<dd><dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>size</strong> (<em>int</em>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><em>FuncDeclRef</em></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode.bitvec.select_concat">
+<span class="sig-prename descclassname"><span class="pre">kdrag.contrib.pcode.bitvec.</span></span><span class="sig-name descname"><span class="pre">select_concat</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">a</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayRef</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">addr</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">BitVecRef</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">le</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">BitVecRef</span></span></span><a class="headerlink" href="#kdrag.contrib.pcode.bitvec.select_concat" title="Link to this definition"></a></dt>
+<dd><div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">mem</span> <span class="o">=</span> <span class="n">Array</span><span class="p">(</span><span class="s2">&quot;mem&quot;</span><span class="p">,</span> <span class="n">smt</span><span class="o">.</span><span class="n">BitVecSort</span><span class="p">(</span><span class="mi">64</span><span class="p">),</span> <span class="n">smt</span><span class="o">.</span><span class="n">BitVecSort</span><span class="p">(</span><span class="mi">8</span><span class="p">))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">select_concat</span><span class="p">(</span><span class="n">mem</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">)</span>
+<span class="go">select16le(mem, 0)</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>a</strong> (<em>ArrayRef</em>)</p></li>
+<li><p><strong>addr</strong> (<em>BitVecRef</em><em> | </em><em>int</em>)</p></li>
+<li><p><strong>n</strong> (<em>int</em>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><em>BitVecRef</em></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode.bitvec.select_concats">
+<span class="sig-prename descclassname"><span class="pre">kdrag.contrib.pcode.bitvec.</span></span><span class="sig-name descname"><span class="pre">select_concats</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">bits</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">size</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">le</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#kdrag.contrib.pcode.bitvec.select_concats" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode.bitvec.store_concat">
+<span class="sig-prename descclassname"><span class="pre">kdrag.contrib.pcode.bitvec.</span></span><span class="sig-name descname"><span class="pre">store_concat</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">a</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayRef</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">addr</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">BitVecRef</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">data</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">BitVecRef</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">le</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">ArrayRef</span></span></span><a class="headerlink" href="#kdrag.contrib.pcode.bitvec.store_concat" title="Link to this definition"></a></dt>
+<dd><dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>a</strong> (<em>ArrayRef</em>)</p></li>
+<li><p><strong>addr</strong> (<em>BitVecRef</em><em> | </em><em>int</em>)</p></li>
+<li><p><strong>data</strong> (<em>BitVecRef</em>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><em>ArrayRef</em></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode.bitvec.store_concats">
+<span class="sig-prename descclassname"><span class="pre">kdrag.contrib.pcode.bitvec.</span></span><span class="sig-name descname"><span class="pre">store_concats</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">bits</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">size</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">le</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#kdrag.contrib.pcode.bitvec.store_concats" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="sd">&quot;&quot;&quot;Bit-vector memory accesses and population counts for p-code.&quot;&quot;&quot;</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">functools</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">kdrag</span><span class="w"> </span><span class="kn">import</span> <span class="n">define</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">kdrag.smt</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">smt</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">kdrag.smt</span><span class="w"> </span><span class="kn">import</span> <span class="n">Array</span><span class="p">,</span> <span class="n">BitVec</span><span class="p">,</span> <span class="n">BitVecVal</span><span class="p">,</span> <span class="n">Concat</span><span class="p">,</span> <span class="n">Extract</span><span class="p">,</span> <span class="n">Store</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">SelectConcat</span><span class="p">(</span>
+    <span class="n">a</span><span class="p">:</span> <span class="n">smt</span><span class="o">.</span><span class="n">ArrayRef</span><span class="p">,</span> <span class="n">addr</span><span class="p">:</span> <span class="n">smt</span><span class="o">.</span><span class="n">BitVecRef</span> <span class="o">|</span> <span class="nb">int</span><span class="p">,</span> <span class="n">n</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">le</span><span class="o">=</span><span class="kc">True</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">smt</span><span class="o">.</span><span class="n">BitVecRef</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    Concat out of an array.</span>
+<span class="sd">    n is number of bytes.</span>
+<span class="sd">    Flag is for little endian concatenation vs big endian.</span>
+
+<span class="sd">    &gt;&gt;&gt; x = smt.BitVec(&quot;x&quot;, 8)</span>
+<span class="sd">    &gt;&gt;&gt; a = smt.Lambda([x], x)</span>
+<span class="sd">    &gt;&gt;&gt; smt.simplify(SelectConcat(a, 1, 1))</span>
+<span class="sd">    1</span>
+<span class="sd">    &gt;&gt;&gt; smt.simplify(SelectConcat(a, 0, 2))</span>
+<span class="sd">    256</span>
+<span class="sd">    &gt;&gt;&gt; smt.simplify(SelectConcat(a, 0, 2, le=False))</span>
+<span class="sd">    1</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="k">assert</span> <span class="n">n</span> <span class="o">&gt;</span> <span class="mi">0</span>
+    <span class="k">if</span> <span class="n">n</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">a</span><span class="p">[</span><span class="n">addr</span><span class="p">]</span>
+    <span class="k">elif</span> <span class="n">le</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">Concat</span><span class="p">([</span><span class="n">a</span><span class="p">[</span><span class="n">addr</span> <span class="o">+</span> <span class="n">n</span> <span class="o">-</span> <span class="n">i</span> <span class="o">-</span> <span class="mi">1</span><span class="p">]</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">n</span><span class="p">)])</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">Concat</span><span class="p">([</span><span class="n">a</span><span class="p">[</span><span class="n">addr</span> <span class="o">+</span> <span class="n">i</span><span class="p">]</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">n</span><span class="p">)])</span>
+
+
+<span class="nd">@functools</span><span class="o">.</span><span class="n">cache</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">select_concats</span><span class="p">(</span><span class="n">bits</span><span class="p">,</span> <span class="n">size</span><span class="p">,</span> <span class="n">le</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
+    <span class="n">_a</span> <span class="o">=</span> <span class="n">Array</span><span class="p">(</span><span class="s2">&quot;a&quot;</span><span class="p">,</span> <span class="n">smt</span><span class="o">.</span><span class="n">BitVecSort</span><span class="p">(</span><span class="n">bits</span><span class="p">),</span> <span class="n">smt</span><span class="o">.</span><span class="n">BitVecSort</span><span class="p">(</span><span class="mi">8</span><span class="p">))</span>
+    <span class="n">_addr</span> <span class="o">=</span> <span class="n">BitVec</span><span class="p">(</span><span class="s2">&quot;addr&quot;</span><span class="p">,</span> <span class="n">bits</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">define</span><span class="p">(</span>
+        <span class="sa">f</span><span class="s2">&quot;select</span><span class="si">{</span><span class="n">size</span><span class="si">}{</span><span class="s1">&#39;le&#39;</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">le</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">&#39;be&#39;</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">,</span>
+        <span class="p">[</span><span class="n">_a</span><span class="p">,</span> <span class="n">_addr</span><span class="p">],</span>
+        <span class="n">SelectConcat</span><span class="p">(</span><span class="n">_a</span><span class="p">,</span> <span class="n">_addr</span><span class="p">,</span> <span class="n">size</span> <span class="o">//</span> <span class="mi">8</span><span class="p">,</span> <span class="n">le</span><span class="o">=</span><span class="n">le</span><span class="p">),</span>
+    <span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">select_concat</span><span class="p">(</span>
+    <span class="n">a</span><span class="p">:</span> <span class="n">smt</span><span class="o">.</span><span class="n">ArrayRef</span><span class="p">,</span> <span class="n">addr</span><span class="p">:</span> <span class="n">smt</span><span class="o">.</span><span class="n">BitVecRef</span> <span class="o">|</span> <span class="nb">int</span><span class="p">,</span> <span class="n">n</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">le</span><span class="o">=</span><span class="kc">True</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">smt</span><span class="o">.</span><span class="n">BitVecRef</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    &gt;&gt;&gt; mem = Array(&quot;mem&quot;, smt.BitVecSort(64), smt.BitVecSort(8))</span>
+<span class="sd">    &gt;&gt;&gt; select_concat(mem, 0, 2)</span>
+<span class="sd">    select16le(mem, 0)</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="k">if</span> <span class="n">n</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">a</span><span class="p">[</span><span class="n">addr</span><span class="p">]</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">select_concats</span><span class="p">(</span><span class="n">a</span><span class="o">.</span><span class="n">domain</span><span class="p">()</span><span class="o">.</span><span class="n">size</span><span class="p">(),</span> <span class="n">n</span> <span class="o">*</span> <span class="mi">8</span><span class="p">,</span> <span class="n">le</span><span class="o">=</span><span class="n">le</span><span class="p">)(</span><span class="n">a</span><span class="p">,</span> <span class="n">addr</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">StoreConcat</span><span class="p">(</span>
+    <span class="n">a</span><span class="p">:</span> <span class="n">smt</span><span class="o">.</span><span class="n">ArrayRef</span><span class="p">,</span> <span class="n">addr</span><span class="p">:</span> <span class="n">smt</span><span class="o">.</span><span class="n">BitVecRef</span> <span class="o">|</span> <span class="nb">int</span><span class="p">,</span> <span class="n">data</span><span class="p">:</span> <span class="n">smt</span><span class="o">.</span><span class="n">BitVecRef</span><span class="p">,</span> <span class="n">le</span><span class="o">=</span><span class="kc">True</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">smt</span><span class="o">.</span><span class="n">ArrayRef</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    Store multiple bytes into an array.</span>
+
+<span class="sd">    &gt;&gt;&gt; a = Array(&quot;a&quot;, smt.BitVecSort(8), smt.BitVecSort(8))</span>
+<span class="sd">    &gt;&gt;&gt; smt.simplify(StoreConcat(a, 0, BitVecVal(258, 16)))</span>
+<span class="sd">    Store(Store(a, 0, 2), 1, 1)</span>
+<span class="sd">    &gt;&gt;&gt; smt.simplify(SelectConcat(StoreConcat(a, 6, BitVecVal(258, 16)), 6, 2))</span>
+<span class="sd">    258</span>
+<span class="sd">    &gt;&gt;&gt; smt.simplify(SelectConcat(StoreConcat(a, 6, BitVecVal(258, 16), le=False), 6, 2, le=False))</span>
+<span class="sd">    258</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="n">n</span> <span class="o">=</span> <span class="n">data</span><span class="o">.</span><span class="n">size</span><span class="p">()</span>
+    <span class="k">assert</span> <span class="n">n</span> <span class="o">%</span> <span class="mi">8</span> <span class="o">==</span> <span class="mi">0</span>
+    <span class="k">for</span> <span class="n">offset</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">n</span> <span class="o">//</span> <span class="mi">8</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">le</span><span class="p">:</span>
+            <span class="n">a</span> <span class="o">=</span> <span class="n">Store</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">addr</span> <span class="o">+</span> <span class="n">offset</span><span class="p">,</span> <span class="n">Extract</span><span class="p">(</span><span class="mi">8</span> <span class="o">*</span> <span class="n">offset</span> <span class="o">+</span> <span class="mi">7</span><span class="p">,</span> <span class="mi">8</span> <span class="o">*</span> <span class="n">offset</span><span class="p">,</span> <span class="n">data</span><span class="p">))</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">a</span> <span class="o">=</span> <span class="n">Store</span><span class="p">(</span>
+                <span class="n">a</span><span class="p">,</span>
+                <span class="n">addr</span> <span class="o">+</span> <span class="n">n</span> <span class="o">//</span> <span class="mi">8</span> <span class="o">-</span> <span class="n">offset</span> <span class="o">-</span> <span class="mi">1</span><span class="p">,</span>
+                <span class="n">Extract</span><span class="p">(</span><span class="mi">8</span> <span class="o">*</span> <span class="n">offset</span> <span class="o">+</span> <span class="mi">7</span><span class="p">,</span> <span class="mi">8</span> <span class="o">*</span> <span class="n">offset</span><span class="p">,</span> <span class="n">data</span><span class="p">),</span>
+            <span class="p">)</span>
+    <span class="k">return</span> <span class="n">a</span>
+
+
+<span class="nd">@functools</span><span class="o">.</span><span class="n">cache</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">store_concats</span><span class="p">(</span><span class="n">bits</span><span class="p">,</span> <span class="n">size</span><span class="p">,</span> <span class="n">le</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
+    <span class="n">_a</span> <span class="o">=</span> <span class="n">Array</span><span class="p">(</span><span class="s2">&quot;a&quot;</span><span class="p">,</span> <span class="n">smt</span><span class="o">.</span><span class="n">BitVecSort</span><span class="p">(</span><span class="n">bits</span><span class="p">),</span> <span class="n">smt</span><span class="o">.</span><span class="n">BitVecSort</span><span class="p">(</span><span class="mi">8</span><span class="p">))</span>
+    <span class="n">_addr</span> <span class="o">=</span> <span class="n">BitVec</span><span class="p">(</span><span class="s2">&quot;addr&quot;</span><span class="p">,</span> <span class="n">bits</span><span class="p">)</span>
+    <span class="n">data</span> <span class="o">=</span> <span class="n">BitVec</span><span class="p">(</span><span class="s2">&quot;data&quot;</span><span class="p">,</span> <span class="n">size</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">define</span><span class="p">(</span>
+        <span class="sa">f</span><span class="s2">&quot;store</span><span class="si">{</span><span class="n">size</span><span class="si">}{</span><span class="s1">&#39;le&#39;</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">le</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">&#39;be&#39;</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">,</span>
+        <span class="p">[</span><span class="n">_a</span><span class="p">,</span> <span class="n">_addr</span><span class="p">,</span> <span class="n">data</span><span class="p">],</span>
+        <span class="n">StoreConcat</span><span class="p">(</span><span class="n">_a</span><span class="p">,</span> <span class="n">_addr</span><span class="p">,</span> <span class="n">data</span><span class="p">,</span> <span class="n">le</span><span class="o">=</span><span class="n">le</span><span class="p">),</span>
+    <span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">store_concat</span><span class="p">(</span>
+    <span class="n">a</span><span class="p">:</span> <span class="n">smt</span><span class="o">.</span><span class="n">ArrayRef</span><span class="p">,</span> <span class="n">addr</span><span class="p">:</span> <span class="n">smt</span><span class="o">.</span><span class="n">BitVecRef</span> <span class="o">|</span> <span class="nb">int</span><span class="p">,</span> <span class="n">data</span><span class="p">:</span> <span class="n">smt</span><span class="o">.</span><span class="n">BitVecRef</span><span class="p">,</span> <span class="n">le</span><span class="o">=</span><span class="kc">True</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">smt</span><span class="o">.</span><span class="n">ArrayRef</span><span class="p">:</span>
+    <span class="n">n</span> <span class="o">=</span> <span class="n">data</span><span class="o">.</span><span class="n">size</span><span class="p">()</span>
+    <span class="k">if</span> <span class="n">n</span> <span class="o">==</span> <span class="mi">8</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">Store</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">addr</span><span class="p">,</span> <span class="n">data</span><span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">store_concats</span><span class="p">(</span><span class="n">a</span><span class="o">.</span><span class="n">domain</span><span class="p">()</span><span class="o">.</span><span class="n">size</span><span class="p">(),</span> <span class="n">n</span><span class="p">,</span> <span class="n">le</span><span class="o">=</span><span class="n">le</span><span class="p">)(</span><span class="n">a</span><span class="p">,</span> <span class="n">addr</span><span class="p">,</span> <span class="n">data</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">PopCount</span><span class="p">(</span><span class="n">x</span><span class="p">:</span> <span class="n">smt</span><span class="o">.</span><span class="n">BitVecRef</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">smt</span><span class="o">.</span><span class="n">BitVecRef</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    &gt;&gt;&gt; smt.simplify(PopCount(BitVecVal(6, 3)))</span>
+<span class="sd">    2</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="n">size</span> <span class="o">=</span> <span class="n">x</span><span class="o">.</span><span class="n">size</span><span class="p">()</span>
+    <span class="n">out</span> <span class="o">=</span> <span class="n">BitVecVal</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">size</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">size</span><span class="p">):</span>
+        <span class="n">out</span> <span class="o">+=</span> <span class="p">(</span><span class="n">x</span> <span class="o">&gt;&gt;</span> <span class="n">i</span><span class="p">)</span> <span class="o">&amp;</span> <span class="mi">1</span>
+    <span class="k">return</span> <span class="n">out</span>
+
+
+<span class="nd">@functools</span><span class="o">.</span><span class="n">cache</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">popcounts</span><span class="p">(</span><span class="n">size</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">smt</span><span class="o">.</span><span class="n">FuncDeclRef</span><span class="p">:</span>
+    <span class="n">x</span> <span class="o">=</span> <span class="n">BitVec</span><span class="p">(</span><span class="s2">&quot;x&quot;</span><span class="p">,</span> <span class="n">size</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">define</span><span class="p">(</span><span class="s2">&quot;popcount&quot;</span> <span class="o">+</span> <span class="nb">str</span><span class="p">(</span><span class="n">size</span><span class="p">),</span> <span class="p">[</span><span class="n">x</span><span class="p">],</span> <span class="n">PopCount</span><span class="p">(</span><span class="n">x</span><span class="p">))</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">popcount</span><span class="p">(</span><span class="n">x</span><span class="p">:</span> <span class="n">smt</span><span class="o">.</span><span class="n">BitVecRef</span><span class="p">):</span>
+    <span class="k">return</span> <span class="n">popcounts</span><span class="p">(</span><span class="n">x</span><span class="o">.</span><span class="n">size</span><span class="p">())(</span><span class="n">x</span><span class="p">)</span>
+</pre></div>
+</div>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="kdrag.contrib.pcode.asmspec.update_write_and_num_insn.html" class="btn btn-neutral float-left" title="kdrag.contrib.pcode.asmspec.update_write_and_num_insn" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="kdrag.contrib.pcode.bitvec.PopCount.html" class="btn btn-neutral float-right" title="kdrag.contrib.pcode.bitvec.PopCount" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2024, Philip Zucker.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

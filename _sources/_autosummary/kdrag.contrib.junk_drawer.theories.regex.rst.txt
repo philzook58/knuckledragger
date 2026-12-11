@@ -1,0 +1,38 @@
+kdrag.contrib.junk\_drawer.theories.regex
+=========================================
+
+.. automodule:: kdrag.contrib.junk_drawer.theories.regex
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+      :toctree:
+   
+      ReSort
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.contrib.junk_drawer.theories.regex
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/junk_drawer/theories/regex.py
+   :language: python

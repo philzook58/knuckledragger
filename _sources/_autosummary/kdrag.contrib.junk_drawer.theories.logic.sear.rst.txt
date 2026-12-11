@@ -1,0 +1,31 @@
+kdrag.contrib.junk\_drawer.theories.logic.sear
+==============================================
+
+.. automodule:: kdrag.contrib.junk_drawer.theories.logic.sear
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.contrib.junk_drawer.theories.logic.sear
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/junk_drawer/theories/logic/sear.py
+   :language: python

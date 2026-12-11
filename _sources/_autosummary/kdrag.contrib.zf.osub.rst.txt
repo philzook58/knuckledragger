@@ -1,0 +1,28 @@
+kdrag.contrib.zf.osub
+=====================
+
+.. automodule:: kdrag.contrib.zf.osub
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/zf/osub.py
+   :language: python

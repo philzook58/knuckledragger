@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.contracts.lemmas
+===========================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.contracts
+
+.. autofunction:: lemmas

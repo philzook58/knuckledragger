@@ -1,0 +1,28 @@
+kdrag.contrib.zf.choice
+=======================
+
+.. automodule:: kdrag.contrib.zf.choice
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/zf/choice.py
+   :language: python

@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.theories.fixed.FixedSort
+===================================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.theories.fixed
+
+.. autofunction:: FixedSort

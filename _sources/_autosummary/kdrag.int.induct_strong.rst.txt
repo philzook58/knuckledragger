@@ -1,0 +1,6 @@
+kdrag.int.induct\_strong
+========================
+
+.. currentmodule:: kdrag.int
+
+.. autofunction:: induct_strong

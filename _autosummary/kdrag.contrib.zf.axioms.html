@@ -1,0 +1,337 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>kdrag.contrib.zf.axioms &mdash; knuckledragger 0.1 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/theorems.css?v=5b5cfd35" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=2709fde1"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script defer="defer" src="../_static/theorem-search.js?v=d6edcd84"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="kdrag.contrib.zf.card" href="kdrag.contrib.zf.card.html" />
+    <link rel="prev" title="kdrag.contrib.zf.arith" href="kdrag.contrib.zf.arith.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            knuckledragger
+          </a>
+<form action="../theorems.html" method="get" role="search" aria-label="Theorem search">
+  <input type="text" name="theorem" placeholder="Find theorem names or symbols" aria-label="Theorem name or symbol" />
+</form>
+
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+
+
+              <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="kdrag.int.html">kdrag.int</a></li>
+<li class="toctree-l1"><a class="reference internal" href="kdrag.real.html">kdrag.real</a></li>
+<li class="toctree-l1"><a class="reference internal" href="kdrag.zf.html">kdrag.zf</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="kdrag.html">kdrag</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="kdrag.AStruct.html">kdrag.AStruct</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.ComplexSort.html">kdrag.ComplexSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.FinP.html">kdrag.FinP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.GFP.html">kdrag.GFP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Guard.html">kdrag.Guard</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Head.html">kdrag.Head</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Id.html">kdrag.Id</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.LFP.html">kdrag.LFP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.ListSort.html">kdrag.ListSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.MetaVar.html">kdrag.MetaVar</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.NatSort.html">kdrag.NatSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.OptionSort.html">kdrag.OptionSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Pf.html">kdrag.Pf</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.PostFix.html">kdrag.PostFix</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.PreFix.html">kdrag.PreFix</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.SeqStore.html">kdrag.SeqStore</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.SetMonotone.html">kdrag.SetMonotone</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Some.html">kdrag.Some</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Tail.html">kdrag.Tail</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.TupleSort.html">kdrag.TupleSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Undef.html">kdrag.Undef</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.UnitSort.html">kdrag.UnitSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Vec.html">kdrag.Vec</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.astruct.html">kdrag.astruct</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.define_const.html">kdrag.define_const</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.guard.html">kdrag.guard</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_astruct.html">kdrag.is_astruct</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_astruct_sort.html">kdrag.is_astruct_sort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_complex.html">kdrag.is_complex</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_metavar.html">kdrag.is_metavar</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_tuple.html">kdrag.is_tuple</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_tuple_sort.html">kdrag.is_tuple_sort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.list.html">kdrag.list</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.seq.html">kdrag.seq</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.suggest.html">kdrag.suggest</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.trans.html">kdrag.trans</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.tuple_.html">kdrag.tuple_</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Calc"><code class="docutils literal notranslate"><span class="pre">Calc</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Fun"><code class="docutils literal notranslate"><span class="pre">Fun()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Inductive"><code class="docutils literal notranslate"><span class="pre">Inductive()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Lemma"><code class="docutils literal notranslate"><span class="pre">Lemma()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.NewType"><code class="docutils literal notranslate"><span class="pre">NewType()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.PTheorem"><code class="docutils literal notranslate"><span class="pre">PTheorem()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Proof"><code class="docutils literal notranslate"><span class="pre">Proof</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.QExists"><code class="docutils literal notranslate"><span class="pre">QExists()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.QForAll"><code class="docutils literal notranslate"><span class="pre">QForAll()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.QImplies"><code class="docutils literal notranslate"><span class="pre">QImplies()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Struct"><code class="docutils literal notranslate"><span class="pre">Struct()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Theorem"><code class="docutils literal notranslate"><span class="pre">Theorem()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.axiom"><code class="docutils literal notranslate"><span class="pre">axiom()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.cond"><code class="docutils literal notranslate"><span class="pre">cond()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.define"><code class="docutils literal notranslate"><span class="pre">define()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.exact"><code class="docutils literal notranslate"><span class="pre">exact()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.pretty_expr"><code class="docutils literal notranslate"><span class="pre">pretty_expr()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.prove"><code class="docutils literal notranslate"><span class="pre">prove()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.register_infix"><code class="docutils literal notranslate"><span class="pre">register_infix()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.search"><code class="docutils literal notranslate"><span class="pre">search()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.simp"><code class="docutils literal notranslate"><span class="pre">simp()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.suggest"><code class="docutils literal notranslate"><span class="pre">suggest()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.symdef"><code class="docutils literal notranslate"><span class="pre">symdef()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.all.html">kdrag.all</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.cast.html">kdrag.cast</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.config.html">kdrag.config</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="kdrag.contrib.html">kdrag.contrib</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.absint.html">kdrag.contrib.absint</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.analysis.html">kdrag.contrib.analysis</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.cert.html">kdrag.contrib.cert</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.cpp.html">kdrag.contrib.cpp</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.data_modulo.html">kdrag.contrib.data_modulo</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.expr.html">kdrag.contrib.expr</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.fast.html">kdrag.contrib.fast</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.hoare.html">kdrag.contrib.hoare</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.ir.html">kdrag.contrib.ir</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.junk_drawer.html">kdrag.contrib.junk_drawer</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.modal.html">kdrag.contrib.modal</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.nand2tetris.html">kdrag.contrib.nand2tetris</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.pcode.html">kdrag.contrib.pcode</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.refine.html">kdrag.contrib.refine</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.rust.html">kdrag.contrib.rust</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.term.html">kdrag.contrib.term</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.yosys.html">kdrag.contrib.yosys</a></li>
+<li class="toctree-l3 current"><a class="reference internal" href="kdrag.contrib.zf.html">kdrag.contrib.zf</a><ul class="current">
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.arith.html">kdrag.contrib.zf.arith</a></li>
+<li class="toctree-l4 current"><a class="current reference internal" href="#">kdrag.contrib.zf.axioms</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.card.html">kdrag.contrib.zf.card</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.cardarith.html">kdrag.contrib.zf.cardarith</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.cardinal.html">kdrag.contrib.zf.cardinal</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.choice.html">kdrag.contrib.zf.choice</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.cls.html">kdrag.contrib.zf.cls</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.count.html">kdrag.contrib.zf.count</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.countable.html">kdrag.contrib.zf.countable</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.dsum.html">kdrag.contrib.zf.dsum</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.finite.html">kdrag.contrib.zf.finite</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.fun.html">kdrag.contrib.zf.fun</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.nat.html">kdrag.contrib.zf.nat</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.nat_int.html">kdrag.contrib.zf.nat_int</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.oarith.html">kdrag.contrib.zf.oarith</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.omul.html">kdrag.contrib.zf.omul</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.opow.html">kdrag.contrib.zf.opow</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.order.html">kdrag.contrib.zf.order</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.ordinal.html">kdrag.contrib.zf.ordinal</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.ordset.html">kdrag.contrib.zf.ordset</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.orec.html">kdrag.contrib.zf.orec</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.osub.html">kdrag.contrib.zf.osub</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.poset.html">kdrag.contrib.zf.poset</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.rec.html">kdrag.contrib.zf.rec</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.sim.html">kdrag.contrib.zf.sim</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.trec.html">kdrag.contrib.zf.trec</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.wellord.html">kdrag.contrib.zf.wellord</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.zf.zorn.html">kdrag.contrib.zf.zorn</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.datatype.html">kdrag.datatype</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.diagnose.html">kdrag.diagnose</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.int.html">kdrag.int</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.kernel.html">kdrag.kernel</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.notation.html">kdrag.notation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.parsers.html">kdrag.parsers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.printers.html">kdrag.printers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.real.html">kdrag.real</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.reflect.html">kdrag.reflect</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.rewrite.html">kdrag.rewrite</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.smt.html">kdrag.smt</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.solvers.html">kdrag.solvers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.tactics.html">kdrag.tactics</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.utils.html">kdrag.utils</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.zf.html">kdrag.zf</a></li>
+</ul>
+</li>
+</ul>
+
+
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">knuckledragger</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="kdrag.html">kdrag</a></li>
+          <li class="breadcrumb-item"><a href="kdrag.contrib.html">kdrag.contrib</a></li>
+          <li class="breadcrumb-item"><a href="kdrag.contrib.zf.html">kdrag.contrib.zf</a></li>
+      <li class="breadcrumb-item active">kdrag.contrib.zf.axioms</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/_autosummary/kdrag.contrib.zf.axioms.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="module-kdrag.contrib.zf.axioms">
+<span id="kdrag-contrib-zf-axioms"></span><h1>kdrag.contrib.zf.axioms<a class="headerlink" href="#module-kdrag.contrib.zf.axioms" title="Link to this heading"></a></h1>
+<p>Every axiom <cite>contrib.zf</cite> adds to <cite>kdrag.zf</cite>, in one place.</p>
+<ol class="arabic simple">
+<li><p><cite>infinity_ax</cite> (Halmos §11): some set contains 0 and is closed under succ.</p></li>
+<li><p><cite>elem_repl</cite>, the axiom of substitution (Replacement, Halmos §19): the image
+<cite>repl(F, A)</cite> of a set under any function is a set.</p></li>
+<li><p><cite>the_eq</cite>, definite description, as Isabelle’s THE: <cite>the(P)</cite> is the unique x
+with P x when there is exactly one. It only picks unique objects, so it adds
+no choice.</p></li>
+<li><p><cite>choice_ax</cite>, the axiom of choice in Halmos’ form (§15): every collection of
+nonempty sets has a choice function.</p></li>
+</ol>
+<p>There is no Foundation, and the global-choice <cite>zf.pick</cite> is never used.
+<cite>tests/test_zf_contrib.py</cite> checks that this is the only file in <cite>contrib.zf</cite>
+that calls <cite>axiom</cite>, and which modules may depend on 2-4: Replacement and
+description from <cite>ordinal</cite> on, choice only in <cite>choice</cite>, <cite>zorn</cite>, <cite>wellord</cite>, and
+<cite>cardinal</cite>.</p>
+<p>Strength: in <cite>elem_repl</cite>, F ranges over all HOL functions ZFSet → ZFSet, not
+only first-order definable ones, so Replacement here is stronger than the
+first-order schema. This is the setting of Isabelle’s ZFC_in_HOL, which is
+consistent relative to ZFC with an inaccessible cardinal (take V_κ).</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">Every axiom `contrib.zf` adds to `kdrag.zf`, in one place.</span>
+
+<span class="sd">1. `infinity_ax` (Halmos §11): some set contains 0 and is closed under succ.</span>
+<span class="sd">2. `elem_repl`, the axiom of substitution (Replacement, Halmos §19): the image</span>
+<span class="sd">   `repl(F, A)` of a set under any function is a set.</span>
+<span class="sd">3. `the_eq`, definite description, as Isabelle&#39;s THE: `the(P)` is the unique x</span>
+<span class="sd">   with P x when there is exactly one. It only picks unique objects, so it adds</span>
+<span class="sd">   no choice.</span>
+<span class="sd">4. `choice_ax`, the axiom of choice in Halmos&#39; form (§15): every collection of</span>
+<span class="sd">   nonempty sets has a choice function.</span>
+
+<span class="sd">There is no Foundation, and the global-choice `zf.pick` is never used.</span>
+<span class="sd">`tests/test_zf_contrib.py` checks that this is the only file in `contrib.zf`</span>
+<span class="sd">that calls `axiom`, and which modules may depend on 2-4: Replacement and</span>
+<span class="sd">description from `ordinal` on, choice only in `choice`, `zorn`, `wellord`, and</span>
+<span class="sd">`cardinal`.</span>
+
+<span class="sd">Strength: in `elem_repl`, F ranges over all HOL functions ZFSet → ZFSet, not</span>
+<span class="sd">only first-order definable ones, so Replacement here is stronger than the</span>
+<span class="sd">first-order schema. This is the setting of Isabelle&#39;s ZFC_in_HOL, which is</span>
+<span class="sd">consistent relative to ZFC with an inaccessible cardinal (take V_κ).</span>
+<span class="sd">&quot;&quot;&quot;</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">kdrag</span><span class="w"> </span><span class="kn">import</span> <span class="n">axiom</span><span class="p">,</span> <span class="n">define</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">kdrag.smt</span><span class="w"> </span><span class="kn">import</span> <span class="n">And</span><span class="p">,</span> <span class="n">ArraySort</span><span class="p">,</span> <span class="n">BoolSort</span><span class="p">,</span> <span class="n">Consts</span><span class="p">,</span> <span class="n">Exists</span><span class="p">,</span> <span class="n">ForAll</span><span class="p">,</span> <span class="n">Function</span><span class="p">,</span> <span class="n">Not</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">kdrag.zf</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">zf</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">kdrag.zf</span><span class="w"> </span><span class="kn">import</span> <span class="n">ZFSet</span><span class="p">,</span> <span class="n">bigunion</span><span class="p">,</span> <span class="n">elem</span><span class="p">,</span> <span class="n">succ</span><span class="p">,</span> <span class="n">zero</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">kdrag.contrib.zf.fun</span><span class="w"> </span><span class="kn">import</span> <span class="n">app</span><span class="p">,</span> <span class="n">is_func</span>
+
+<span class="n">A</span><span class="p">,</span> <span class="n">C</span><span class="p">,</span> <span class="n">f</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span> <span class="o">=</span> <span class="n">Consts</span><span class="p">(</span><span class="s2">&quot;A C f x y&quot;</span><span class="p">,</span> <span class="n">ZFSet</span><span class="p">)</span>
+<span class="n">F</span> <span class="o">=</span> <span class="n">Consts</span><span class="p">(</span><span class="s2">&quot;F&quot;</span><span class="p">,</span> <span class="n">ArraySort</span><span class="p">(</span><span class="n">ZFSet</span><span class="p">,</span> <span class="n">ZFSet</span><span class="p">))[</span><span class="mi">0</span><span class="p">]</span>
+<span class="n">P</span> <span class="o">=</span> <span class="n">Consts</span><span class="p">(</span><span class="s2">&quot;P&quot;</span><span class="p">,</span> <span class="n">ArraySort</span><span class="p">(</span><span class="n">ZFSet</span><span class="p">,</span> <span class="n">BoolSort</span><span class="p">()))[</span><span class="mi">0</span><span class="p">]</span>
+
+<span class="c1"># 1. Infinity, in Halmos&#39; successor-set form.</span>
+<span class="n">is_inductive</span> <span class="o">=</span> <span class="n">define</span><span class="p">(</span>
+    <span class="s2">&quot;is_inductive&quot;</span><span class="p">,</span>
+    <span class="p">[</span><span class="n">A</span><span class="p">],</span>
+    <span class="n">And</span><span class="p">(</span><span class="n">elem</span><span class="p">(</span><span class="n">zero</span><span class="p">,</span> <span class="n">A</span><span class="p">),</span> <span class="n">ForAll</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">elem</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">A</span><span class="p">),</span> <span class="n">elem</span><span class="p">(</span><span class="n">succ</span><span class="p">(</span><span class="n">x</span><span class="p">),</span> <span class="n">A</span><span class="p">))),</span>
+<span class="p">)</span>
+<span class="n">infinity_ax</span> <span class="o">=</span> <span class="n">axiom</span><span class="p">(</span><span class="n">Exists</span><span class="p">(</span><span class="n">A</span><span class="p">,</span> <span class="n">is_inductive</span><span class="p">(</span><span class="n">A</span><span class="p">)))</span>
+
+<span class="c1"># 2. Substitution (Replacement), in HOL form.</span>
+<span class="n">repl</span> <span class="o">=</span> <span class="n">Function</span><span class="p">(</span><span class="s2">&quot;repl&quot;</span><span class="p">,</span> <span class="n">ArraySort</span><span class="p">(</span><span class="n">ZFSet</span><span class="p">,</span> <span class="n">ZFSet</span><span class="p">),</span> <span class="n">ZFSet</span><span class="p">,</span> <span class="n">ZFSet</span><span class="p">)</span>
+<span class="n">elem_repl</span> <span class="o">=</span> <span class="n">axiom</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">([</span><span class="n">F</span><span class="p">,</span> <span class="n">A</span><span class="p">,</span> <span class="n">y</span><span class="p">],</span> <span class="n">elem</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="n">repl</span><span class="p">(</span><span class="n">F</span><span class="p">,</span> <span class="n">A</span><span class="p">))</span> <span class="o">==</span> <span class="n">Exists</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">And</span><span class="p">(</span><span class="n">elem</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">A</span><span class="p">),</span> <span class="n">F</span><span class="p">[</span><span class="n">x</span><span class="p">]</span> <span class="o">==</span> <span class="n">y</span><span class="p">)))</span>
+<span class="p">)</span>
+
+<span class="c1"># 3. Definite description.</span>
+<span class="n">the</span> <span class="o">=</span> <span class="n">Function</span><span class="p">(</span><span class="s2">&quot;the&quot;</span><span class="p">,</span> <span class="n">ArraySort</span><span class="p">(</span><span class="n">ZFSet</span><span class="p">,</span> <span class="n">BoolSort</span><span class="p">()),</span> <span class="n">ZFSet</span><span class="p">)</span>
+<span class="n">the_eq</span> <span class="o">=</span> <span class="n">axiom</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">P</span><span class="p">,</span> <span class="n">x</span><span class="p">],</span> <span class="n">P</span><span class="p">[</span><span class="n">x</span><span class="p">],</span> <span class="n">ForAll</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="n">P</span><span class="p">[</span><span class="n">y</span><span class="p">],</span> <span class="n">y</span> <span class="o">==</span> <span class="n">x</span><span class="p">),</span> <span class="n">the</span><span class="p">(</span><span class="n">P</span><span class="p">)</span> <span class="o">==</span> <span class="n">x</span><span class="p">))</span>
+
+<span class="c1"># 4. Choice: every collection of nonempty sets has a choice function.</span>
+<span class="n">choice_ax</span> <span class="o">=</span> <span class="n">axiom</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">(</span>
+        <span class="n">C</span><span class="p">,</span>
+        <span class="n">Not</span><span class="p">(</span><span class="n">elem</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">emp</span><span class="p">,</span> <span class="n">C</span><span class="p">)),</span>
+        <span class="n">Exists</span><span class="p">(</span>
+            <span class="n">f</span><span class="p">,</span>
+            <span class="n">And</span><span class="p">(</span>
+                <span class="n">is_func</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">C</span><span class="p">,</span> <span class="n">bigunion</span><span class="p">(</span><span class="n">C</span><span class="p">)),</span>
+                <span class="n">ForAll</span><span class="p">(</span><span class="n">A</span><span class="p">,</span> <span class="n">elem</span><span class="p">(</span><span class="n">A</span><span class="p">,</span> <span class="n">C</span><span class="p">),</span> <span class="n">elem</span><span class="p">(</span><span class="n">app</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">A</span><span class="p">),</span> <span class="n">A</span><span class="p">)),</span>
+            <span class="p">),</span>
+        <span class="p">),</span>
+    <span class="p">)</span>
+<span class="p">)</span>
+</pre></div>
+</div>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="kdrag.contrib.zf.arith.html" class="btn btn-neutral float-left" title="kdrag.contrib.zf.arith" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="kdrag.contrib.zf.card.html" class="btn btn-neutral float-right" title="kdrag.contrib.zf.card" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2024, Philip Zucker.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

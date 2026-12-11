@@ -1,0 +1,61 @@
+kdrag.real
+==========
+
+.. automodule:: kdrag.real
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+      :toctree:
+   
+      abstract_arith
+      interior_point
+      rlemma
+      sin_lower
+      sqrt_bnd
+      sqrt_lower
+      sqrt_upper
+   
+   
+
+   
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      Add
+      Mul
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.real
+
+
+
+
+.. rubric:: Modules
+
+.. autosummary::
+   :toctree:
+   :recursive:
+
+   cont
+   rseq
+   rset
+
+
+
+.. literalinclude:: ../../src/kdrag/real/__init__.py
+   :language: python

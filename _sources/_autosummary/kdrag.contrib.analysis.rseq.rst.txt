@@ -1,0 +1,36 @@
+kdrag.contrib.analysis.rseq
+===========================
+
+.. automodule:: kdrag.contrib.analysis.rseq
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+      :toctree:
+   
+      eventually_from
+      lim_lemma
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/analysis/rseq.py
+   :language: python

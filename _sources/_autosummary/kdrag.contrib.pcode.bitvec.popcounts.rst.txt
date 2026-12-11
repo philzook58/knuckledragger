@@ -1,0 +1,6 @@
+kdrag.contrib.pcode.bitvec.popcounts
+====================================
+
+.. currentmodule:: kdrag.contrib.pcode.bitvec
+
+.. autofunction:: popcounts

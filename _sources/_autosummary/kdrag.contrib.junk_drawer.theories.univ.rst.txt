@@ -1,0 +1,46 @@
+kdrag.contrib.junk\_drawer.theories.univ
+========================================
+
+.. automodule:: kdrag.contrib.junk_drawer.theories.univ
+
+   
+   
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      Bool
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+      :toctree:
+   
+      box
+      cast
+      poly_ax
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.contrib.junk_drawer.theories.univ
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/junk_drawer/theories/univ.py
+   :language: python

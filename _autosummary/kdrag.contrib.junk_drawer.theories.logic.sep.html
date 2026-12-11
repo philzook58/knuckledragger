@@ -1,0 +1,565 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>kdrag.contrib.junk_drawer.theories.logic.sep &mdash; knuckledragger 0.1 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/theorems.css?v=5b5cfd35" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=2709fde1"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script defer="defer" src="../_static/theorem-search.js?v=d6edcd84"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="kdrag.contrib.junk_drawer.theories.logic.sep.make_sep" href="kdrag.contrib.junk_drawer.theories.logic.sep.make_sep.html" />
+    <link rel="prev" title="kdrag.contrib.junk_drawer.theories.logic.sear" href="kdrag.contrib.junk_drawer.theories.logic.sear.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            knuckledragger
+          </a>
+<form action="../theorems.html" method="get" role="search" aria-label="Theorem search">
+  <input type="text" name="theorem" placeholder="Find theorem names or symbols" aria-label="Theorem name or symbol" />
+</form>
+
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+
+
+              <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="kdrag.int.html">kdrag.int</a></li>
+<li class="toctree-l1"><a class="reference internal" href="kdrag.real.html">kdrag.real</a></li>
+<li class="toctree-l1"><a class="reference internal" href="kdrag.zf.html">kdrag.zf</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="kdrag.html">kdrag</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="kdrag.AStruct.html">kdrag.AStruct</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.ComplexSort.html">kdrag.ComplexSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.FinP.html">kdrag.FinP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.GFP.html">kdrag.GFP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Guard.html">kdrag.Guard</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Head.html">kdrag.Head</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Id.html">kdrag.Id</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.LFP.html">kdrag.LFP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.ListSort.html">kdrag.ListSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.MetaVar.html">kdrag.MetaVar</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.NatSort.html">kdrag.NatSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.OptionSort.html">kdrag.OptionSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Pf.html">kdrag.Pf</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.PostFix.html">kdrag.PostFix</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.PreFix.html">kdrag.PreFix</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.SeqStore.html">kdrag.SeqStore</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.SetMonotone.html">kdrag.SetMonotone</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Some.html">kdrag.Some</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Tail.html">kdrag.Tail</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.TupleSort.html">kdrag.TupleSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Undef.html">kdrag.Undef</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.UnitSort.html">kdrag.UnitSort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.Vec.html">kdrag.Vec</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.astruct.html">kdrag.astruct</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.define_const.html">kdrag.define_const</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.guard.html">kdrag.guard</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_astruct.html">kdrag.is_astruct</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_astruct_sort.html">kdrag.is_astruct_sort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_complex.html">kdrag.is_complex</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_metavar.html">kdrag.is_metavar</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_tuple.html">kdrag.is_tuple</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.is_tuple_sort.html">kdrag.is_tuple_sort</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.list.html">kdrag.list</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.seq.html">kdrag.seq</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.suggest.html">kdrag.suggest</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.trans.html">kdrag.trans</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.tuple_.html">kdrag.tuple_</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Calc"><code class="docutils literal notranslate"><span class="pre">Calc</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Fun"><code class="docutils literal notranslate"><span class="pre">Fun()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Inductive"><code class="docutils literal notranslate"><span class="pre">Inductive()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Lemma"><code class="docutils literal notranslate"><span class="pre">Lemma()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.NewType"><code class="docutils literal notranslate"><span class="pre">NewType()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.PTheorem"><code class="docutils literal notranslate"><span class="pre">PTheorem()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Proof"><code class="docutils literal notranslate"><span class="pre">Proof</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.QExists"><code class="docutils literal notranslate"><span class="pre">QExists()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.QForAll"><code class="docutils literal notranslate"><span class="pre">QForAll()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.QImplies"><code class="docutils literal notranslate"><span class="pre">QImplies()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Struct"><code class="docutils literal notranslate"><span class="pre">Struct()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Theorem"><code class="docutils literal notranslate"><span class="pre">Theorem()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.axiom"><code class="docutils literal notranslate"><span class="pre">axiom()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.cond"><code class="docutils literal notranslate"><span class="pre">cond()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.define"><code class="docutils literal notranslate"><span class="pre">define()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.exact"><code class="docutils literal notranslate"><span class="pre">exact()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.pretty_expr"><code class="docutils literal notranslate"><span class="pre">pretty_expr()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.prove"><code class="docutils literal notranslate"><span class="pre">prove()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.register_infix"><code class="docutils literal notranslate"><span class="pre">register_infix()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.search"><code class="docutils literal notranslate"><span class="pre">search()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.simp"><code class="docutils literal notranslate"><span class="pre">simp()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.suggest"><code class="docutils literal notranslate"><span class="pre">suggest()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.symdef"><code class="docutils literal notranslate"><span class="pre">symdef()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.all.html">kdrag.all</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.cast.html">kdrag.cast</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.config.html">kdrag.config</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="kdrag.contrib.html">kdrag.contrib</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.absint.html">kdrag.contrib.absint</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.analysis.html">kdrag.contrib.analysis</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.cert.html">kdrag.contrib.cert</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.cpp.html">kdrag.contrib.cpp</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.data_modulo.html">kdrag.contrib.data_modulo</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.expr.html">kdrag.contrib.expr</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.fast.html">kdrag.contrib.fast</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.hoare.html">kdrag.contrib.hoare</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.ir.html">kdrag.contrib.ir</a></li>
+<li class="toctree-l3 current"><a class="reference internal" href="kdrag.contrib.junk_drawer.html">kdrag.contrib.junk_drawer</a><ul class="current">
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.junk_drawer.algebra.html">kdrag.contrib.junk_drawer.algebra</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.junk_drawer.contracts.html">kdrag.contrib.junk_drawer.contracts</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.junk_drawer.freshvar.html">kdrag.contrib.junk_drawer.freshvar</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.junk_drawer.generic.html">kdrag.contrib.junk_drawer.generic</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.junk_drawer.hypothesis.html">kdrag.contrib.junk_drawer.hypothesis</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.junk_drawer.list.html">kdrag.contrib.junk_drawer.list</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.junk_drawer.property.html">kdrag.contrib.junk_drawer.property</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.junk_drawer.tele.html">kdrag.contrib.junk_drawer.tele</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.junk_drawer.termination.html">kdrag.contrib.junk_drawer.termination</a></li>
+<li class="toctree-l4 current"><a class="reference internal" href="kdrag.contrib.junk_drawer.theories.html">kdrag.contrib.junk_drawer.theories</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.modal.html">kdrag.contrib.modal</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.nand2tetris.html">kdrag.contrib.nand2tetris</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.pcode.html">kdrag.contrib.pcode</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.refine.html">kdrag.contrib.refine</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.rust.html">kdrag.contrib.rust</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.term.html">kdrag.contrib.term</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.yosys.html">kdrag.contrib.yosys</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.zf.html">kdrag.contrib.zf</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.datatype.html">kdrag.datatype</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.diagnose.html">kdrag.diagnose</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.int.html">kdrag.int</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.kernel.html">kdrag.kernel</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.notation.html">kdrag.notation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.parsers.html">kdrag.parsers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.printers.html">kdrag.printers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.real.html">kdrag.real</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.reflect.html">kdrag.reflect</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.rewrite.html">kdrag.rewrite</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.smt.html">kdrag.smt</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.solvers.html">kdrag.solvers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.tactics.html">kdrag.tactics</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.utils.html">kdrag.utils</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.zf.html">kdrag.zf</a></li>
+</ul>
+</li>
+</ul>
+
+
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">knuckledragger</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="kdrag.html">kdrag</a></li>
+          <li class="breadcrumb-item"><a href="kdrag.contrib.html">kdrag.contrib</a></li>
+          <li class="breadcrumb-item"><a href="kdrag.contrib.junk_drawer.html">kdrag.contrib.junk_drawer</a></li>
+          <li class="breadcrumb-item"><a href="kdrag.contrib.junk_drawer.theories.html">kdrag.contrib.junk_drawer.theories</a></li>
+          <li class="breadcrumb-item"><a href="kdrag.contrib.junk_drawer.theories.logic.html">kdrag.contrib.junk_drawer.theories.logic</a></li>
+      <li class="breadcrumb-item active">kdrag.contrib.junk_drawer.theories.logic.sep</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/_autosummary/kdrag.contrib.junk_drawer.theories.logic.sep.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="module-kdrag.contrib.junk_drawer.theories.logic.sep">
+<span id="kdrag-contrib-junk-drawer-theories-logic-sep"></span><h1>kdrag.contrib.junk_drawer.theories.logic.sep<a class="headerlink" href="#module-kdrag.contrib.junk_drawer.theories.logic.sep" title="Link to this heading"></a></h1>
+<p class="rubric">Functions</p>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="kdrag.contrib.junk_drawer.theories.logic.sep.make_sep.html#kdrag.contrib.junk_drawer.theories.logic.sep.make_sep" title="kdrag.contrib.junk_drawer.theories.logic.sep.make_sep"><code class="xref py py-obj docutils literal notranslate"><span class="pre">make_sep</span></code></a>(KeySort)</p></td>
+<td><p></p></td>
+</tr>
+</tbody>
+</table>
+<p class="rubric">Classes</p>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#kdrag.contrib.junk_drawer.theories.logic.sep.Sep" title="kdrag.contrib.junk_drawer.theories.logic.sep.Sep"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Sep</span></code></a>(KeySort)</p></td>
+<td><p>A model of seperation logic using sets as a partial monoid.</p></td>
+</tr>
+</tbody>
+</table>
+<dl class="py type">
+<dt class="sig sig-object py" id="kdrag.contrib.junk_drawer.theories.logic.sep.PropRef">
+<span class="property"><span class="k"><span class="pre">type</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">kdrag.contrib.junk_drawer.theories.logic.sep.</span></span><span class="sig-name descname"><span class="pre">PropRef</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">ArrayRef</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">QuantifierRef</span></span><a class="headerlink" href="#kdrag.contrib.junk_drawer.theories.logic.sep.PropRef" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="kdrag.contrib.junk_drawer.theories.logic.sep.Sep">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">kdrag.contrib.junk_drawer.theories.logic.sep.</span></span><span class="sig-name descname"><span class="pre">Sep</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">KeySort</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">SortRef</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#kdrag.contrib.junk_drawer.theories.logic.sep.Sep" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>A model of seperation logic using sets as a partial monoid.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">Sep8</span> <span class="o">=</span> <span class="n">make_sep</span><span class="p">(</span><span class="n">BitVecSort</span><span class="p">(</span><span class="mi">8</span><span class="p">))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">p</span><span class="p">,</span> <span class="n">q</span> <span class="o">=</span> <span class="n">Sep8</span><span class="o">.</span><span class="n">Props</span><span class="p">(</span><span class="s2">&quot;p q&quot;</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">h</span> <span class="o">=</span> <span class="n">Const</span><span class="p">(</span><span class="s2">&quot;h&quot;</span><span class="p">,</span> <span class="n">Sep8</span><span class="o">.</span><span class="n">AllocSort</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">_</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">h</span><span class="p">],</span> <span class="n">Sep8</span><span class="o">.</span><span class="n">Sep</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">q</span><span class="p">)[</span><span class="n">h</span><span class="p">]</span> <span class="o">==</span> <span class="n">Sep8</span><span class="o">.</span><span class="n">Sep</span><span class="p">(</span><span class="n">q</span><span class="p">,</span> <span class="n">p</span><span class="p">)[</span><span class="n">h</span><span class="p">]))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">_</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">ForAll</span><span class="p">([</span><span class="n">h</span><span class="p">],</span> <span class="n">Sep8</span><span class="o">.</span><span class="n">Sep</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">Sep8</span><span class="o">.</span><span class="n">Emp</span><span class="p">)[</span><span class="n">h</span><span class="p">]</span> <span class="o">==</span> <span class="n">p</span><span class="p">[</span><span class="n">h</span><span class="p">]))</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>KeySort</strong> (<em>SortRef</em>)</p>
+</dd>
+</dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="kdrag.contrib.junk_drawer.theories.logic.sep.Sep.Alloc">
+<span class="sig-name descname"><span class="pre">Alloc</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">key</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#kdrag.contrib.junk_drawer.theories.logic.sep.Sep.Alloc" title="Link to this definition"></a></dt>
+<dd><p>Alloc(key) is a predicate that exactly key is allocated in current heap</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">Sep8</span> <span class="o">=</span> <span class="n">make_sep</span><span class="p">(</span><span class="n">BitVecSort</span><span class="p">(</span><span class="mi">8</span><span class="p">))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">key</span> <span class="o">=</span> <span class="n">BitVec</span><span class="p">(</span><span class="s2">&quot;key&quot;</span><span class="p">,</span> <span class="mi">8</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">Sep8</span><span class="o">.</span><span class="n">Alloc</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
+<span class="go">Lambda(h!..., h!... == Store(K(BitVec(8), False), key, True))</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="kdrag.contrib.junk_drawer.theories.logic.sep.Sep.And">
+<span class="sig-name descname"><span class="pre">And</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#kdrag.contrib.junk_drawer.theories.logic.sep.Sep.And" title="Link to this definition"></a></dt>
+<dd><p>Lifted And</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">Sep8</span> <span class="o">=</span> <span class="n">make_sep</span><span class="p">(</span><span class="n">BitVecSort</span><span class="p">(</span><span class="mi">8</span><span class="p">))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">p</span><span class="p">,</span> <span class="n">q</span> <span class="o">=</span> <span class="n">Sep8</span><span class="o">.</span><span class="n">Props</span><span class="p">(</span><span class="s2">&quot;p q&quot;</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">Sep8</span><span class="o">.</span><span class="n">And</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">q</span><span class="p">)</span>
+<span class="go">Lambda(h!..., And(p[h!...], q[h!...]))</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="kdrag.contrib.junk_drawer.theories.logic.sep.Sep.Implies">
+<span class="sig-name descname"><span class="pre">Implies</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">a</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#kdrag.contrib.junk_drawer.theories.logic.sep.PropRef" title="kdrag.contrib.junk_drawer.theories.logic.sep.PropRef"><span class="pre">PropRef</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">b</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#kdrag.contrib.junk_drawer.theories.logic.sep.PropRef" title="kdrag.contrib.junk_drawer.theories.logic.sep.PropRef"><span class="pre">PropRef</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#kdrag.contrib.junk_drawer.theories.logic.sep.PropRef" title="kdrag.contrib.junk_drawer.theories.logic.sep.PropRef"><span class="pre">PropRef</span></a></span></span><a class="headerlink" href="#kdrag.contrib.junk_drawer.theories.logic.sep.Sep.Implies" title="Link to this definition"></a></dt>
+<dd><dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>a</strong> (<a class="reference internal" href="#kdrag.contrib.junk_drawer.theories.logic.sep.PropRef" title="kdrag.contrib.junk_drawer.theories.logic.sep.PropRef"><em>PropRef</em></a>)</p></li>
+<li><p><strong>b</strong> (<a class="reference internal" href="#kdrag.contrib.junk_drawer.theories.logic.sep.PropRef" title="kdrag.contrib.junk_drawer.theories.logic.sep.PropRef"><em>PropRef</em></a>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#kdrag.contrib.junk_drawer.theories.logic.sep.PropRef" title="kdrag.contrib.junk_drawer.theories.logic.sep.PropRef"><em>PropRef</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="kdrag.contrib.junk_drawer.theories.logic.sep.Sep.Lift">
+<span class="sig-name descname"><span class="pre">Lift</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">expr</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ExprRef</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#kdrag.contrib.junk_drawer.theories.logic.sep.Sep.Lift" title="Link to this definition"></a></dt>
+<dd><p>Lift an expression into constant function on heap.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">Sep8</span> <span class="o">=</span> <span class="n">make_sep</span><span class="p">(</span><span class="n">BitVecSort</span><span class="p">(</span><span class="mi">8</span><span class="p">))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">p</span> <span class="o">=</span> <span class="n">Int</span><span class="p">(</span><span class="s2">&quot;p&quot;</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">Sep8</span><span class="o">.</span><span class="n">Lift</span><span class="p">(</span><span class="n">p</span><span class="p">)</span>
+<span class="go">Lambda(h!..., p)</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>expr</strong> (<em>ExprRef</em>)</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="kdrag.contrib.junk_drawer.theories.logic.sep.Sep.Or">
+<span class="sig-name descname"><span class="pre">Or</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#kdrag.contrib.junk_drawer.theories.logic.sep.Sep.Or" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="kdrag.contrib.junk_drawer.theories.logic.sep.Sep.Prop">
+<span class="sig-name descname"><span class="pre">Prop</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#kdrag.contrib.junk_drawer.theories.logic.sep.Sep.Prop" title="Link to this definition"></a></dt>
+<dd><p>A named separation logic proposition</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>name</strong> (<em>str</em>)</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="kdrag.contrib.junk_drawer.theories.logic.sep.Sep.Props">
+<span class="sig-name descname"><span class="pre">Props</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">names</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#kdrag.contrib.junk_drawer.theories.logic.sep.Sep.Props" title="Link to this definition"></a></dt>
+<dd><dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>names</strong> (<em>str</em>)</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="kdrag.contrib.junk_drawer.theories.logic.sep.Sep.Pto">
+<span class="sig-name descname"><span class="pre">Pto</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">key</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">v</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#kdrag.contrib.junk_drawer.theories.logic.sep.Sep.Pto" title="Link to this definition"></a></dt>
+<dd><p>Pto(key, v) says that key is allocated but separately a special variable call heap has value v at location key.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">Sep8</span> <span class="o">=</span> <span class="n">make_sep</span><span class="p">(</span><span class="n">BitVecSort</span><span class="p">(</span><span class="mi">8</span><span class="p">))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">key</span> <span class="o">=</span> <span class="n">BitVec</span><span class="p">(</span><span class="s2">&quot;key&quot;</span><span class="p">,</span> <span class="mi">8</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">v</span> <span class="o">=</span> <span class="n">BitVec</span><span class="p">(</span><span class="s2">&quot;v&quot;</span><span class="p">,</span> <span class="mi">8</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">Sep8</span><span class="o">.</span><span class="n">Pto</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">v</span><span class="p">)</span>
+<span class="go">Lambda(h!...,</span>
+<span class="go">   And(Lambda(h!...,</span>
+<span class="go">              h!... ==</span>
+<span class="go">              Store(K(BitVec(8), False), key, True))[h!...],</span>
+<span class="go">       Lambda(h!..., heap[key] == v)[h!...]))</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="kdrag.contrib.junk_drawer.theories.logic.sep.Sep.Sep">
+<span class="sig-name descname"><span class="pre">Sep</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">a</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">b</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#kdrag.contrib.junk_drawer.theories.logic.sep.Sep.Sep" title="Link to this definition"></a></dt>
+<dd><p>Separating conjunction</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="kdrag.contrib.junk_drawer.theories.logic.sep.Sep.Valid">
+<span class="sig-name descname"><span class="pre">Valid</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">prop</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#kdrag.contrib.junk_drawer.theories.logic.sep.PropRef" title="kdrag.contrib.junk_drawer.theories.logic.sep.PropRef"><span class="pre">PropRef</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">BoolRef</span></span></span><a class="headerlink" href="#kdrag.contrib.junk_drawer.theories.logic.sep.Sep.Valid" title="Link to this definition"></a></dt>
+<dd><p>Valid converts a predicate on heaps into the boolean expression stating it is true for
+all heaps (semantically valid).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>prop</strong> (<a class="reference internal" href="#kdrag.contrib.junk_drawer.theories.logic.sep.PropRef" title="kdrag.contrib.junk_drawer.theories.logic.sep.PropRef"><em>PropRef</em></a>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><em>BoolRef</em></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="kdrag.contrib.junk_drawer.theories.logic.sep.Sep.Wand">
+<span class="sig-name descname"><span class="pre">Wand</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">a</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">b</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#kdrag.contrib.junk_drawer.theories.logic.sep.Sep.Wand" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.contrib.junk_drawer.theories.logic.sep.make_sep">
+<span class="sig-prename descclassname"><span class="pre">kdrag.contrib.junk_drawer.theories.logic.sep.</span></span><span class="sig-name descname"><span class="pre">make_sep</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">KeySort</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">SortRef</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#kdrag.contrib.junk_drawer.theories.logic.sep.Sep" title="kdrag.contrib.junk_drawer.theories.logic.sep.Sep"><span class="pre">Sep</span></a></span></span><a class="headerlink" href="#kdrag.contrib.junk_drawer.theories.logic.sep.make_sep" title="Link to this definition"></a></dt>
+<dd><dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>KeySort</strong> (<em>SortRef</em>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#kdrag.contrib.junk_drawer.theories.logic.sep.Sep" title="kdrag.contrib.junk_drawer.theories.logic.sep.Sep"><em>Sep</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">kdrag</span><span class="w"> </span><span class="kn">import</span> <span class="n">QExists</span><span class="p">,</span> <span class="n">QForAll</span><span class="p">,</span> <span class="n">define</span><span class="p">,</span> <span class="n">define_const</span><span class="p">,</span> <span class="n">prove</span>  <span class="c1"># noqa: F401</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">kdrag.contrib.junk_drawer.theories.set</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">set_</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">kdrag.smt</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">smt</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">kdrag.smt</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>  <span class="c1"># noqa: F401</span>
+    <span class="n">ArraySort</span><span class="p">,</span>
+    <span class="n">BitVec</span><span class="p">,</span>
+    <span class="n">BitVecSort</span><span class="p">,</span>
+    <span class="n">BoolSort</span><span class="p">,</span>
+    <span class="n">BoolVal</span><span class="p">,</span>
+    <span class="n">Const</span><span class="p">,</span>
+    <span class="n">Consts</span><span class="p">,</span>
+    <span class="n">ForAll</span><span class="p">,</span>
+    <span class="n">FreshConst</span><span class="p">,</span>
+    <span class="n">Int</span><span class="p">,</span>
+    <span class="n">Lambda</span><span class="p">,</span>
+    <span class="n">Store</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">functools</span>
+
+<span class="nb">type</span> <span class="n">PropRef</span> <span class="o">=</span> <span class="n">smt</span><span class="o">.</span><span class="n">FuncRef</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Sep</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    A model of seperation logic using sets as a partial monoid.</span>
+
+<span class="sd">    &gt;&gt;&gt; Sep8 = make_sep(BitVecSort(8))</span>
+<span class="sd">    &gt;&gt;&gt; p, q = Sep8.Props(&quot;p q&quot;)</span>
+<span class="sd">    &gt;&gt;&gt; h = Const(&quot;h&quot;, Sep8.AllocSort)</span>
+<span class="sd">    &gt;&gt;&gt; _ = prove(ForAll([h], Sep8.Sep(p, q)[h] == Sep8.Sep(q, p)[h]))</span>
+<span class="sd">    &gt;&gt;&gt; _ = prove(ForAll([h], Sep8.Sep(p, Sep8.Emp)[h] == p[h]))</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">KeySort</span><span class="p">:</span> <span class="n">smt</span><span class="o">.</span><span class="n">SortRef</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">KeySort</span> <span class="o">=</span> <span class="n">KeySort</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">AllocSort</span> <span class="o">=</span> <span class="n">set_</span><span class="o">.</span><span class="n">Set</span><span class="p">(</span><span class="n">KeySort</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">PropSort</span> <span class="o">=</span> <span class="n">ArraySort</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">AllocSort</span><span class="p">,</span> <span class="n">BoolSort</span><span class="p">())</span>
+
+        <span class="n">key</span> <span class="o">=</span> <span class="n">Const</span><span class="p">(</span><span class="s2">&quot;key&quot;</span><span class="p">,</span> <span class="n">KeySort</span><span class="p">)</span>
+        <span class="n">h</span> <span class="o">=</span> <span class="n">Const</span><span class="p">(</span><span class="s2">&quot;h&quot;</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">AllocSort</span><span class="p">)</span>
+        <span class="n">p</span><span class="p">,</span> <span class="n">q</span><span class="p">,</span> <span class="n">r</span> <span class="o">=</span> <span class="n">Consts</span><span class="p">(</span><span class="s2">&quot;p q r&quot;</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">PropSort</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">Emp</span> <span class="o">=</span> <span class="n">Lambda</span><span class="p">([</span><span class="n">h</span><span class="p">],</span> <span class="n">h</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">AllocSort</span><span class="o">.</span><span class="n">empty</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">emp</span> <span class="o">=</span> <span class="n">define_const</span><span class="p">(</span><span class="s2">&quot;emp&quot;</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">Emp</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">sep</span> <span class="o">=</span> <span class="n">define</span><span class="p">(</span><span class="s2">&quot;sep&quot;</span><span class="p">,</span> <span class="p">[</span><span class="n">p</span><span class="p">,</span> <span class="n">q</span><span class="p">],</span> <span class="bp">self</span><span class="o">.</span><span class="n">Sep</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">q</span><span class="p">))</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">alloc</span> <span class="o">=</span> <span class="n">define</span><span class="p">(</span><span class="s2">&quot;alloc&quot;</span><span class="p">,</span> <span class="p">[</span><span class="n">key</span><span class="p">],</span> <span class="bp">self</span><span class="o">.</span><span class="n">Alloc</span><span class="p">(</span><span class="n">key</span><span class="p">))</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">true</span> <span class="o">=</span> <span class="n">Lambda</span><span class="p">([</span><span class="n">h</span><span class="p">],</span> <span class="n">BoolVal</span><span class="p">(</span><span class="kc">True</span><span class="p">))</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">false</span> <span class="o">=</span> <span class="n">Lambda</span><span class="p">([</span><span class="n">h</span><span class="p">],</span> <span class="n">BoolVal</span><span class="p">(</span><span class="kc">False</span><span class="p">))</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">wand</span> <span class="o">=</span> <span class="n">define</span><span class="p">(</span><span class="s2">&quot;wand&quot;</span><span class="p">,</span> <span class="p">[</span><span class="n">p</span><span class="p">,</span> <span class="n">q</span><span class="p">],</span> <span class="bp">self</span><span class="o">.</span><span class="n">Wand</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">q</span><span class="p">))</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">Lift</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">expr</span><span class="p">:</span> <span class="n">smt</span><span class="o">.</span><span class="n">ExprRef</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        Lift an expression into constant function on heap.</span>
+
+<span class="sd">        &gt;&gt;&gt; Sep8 = make_sep(BitVecSort(8))</span>
+<span class="sd">        &gt;&gt;&gt; p = Int(&quot;p&quot;)</span>
+<span class="sd">        &gt;&gt;&gt; Sep8.Lift(p)</span>
+<span class="sd">        Lambda(h!..., p)</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="n">h</span> <span class="o">=</span> <span class="n">FreshConst</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">AllocSort</span><span class="p">,</span> <span class="n">prefix</span><span class="o">=</span><span class="s2">&quot;h&quot;</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">Lambda</span><span class="p">([</span><span class="n">h</span><span class="p">],</span> <span class="n">expr</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">Alloc</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">key</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        Alloc(key) is a predicate that exactly key is allocated in current heap</span>
+
+<span class="sd">        &gt;&gt;&gt; Sep8 = make_sep(BitVecSort(8))</span>
+<span class="sd">        &gt;&gt;&gt; key = BitVec(&quot;key&quot;, 8)</span>
+<span class="sd">        &gt;&gt;&gt; Sep8.Alloc(key)</span>
+<span class="sd">        Lambda(h!..., h!... == Store(K(BitVec(8), False), key, True))</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="n">h</span> <span class="o">=</span> <span class="n">FreshConst</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">AllocSort</span><span class="p">,</span> <span class="n">prefix</span><span class="o">=</span><span class="s2">&quot;h&quot;</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">Lambda</span><span class="p">([</span><span class="n">h</span><span class="p">],</span> <span class="n">h</span> <span class="o">==</span> <span class="n">Store</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">AllocSort</span><span class="o">.</span><span class="n">empty</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="kc">True</span><span class="p">))</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">Pto</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">v</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        Pto(key, v) says that key is allocated but separately a special variable call heap has value v at location key.</span>
+
+<span class="sd">        &gt;&gt;&gt; Sep8 = make_sep(BitVecSort(8))</span>
+<span class="sd">        &gt;&gt;&gt; key = BitVec(&quot;key&quot;, 8)</span>
+<span class="sd">        &gt;&gt;&gt; v = BitVec(&quot;v&quot;, 8)</span>
+<span class="sd">        &gt;&gt;&gt; Sep8.Pto(key, v)</span>
+<span class="sd">        Lambda(h!...,</span>
+<span class="sd">           And(Lambda(h!...,</span>
+<span class="sd">                      h!... ==</span>
+<span class="sd">                      Store(K(BitVec(8), False), key, True))[h!...],</span>
+<span class="sd">               Lambda(h!..., heap[key] == v)[h!...]))</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="c1"># TODO: expand out to make cleaner</span>
+        <span class="c1"># Is this even a good idea?</span>
+        <span class="n">heap</span> <span class="o">=</span> <span class="n">Const</span><span class="p">(</span><span class="s2">&quot;heap&quot;</span><span class="p">,</span> <span class="n">ArraySort</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">KeySort</span><span class="p">,</span> <span class="n">v</span><span class="o">.</span><span class="n">sort</span><span class="p">()))</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">And</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">Alloc</span><span class="p">(</span><span class="n">key</span><span class="p">),</span> <span class="bp">self</span><span class="o">.</span><span class="n">Lift</span><span class="p">(</span><span class="n">heap</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">==</span> <span class="n">v</span><span class="p">))</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">Sep</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">):</span>  <span class="c1"># multistar *args?</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        Separating conjunction</span>
+
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="n">h</span> <span class="o">=</span> <span class="n">FreshConst</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">AllocSort</span><span class="p">,</span> <span class="n">prefix</span><span class="o">=</span><span class="s2">&quot;h&quot;</span><span class="p">)</span>
+        <span class="n">k</span> <span class="o">=</span> <span class="n">FreshConst</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">AllocSort</span><span class="p">,</span> <span class="n">prefix</span><span class="o">=</span><span class="s2">&quot;k&quot;</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">Lambda</span><span class="p">([</span><span class="n">h</span><span class="p">],</span> <span class="n">QExists</span><span class="p">([</span><span class="n">k</span><span class="p">],</span> <span class="n">k</span> <span class="o">&lt;=</span> <span class="n">h</span><span class="p">,</span> <span class="n">a</span><span class="p">[</span><span class="n">h</span> <span class="o">-</span> <span class="n">k</span><span class="p">]</span> <span class="o">&amp;</span> <span class="n">b</span><span class="p">[</span><span class="n">k</span><span class="p">]))</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">Wand</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">):</span>
+        <span class="n">h</span> <span class="o">=</span> <span class="n">FreshConst</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">AllocSort</span><span class="p">,</span> <span class="n">prefix</span><span class="o">=</span><span class="s2">&quot;h&quot;</span><span class="p">)</span>
+        <span class="n">k</span> <span class="o">=</span> <span class="n">FreshConst</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">AllocSort</span><span class="p">,</span> <span class="n">prefix</span><span class="o">=</span><span class="s2">&quot;k&quot;</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">Lambda</span><span class="p">([</span><span class="n">h</span><span class="p">],</span> <span class="n">QForAll</span><span class="p">([</span><span class="n">k</span><span class="p">],</span> <span class="n">k</span> <span class="o">&amp;</span> <span class="n">h</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">AllocSort</span><span class="o">.</span><span class="n">empty</span><span class="p">,</span> <span class="n">a</span><span class="p">[</span><span class="n">k</span><span class="p">],</span> <span class="n">b</span><span class="p">[</span><span class="n">k</span> <span class="o">|</span> <span class="n">h</span><span class="p">]))</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">And</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        Lifted And</span>
+
+<span class="sd">        &gt;&gt;&gt; Sep8 = make_sep(BitVecSort(8))</span>
+<span class="sd">        &gt;&gt;&gt; p, q = Sep8.Props(&quot;p q&quot;)</span>
+<span class="sd">        &gt;&gt;&gt; Sep8.And(p, q)</span>
+<span class="sd">        Lambda(h!..., And(p[h!...], q[h!...]))</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="n">h</span> <span class="o">=</span> <span class="n">FreshConst</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">AllocSort</span><span class="p">,</span> <span class="n">prefix</span><span class="o">=</span><span class="s2">&quot;h&quot;</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">Lambda</span><span class="p">([</span><span class="n">h</span><span class="p">],</span> <span class="n">smt</span><span class="o">.</span><span class="n">And</span><span class="p">([</span><span class="n">a</span><span class="p">[</span><span class="n">h</span><span class="p">]</span> <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">args</span><span class="p">]))</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">Or</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">):</span>
+        <span class="n">h</span> <span class="o">=</span> <span class="n">FreshConst</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">AllocSort</span><span class="p">,</span> <span class="n">prefix</span><span class="o">=</span><span class="s2">&quot;h&quot;</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">Lambda</span><span class="p">([</span><span class="n">h</span><span class="p">],</span> <span class="n">smt</span><span class="o">.</span><span class="n">Or</span><span class="p">([</span><span class="n">a</span><span class="p">[</span><span class="n">h</span><span class="p">]</span> <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">args</span><span class="p">]))</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">Implies</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">a</span><span class="p">:</span> <span class="n">PropRef</span><span class="p">,</span> <span class="n">b</span><span class="p">:</span> <span class="n">PropRef</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">PropRef</span><span class="p">:</span>
+        <span class="n">h</span> <span class="o">=</span> <span class="n">FreshConst</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">AllocSort</span><span class="p">,</span> <span class="n">prefix</span><span class="o">=</span><span class="s2">&quot;h&quot;</span><span class="p">)</span>
+        <span class="k">assert</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">smt</span><span class="o">.</span><span class="n">ArrayRef</span><span class="p">)</span> <span class="ow">or</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">smt</span><span class="o">.</span><span class="n">QuantifierRef</span><span class="p">)</span>
+        <span class="k">assert</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">b</span><span class="p">,</span> <span class="n">smt</span><span class="o">.</span><span class="n">ArrayRef</span><span class="p">)</span> <span class="ow">or</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">b</span><span class="p">,</span> <span class="n">smt</span><span class="o">.</span><span class="n">QuantifierRef</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">Lambda</span><span class="p">([</span><span class="n">h</span><span class="p">],</span> <span class="n">smt</span><span class="o">.</span><span class="n">Implies</span><span class="p">(</span><span class="n">a</span><span class="p">[</span><span class="n">h</span><span class="p">],</span> <span class="n">b</span><span class="p">[</span><span class="n">h</span><span class="p">]))</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">Prop</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        A named separation logic proposition</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="k">return</span> <span class="n">Const</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">PropSort</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">Props</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">names</span><span class="p">:</span> <span class="nb">str</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">Consts</span><span class="p">(</span><span class="n">names</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">PropSort</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">Valid</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">prop</span><span class="p">:</span> <span class="n">PropRef</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">smt</span><span class="o">.</span><span class="n">BoolRef</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        Valid converts a predicate on heaps into the boolean expression stating it is true for</span>
+<span class="sd">        all heaps (semantically valid).</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="n">h</span> <span class="o">=</span> <span class="n">FreshConst</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">AllocSort</span><span class="p">,</span> <span class="n">prefix</span><span class="o">=</span><span class="s2">&quot;h&quot;</span><span class="p">)</span>
+        <span class="k">assert</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">h</span><span class="p">,</span> <span class="n">smt</span><span class="o">.</span><span class="n">ArrayRef</span><span class="p">)</span>
+        <span class="k">assert</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">prop</span><span class="p">,</span> <span class="n">smt</span><span class="o">.</span><span class="n">ArrayRef</span><span class="p">)</span> <span class="ow">or</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">prop</span><span class="p">,</span> <span class="n">smt</span><span class="o">.</span><span class="n">QuantifierRef</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">ForAll</span><span class="p">([</span><span class="n">h</span><span class="p">],</span> <span class="n">prop</span><span class="p">[</span><span class="n">h</span><span class="p">])</span>
+
+
+<span class="nd">@functools</span><span class="o">.</span><span class="n">cache</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">make_sep</span><span class="p">(</span><span class="n">KeySort</span><span class="p">:</span> <span class="n">smt</span><span class="o">.</span><span class="n">SortRef</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Sep</span><span class="p">:</span>
+    <span class="k">return</span> <span class="n">Sep</span><span class="p">(</span><span class="n">KeySort</span><span class="p">)</span>
+</pre></div>
+</div>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="kdrag.contrib.junk_drawer.theories.logic.sear.html" class="btn btn-neutral float-left" title="kdrag.contrib.junk_drawer.theories.logic.sear" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="kdrag.contrib.junk_drawer.theories.logic.sep.make_sep.html" class="btn btn-neutral float-right" title="kdrag.contrib.junk_drawer.theories.logic.sep.make_sep" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2024, Philip Zucker.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

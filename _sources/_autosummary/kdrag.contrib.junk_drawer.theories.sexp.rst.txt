@@ -1,0 +1,42 @@
+kdrag.contrib.junk\_drawer.theories.sexp
+========================================
+
+.. automodule:: kdrag.contrib.junk_drawer.theories.sexp
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+      :toctree:
+   
+      Quote
+      Truth
+      Unquote
+      of_sexp
+      parse
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.contrib.junk_drawer.theories.sexp
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/junk_drawer/theories/sexp.py
+   :language: python

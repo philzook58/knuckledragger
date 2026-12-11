@@ -1,0 +1,31 @@
+kdrag.contrib.junk\_drawer.theories.algebra.sqmatrix
+====================================================
+
+.. automodule:: kdrag.contrib.junk_drawer.theories.algebra.sqmatrix
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.contrib.junk_drawer.theories.algebra.sqmatrix
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/junk_drawer/theories/algebra/sqmatrix.py
+   :language: python

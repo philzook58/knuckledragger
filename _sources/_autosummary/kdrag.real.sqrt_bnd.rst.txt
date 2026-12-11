@@ -1,0 +1,6 @@
+kdrag.real.sqrt\_bnd
+====================
+
+.. currentmodule:: kdrag.real
+
+.. autofunction:: sqrt_bnd

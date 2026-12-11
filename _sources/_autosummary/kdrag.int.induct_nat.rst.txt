@@ -1,0 +1,6 @@
+kdrag.int.induct\_nat
+=====================
+
+.. currentmodule:: kdrag.int
+
+.. autofunction:: induct_nat

@@ -1,0 +1,6 @@
+kdrag.real.sqrt\_lower
+======================
+
+.. currentmodule:: kdrag.real
+
+.. autofunction:: sqrt_lower

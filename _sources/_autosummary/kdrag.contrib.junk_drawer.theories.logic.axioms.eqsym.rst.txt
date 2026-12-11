@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.theories.logic.axioms.eqsym
+======================================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.theories.logic.axioms
+
+.. autofunction:: eqsym

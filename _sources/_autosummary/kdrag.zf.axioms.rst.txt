@@ -1,0 +1,31 @@
+kdrag.zf.axioms
+===============
+
+.. automodule:: kdrag.zf.axioms
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.zf.axioms
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/zf/axioms.py
+   :language: python

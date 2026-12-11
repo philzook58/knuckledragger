@@ -1,0 +1,46 @@
+kdrag.int
+=========
+
+.. automodule:: kdrag.int
+
+   
+   
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      natpair_to_tuple
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+      :toctree:
+   
+      induct_nat
+      induct_nat_strong
+      induct_strong
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.int
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/int.py
+   :language: python

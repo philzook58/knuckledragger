@@ -1,0 +1,62 @@
+kdrag.contrib.junk\_drawer.tele
+===============================
+
+.. automodule:: kdrag.contrib.junk_drawer.tele
+
+   
+   
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      Type
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+      :toctree:
+   
+      DeclareFunction
+      Fin
+      HasType
+      Id
+      Pi
+      Program
+      TExists
+      TForAll
+      ann
+      axiom_sig
+      define
+      has_type
+      normalize
+      open_binder
+      prove_sig
+      subsort_domain
+   
+   
+
+   
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      ProgramState
+   
+   
+
+   
+   
+   
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/junk_drawer/tele.py
+   :language: python

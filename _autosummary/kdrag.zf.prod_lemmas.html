@@ -1,0 +1,537 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>kdrag.zf.prod_lemmas &mdash; knuckledragger 0.1 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/theorems.css?v=5b5cfd35" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=2709fde1"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script defer="defer" src="../_static/theorem-search.js?v=d6edcd84"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="kdrag" href="kdrag.html" />
+    <link rel="prev" title="kdrag.zf.axioms" href="kdrag.zf.axioms.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            knuckledragger
+          </a>
+<form action="../theorems.html" method="get" role="search" aria-label="Theorem search">
+  <input type="text" name="theorem" placeholder="Find theorem names or symbols" aria-label="Theorem name or symbol" />
+</form>
+
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+
+
+              <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="kdrag.int.html">kdrag.int</a></li>
+<li class="toctree-l1"><a class="reference internal" href="kdrag.real.html">kdrag.real</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="kdrag.zf.html">kdrag.zf</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="kdrag.zf.FinSet.html">kdrag.zf.FinSet</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.zf.slemma.html">kdrag.zf.slemma</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.zf.test.html">kdrag.zf.test</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.zf.html#kdrag.zf.FinSet"><code class="docutils literal notranslate"><span class="pre">FinSet()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.zf.html#kdrag.zf.slemma"><code class="docutils literal notranslate"><span class="pre">slemma()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.zf.html#kdrag.zf.test"><code class="docutils literal notranslate"><span class="pre">test()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.zf.axioms.html">kdrag.zf.axioms</a></li>
+<li class="toctree-l2 current"><a class="current reference internal" href="#">kdrag.zf.prod_lemmas</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="kdrag.html">kdrag</a></li>
+</ul>
+
+
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">knuckledragger</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="kdrag.zf.html">kdrag.zf</a></li>
+      <li class="breadcrumb-item active">kdrag.zf.prod_lemmas</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/_autosummary/kdrag.zf.prod_lemmas.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="module-kdrag.zf.prod_lemmas">
+<span id="kdrag-zf-prod-lemmas"></span><h1>kdrag.zf.prod_lemmas<a class="headerlink" href="#module-kdrag.zf.prod_lemmas" title="Link to this heading"></a></h1>
+<table class="theorem-table docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Theorem</p></th>
+<th class="head"><p>Statement</p></th>
+<th class="head"><p></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="theorem-entry row-even" id="kdrag-zf-prod-lemmas-elem-prod-fst-snd-eq"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/zf/prod_lemmas.py#L71"><code class="docutils literal notranslate"><span class="pre">zf.prod_lemmas.elem_prod_fst_snd_eq</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀A</span> <span class="pre">B</span> <span class="pre">p</span> <span class="pre">:</span> <span class="pre">ZFSet,</span>
+&#160; <span class="pre">(p</span> <span class="pre">∈</span> <span class="pre">A</span> <span class="pre">×</span> <span class="pre">B)</span> <span class="pre">=</span> <span class="pre">(fst(p)</span> <span class="pre">∈</span> <span class="pre">A</span> <span class="pre">∧</span>
+&#160; <span class="pre">(snd(p)</span> <span class="pre">∈</span> <span class="pre">B</span> <span class="pre">∧</span> <span class="pre">p</span> <span class="pre">=</span> <span class="pre">pair(fst(p),</span> <span class="pre">snd(p))))</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.zf.prod_lemmas.elem_prod_fst_snd_eq&quot;, [&quot;=&quot;, &quot;and&quot;, &quot;fst&quot;, &quot;pair&quot;, &quot;prod&quot;, &quot;snd&quot;, &quot;\u2208&quot;]]"></span></td>
+<td><a class="theorem-try" href="lite/repl/index.html?kernel=python&amp;execute=0&amp;clearCodeContentOnExecute=0&amp;code=%23+Shift%2BEnter+to+run.+Python+runs+in+your+browser+via+Pyodide.%0A%23+The+first+run+installs+knuckledragger+and+z3%2C+which+takes+a+few+seconds.%0A%25pip+install+-q+--no-deps+knuckledragger+z3-solver+lark+graphviz%0Afrom+kdrag.all+import+%2A%0Afrom+kdrag.zf.prod_lemmas+import+%2A%0A%0A%40PTheorem%28%0A++++ForAll%28%0A++++++++%5BA%2C+B%2C+p%5D%2C%0A++++++++Eq%28%0A++++++++++++zf.elem%28p%2C+zf.prod%28A%2C+B%29%29%2C%0A++++++++++++And%28%0A++++++++++++++++zf.elem%28zf.fst%28p%29%2C+A%29%2C%0A++++++++++++++++And%28zf.elem%28zf.snd%28p%29%2C+B%29%2C+p+%3D%3D+zf.pair%28zf.fst%28p%29%2C+zf.snd%28p%29%29%29%2C%0A++++++++++++%29%2C%0A++++++++%29%2C%0A++++%29%0A%29%0Adef+elem_prod_fst_snd_eq%28l%29%3A%0A++++return++%23+move+down+%28Alt%2BDown%29+to+step+through+the+proof%0A++++A%2C+B%2C+p+%3D+l.fixes%28%29%0A++++l.rw%28zf.elem_prod%29%0A++++l.auto%28%29" target="_blank" title="Edit and rerun in the browser"><img src="lite/icon-120x120.png" alt="try"></a></td>
+</tr>
+<tr class="theorem-entry row-odd" id="kdrag-zf-prod-lemmas-elem-prod-strong"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/zf/prod_lemmas.py#L26"><code class="docutils literal notranslate"><span class="pre">zf.prod_lemmas.elem_prod_strong</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀A</span> <span class="pre">B</span> <span class="pre">p</span> <span class="pre">:</span> <span class="pre">ZFSet,</span>
+&#160; <span class="pre">(p</span> <span class="pre">∈</span> <span class="pre">A</span> <span class="pre">×</span> <span class="pre">B)</span> <span class="pre">=</span> <span class="pre">(∃x</span> <span class="pre">y</span> <span class="pre">:</span> <span class="pre">ZFSet,</span>
+&#160;&#160;&#160; <span class="pre">x</span> <span class="pre">∈</span> <span class="pre">A</span> <span class="pre">∧</span> <span class="pre">y</span> <span class="pre">∈</span> <span class="pre">B</span> <span class="pre">∧</span> <span class="pre">p</span> <span class="pre">=</span> <span class="pre">pair(x,</span> <span class="pre">y))</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.zf.prod_lemmas.elem_prod_strong&quot;, [&quot;=&quot;, &quot;and&quot;, &quot;pair&quot;, &quot;prod&quot;, &quot;\u2208&quot;]]"></span></td>
+<td><a class="theorem-try" href="lite/repl/index.html?kernel=python&amp;execute=0&amp;clearCodeContentOnExecute=0&amp;code=%23+Shift%2BEnter+to+run.+Python+runs+in+your+browser+via+Pyodide.%0A%23+The+first+run+installs+knuckledragger+and+z3%2C+which+takes+a+few+seconds.%0A%25pip+install+-q+--no-deps+knuckledragger+z3-solver+lark+graphviz%0Afrom+kdrag.all+import+%2A%0Afrom+kdrag.zf.prod_lemmas+import+%2A%0A%0A%40PTheorem%28%0A++++ForAll%28%0A++++++++%5BA%2C+B%2C+p%5D%2C%0A++++++++Eq%28%0A++++++++++++zf.elem%28p%2C+zf.prod%28A%2C+B%29%29%2C%0A++++++++++++QExists%28%0A++++++++++++++++%5Bx%2C+y%5D%2C%0A++++++++++++++++And%28zf.elem%28x%2C+A%29%2C+zf.elem%28y%2C+B%29%29%2C%0A++++++++++++++++p+%3D%3D+zf.pair%28x%2C+y%29%2C%0A++++++++++++%29%2C%0A++++++++%29%2C%0A++++%29%0A%29%0Adef+elem_prod_strong%28l%29%3A%0A++++return++%23+move+down+%28Alt%2BDown%29+to+step+through+the+proof%0A++++A%2C+B%2C+p+%3D+l.fixes%28%29%0A++++l.split%28%29%0A%0A++++%23+-%3E+direction%3A+use+elem_prod+and+pick+fst%2Fsnd+as+witnesses.%0A++++l.intro%28%29%0A++++l.rw%28zf.elem_prod%2C+at%3D0%29%0A++++l.split%28at%3D0%29%0A++++l.exists%28zf.fst%28p%29%2C+zf.snd%28p%29%29%0A++++l.split%28%29%0A++++l.auto%28%29%0A++++l.auto%28%29%0A%0A++++%23+%3C-+direction%3A+use+the+witnesses+to+rebuild+the+fst%2Fsnd+form.%0A++++l.intro%28%29%0A++++%28x1%2C+y1%29%2C+_+%3D+l.obtain%280%29%0A++++l.split%28at%3D0%29%0A++++l.rw%28zf.elem_prod%29%0A++++l.split%28%29%0A++++l.have%28p+%3D%3D+zf.pair%28x1%2C+y1%29%29%0A++++l.auto%28%29%0A++++l.rw%28-1%29%0A++++l.rw%28zf.fst_pair%29%0A++++l.auto%28%29%0A++++l.rw%28-1%29%0A++++l.rw%28zf.snd_pair%29%0A++++l.auto%28%29%0A++++l.rw%28-1%29%0A++++l.rw%28zf.fst_pair%29%0A++++l.rw%28zf.snd_pair%29%0A++++l.auto%28%29" target="_blank" title="Edit and rerun in the browser"><img src="lite/icon-120x120.png" alt="try"></a></td>
+</tr>
+<tr class="theorem-entry row-even" id="kdrag-zf-prod-lemmas-prod-inter-dist"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/zf/prod_lemmas.py#L265"><code class="docutils literal notranslate"><span class="pre">zf.prod_lemmas.prod_inter_dist</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀A</span> <span class="pre">B</span> <span class="pre">X</span> <span class="pre">Y</span> <span class="pre">:</span> <span class="pre">ZFSet,</span> <span class="pre">(A</span> <span class="pre">∩</span> <span class="pre">B)</span> <span class="pre">×</span> <span class="pre">(X</span> <span class="pre">∩</span> <span class="pre">Y)</span> <span class="pre">=</span> <span class="pre">A</span> <span class="pre">×</span> <span class="pre">X</span> <span class="pre">∩</span> <span class="pre">B</span> <span class="pre">×</span> <span class="pre">Y</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.zf.prod_lemmas.prod_inter_dist&quot;, [&quot;=&quot;, &quot;inter&quot;, &quot;prod&quot;]]"></span></td>
+<td><a class="theorem-try" href="lite/repl/index.html?kernel=python&amp;execute=0&amp;clearCodeContentOnExecute=0&amp;code=%23+Shift%2BEnter+to+run.+Python+runs+in+your+browser+via+Pyodide.%0A%23+The+first+run+installs+knuckledragger+and+z3%2C+which+takes+a+few+seconds.%0A%25pip+install+-q+--no-deps+knuckledragger+z3-solver+lark+graphviz%0Afrom+kdrag.all+import+%2A%0Afrom+kdrag.zf.prod_lemmas+import+%2A%0A%0A%40PTheorem%28%0A++++ForAll%28%0A++++++++%5BA%2C+B%2C+X%2C+Y%5D%2C%0A++++++++zf.prod%28A+%26+B%2C+X+%26+Y%29+%3D%3D+zf.prod%28A%2C+X%29+%26+zf.prod%28B%2C+Y%29%2C%0A++++%29%0A%29%0Adef+prod_inter_dist%28l%29%3A%0A++++return++%23+move+down+%28Alt%2BDown%29+to+step+through+the+proof%0A++++A%2C+B%2C+X%2C+Y+%3D+l.fixes%28%29%0A++++l.rw%28zf.ext_ax%29%0A++++_p+%3D+l.fix%28%29%0A++++l.split%28%29%0A%0A++++%23+left+-%3E+right%0A++++l.intro%28%29%0A++++l.rw%28zf.elem_prod%2C+at%3D0%29%0A++++l.split%28at%3D0%29%0A++++l.rw%28zf.elem_inter%2C+at%3D0%29%0A++++l.split%28at%3D0%29%0A++++l.rw%28zf.elem_inter%2C+at%3D2%29%0A++++l.split%28at%3D2%29%0A++++l.rw%28zf.elem_inter%29%0A++++l.split%28%29%0A++++l.rw%28zf.elem_prod%29%0A++++l.auto%28%29%0A++++l.rw%28zf.elem_prod%29%0A++++l.auto%28%29%0A%0A++++%23+right+-%3E+left%0A++++l.intro%28%29%0A++++l.rw%28zf.elem_inter%2C+at%3D0%29%0A++++l.split%28at%3D0%29%0A%0A++++l.rw%28zf.elem_prod%2C+at%3D0%29%0A++++l.split%28at%3D0%29%0A%0A++++l.rw%28zf.elem_prod%2C+at%3D3%29%0A++++l.split%28at%3D3%29%0A%0A++++l.rw%28zf.elem_prod%29%0A++++l.split%28%29%0A++++l.rw%28zf.elem_inter%29%0A++++l.auto%28%29%0A++++l.rw%28zf.elem_inter%29%0A++++l.auto%28%29%0A++++l.auto%28%29" target="_blank" title="Edit and rerun in the browser"><img src="lite/icon-120x120.png" alt="try"></a></td>
+</tr>
+<tr class="theorem-entry row-odd" id="kdrag-zf-prod-lemmas-prod-inter-ge"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/zf/prod_lemmas.py#L238"><code class="docutils literal notranslate"><span class="pre">zf.prod_lemmas.prod_inter_ge</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀A</span> <span class="pre">B</span> <span class="pre">X</span> <span class="pre">Y</span> <span class="pre">p</span> <span class="pre">:</span> <span class="pre">ZFSet,</span>
+&#160; <span class="pre">p</span> <span class="pre">∈</span> <span class="pre">A</span> <span class="pre">×</span> <span class="pre">X</span> <span class="pre">∩</span> <span class="pre">B</span> <span class="pre">×</span> <span class="pre">Y</span> <span class="pre">→</span> <span class="pre">p</span> <span class="pre">∈</span> <span class="pre">(A</span> <span class="pre">∩</span> <span class="pre">B)</span> <span class="pre">×</span> <span class="pre">(X</span> <span class="pre">∩</span> <span class="pre">Y)</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.zf.prod_lemmas.prod_inter_ge&quot;, [&quot;=&gt;&quot;, &quot;inter&quot;, &quot;prod&quot;, &quot;\u2208&quot;]]"></span></td>
+<td><a class="theorem-try" href="lite/repl/index.html?kernel=python&amp;execute=0&amp;clearCodeContentOnExecute=0&amp;code=%23+Shift%2BEnter+to+run.+Python+runs+in+your+browser+via+Pyodide.%0A%23+The+first+run+installs+knuckledragger+and+z3%2C+which+takes+a+few+seconds.%0A%25pip+install+-q+--no-deps+knuckledragger+z3-solver+lark+graphviz%0Afrom+kdrag.all+import+%2A%0Afrom+kdrag.zf.prod_lemmas+import+%2A%0A%0A%40PTheorem%28%0A++++ForAll%28%0A++++++++%5BA%2C+B%2C+X%2C+Y%2C+p%5D%2C%0A++++++++Implies%28%0A++++++++++++zf.elem%28p%2C+zf.prod%28A%2C+X%29+%26+zf.prod%28B%2C+Y%29%29%2C%0A++++++++++++zf.elem%28p%2C+zf.prod%28A+%26+B%2C+X+%26+Y%29%29%2C%0A++++++++%29%2C%0A++++%29%0A%29%0Adef+prod_inter_ge%28l%29%3A%0A++++return++%23+move+down+%28Alt%2BDown%29+to+step+through+the+proof%0A++++A%2C+B%2C+X%2C+Y%2C+p+%3D+l.fixes%28%29%0A++++l.intro%28%29%0A++++l.rw%28zf.elem_inter%2C+at%3D0%29%0A++++l.split%28at%3D0%29%0A%0A++++l.rw%28zf.elem_prod%2C+at%3D0%29%0A++++l.split%28at%3D0%29%0A%0A++++l.rw%28zf.elem_prod%2C+at%3D3%29%0A++++l.split%28at%3D3%29%0A%0A++++l.rw%28zf.elem_prod%29%0A++++l.split%28%29%0A++++l.rw%28zf.elem_inter%29%0A++++l.auto%28%29%0A++++l.rw%28zf.elem_inter%29%0A++++l.auto%28%29%0A++++l.auto%28%29" target="_blank" title="Edit and rerun in the browser"><img src="lite/icon-120x120.png" alt="try"></a></td>
+</tr>
+<tr class="theorem-entry row-even" id="kdrag-zf-prod-lemmas-prod-inter-le"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/zf/prod_lemmas.py#L212"><code class="docutils literal notranslate"><span class="pre">zf.prod_lemmas.prod_inter_le</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀A</span> <span class="pre">B</span> <span class="pre">X</span> <span class="pre">Y</span> <span class="pre">p</span> <span class="pre">:</span> <span class="pre">ZFSet,</span>
+&#160; <span class="pre">p</span> <span class="pre">∈</span> <span class="pre">(A</span> <span class="pre">∩</span> <span class="pre">B)</span> <span class="pre">×</span> <span class="pre">(X</span> <span class="pre">∩</span> <span class="pre">Y)</span> <span class="pre">→</span> <span class="pre">p</span> <span class="pre">∈</span> <span class="pre">A</span> <span class="pre">×</span> <span class="pre">X</span> <span class="pre">∩</span> <span class="pre">B</span> <span class="pre">×</span> <span class="pre">Y</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.zf.prod_lemmas.prod_inter_le&quot;, [&quot;=&gt;&quot;, &quot;inter&quot;, &quot;prod&quot;, &quot;\u2208&quot;]]"></span></td>
+<td><a class="theorem-try" href="lite/repl/index.html?kernel=python&amp;execute=0&amp;clearCodeContentOnExecute=0&amp;code=%23+Shift%2BEnter+to+run.+Python+runs+in+your+browser+via+Pyodide.%0A%23+The+first+run+installs+knuckledragger+and+z3%2C+which+takes+a+few+seconds.%0A%25pip+install+-q+--no-deps+knuckledragger+z3-solver+lark+graphviz%0Afrom+kdrag.all+import+%2A%0Afrom+kdrag.zf.prod_lemmas+import+%2A%0A%0A%40PTheorem%28%0A++++ForAll%28%0A++++++++%5BA%2C+B%2C+X%2C+Y%2C+p%5D%2C%0A++++++++Implies%28%0A++++++++++++zf.elem%28p%2C+zf.prod%28A+%26+B%2C+X+%26+Y%29%29%2C%0A++++++++++++zf.elem%28p%2C+zf.prod%28A%2C+X%29+%26+zf.prod%28B%2C+Y%29%29%2C%0A++++++++%29%2C%0A++++%29%0A%29%0Adef+prod_inter_le%28l%29%3A%0A++++return++%23+move+down+%28Alt%2BDown%29+to+step+through+the+proof%0A++++A%2C+B%2C+X%2C+Y%2C+p+%3D+l.fixes%28%29%0A++++l.intro%28%29%0A++++l.rw%28zf.elem_prod%2C+at%3D0%29%0A++++l.split%28at%3D0%29%0A++++l.rw%28zf.elem_inter%2C+at%3D0%29%0A++++l.split%28at%3D0%29%0A++++l.rw%28zf.elem_inter%2C+at%3D2%29%0A++++l.split%28at%3D2%29%0A++++l.rw%28zf.elem_inter%29%0A++++l.split%28%29%0A++++l.rw%28zf.elem_prod%29%0A++++l.auto%28%29%0A++++l.rw%28zf.elem_prod%29%0A++++l.auto%28%29" target="_blank" title="Edit and rerun in the browser"><img src="lite/icon-120x120.png" alt="try"></a></td>
+</tr>
+<tr class="theorem-entry row-odd" id="kdrag-zf-prod-lemmas-prod-union-left"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/zf/prod_lemmas.py#L168"><code class="docutils literal notranslate"><span class="pre">zf.prod_lemmas.prod_union_left</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀A</span> <span class="pre">B</span> <span class="pre">X</span> <span class="pre">:</span> <span class="pre">ZFSet,</span> <span class="pre">(A</span> <span class="pre">∪</span> <span class="pre">B)</span> <span class="pre">×</span> <span class="pre">X</span> <span class="pre">=</span> <span class="pre">A</span> <span class="pre">×</span> <span class="pre">X</span> <span class="pre">∪</span> <span class="pre">B</span> <span class="pre">×</span> <span class="pre">X</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.zf.prod_lemmas.prod_union_left&quot;, [&quot;=&quot;, &quot;prod&quot;, &quot;union&quot;]]"></span></td>
+<td><a class="theorem-try" href="lite/repl/index.html?kernel=python&amp;execute=0&amp;clearCodeContentOnExecute=0&amp;code=%23+Shift%2BEnter+to+run.+Python+runs+in+your+browser+via+Pyodide.%0A%23+The+first+run+installs+knuckledragger+and+z3%2C+which+takes+a+few+seconds.%0A%25pip+install+-q+--no-deps+knuckledragger+z3-solver+lark+graphviz%0Afrom+kdrag.all+import+%2A%0Afrom+kdrag.zf.prod_lemmas+import+%2A%0A%0A%40PTheorem%28%0A++++ForAll%28%0A++++++++%5BA%2C+B%2C+X%5D%2C%0A++++++++zf.prod%28A+%7C+B%2C+X%29+%3D%3D+zf.prod%28A%2C+X%29+%7C+zf.prod%28B%2C+X%29%2C%0A++++%29%0A%29%0Adef+prod_union_left%28l%29%3A%0A++++return++%23+move+down+%28Alt%2BDown%29+to+step+through+the+proof%0A++++A%2C+B%2C+X+%3D+l.fixes%28%29%0A++++l.rw%28zf.ext_ax%29%0A++++_p+%3D+l.fix%28%29%0A++++l.rw%28zf.elem_union%29%0A++++l.split%28%29%0A%0A++++%23+-%3E+%3A+element+of+prod%28A+%7C+B%2C+X%29+is+in+prod%28A%2C+X%29+or+prod%28B%2C+X%29%0A++++l.intro%28%29%0A++++l.rw%28zf.elem_prod%2C+at%3D0%29%0A++++l.split%28at%3D0%29%0A++++l.rw%28zf.elem_union%2C+at%3D0%29%0A++++l.split%28at%3D0%29%0A++++l.right%28%29%0A++++l.rw%28zf.elem_prod%29%0A++++l.auto%28%29%0A%0A++++l.left%28%29%0A++++l.rw%28zf.elem_prod%29%0A++++l.auto%28%29%0A%0A++++%23+%3C-+%3A+element+of+prod%28A%2C+X%29+or+prod%28B%2C+X%29+is+in+prod%28A+%7C+B%2C+X%29%0A++++l.intro%28%29%0A++++l.split%28at%3D0%29%0A%0A++++l.rw%28zf.elem_prod%2C+at%3D0%29%0A++++l.split%28at%3D0%29%0A++++l.rw%28zf.elem_prod%29%0A++++l.split%28%29%0A++++l.rw%28zf.elem_union%29%0A++++l.auto%28%29%0A++++l.auto%28%29%0A++++l.auto%28%29" target="_blank" title="Edit and rerun in the browser"><img src="lite/icon-120x120.png" alt="try"></a></td>
+</tr>
+<tr class="theorem-entry row-even" id="kdrag-zf-prod-lemmas-prod-union-right"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/zf/prod_lemmas.py#L312"><code class="docutils literal notranslate"><span class="pre">zf.prod_lemmas.prod_union_right</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀A</span> <span class="pre">B</span> <span class="pre">X</span> <span class="pre">:</span> <span class="pre">ZFSet,</span> <span class="pre">X</span> <span class="pre">×</span> <span class="pre">(A</span> <span class="pre">∪</span> <span class="pre">B)</span> <span class="pre">=</span> <span class="pre">X</span> <span class="pre">×</span> <span class="pre">A</span> <span class="pre">∪</span> <span class="pre">X</span> <span class="pre">×</span> <span class="pre">B</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.zf.prod_lemmas.prod_union_right&quot;, [&quot;=&quot;, &quot;prod&quot;, &quot;union&quot;]]"></span></td>
+<td><a class="theorem-try" href="lite/repl/index.html?kernel=python&amp;execute=0&amp;clearCodeContentOnExecute=0&amp;code=%23+Shift%2BEnter+to+run.+Python+runs+in+your+browser+via+Pyodide.%0A%23+The+first+run+installs+knuckledragger+and+z3%2C+which+takes+a+few+seconds.%0A%25pip+install+-q+--no-deps+knuckledragger+z3-solver+lark+graphviz%0Afrom+kdrag.all+import+%2A%0Afrom+kdrag.zf.prod_lemmas+import+%2A%0A%0A%40PTheorem%28%0A++++ForAll%28%0A++++++++%5BA%2C+B%2C+X%5D%2C%0A++++++++zf.prod%28X%2C+A+%7C+B%29+%3D%3D+zf.prod%28X%2C+A%29+%7C+zf.prod%28X%2C+B%29%2C%0A++++%29%0A%29%0Adef+prod_union_right%28l%29%3A%0A++++return++%23+move+down+%28Alt%2BDown%29+to+step+through+the+proof%0A++++A%2C+B%2C+X+%3D+l.fixes%28%29%0A++++l.rw%28zf.ext_ax%29%0A++++_p+%3D+l.fix%28%29%0A++++l.rw%28zf.elem_union%29%0A++++l.split%28%29%0A%0A++++%23+-%3E+%3A+element+of+prod%28X%2C+A+%7C+B%29+is+in+prod%28X%2C+A%29+or+prod%28X%2C+B%29%0A++++l.intro%28%29%0A++++l.rw%28zf.elem_prod%2C+at%3D0%29%0A++++l.split%28at%3D0%29%0A++++l.rw%28zf.elem_union%2C+at%3D1%29%0A++++l.split%28at%3D1%29%0A++++l.right%28%29%0A++++l.rw%28zf.elem_prod%29%0A++++l.auto%28%29%0A%0A++++l.left%28%29%0A++++l.rw%28zf.elem_prod%29%0A++++l.auto%28%29%0A%0A++++%23+%3C-+%3A+element+of+prod%28X%2C+A%29+or+prod%28X%2C+B%29+is+in+prod%28X%2C+A+%7C+B%29%0A++++l.intro%28%29%0A++++l.split%28at%3D0%29%0A%0A++++l.rw%28zf.elem_prod%2C+at%3D0%29%0A++++l.split%28at%3D0%29%0A++++l.rw%28zf.elem_prod%29%0A++++l.split%28%29%0A++++l.auto%28%29%0A++++l.rw%28zf.elem_union%29%0A++++l.auto%28%29%0A++++l.auto%28%29%0A%0A++++l.rw%28zf.elem_prod%2C+at%3D0%29%0A++++l.split%28at%3D0%29%0A++++l.rw%28zf.elem_prod%29%0A++++l.split%28%29%0A++++l.auto%28%29%0A++++l.rw%28zf.elem_union%29%0A++++l.auto%28%29%0A++++l.auto%28%29" target="_blank" title="Edit and rerun in the browser"><img src="lite/icon-120x120.png" alt="try"></a></td>
+</tr>
+<tr class="theorem-entry row-odd" id="kdrag-zf-prod-lemmas-rel-le-prod"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/zf/prod_lemmas.py#L86"><code class="docutils literal notranslate"><span class="pre">zf.prod_lemmas.rel_le_prod</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀R</span> <span class="pre">:</span> <span class="pre">ZFSet,</span> <span class="pre">is_rel(R)</span> <span class="pre">→</span> <span class="pre">R</span> <span class="pre">⊆</span> <span class="pre">dom(R)</span> <span class="pre">×</span> <span class="pre">ran(R)</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.zf.prod_lemmas.rel_le_prod&quot;, [&quot;=&gt;&quot;, &quot;ZFSet.le&quot;, &quot;dom&quot;, &quot;is_rel&quot;, &quot;prod&quot;, &quot;ran&quot;]]"></span></td>
+<td><a class="theorem-try" href="lite/repl/index.html?kernel=python&amp;execute=0&amp;clearCodeContentOnExecute=0&amp;code=%23+Shift%2BEnter+to+run.+Python+runs+in+your+browser+via+Pyodide.%0A%23+The+first+run+installs+knuckledragger+and+z3%2C+which+takes+a+few+seconds.%0A%25pip+install+-q+--no-deps+knuckledragger+z3-solver+lark+graphviz%0Afrom+kdrag.all+import+%2A%0Afrom+kdrag.zf.prod_lemmas+import+%2A%0A%0A%40PTheorem%28%0A++++ForAll%28%0A++++++++%5BR%5D%2C%0A++++++++Implies%28%0A++++++++++++zf.is_rel%28R%29%2C%0A++++++++++++R+%3C%3D+zf.prod%28zf.dom%28R%29%2C+zf.ran%28R%29%29%2C%0A++++++++%29%2C%0A++++%29%0A%29%0Adef+rel_le_prod%28l%29%3A%0A++++return++%23+move+down+%28Alt%2BDown%29+to+step+through+the+proof%0A++++R+%3D+l.fix%28%29%0A++++l.intro%28%29%0A++++l.unfold%28zf.le%29%0A++++p+%3D+l.fix%28%29%0A++++l.intro%28%29%0A%0A++++%23+Use+relation-ness+to+extract+pair+witnesses+for+p.%0A++++l.unfold%28zf.is_rel%2C+at%3D0%29%0A++++l.specialize%280%2C+p%29%0A++++l.have%28zf.is_pair%28p%29%2C+by%3D%5B%5D%29%0A++++l.unfold%28zf.is_pair%2C+at%3D-1%29%0A++++%28x1%2C+y1%29%2C+_+%3D+l.obtain%28-1%29%0A++++l.have%28zf.elem%28zf.pair%28x1%2C+y1%29%2C+R%29%29%0A++++l.rw%28-1%29%0A++++l.auto%28%29%0A%0A++++l.rw%28zf.elem_prod%29%0A++++l.split%28%29%0A%0A++++%23+dom%28R%29%0A++++l.have%28p+%3D%3D+zf.pair%28x1%2C+y1%29%29%0A++++l.auto%28%29%0A++++l.rw%28-1%29%0A++++l.rw%28zf.fst_pair%29%0A++++l.unfold%28zf.dom%29%0A++++l.rw%28zf.elem_sep%29%0A++++l.split%28%29%0A++++l.exists%28y1%29%0A++++l.auto%28%29%0A%0A++++%23+x1+in+bigunion%28bigunion%28R%29%29%0A++++l.rw%28zf.bigunion_ax%29%0A++++l.exists%28zf.sing%28x1%29%29%0A++++l.split%28%29%0A++++l.rw%28zf.bigunion_ax%29%0A++++l.exists%28zf.pair%28x1%2C+y1%29%29%0A++++l.split%28%29%0A++++l.auto%28%29%0A++++l.rw%28zf.elem_pair%29%0A++++l.auto%28%29%0A++++l.rw%28zf.elem_sing%29%0A++++l.auto%28%29%0A%0A++++%23+ran%28R%29%0A++++l.have%28p+%3D%3D+zf.pair%28x1%2C+y1%29%29%0A++++l.auto%28%29%0A++++l.rw%28-1%29%0A++++l.rw%28zf.snd_pair%29%0A++++l.unfold%28zf.ran%29%0A++++l.rw%28zf.elem_sep%29%0A++++l.split%28%29%0A++++l.exists%28x1%29%0A++++l.auto%28%29%0A%0A++++%23+y1+in+bigunion%28bigunion%28R%29%29%0A++++l.rw%28zf.bigunion_ax%29%0A++++l.exists%28zf.upair%28x1%2C+y1%29%29%0A++++l.split%28%29%0A++++l.rw%28zf.bigunion_ax%29%0A++++l.exists%28zf.pair%28x1%2C+y1%29%29%0A++++l.split%28%29%0A++++l.auto%28%29%0A++++l.rw%28zf.elem_pair%29%0A++++l.auto%28%29%0A++++l.rw%28zf.elem_upair%29%0A++++l.auto%28%29%0A%0A++++l.have%28p+%3D%3D+zf.pair%28x1%2C+y1%29%29%0A++++l.auto%28%29%0A++++l.rw%28-1%29%0A++++l.rw%28zf.fst_pair%29%0A++++l.rw%28zf.snd_pair%29%0A++++l.auto%28%29" target="_blank" title="Edit and rerun in the browser"><img src="lite/icon-120x120.png" alt="try"></a></td>
+</tr>
+</tbody>
+</table>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">kdrag</span><span class="w"> </span><span class="kn">import</span> <span class="n">QExists</span><span class="p">,</span> <span class="n">Theorem</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">kdrag.smt</span><span class="w"> </span><span class="kn">import</span> <span class="n">And</span><span class="p">,</span> <span class="n">Const</span><span class="p">,</span> <span class="n">Consts</span><span class="p">,</span> <span class="n">Eq</span><span class="p">,</span> <span class="n">ForAll</span><span class="p">,</span> <span class="n">Implies</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">kdrag.zf</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">zf</span>
+
+<span class="n">Set</span> <span class="o">=</span> <span class="n">zf</span><span class="o">.</span><span class="n">ZFSet</span>
+<span class="n">A</span><span class="p">,</span> <span class="n">B</span><span class="p">,</span> <span class="n">p</span> <span class="o">=</span> <span class="n">Consts</span><span class="p">(</span><span class="s2">&quot;A B p&quot;</span><span class="p">,</span> <span class="n">Set</span><span class="p">)</span>
+<span class="n">R</span> <span class="o">=</span> <span class="n">Const</span><span class="p">(</span><span class="s2">&quot;R&quot;</span><span class="p">,</span> <span class="n">Set</span><span class="p">)</span>
+<span class="n">X</span> <span class="o">=</span> <span class="n">Const</span><span class="p">(</span><span class="s2">&quot;X&quot;</span><span class="p">,</span> <span class="n">Set</span><span class="p">)</span>
+<span class="n">Y</span> <span class="o">=</span> <span class="n">Const</span><span class="p">(</span><span class="s2">&quot;Y&quot;</span><span class="p">,</span> <span class="n">Set</span><span class="p">)</span>
+<span class="n">x</span><span class="p">,</span> <span class="n">y</span> <span class="o">=</span> <span class="n">Consts</span><span class="p">(</span><span class="s2">&quot;x y&quot;</span><span class="p">,</span> <span class="n">Set</span><span class="p">)</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">(</span>
+        <span class="p">[</span><span class="n">A</span><span class="p">,</span> <span class="n">B</span><span class="p">,</span> <span class="n">p</span><span class="p">],</span>
+        <span class="n">Eq</span><span class="p">(</span>
+            <span class="n">zf</span><span class="o">.</span><span class="n">elem</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">zf</span><span class="o">.</span><span class="n">prod</span><span class="p">(</span><span class="n">A</span><span class="p">,</span> <span class="n">B</span><span class="p">)),</span>
+            <span class="n">QExists</span><span class="p">(</span>
+                <span class="p">[</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">],</span>
+                <span class="n">And</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">A</span><span class="p">),</span> <span class="n">zf</span><span class="o">.</span><span class="n">elem</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="n">B</span><span class="p">)),</span>
+                <span class="n">p</span> <span class="o">==</span> <span class="n">zf</span><span class="o">.</span><span class="n">pair</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">),</span>
+            <span class="p">),</span>
+        <span class="p">),</span>
+    <span class="p">)</span>
+<span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">elem_prod_strong</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+    <span class="n">A</span><span class="p">,</span> <span class="n">B</span><span class="p">,</span> <span class="n">p</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fixes</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+
+    <span class="c1"># -&gt; direction: use elem_prod and pick fst/snd as witnesses.</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intro</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_prod</span><span class="p">,</span> <span class="n">at</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="n">at</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">fst</span><span class="p">(</span><span class="n">p</span><span class="p">),</span> <span class="n">zf</span><span class="o">.</span><span class="n">snd</span><span class="p">(</span><span class="n">p</span><span class="p">))</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+
+    <span class="c1"># &lt;- direction: use the witnesses to rebuild the fst/snd form.</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intro</span><span class="p">()</span>
+    <span class="p">(</span><span class="n">x1</span><span class="p">,</span> <span class="n">y1</span><span class="p">),</span> <span class="n">_</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">obtain</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="n">at</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_prod</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">p</span> <span class="o">==</span> <span class="n">zf</span><span class="o">.</span><span class="n">pair</span><span class="p">(</span><span class="n">x1</span><span class="p">,</span> <span class="n">y1</span><span class="p">))</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">fst_pair</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">snd_pair</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">fst_pair</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">snd_pair</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">(</span>
+        <span class="p">[</span><span class="n">A</span><span class="p">,</span> <span class="n">B</span><span class="p">,</span> <span class="n">p</span><span class="p">],</span>
+        <span class="n">Eq</span><span class="p">(</span>
+            <span class="n">zf</span><span class="o">.</span><span class="n">elem</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">zf</span><span class="o">.</span><span class="n">prod</span><span class="p">(</span><span class="n">A</span><span class="p">,</span> <span class="n">B</span><span class="p">)),</span>
+            <span class="n">And</span><span class="p">(</span>
+                <span class="n">zf</span><span class="o">.</span><span class="n">elem</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">fst</span><span class="p">(</span><span class="n">p</span><span class="p">),</span> <span class="n">A</span><span class="p">),</span>
+                <span class="n">And</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">snd</span><span class="p">(</span><span class="n">p</span><span class="p">),</span> <span class="n">B</span><span class="p">),</span> <span class="n">p</span> <span class="o">==</span> <span class="n">zf</span><span class="o">.</span><span class="n">pair</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">fst</span><span class="p">(</span><span class="n">p</span><span class="p">),</span> <span class="n">zf</span><span class="o">.</span><span class="n">snd</span><span class="p">(</span><span class="n">p</span><span class="p">))),</span>
+            <span class="p">),</span>
+        <span class="p">),</span>
+    <span class="p">)</span>
+<span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">elem_prod_fst_snd_eq</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+    <span class="n">A</span><span class="p">,</span> <span class="n">B</span><span class="p">,</span> <span class="n">p</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fixes</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_prod</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">(</span>
+        <span class="p">[</span><span class="n">R</span><span class="p">],</span>
+        <span class="n">Implies</span><span class="p">(</span>
+            <span class="n">zf</span><span class="o">.</span><span class="n">is_rel</span><span class="p">(</span><span class="n">R</span><span class="p">),</span>
+            <span class="n">R</span> <span class="o">&lt;=</span> <span class="n">zf</span><span class="o">.</span><span class="n">prod</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">dom</span><span class="p">(</span><span class="n">R</span><span class="p">),</span> <span class="n">zf</span><span class="o">.</span><span class="n">ran</span><span class="p">(</span><span class="n">R</span><span class="p">)),</span>
+        <span class="p">),</span>
+    <span class="p">)</span>
+<span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">rel_le_prod</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+    <span class="n">R</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intro</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">unfold</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">le</span><span class="p">)</span>
+    <span class="n">p</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intro</span><span class="p">()</span>
+
+    <span class="c1"># Use relation-ness to extract pair witnesses for p.</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">unfold</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">is_rel</span><span class="p">,</span> <span class="n">at</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">specialize</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">p</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">is_pair</span><span class="p">(</span><span class="n">p</span><span class="p">),</span> <span class="n">by</span><span class="o">=</span><span class="p">[])</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">unfold</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">is_pair</span><span class="p">,</span> <span class="n">at</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span>
+    <span class="p">(</span><span class="n">x1</span><span class="p">,</span> <span class="n">y1</span><span class="p">),</span> <span class="n">_</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">obtain</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">pair</span><span class="p">(</span><span class="n">x1</span><span class="p">,</span> <span class="n">y1</span><span class="p">),</span> <span class="n">R</span><span class="p">))</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_prod</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+
+    <span class="c1"># dom(R)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">p</span> <span class="o">==</span> <span class="n">zf</span><span class="o">.</span><span class="n">pair</span><span class="p">(</span><span class="n">x1</span><span class="p">,</span> <span class="n">y1</span><span class="p">))</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">fst_pair</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">unfold</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">dom</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_sep</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">y1</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+
+    <span class="c1"># x1 in bigunion(bigunion(R))</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">bigunion_ax</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">sing</span><span class="p">(</span><span class="n">x1</span><span class="p">))</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">bigunion_ax</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">pair</span><span class="p">(</span><span class="n">x1</span><span class="p">,</span> <span class="n">y1</span><span class="p">))</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_pair</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_sing</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+
+    <span class="c1"># ran(R)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">p</span> <span class="o">==</span> <span class="n">zf</span><span class="o">.</span><span class="n">pair</span><span class="p">(</span><span class="n">x1</span><span class="p">,</span> <span class="n">y1</span><span class="p">))</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">snd_pair</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">unfold</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">ran</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_sep</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">x1</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+
+    <span class="c1"># y1 in bigunion(bigunion(R))</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">bigunion_ax</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">upair</span><span class="p">(</span><span class="n">x1</span><span class="p">,</span> <span class="n">y1</span><span class="p">))</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">bigunion_ax</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">pair</span><span class="p">(</span><span class="n">x1</span><span class="p">,</span> <span class="n">y1</span><span class="p">))</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_pair</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_upair</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+
+    <span class="n">l</span><span class="o">.</span><span class="n">have</span><span class="p">(</span><span class="n">p</span> <span class="o">==</span> <span class="n">zf</span><span class="o">.</span><span class="n">pair</span><span class="p">(</span><span class="n">x1</span><span class="p">,</span> <span class="n">y1</span><span class="p">))</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">fst_pair</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">snd_pair</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">(</span>
+        <span class="p">[</span><span class="n">A</span><span class="p">,</span> <span class="n">B</span><span class="p">,</span> <span class="n">X</span><span class="p">],</span>
+        <span class="n">zf</span><span class="o">.</span><span class="n">prod</span><span class="p">(</span><span class="n">A</span> <span class="o">|</span> <span class="n">B</span><span class="p">,</span> <span class="n">X</span><span class="p">)</span> <span class="o">==</span> <span class="n">zf</span><span class="o">.</span><span class="n">prod</span><span class="p">(</span><span class="n">A</span><span class="p">,</span> <span class="n">X</span><span class="p">)</span> <span class="o">|</span> <span class="n">zf</span><span class="o">.</span><span class="n">prod</span><span class="p">(</span><span class="n">B</span><span class="p">,</span> <span class="n">X</span><span class="p">),</span>
+    <span class="p">)</span>
+<span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">prod_union_left</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+    <span class="n">A</span><span class="p">,</span> <span class="n">B</span><span class="p">,</span> <span class="n">X</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fixes</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">ext_ax</span><span class="p">)</span>
+    <span class="n">_p</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_union</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+
+    <span class="c1"># -&gt; : element of prod(A | B, X) is in prod(A, X) or prod(B, X)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intro</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_prod</span><span class="p">,</span> <span class="n">at</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="n">at</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_union</span><span class="p">,</span> <span class="n">at</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="n">at</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">right</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_prod</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+
+    <span class="n">l</span><span class="o">.</span><span class="n">left</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_prod</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+
+    <span class="c1"># &lt;- : element of prod(A, X) or prod(B, X) is in prod(A | B, X)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intro</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="n">at</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_prod</span><span class="p">,</span> <span class="n">at</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="n">at</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_prod</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_union</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">(</span>
+        <span class="p">[</span><span class="n">A</span><span class="p">,</span> <span class="n">B</span><span class="p">,</span> <span class="n">X</span><span class="p">,</span> <span class="n">Y</span><span class="p">,</span> <span class="n">p</span><span class="p">],</span>
+        <span class="n">Implies</span><span class="p">(</span>
+            <span class="n">zf</span><span class="o">.</span><span class="n">elem</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">zf</span><span class="o">.</span><span class="n">prod</span><span class="p">(</span><span class="n">A</span> <span class="o">&amp;</span> <span class="n">B</span><span class="p">,</span> <span class="n">X</span> <span class="o">&amp;</span> <span class="n">Y</span><span class="p">)),</span>
+            <span class="n">zf</span><span class="o">.</span><span class="n">elem</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">zf</span><span class="o">.</span><span class="n">prod</span><span class="p">(</span><span class="n">A</span><span class="p">,</span> <span class="n">X</span><span class="p">)</span> <span class="o">&amp;</span> <span class="n">zf</span><span class="o">.</span><span class="n">prod</span><span class="p">(</span><span class="n">B</span><span class="p">,</span> <span class="n">Y</span><span class="p">)),</span>
+        <span class="p">),</span>
+    <span class="p">)</span>
+<span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">prod_inter_le</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+    <span class="n">A</span><span class="p">,</span> <span class="n">B</span><span class="p">,</span> <span class="n">X</span><span class="p">,</span> <span class="n">Y</span><span class="p">,</span> <span class="n">p</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fixes</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intro</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_prod</span><span class="p">,</span> <span class="n">at</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="n">at</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_inter</span><span class="p">,</span> <span class="n">at</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="n">at</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_inter</span><span class="p">,</span> <span class="n">at</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="n">at</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_inter</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_prod</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_prod</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">(</span>
+        <span class="p">[</span><span class="n">A</span><span class="p">,</span> <span class="n">B</span><span class="p">,</span> <span class="n">X</span><span class="p">,</span> <span class="n">Y</span><span class="p">,</span> <span class="n">p</span><span class="p">],</span>
+        <span class="n">Implies</span><span class="p">(</span>
+            <span class="n">zf</span><span class="o">.</span><span class="n">elem</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">zf</span><span class="o">.</span><span class="n">prod</span><span class="p">(</span><span class="n">A</span><span class="p">,</span> <span class="n">X</span><span class="p">)</span> <span class="o">&amp;</span> <span class="n">zf</span><span class="o">.</span><span class="n">prod</span><span class="p">(</span><span class="n">B</span><span class="p">,</span> <span class="n">Y</span><span class="p">)),</span>
+            <span class="n">zf</span><span class="o">.</span><span class="n">elem</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">zf</span><span class="o">.</span><span class="n">prod</span><span class="p">(</span><span class="n">A</span> <span class="o">&amp;</span> <span class="n">B</span><span class="p">,</span> <span class="n">X</span> <span class="o">&amp;</span> <span class="n">Y</span><span class="p">)),</span>
+        <span class="p">),</span>
+    <span class="p">)</span>
+<span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">prod_inter_ge</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+    <span class="n">A</span><span class="p">,</span> <span class="n">B</span><span class="p">,</span> <span class="n">X</span><span class="p">,</span> <span class="n">Y</span><span class="p">,</span> <span class="n">p</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fixes</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intro</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_inter</span><span class="p">,</span> <span class="n">at</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="n">at</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_prod</span><span class="p">,</span> <span class="n">at</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="n">at</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_prod</span><span class="p">,</span> <span class="n">at</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="n">at</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
+
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_prod</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_inter</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_inter</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">(</span>
+        <span class="p">[</span><span class="n">A</span><span class="p">,</span> <span class="n">B</span><span class="p">,</span> <span class="n">X</span><span class="p">,</span> <span class="n">Y</span><span class="p">],</span>
+        <span class="n">zf</span><span class="o">.</span><span class="n">prod</span><span class="p">(</span><span class="n">A</span> <span class="o">&amp;</span> <span class="n">B</span><span class="p">,</span> <span class="n">X</span> <span class="o">&amp;</span> <span class="n">Y</span><span class="p">)</span> <span class="o">==</span> <span class="n">zf</span><span class="o">.</span><span class="n">prod</span><span class="p">(</span><span class="n">A</span><span class="p">,</span> <span class="n">X</span><span class="p">)</span> <span class="o">&amp;</span> <span class="n">zf</span><span class="o">.</span><span class="n">prod</span><span class="p">(</span><span class="n">B</span><span class="p">,</span> <span class="n">Y</span><span class="p">),</span>
+    <span class="p">)</span>
+<span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">prod_inter_dist</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+    <span class="n">A</span><span class="p">,</span> <span class="n">B</span><span class="p">,</span> <span class="n">X</span><span class="p">,</span> <span class="n">Y</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fixes</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">ext_ax</span><span class="p">)</span>
+    <span class="n">_p</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+
+    <span class="c1"># left -&gt; right</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intro</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_prod</span><span class="p">,</span> <span class="n">at</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="n">at</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_inter</span><span class="p">,</span> <span class="n">at</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="n">at</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_inter</span><span class="p">,</span> <span class="n">at</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="n">at</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_inter</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_prod</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_prod</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+
+    <span class="c1"># right -&gt; left</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intro</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_inter</span><span class="p">,</span> <span class="n">at</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="n">at</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_prod</span><span class="p">,</span> <span class="n">at</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="n">at</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_prod</span><span class="p">,</span> <span class="n">at</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="n">at</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
+
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_prod</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_inter</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_inter</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+
+
+<span class="nd">@Theorem</span><span class="p">(</span>
+    <span class="n">ForAll</span><span class="p">(</span>
+        <span class="p">[</span><span class="n">A</span><span class="p">,</span> <span class="n">B</span><span class="p">,</span> <span class="n">X</span><span class="p">],</span>
+        <span class="n">zf</span><span class="o">.</span><span class="n">prod</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">A</span> <span class="o">|</span> <span class="n">B</span><span class="p">)</span> <span class="o">==</span> <span class="n">zf</span><span class="o">.</span><span class="n">prod</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">A</span><span class="p">)</span> <span class="o">|</span> <span class="n">zf</span><span class="o">.</span><span class="n">prod</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">B</span><span class="p">),</span>
+    <span class="p">)</span>
+<span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">prod_union_right</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+    <span class="n">A</span><span class="p">,</span> <span class="n">B</span><span class="p">,</span> <span class="n">X</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fixes</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">ext_ax</span><span class="p">)</span>
+    <span class="n">_p</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_union</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+
+    <span class="c1"># -&gt; : element of prod(X, A | B) is in prod(X, A) or prod(X, B)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intro</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_prod</span><span class="p">,</span> <span class="n">at</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="n">at</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_union</span><span class="p">,</span> <span class="n">at</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="n">at</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">right</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_prod</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+
+    <span class="n">l</span><span class="o">.</span><span class="n">left</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_prod</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+
+    <span class="c1"># &lt;- : element of prod(X, A) or prod(X, B) is in prod(X, A | B)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">intro</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="n">at</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_prod</span><span class="p">,</span> <span class="n">at</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="n">at</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_prod</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_union</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_prod</span><span class="p">,</span> <span class="n">at</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="n">at</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_prod</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">rw</span><span class="p">(</span><span class="n">zf</span><span class="o">.</span><span class="n">elem_union</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+    <span class="n">l</span><span class="o">.</span><span class="n">auto</span><span class="p">()</span>
+</pre></div>
+</div>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="kdrag.zf.axioms.html" class="btn btn-neutral float-left" title="kdrag.zf.axioms" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="kdrag.html" class="btn btn-neutral float-right" title="kdrag" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2024, Philip Zucker.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

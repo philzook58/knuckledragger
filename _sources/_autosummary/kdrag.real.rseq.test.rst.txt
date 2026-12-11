@@ -1,0 +1,6 @@
+kdrag.real.rseq.test
+====================
+
+.. currentmodule:: kdrag.real.rseq
+
+.. autofunction:: test

@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.theories.real.arb.z3\_mid\_rad\_of\_arb
+==================================================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.theories.real.arb
+
+.. autofunction:: z3_mid_rad_of_arb

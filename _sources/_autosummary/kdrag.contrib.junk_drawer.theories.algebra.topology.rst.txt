@@ -1,0 +1,37 @@
+kdrag.contrib.junk\_drawer.theories.algebra.topology
+====================================================
+
+.. automodule:: kdrag.contrib.junk_drawer.theories.algebra.topology
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      Topology
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.contrib.junk_drawer.theories.algebra.topology
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/junk_drawer/theories/algebra/topology.py
+   :language: python

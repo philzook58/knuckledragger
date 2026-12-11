@@ -1,0 +1,6 @@
+kdrag.real.abstract\_arith
+==========================
+
+.. currentmodule:: kdrag.real
+
+.. autofunction:: abstract_arith

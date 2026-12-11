@@ -1,0 +1,49 @@
+kdrag.zf
+========
+
+.. automodule:: kdrag.zf
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+      :toctree:
+   
+      FinSet
+      slemma
+      test
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.zf
+
+
+
+
+.. rubric:: Modules
+
+.. autosummary::
+   :toctree:
+   :recursive:
+
+   axioms
+   prod_lemmas
+
+
+
+.. literalinclude:: ../../src/kdrag/zf/__init__.py
+   :language: python

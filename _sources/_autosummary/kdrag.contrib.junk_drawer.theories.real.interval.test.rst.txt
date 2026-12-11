@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.theories.real.interval.test
+======================================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.theories.real.interval
+
+.. autofunction:: test

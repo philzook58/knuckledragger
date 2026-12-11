@@ -1,0 +1,6 @@
+kdrag.real.interior\_point
+==========================
+
+.. currentmodule:: kdrag.real
+
+.. autofunction:: interior_point

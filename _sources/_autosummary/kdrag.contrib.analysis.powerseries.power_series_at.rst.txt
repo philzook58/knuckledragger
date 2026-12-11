@@ -1,0 +1,6 @@
+kdrag.contrib.analysis.powerseries.power\_series\_at
+====================================================
+
+.. currentmodule:: kdrag.contrib.analysis.powerseries
+
+.. autofunction:: power_series_at

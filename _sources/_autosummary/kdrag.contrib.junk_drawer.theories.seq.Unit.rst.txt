@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.theories.seq.Unit
+============================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.theories.seq
+
+.. autofunction:: Unit

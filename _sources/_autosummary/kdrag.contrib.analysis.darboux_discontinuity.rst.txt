@@ -1,0 +1,28 @@
+kdrag.contrib.analysis.darboux\_discontinuity
+=============================================
+
+.. automodule:: kdrag.contrib.analysis.darboux_discontinuity
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/analysis/darboux_discontinuity.py
+   :language: python

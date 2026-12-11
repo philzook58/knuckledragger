@@ -1,0 +1,35 @@
+kdrag.contrib.analysis.powerseries
+==================================
+
+.. automodule:: kdrag.contrib.analysis.powerseries
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+      :toctree:
+   
+      power_series_at
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/analysis/powerseries.py
+   :language: python

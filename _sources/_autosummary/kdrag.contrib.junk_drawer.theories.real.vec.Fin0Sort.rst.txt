@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.theories.real.vec.Fin0Sort
+=====================================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.theories.real.vec
+
+.. autofunction:: Fin0Sort

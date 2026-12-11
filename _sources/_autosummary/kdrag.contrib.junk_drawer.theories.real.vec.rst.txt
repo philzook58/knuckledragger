@@ -1,0 +1,43 @@
+kdrag.contrib.junk\_drawer.theories.real.vec
+============================================
+
+.. automodule:: kdrag.contrib.junk_drawer.theories.real.vec
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+      :toctree:
+   
+      Fin0Sort
+      FinSort
+      FunVec
+      SeqVec
+      Vec
+      Vec0
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.contrib.junk_drawer.theories.real.vec
+
+
+
+
+
+
+.. literalinclude:: ../../src/kdrag/contrib/junk_drawer/theories/real/vec.py
+   :language: python

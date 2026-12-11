@@ -1,0 +1,6 @@
+kdrag.contrib.junk\_drawer.theories.logic.intuitionistic.Const
+==============================================================
+
+.. currentmodule:: kdrag.contrib.junk_drawer.theories.logic.intuitionistic
+
+.. autofunction:: Const
