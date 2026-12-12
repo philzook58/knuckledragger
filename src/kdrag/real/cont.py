@@ -18,7 +18,6 @@ from kdrag.real import (
     RFun,
     abs,
     cont_at,
-    fmul,
     has_lim_at,
     is_cont,
     min,
@@ -83,7 +82,6 @@ def cont_at_mul(l):
     f, g, p = l.fixes()
     l.unfold(cont_at)
     hf, hg = l.intro(), l.intro()
-    l.unfold(fmul)
     eps = l.fix()
     l.intro()
     # Keep both errors below one and control the product error.
@@ -127,10 +125,13 @@ def is_cont_add(l):
     l.auto(by=[cont_at_add(f, g, p)])
 
 
-is_cont_mul = prove(
-    ForAll([f, g], is_cont(f), is_cont(g), is_cont(f * g)),
-    by=[is_cont.defn, cont_at_mul],
-)
+@Theorem(ForAll([f, g], is_cont(f), is_cont(g), is_cont(f * g)))
+def is_cont_mul(l):
+    f, g = l.fixes()
+    l.unfold(is_cont)
+    l.intros()
+    p = l.fix()
+    l.auto(by=[cont_at_mul(f, g, p)])
 
 
 # Updating the value at p turns a punctured limit into continuity at p.
@@ -227,7 +228,7 @@ def has_lim_at_mul(l):
     l.have(cont_at(f1, p), by=[cont_at_update_of_has_lim_at(f, p, L)])
     l.have(cont_at(g1, p), by=[cont_at_update_of_has_lim_at(g, p, M)])
     l.have(cont_at(f1 * g1, p), by=[cont_at_mul(f1, g1, p)])
-    l.have(f1 * g1 == Store(f * g, p, L * M), by=[fmul.defn(f1, g1), fmul.defn(f, g)])
+    l.have(f1 * g1 == Store(f * g, p, L * M), by=[])
     l.auto(by=[has_lim_at_of_cont_at_update(f * g, p, L * M)])
 
 
@@ -260,7 +261,6 @@ def continuous_sq(l):
     identity = Lambda(x, x)
     l.auto(
         by=[
-            fmul.defn(identity, identity),
             is_cont_mul(identity, identity)(continuous_id, continuous_id),
         ]
     )
@@ -271,7 +271,6 @@ def continuous_cube(l):
     square, identity = Lambda(x, x * x), Lambda(x, x)
     l.auto(
         by=[
-            fmul.defn(square, identity),
             is_cont_mul(square, identity)(continuous_sq, continuous_id),
         ]
     )

@@ -2,6 +2,7 @@ import kdrag as kd
 from kdrag import ComplexSort, Inductive, QForAll, define, prove
 from kdrag.smt import Consts, ForAll, Reals
 import kdrag.real as real
+from kdrag.contrib.junk_drawer.theories.real import axioms as real_axioms
 
 C = ComplexSort()
 z, w, u, z1, z2 = Consts("z w u z1 z2", C)
@@ -44,7 +45,7 @@ expi = define("expi", [t], C.C(real.cos(t), real.sin(t)))
 
 # expi_mul = kd.prove(
 #   smt.ForAll([t, s], expi(t) * expi(s) == expi(t + s)),
-#    by=[expi.defn, mul.defn, real.sin_add, real.cos_add],
+#    by=[expi.defn, mul.defn, real_axioms.sin_add, real_axioms.cos_add],
 # )
 
 c = kd.tactics.Calc([t, s], expi(t) * expi(s))
@@ -57,7 +58,7 @@ c.eq(
     by=[mul.defn],
 )
 _1 = c.qed()
-# c.eq(C.C(real.cos(t + s), real.sin(t + s)), by=[real.cos_add, real.sin_add])
+# c.eq(C.C(real.cos(t + s), real.sin(t + s)), by=[real_axioms.cos_add, real_axioms.sin_add])
 c = kd.tactics.Calc([t, s], C.C(real.cos(t + s), real.sin(t + s)))
 c.eq(expi(t + s), by=[expi.defn])
 expi_mul = c.qed()
@@ -72,7 +73,7 @@ _3 = prove(
         )
         == C.C(real.cos(t + s), real.sin(t + s)),
     ),
-    by=[real.cos_add, real.sin_add],
+    by=[real_axioms.cos_add, real_axioms.sin_add],
 )
 expi_mul = prove(
     QForAll([t, s], expi(t) * expi(s) == expi(t + s)), by=[_1, _2, _3], admit=True

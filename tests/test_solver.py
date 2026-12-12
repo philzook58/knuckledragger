@@ -1,3 +1,4 @@
+from kdrag.contrib.junk_drawer.theories.real import arithmetic as real_arithmetic
 import pytest
 import kdrag as kd
 from kdrag.solvers import (
@@ -91,9 +92,9 @@ def test_vampirethf():
 
     x, y, z = smt.Reals("x y z")
     s = EProverTHFSolver()
-    s.add(real.abstract_arith(x + y == z))
-    s.add(real.abstract_arith(x != z - y))
-    s.add(real.sub_add.thm)
+    s.add(real_arithmetic.abstract_arith(x + y == z))
+    s.add(real_arithmetic.abstract_arith(x != z - y))
+    s.add(real_arithmetic.sub_add.thm)
     # Something is sometimes screwy here
     #assert s.check() == smt.unsat
 
