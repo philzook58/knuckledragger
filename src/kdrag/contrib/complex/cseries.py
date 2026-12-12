@@ -353,6 +353,27 @@ def has_sum_shift(l):
     l.auto(by=[cseq.has_lim_congr_nonneg(shifted, target, y - a[0])])
 
 
+_sub_zero = ForAll(c1, c1 - zero == c1).by(sub.defn)
+
+
+@Theorem(ForAll([a, y], a[0] == zero, has_sum(Lambda(n, a[n + 1]), y), has_sum(a, y)))
+def has_sum_of_shift(l):
+    """A series with first term 0 sums to the sum of its tail."""
+    a, y = l.fixes()
+    first, sums = l.intros()
+    l.unfold(has_sum)
+    l.unfold(has_sum, at=sums)
+    later = Lambda(n, cumsum(a)[n + 1])
+    target = cumsum(Lambda(n, a[n + 1]))
+    l.have(ForAll(n, n >= 0, target[n] == later[n]))
+    with l:
+        j = l.fix()
+        l.intro()
+        l.auto(by=[cumsum_shift(a, j), _sub_zero(cumsum(a)[j + 1])])
+    l.have(cseq.has_lim(later, y), by=[cseq.has_lim_congr_nonneg(target, later, y)])
+    l.auto(by=[cseq.has_lim_of_succ(cumsum(a), y)])
+
+
 @Theorem(
     ForAll(
         [a, q, n],

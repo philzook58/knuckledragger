@@ -201,3 +201,15 @@ def abs_norm_sub_norm_le(l):
 @Theorem(norm(Complex.C(0, 0)) == 0)
 def norm_zero(l):
     l.auto(by=[norm_eq_of_mul_self(Complex.C(0, 0), 0), norm_sq.defn(Complex.C(0, 0))])
+
+
+@Theorem(ForAll(t, norm(Complex.C(t, 0)) == real.abs(t)))
+def norm_of_real(l):
+    t = l.fix()
+    l.auto(
+        by=[
+            norm_eq_of_mul_self(Complex.C(t, 0), real.abs(t)),
+            norm_sq.defn(Complex.C(t, 0)),
+            real.abs.defn(t),
+        ]
+    )

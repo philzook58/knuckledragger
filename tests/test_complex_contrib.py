@@ -40,6 +40,7 @@ import kdrag.contrib.complex.polynomial
 import kdrag.contrib.complex.cauchy_riemann
 import kdrag.contrib.complex.powerseries
 import kdrag.contrib.complex.powerseries_deriv
+import kdrag.contrib.complex.powerseries_higher
 solves = [(thm, elapsed) for tag, thm, elapsed in config.perf_log
           if tag == "solver.check"]
 assert solves

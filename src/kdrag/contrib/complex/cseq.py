@@ -270,6 +270,26 @@ def has_lim_succ(l):
     l.auto(by=[arseq.has_lim_shift(ra, y.re, -1), arseq.has_lim_shift(ia, y.im, -1)])
 
 
+@Theorem(ForAll([a, y], has_lim(Lambda(n, a[n + 1]), y), has_lim(a, y)))
+def has_lim_of_succ(l):
+    """A sequence converges if it does after dropping the first term."""
+    a, y = l.fixes()
+    later = Lambda(n, a[n + 1])
+    hl = l.intro()
+    l.rw(has_lim_iff_re_im(a, y))
+    l.rw(has_lim_iff_re_im(later, y), at=hl)
+    rl, il = re(later), im(later)
+    _coordinate_seqs(
+        l,
+        a,
+        [
+            (re, rseq.shift(rl, 1), lambda j: [rseq.shift.defn(rl, 1)]),
+            (im, rseq.shift(il, 1), lambda j: [rseq.shift.defn(il, 1)]),
+        ],
+    )
+    l.auto(by=[arseq.has_lim_shift(rl, y.re, 1), arseq.has_lim_shift(il, y.im, 1)])
+
+
 @Theorem(
     ForAll(
         [a, b, y],
