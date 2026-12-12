@@ -4,6 +4,8 @@ Run `uv run pytest tests/test_real_cont.py::test_analysis_proofs -s` for solver 
 The test excludes base-theory imports and fails if a solver check or proof takes
 0.5 seconds or longer.
 
+The [Manim proof-state demo](proof_animation/) animates the identity-function limit proof.
+
 Other ideas:
 
 - <http://www.concrete-semantics.org/>
