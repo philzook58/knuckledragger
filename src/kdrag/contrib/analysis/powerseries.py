@@ -93,7 +93,11 @@ def is_cont_monomial(l):
         point = l.fix()
         l.auto(by=[real.ident.defn, real.pownat_succ(point, k)])
     l.auto(
-        by=[real_cont.is_cont_mul(real.X, term), real_cont.continuous_id, real.ident.defn]
+        by=[
+            real_cont.is_cont_mul(real.X, term),
+            real_cont.continuous_id,
+            real.ident.defn,
+        ]
     )
 
 
@@ -872,9 +876,16 @@ def cont_at_of_monomial_series(l):
             by=[abs_pownat_le(sample, radius, degree)],
         )
         scale = a[k] / b[k]
-        l.have(majorant[k] == real.abs(terms[k][radius]), by=[rseq.abs_ext(at_radius, k)])
-        l.have(terms[k][radius] == scale * right, by=[_mul_div_rearrange(a[k], right, b[k])])
-        l.have(terms[k][sample] == scale * left, by=[_mul_div_rearrange(a[k], left, b[k])])
+        l.have(
+            majorant[k] == real.abs(terms[k][radius]), by=[rseq.abs_ext(at_radius, k)]
+        )
+        l.have(
+            terms[k][radius] == scale * right,
+            by=[_mul_div_rearrange(a[k], right, b[k])],
+        )
+        l.have(
+            terms[k][sample] == scale * left, by=[_mul_div_rearrange(a[k], left, b[k])]
+        )
         l.auto(
             by=[
                 real.abs_mul(scale, left),
@@ -976,3 +987,37 @@ def cont_at_of_monomial_series(l):
             ],
         )
         l.auto(by=[real.min.defn(delta, gap)])
+
+
+@Theorem(
+    ForAll(
+        [x, y, n],
+        RealVal(0) <= x,
+        x <= y,
+        n >= 0,
+        real.pownat(x, n) <= real.pownat(y, n),
+    )
+)
+def pownat_le_pownat(l):
+    """Powers are monotone in a nonnegative base."""
+    x, y, n = l.fixes()
+    l.intros()
+    l.auto(
+        by=[
+            abs_pownat_le(x, y, n),
+            pownat_nonneg(x, n),
+            pownat_nonneg(y, n),
+            real.abs.defn(x),
+            real.abs.defn(y),
+            real.abs.defn(real.pownat(x, n)),
+            real.abs.defn(real.pownat(y, n)),
+        ]
+    )
+
+
+@Theorem(ForAll([x, n], x != 0, real.pownat(x, n + 1) == x * real.pownat(x, n)))
+def pownat_succ_of_ne_zero(l):
+    """For nonzero x the successor rule also holds at negative exponents."""
+    x, n = l.fixes()
+    l.intro()
+    l.auto(by=[real.pownat.defn(x, n + 1), real.pownat.defn(x, n)])

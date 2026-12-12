@@ -24,18 +24,13 @@ from kdrag.smt import (
 )
 import kdrag.int as int_
 import kdrag.real as real
-from kdrag.contrib.complex.basic import mul_comm
-from kdrag.real import rseq
-from kdrag.contrib.analysis.power_series_derivative import (
-    is_summable_mul_n_of_lt,
-    is_summable_smul,
-)
-from kdrag.contrib.analysis.powerseries import power_series_at, pownat_nonneg
-from kdrag.contrib.analysis.series import has_sum_smul, is_summable_of_eventually_abs_le
-from kdrag.contrib.complex import cseq
 from kdrag.contrib.complex.basic import (
     add,
+    add_sub_cancel,
     mul,
+    mul_comm,
+    mul_left_comm,
+    mul_sub,
     norm,
     norm_add_le,
     norm_mul,
@@ -43,6 +38,25 @@ from kdrag.contrib.complex.basic import (
     norm_zero as norm_zero_c,
     sub,
 )
+from kdrag.real import rseq
+from kdrag.contrib.analysis.power_series_derivative import (
+    is_summable_mul_n_of_lt,
+    is_summable_smul,
+)
+from kdrag.contrib.analysis.powerseries import (
+    power_series_at,
+    pownat_le_pownat,
+    pownat_nonneg,
+    pownat_succ_of_ne_zero,
+)
+from kdrag.contrib.complex._real import (
+    exists_mul_eq,
+    mul_le_mul,
+    mul_le_mul_of_nonneg_left,
+    mul_lt_mul_of_pos_right,
+)
+from kdrag.contrib.analysis.series import has_sum_smul, is_summable_of_eventually_abs_le
+from kdrag.contrib.complex import cseq
 from kdrag.contrib.complex.cseries import (
     has_sum as cseries_has_sum,
     has_sum_congr_nonneg,
@@ -64,15 +78,10 @@ from kdrag.contrib.complex.deriv import (
 )
 from kdrag.contrib.complex.topology import dist
 from kdrag.contrib.complex.powerseries import (
-    _exists_div,
-    _mul_le_mul_left,
-    _mul_lt_mul_right,
     cpow,
     majorant,
     terms,
     norm_cpow,
-    pownat_le_pownat,
-    pownat_succ_of_ne_zero,
 )
 
 w, z, W, Z, P, Q = Consts("w z W Z P Q", Complex)
@@ -118,9 +127,6 @@ def nat(n):
     return Complex.C(ToReal(n), 0) if not isinstance(n, int) else Complex.C(n, 0)
 
 
-_comm_scale = ForAll(
-    [z, P, x], z * (Complex.C(x, 0) * P) == Complex.C(x, 0) * (z * P)
-).by(mul.defn)
 _add_scale = ForAll([W, x], W + Complex.C(x, 0) * W == Complex.C(x + 1, 0) * W).by(
     add.defn, mul.defn
 )
@@ -144,11 +150,12 @@ def dd_self(l):
     with l:
         # z z^(j-1) = z^j, so z^j + j z^j = (j + 1) z^j.
         l.have(z * Q == W, by=[cpow.defn(z, j)])
-        l.auto(by=[_comm_scale(z, Q, ToReal(j)), _add_scale(W, ToReal(j))])
+        l.auto(
+            by=[mul_left_comm(z, Complex.C(ToReal(j), 0), Q), _add_scale(W, ToReal(j))]
+        )
 
 
 a, b, c, e = Reals("a b c e")
-_mul_le_mul = ForAll([a, b, c, e], a >= 0, c >= 0, a <= b, c <= e, a * c <= b * e).by()
 
 
 def _in_disc(w, z, r):
@@ -181,7 +188,7 @@ def norm_dd_le(l):
     )
     l.have(
         norm(z) * norm(D) <= r * bound,
-        by=[_mul_le_mul(norm(z), r, norm(D), bound), norm_nonneg(z), norm_nonneg(D)],
+        by=[mul_le_mul(norm(z), r, norm(D), bound), norm_nonneg(z), norm_nonneg(D)],
     )
     l.have(
         r * bound == ToReal(j) * real.pownat(r, j),
@@ -259,7 +266,7 @@ def norm_dd_sub_le(l):
                 norm_mul(w - z, Pw),
                 norm_dd_le(w, z, r, j),
                 norm_nonneg(Pw),
-                _mul_le_mul(d, d, norm(Pw), ToReal(j) * power),
+                mul_le_mul(d, d, norm(Pw), ToReal(j) * power),
             ],
         )
         # |z (D_j(w, z) - D_j(z, z))| <= r |w - z| j^2 r^(j-2) = |w - z| j^2 r^(j-1).
@@ -270,7 +277,7 @@ def norm_dd_sub_le(l):
                 norm_mul(z, Pw - Pz),
                 norm_nonneg(z),
                 norm_nonneg(Pw - Pz),
-                _mul_le_mul(norm(z), r, norm(Pw - Pz), inner),
+                mul_le_mul(norm(z), r, norm(Pw - Pz), inner),
             ],
         )
         l.have(r * inner == d * (_sq(j) * power), by=[pownat_succ_of_ne_zero(r, j - 2)])
@@ -430,7 +437,7 @@ def is_summable_slope_terms(l):
             l.auto(
                 by=[
                     norm_nonneg(C[i]),
-                    _mul_le_mul(
+                    mul_le_mul(
                         norm(C[i]), norm(C[i]), norm(dd(w, z, i)), _sq(i) * power
                     ),
                 ]
@@ -469,7 +476,7 @@ def is_summable_terms_of_le(l):
                 real.abs.defn(norm(term)),
                 pownat_le_pownat(norm(w), rho, i),
                 pownat_nonneg(norm(w), i),
-                _mul_le_mul(
+                mul_le_mul(
                     norm(C[i]), norm(C[i]), real.pownat(norm(w), i), real.pownat(rho, i)
                 ),
             ]
@@ -479,10 +486,6 @@ def is_summable_terms_of_le(l):
         by=[is_summable_of_eventually_abs_le(sizes, majorant(C, rho), 0)],
     )
     l.auto(by=[is_summable_of_norm(terms(C, w))])
-
-
-_mul_sub = ForAll([P, W, Z], P * W - P * Z == P * (W - Z)).by(sub.defn, mul.defn)
-_mul_left_comm = ForAll([P, w, Q], P * (w * Q) == w * (P * Q)).by(mul.defn)
 
 
 @Theorem(
@@ -522,9 +525,9 @@ def tsum_sub_eq_mul_slope(l):
         l.intro()
         l.auto(
             by=[
-                _mul_sub(C[i], cpow(w, i), cpow(z, i)),
+                mul_sub(C[i], cpow(w, i), cpow(z, i)),
                 sub_cpow_eq_mul_dd(w, z, i),
-                _mul_left_comm(C[i], w - z, dd(w, z, i)),
+                mul_left_comm(C[i], w - z, dd(w, z, i)),
             ]
         )
     l.have(
@@ -573,14 +576,14 @@ def norm_slope_sub_le(l):
         l.intro()
         gap = dd(w, z, i) - dd(z, z, i)
         estimate = d * (_sq(i) * real.pownat(r, i - 2))
-        l.have(diff[i] == C[i] * gap, by=[_mul_sub(C[i], dd(w, z, i), dd(z, z, i))])
+        l.have(diff[i] == C[i] * gap, by=[mul_sub(C[i], dd(w, z, i), dd(z, z, i))])
         l.have(norm(gap) <= estimate, by=[norm_dd_sub_le(w, z, r, i)])
         l.have(
             norm(C[i]) * norm(gap) <= norm(C[i]) * estimate,
             by=[
                 norm_nonneg(C[i]),
                 norm_nonneg(gap),
-                _mul_le_mul(norm(C[i]), norm(C[i]), norm(gap), estimate),
+                mul_le_mul(norm(C[i]), norm(C[i]), norm(gap), estimate),
             ],
         )
         l.auto(by=[norm_mul(C[i], gap), rseq.smul.defn(d, _sq_majorant(C, r, 2))])
@@ -593,9 +596,6 @@ eps = Reals("eps")[0]
 def slope(C, z):
     """w -> sum C_n D_n(w, z), the slope of f at z."""
     return Lambda(w, tsum(slope_terms(C, w, z)))
-
-
-_add_sub_cancel = ForAll([z, w], z + (w - z) == w).by(add.defn, sub.defn)
 
 
 @Theorem(
@@ -623,7 +623,7 @@ def cont_within_at_slope(l):
     # Stay in the disc (radius r - |z|) and below e / (|K| + 1).
     scale = real.abs(K) + 1
     l.have(scale > 0, by=[real.abs.defn(K)])
-    step, spec = l.obtain(Exists(x, x * scale == e), by=[_exists_div(scale, e)])
+    step, spec = l.obtain(Exists(x, x * scale == e), by=[exists_mul_eq(scale, e)])
     l.have(step > 0, by=[])
     gap = r - norm(z)
     radius = If(gap <= step, gap, step)
@@ -635,14 +635,17 @@ def cont_within_at_slope(l):
     d = norm(point - z)
     l.have(d < radius, by=[dist.defn(point, z)])
     l.have(d >= 0, by=[norm_nonneg(point - z)])
-    l.have(norm(point) <= r, by=[norm_add_le(z, point - z), _add_sub_cancel(z, point)])
+    l.have(norm(point) <= r, by=[norm_add_le(z, point - z), add_sub_cancel(z, point)])
     l.have(
         norm(tsum(slope_terms(C, point, z)) - tsum(slope_terms(C, z, z))) <= d * K,
         by=[norm_slope_sub_le(C, rho, r, point, z, K), norm_nonneg(z)],
     )
     # |w - z| K <= |w - z| (|K| + 1) < step (|K| + 1) = e.
-    l.have(d * K <= d * scale, by=[real.abs.defn(K), _mul_le_mul_left(d, K, scale)])
-    l.have(d * scale < step * scale, by=[_mul_lt_mul_right(d, step, scale)])
+    l.have(
+        d * K <= d * scale,
+        by=[real.abs.defn(K), mul_le_mul_of_nonneg_left(d, K, scale)],
+    )
+    l.have(d * scale < step * scale, by=[mul_lt_mul_of_pos_right(d, step, scale)])
     l.auto(
         by=[
             dist.defn(slope(C, z)[point], slope(C, z)[z]),
@@ -689,7 +692,7 @@ def has_deriv_at_tsum(l):
             by=[
                 dist.defn(point, z),
                 norm_add_le(z, point - z),
-                _add_sub_cancel(z, point),
+                add_sub_cancel(z, point),
             ],
         )
         l.auto(
