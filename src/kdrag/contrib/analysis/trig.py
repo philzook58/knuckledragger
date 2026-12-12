@@ -23,7 +23,11 @@ from .deriv import (
     has_deriv_at_sub,
 )
 from .mvt import constant_by_mvt
-from .power_series_derivative import deriv_coefficients, has_deriv_at_power_series_sum
+from .power_series_derivative import (
+    deriv_coefficients,
+    deriv_coefficients_at,
+    has_deriv_at_power_series_sum,
+)
 from .powerseries import _mul_div_rearrange, power_series_at, power_series_sum
 from .rseq import has_lim_congr_nonneg, lim_eq_of_has_lim
 from .sine import (
@@ -111,12 +115,11 @@ def _sum_of_compressed_series(l):
 def _cos_coefficients(l):
     k = l.fix()
     l.intro()
+    l.rw(deriv_coefficients_at(sin_coefficients, k))
     l.cases(k % 2 == 0)
     l.have((k + 1) / 2 == k / 2, by=[])
-    l.auto(
-        by=[deriv_coefficients.defn(sin_coefficients), fact.defn(k + 1), fact_ge_1(k)]
-    )
-    l.auto(by=[deriv_coefficients.defn(sin_coefficients)])
+    l.auto(by=[fact.defn(k + 1), fact_ge_1(k)])
+    l.auto(by=[])
 
 
 @Theorem(ForAll(x, rseq.has_sum(power_series_at(sin_coefficients, x), sin(x))))
@@ -232,15 +235,8 @@ def _deriv_cos_coefficients(l):
     """Differentiating the sine coefficients twice negates them."""
     k = l.fix()
     l.intro()
-    result = l.have(
-        deriv_coefficients(cos_coefficients)[k]
-        == ToReal(k + 1) * ToReal(k + 2) * sin_coefficients[k + 2],
-        by=[
-            deriv_coefficients.defn(cos_coefficients),
-            deriv_coefficients.defn(sin_coefficients),
-        ],
-    )
-    l.rw(result)
+    l.rw(deriv_coefficients_at(cos_coefficients, k))
+    l.rw(deriv_coefficients_at(sin_coefficients, k + 1))
     l.cases(k % 2 == 0, k % 2 == 1)
     l.auto(by=[])
     l.have((k + 2) / 2 == k / 2 + 1, by=[])

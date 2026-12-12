@@ -42,6 +42,7 @@ def test_limits_at_removable_discontinuities():
         ("cos sin", 7),
         ("exp log inverse_trig differentiable polynomial sqrt", 0),
         ("inverse_trig log differentiable", 7),
+        ("all differentiable", 0),
         ("cauchy", 0),
         ("contraction", 0),
         ("compact", 0),

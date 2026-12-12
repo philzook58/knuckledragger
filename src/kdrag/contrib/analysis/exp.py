@@ -20,7 +20,11 @@ from .deriv import (
     has_deriv_at_unique,
 )
 from .mvt import constant_by_mvt, mean_value_theorem
-from .power_series_derivative import deriv_coefficients, has_deriv_at_power_series_sum
+from .power_series_derivative import (
+    deriv_coefficients,
+    deriv_coefficients_at,
+    has_deriv_at_power_series_sum,
+)
 from .powerseries import power_series_at, power_series_sum
 from .rseq import has_lim_congr_nonneg, lim_eq_of_has_lim
 
@@ -51,9 +55,8 @@ def exp_series_summable(l):
 def _exp_deriv_coefficients(l):
     k = l.fix()
     l.intro()
-    l.auto(
-        by=[deriv_coefficients.defn(exp_coefficients), fact.defn(k + 1), fact_ge_1(k)]
-    )
+    l.rw(deriv_coefficients_at(exp_coefficients, k))
+    l.auto(by=[fact.defn(k + 1), fact_ge_1(k)])
 
 
 @Theorem(

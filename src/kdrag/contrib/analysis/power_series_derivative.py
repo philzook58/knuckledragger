@@ -93,6 +93,13 @@ deriv_coefficients = define(
 )
 
 
+@Theorem(ForAll([a, n], deriv_coefficients(a)[n] == ToReal(n + 1) * a[n + 1]))
+def deriv_coefficients_at(l):
+    a, n = l.fixes()
+    l.rw(deriv_coefficients.defn(a))
+    l.auto(by=[])
+
+
 @Theorem(ForAll([a, c], rseq.is_summable(a), rseq.is_summable(rseq.smul(c, a))))
 def is_summable_smul(l):
     a, c = l.fixes()
