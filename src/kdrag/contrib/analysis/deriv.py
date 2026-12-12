@@ -23,6 +23,7 @@ from kdrag.smt import (
     Store,
 )
 
+import kdrag.real as real
 from kdrag.real import (
     RFun,
     abs,
@@ -35,6 +36,8 @@ from kdrag.real import (
 )
 from kdrag.contrib.analysis.cont import (
     cont_at_comp,
+    cont_on,
+    cont_within_at_of_cont_at,
     has_lim_at_congr,
     has_lim_at_const,
     has_lim_at_id,
@@ -609,3 +612,25 @@ def has_deriv_at_sq(l):
     l.intro()
     l.have(y * y - x * x - 2 * x * (y - x) == (y - x) * (y - x), by=[])
     l.auto(by=[abs.defn(y - x), abs.defn((y - x) * (y - x)), abs_mul(y - x, y - x)])
+
+
+@Theorem(
+    ForAll(
+        [f, F, lo, hi],
+        ForAll(x, has_deriv_at(f, F[x], x)),
+        cont_on(f, real.icc(lo, hi)),
+    )
+)
+def cont_on_of_has_deriv_at(l):
+    f, df, lo, hi = l.fixes()
+    derivatives = l.intro()
+    l.unfold(cont_on)
+    p = l.fix()
+    l.intro()
+    l.specialize(derivatives, p)
+    l.auto(
+        by=[
+            cont_at_of_has_deriv_at(f, p, df[p]),
+            cont_within_at_of_cont_at(f, real.icc(lo, hi), p),
+        ]
+    )

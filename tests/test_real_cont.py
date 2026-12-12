@@ -40,6 +40,8 @@ def test_limits_at_removable_discontinuities():
         ("rseq integral cont finsum deriv ftc", 7),
         ("sin cos", 0),
         ("cos sin", 7),
+        ("exp log inverse_trig differentiable polynomial sqrt", 0),
+        ("inverse_trig log differentiable", 7),
         ("cauchy", 0),
         ("contraction", 0),
         ("compact", 0),
@@ -130,3 +132,19 @@ def test_lim_lemma_on_real_terms_in_index():
     # Unrecognized terms in n, such as a shifted sequence, are atoms.
     shifted = lim_lemma(a[n + 1] - a[n], n)
     assert "Lambda" in str(shifted.thm.body().arg(0))
+
+
+
+def test_babylonian_sqrt_bounds():
+    from kdrag.contrib.analysis.sqrt import sqrt_bnd
+
+    for depth in (0, 3):
+        bounds = sqrt_bnd(depth)
+        for value in (smt.RealVal(0), smt.RealVal(2)):
+            kd.prove(
+                smt.And(
+                    real.sqrt_lower(depth, value) <= real.sqrt(value),
+                    real.sqrt(value) <= real.sqrt_upper(value, depth),
+                ),
+                by=[bounds(value)],
+            )

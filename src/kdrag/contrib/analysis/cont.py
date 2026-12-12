@@ -1,6 +1,7 @@
 """Pointwise real limits, congruence, and continuity of compositions."""
 
 from kdrag import Theorem, define
+from kdrag.tactics import choose_fun
 from kdrag.smt import (
     And,
     Const,
@@ -626,3 +627,18 @@ def exists_interval_bounds_of_cont_within_at(l):
                 abs_neg(f[sample] - f[p]),
             ]
         )
+
+
+# Like the sequence limit, this function selects the unique limit when it exists.
+(_lim,), _lim_spec = choose_fun([f, p], Exists(L, has_lim_at(f, p, L)))
+lim = define("analysis.lim", [f, p], _lim(f, p))
+
+
+@Theorem(ForAll([f, p, L], has_lim_at(f, p, L), lim(f, p) == L))
+def lim_def(l):
+    f, p, L = l.fixes()
+    l.intro()
+    l.have(Exists(M, has_lim_at(f, p, M)))
+    l.exists(L)
+    l.auto(by=[])
+    l.auto(by=[_lim_spec(f, p), lim.defn(f, p), has_lim_at_unique(f, p, _lim(f, p), L)])

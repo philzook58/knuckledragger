@@ -1,4 +1,7 @@
-"""Opt-in axioms about the symbols declared in kdrag.real and their consequences."""
+"""Opt-in axioms about the symbols declared in kdrag.real and their consequences.
+
+For results from the analytic definitions, see kdrag.contrib.analysis.
+"""
 
 from kdrag import Theorem, axiom, prove
 import kdrag.smt as smt
