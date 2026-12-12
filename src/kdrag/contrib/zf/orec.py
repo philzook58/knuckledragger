@@ -27,8 +27,8 @@ from kdrag.smt import (
     Not,
     Or,
 )
-import kdrag.theories.zf.zf as zf
-from kdrag.theories.zf.zf import ZFSet, elem, le, pair, ran, sing, succ
+import kdrag.zf as zf
+from kdrag.zf import ZFSet, elem, le, pair, ran, sing, succ
 from kdrag.contrib.zf.axioms import elem_repl, repl, the, the_eq
 from kdrag.contrib.zf.fun import (
     app,

@@ -4,7 +4,7 @@ from kdrag import Theorem, prove
 from kdrag.contrib.analysis.cont import exists_limit_radius, has_lim_at_div
 from kdrag.contrib.analysis.deriv import has_deriv_at, quot
 from kdrag.smt import Consts, Exists, ForAll, Lambda, RealVal, Reals
-from kdrag.theories.real import RFun, abs, abs_pos_iff, has_lim_at, min
+from kdrag.real import RFun, abs, abs_pos_iff, has_lim_at, min
 
 f, g, df, dg = Consts("f g df dg", RFun)
 p, x, z, a, b, limit, radius = Reals("p x z a b limit radius")

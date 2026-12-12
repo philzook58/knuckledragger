@@ -5,7 +5,7 @@ import kdrag.reflect
 from kdrag.contrib.pcode.asmspec import assemble_and_check_str, AsmSpec, run_all_paths, kd_macro, Debug
 import kdrag.contrib.pcode as pcode
 import kdrag.contrib.pcode.asmspec as asmspec
-import kdrag.theories.bitvec as bv
+import kdrag.contrib.junk_drawer.theories.bitvec as bv
 import pytest
 import subprocess
 
@@ -39,7 +39,7 @@ def step123(st : State) -> State:
 trans_step = kd.trans(step123)
 
 @pytest.mark.slow
-def test_bisim():
+def test_bisim(tmp_path):
     asm = """
         .text
         .globl mycpy
@@ -61,8 +61,17 @@ def test_bisim():
         ret
     """
 
-    with open("/tmp/mov42.s", "w") as f:
-        f.write(asm)
-        f.flush()
-    res = subprocess.run("""nix-shell -p pkgsCross.riscv32-embedded.buildPackages.gcc \
-        --run "riscv32-none-elf-as /tmp/mov42.s -o /tmp/mov42.o" """, shell=True, check=True, capture_output=True, text=True)
+    (tmp_path / "mycpy.s").write_text(asm)
+    subprocess.run(
+        [
+            "nix-shell",
+            "-p",
+            "pkgsCross.riscv32-embedded.buildPackages.gcc",
+            "--run",
+            "riscv32-none-elf-as mycpy.s -o mycpy.o",
+        ],
+        cwd=tmp_path,
+        check=True,
+        capture_output=True,
+        text=True,
+    )

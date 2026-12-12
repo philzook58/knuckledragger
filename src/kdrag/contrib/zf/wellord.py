@@ -15,8 +15,8 @@ least element of E.
 
 from kdrag import Theorem, define
 from kdrag.smt import And, Eq, ArraySort, BoolSort, Consts, Exists, ForAll, Lambda, Not
-import kdrag.theories.zf.zf as zf
-from kdrag.theories.zf.zf import ZFSet, bigunion, elem, le, pow, upair
+import kdrag.zf as zf
+from kdrag.zf import ZFSet, bigunion, elem, le, pow, upair
 from kdrag.contrib.zf.choice import exists_choice_on, is_choice_on
 from kdrag.contrib.zf.poset import is_least, is_partial_order, is_well_order
 from kdrag.contrib.zf.zorn import (

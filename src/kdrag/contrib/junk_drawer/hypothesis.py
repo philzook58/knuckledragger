@@ -117,7 +117,7 @@ def sort_occurs(s, s2, visited=None):
     """
     Check if a sort occurs in the datatype.
 
-    >>> import kdrag.theories.list as list
+    >>> import kdrag.contrib.junk_drawer.theories.list as list
     >>> sort_occurs(smt.IntSort(), list.List(smt.IntSort()).T)
     True
     >>> sort_occurs(smt.IntSort(), list.List(smt.BoolSort()).T)

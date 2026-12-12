@@ -4,8 +4,8 @@ import kdrag.smt as smt
 from kdrag import Theorem
 from kdrag.smt import ArraySort, BoolSort, Const, Exists, ForAll, Lambda, Reals
 from kdrag.tactics import choose_fun
-from kdrag.theories.real import R, RFun
-from kdrag.theories.real.rseq import a, n
+from kdrag.real import R, RFun
+from kdrag.real.rseq import a, n
 
 D = Const("D", RFun)
 x, y = Reals("x y")

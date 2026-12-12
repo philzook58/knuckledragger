@@ -7,8 +7,8 @@ just as one-to-one correspondences are HOL functions.
 
 from kdrag import Theorem, define, prove
 from kdrag.smt import And, ArraySort, BoolSort, Consts, Exists, ForAll, Lambda, Not, Or
-import kdrag.theories.zf.zf as zf
-from kdrag.theories.zf.zf import ZFSet, elem, le, pow
+import kdrag.zf as zf
+from kdrag.zf import ZFSet, elem, le, pow
 from kdrag.contrib.zf.nat import nat_not_elem_self, omega
 from kdrag.contrib.zf.order import (
     exists_least_of_nonempty,

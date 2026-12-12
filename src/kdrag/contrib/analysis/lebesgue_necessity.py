@@ -3,6 +3,7 @@
 from kdrag import Theorem
 from kdrag.smt import (
     And,
+    Const,
     Consts,
     Exists,
     ForAll,
@@ -14,9 +15,9 @@ from kdrag.smt import (
     Reals,
     ToReal,
 )
-import kdrag.theories.int as int_
-import kdrag.theories.real as real
-from kdrag.theories.real import rseq
+import kdrag.int as int_
+import kdrag.real as real
+from kdrag.real import rseq
 
 from .darboux_integral import (
     _partition_gap,
@@ -38,7 +39,7 @@ from .null_cover import (
 )
 from .oscillation import alpha_cont_within_at, oscillation_set
 
-f = real.f
+f = Const("f", real.RFun)
 xs, lo, hi, L, U, h = Consts("xs lo hi L U h", real.RSeq)
 n, i = Ints("n i")
 a, b, p, x, y, alpha, delta, eps, eta, I = Reals("a b p x y alpha delta eps eta I")

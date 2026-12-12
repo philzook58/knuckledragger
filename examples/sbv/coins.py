@@ -10,7 +10,7 @@ Run from the repository root: PYTHONPATH=src python examples/sbv/coins.py
 from kdrag import OptionSort, Struct, Theorem, cond, define
 from kdrag.smt import Const, ForAll, Function, If, Int, IntSort
 from kdrag.tactics import ProofState
-from kdrag.theories.int import induct_strong
+from kdrag.int import induct_strong
 
 Z = IntSort()
 Pocket = Struct("SBV.Coins.Pocket", ("num3s", Z), ("num5s", Z))

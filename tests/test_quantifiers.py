@@ -40,7 +40,7 @@ def test_variable_assumptions_precede_explicit_premises(forall):
 
 
 def test_well_formedness_is_a_separate_premise():
-    from kdrag.theories.int import NatI
+    from kdrag.int import NatI
 
     x = smt.Const("curried_wf_x", NatI)
     x.assumes = x != NatI.mk(0)

@@ -7,8 +7,8 @@ import importlib
     "module_name",
     [
         # "kdrag",
-        "kdrag.theories.real",
-        "kdrag.theories.nat",
+        "kdrag.real",
+        "kdrag.contrib.junk_drawer.theories.nat",
         # "kdrag.solvers",
     ],
 )

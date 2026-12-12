@@ -104,8 +104,8 @@ def test_fresh_names_follow_numeric_order():
 
 
 def test_registered_notation():
-    from kdrag.theories import nat
-    from kdrag.theories.real import rseq
+    from kdrag.contrib.junk_drawer.theories import nat
+    from kdrag.real import rseq
 
     x, y = smt.Consts("x y", nat.Nat)
     assert pretty_expr(nat.add(x, y)) == "x + y"
@@ -156,7 +156,7 @@ def test_set_operators():
 
 
 def test_zf_notation():
-    from kdrag.theories.zf import zf
+    import kdrag.zf as zf
 
     a, b, c = smt.Consts("A B C", zf.ZFSet)
     x = smt.Const("x", zf.ZFSet)

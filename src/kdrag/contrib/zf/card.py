@@ -10,8 +10,8 @@ No choice is used.
 
 from kdrag import Theorem, define, prove
 from kdrag.smt import And, ArraySort, Consts, Exists, ForAll, If, Lambda, Not
-import kdrag.theories.zf.zf as zf
-from kdrag.theories.zf.zf import ZFSet, elem, le, pow, sep, sing
+import kdrag.zf as zf
+from kdrag.zf import ZFSet, elem, le, pow, sep, sing
 from kdrag.contrib.zf.fun import (
     bij_on,
     elem_sinter,

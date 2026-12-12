@@ -1,5 +1,6 @@
 """Sequential compactness of real sets and the nested compact set property."""
 
+from kdrag.real import completeness
 from kdrag import Theorem, define
 from kdrag.smt import (
     And,
@@ -18,9 +19,9 @@ from kdrag.smt import (
     ToReal,
 )
 from kdrag.notation import Image
-import kdrag.theories.real as real
-from kdrag.theories.real import rset
-from kdrag.theories.real.rseq import (
+import kdrag.real as real
+from kdrag.real import rset
+from kdrag.real.rseq import (
     F,
     a,
     dommap,
@@ -32,7 +33,7 @@ from kdrag.theories.real.rseq import (
     x,
     y,
 )
-from kdrag.theories.real.rset import An, M, nested, nested_subset, z
+from kdrag.real.rset import An, M, nested, nested_subset, z
 
 from ._choice import exists_seq_of_forall_exists
 from .cauchy import is_bounded_nonneg_of_is_cauchy, is_cauchy_of_has_lim
@@ -401,10 +402,10 @@ def exists_extrema_of_is_compact(l):
     l.auto(by=[real.abs_le(point, radius)])
 
     infimum = l.have(
-        Exists(x, rset.is_glb(A, x)), by=[rset.exists_is_glb_of_bdd_below(A)]
+        Exists(x, rset.is_glb(A, x)), by=[completeness.exists_is_glb_of_bdd_below(A)]
     )
     supremum = l.have(
-        Exists(y, rset.is_lub(A, y)), by=[rset.exists_is_lub_of_bdd_above(A)]
+        Exists(y, rset.is_lub(A, y)), by=[completeness.exists_is_lub_of_bdd_above(A)]
     )
     lo, _ = l.obtain(infimum)
     hi, _ = l.obtain(supremum)

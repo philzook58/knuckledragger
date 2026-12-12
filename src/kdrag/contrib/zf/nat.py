@@ -9,8 +9,8 @@ proven for natural numbers by induction, as in Halmos.
 import kdrag as kd
 from kdrag import Theorem, define, define_const, prove
 from kdrag.smt import And, Consts, Exists, ForAll, Implies, Lambda, Not, Or
-import kdrag.theories.zf.zf as zf
-from kdrag.theories.zf.zf import ZFSet, elem, le, sep, succ, zero
+import kdrag.zf as zf
+from kdrag.zf import ZFSet, elem, le, sep, succ, zero
 from kdrag.contrib.zf.axioms import infinity_ax, is_inductive
 
 A, S, n, m, x, y = Consts("A S n m x y", ZFSet)

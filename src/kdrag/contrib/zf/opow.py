@@ -9,8 +9,8 @@ step sees δ and the earlier values t; δ is a successor exactly when
 
 from kdrag import Theorem, define, prove
 from kdrag.smt import And, ArraySort, Consts, Exists, ForAll, If, Lambda
-import kdrag.theories.zf.zf as zf
-from kdrag.theories.zf.zf import ZFSet, bigunion, elem, le, succ, zero
+import kdrag.zf as zf
+from kdrag.zf import ZFSet, bigunion, elem, le, succ, zero
 from kdrag.contrib.zf.axioms import elem_repl, repl
 from kdrag.contrib.zf.fun import app
 from kdrag.contrib.zf.nat import (

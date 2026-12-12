@@ -1,4 +1,4 @@
-import importlib
+import importlib.util
 import itertools
 import os
 import pkgutil
@@ -9,15 +9,15 @@ import kdrag.config as config
 
 
 def discover_theory_modules() -> list[str]:
-    theories = importlib.import_module("kdrag.theories")
-    discovered: list[str] = []
-    for module in pkgutil.walk_packages(theories.__path__, "kdrag.theories."):
-        if module.ispkg:
-            continue
-        module_name = module.name
-        if module_name.split(".")[-1].startswith("_"):
-            continue
-        discovered.append(module_name)
+    discovered = ["kdrag.real", "kdrag.zf"]
+    for name in (*discovered, "kdrag.contrib.junk_drawer.theories"):
+        package = importlib.util.find_spec(name)
+        assert package and package.submodule_search_locations
+        for module in pkgutil.walk_packages(package.submodule_search_locations, f"{name}."):
+            if module.ispkg or module.name.rsplit(".", 1)[-1].startswith("_"):
+                continue
+            discovered.append(module.name)
+    discovered.append("kdrag.int")
     return sorted(discovered)
 
 

@@ -149,7 +149,7 @@ def full_simp(e: smt.ExprRef, trace=None) -> smt.ExprRef:
     """
     Fully simplify using definitions and built in z3 simplifier until no progress is made.
 
-    >>> import kdrag.theories.nat as nat
+    >>> import kdrag.contrib.junk_drawer.theories.nat as nat
     >>> full_simp(nat.one + nat.one + nat.S(nat.one))
     S(S(S(S(Z))))
 
@@ -170,7 +170,7 @@ def simp(e: smt.ExprRef, trace=None, max_iter=3) -> smt.ExprRef:
     """
     Simplify using definitions and built in z3 simplifier until no progress is made.
 
-    >>> import kdrag.theories.nat as nat
+    >>> import kdrag.contrib.junk_drawer.theories.nat as nat
     >>> simp(nat.one + nat.one + nat.S(nat.one))
     S(S(S(S(Z))))
 
@@ -249,7 +249,7 @@ def def_eq(e1: smt.ExprRef, e2: smt.ExprRef, trace=None) -> bool:
     """
     A notion of computational equality. Unfold and simp.
 
-    >>> import kdrag.theories.nat as nat
+    >>> import kdrag.contrib.junk_drawer.theories.nat as nat
     >>> def_eq(nat.one + nat.one, nat.S(nat.S(nat.Z)))
     True
     """

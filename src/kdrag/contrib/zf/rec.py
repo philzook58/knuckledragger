@@ -10,8 +10,8 @@ smallest set of pairs containing `(0, a)` and closed under
 
 from kdrag import Theorem, define, prove
 from kdrag.smt import And, ArraySort, Const, Consts, Exists, ForAll, Lambda, Not
-import kdrag.theories.zf.zf as zf
-from kdrag.theories.zf.zf import (
+import kdrag.zf as zf
+from kdrag.zf import (
     ZFSet,
     elem,
     emp,

@@ -1,11 +1,12 @@
 """Connected subsets of the real line and the intermediate value theorem."""
 
+from kdrag.real import completeness
 from kdrag import Theorem, define
 from kdrag.notation import Image
 from kdrag.smt import And, Const, Consts, EmptySet, Eq, Exists, ForAll, Lambda, Or
-import kdrag.theories.real as real
-from kdrag.theories.real import rset
-from kdrag.theories.real.rseq import a, ge_of_has_lim, has_lim, le_of_has_lim, n
+import kdrag.real as real
+from kdrag.real import rset
+from kdrag.real.rseq import a, ge_of_has_lim, has_lim, le_of_has_lim, n
 
 from .cont import cont_on, cont_on_mono, cont_within_at, has_lim_comp_of_cont_within_at
 from .topology import (
@@ -227,7 +228,7 @@ def _touches_of_ordered_partition(l):
     l.intro()
     l.auto(by=[real.icc.defn(lo, hi)])
     supremum = l.have(
-        Exists(x, rset.is_lub(lower, x)), by=[rset.exists_is_lub_of_bdd_above(lower)]
+        Exists(x, rset.is_lub(lower, x)), by=[completeness.exists_is_lub_of_bdd_above(lower)]
     )
     s, _ = l.obtain(supremum)
     l.have(rset.is_ub(lower, s), by=[rset.is_ub_of_is_lub(lower, s)])

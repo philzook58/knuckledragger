@@ -3,9 +3,10 @@ from kdrag.all import *
 from kdrag.contrib.pcode.asmspec import assemble_and_check_str, AsmSpec, run_all_paths, kd_macro, Debug
 import kdrag.contrib.pcode as pcode
 import kdrag.contrib.pcode.asmspec as asmspec
-import kdrag.theories.bitvec as bv
+from kdrag.contrib.pcode import bitvec as bv
 import pytest
 import subprocess
+import sys
 from unittest.mock import Mock
 
 
@@ -30,9 +31,6 @@ def test_vc_context_only_reports_the_completed_verification_condition():
 
 
 def check_code(asm, nsucc, nfail):
-    with open("/tmp/knuckle.s", "w") as f:
-        f.write(kd_macro)
-        f.flush()
     res = assemble_and_check_str(asm)
     assert len(res.successes) == nsucc, res.successes
     assert len(res.failures) == nfail, res.failures
@@ -161,7 +159,9 @@ kd_cut mycut "(= RDI (_ bv42 64))"
 
 
 @pytest.mark.slow
-def test_cli():
+def test_cli(tmp_path):
+    asm_path = tmp_path / "mov42.s"
+    command = [sys.executable, "-m", "kdrag.contrib.pcode", str(asm_path)]
     code = """
     .include "/tmp/knuckle.s"
     .globl myfunc
@@ -172,13 +172,11 @@ def test_cli():
         kd_exit func_end "(= RAX (_ bv42 64))"
         ret
     """
-    with open("/tmp/mov42.s", "w") as f:
-        f.write(code)
-        f.flush()
-    res = subprocess.run("python3 -m kdrag.contrib.pcode /tmp/mov42.s", shell=True, check=True, capture_output=True, text=True)
+    asm_path.write_text(code)
+    res = subprocess.run(command, check=True, capture_output=True, text=True)
     assert "verification conditions passed! ✅✅✅✅" in res.stdout
 
-    res = subprocess.run("python3 -m kdrag.contrib.pcode /tmp/mov42.s --max_insns 1", shell=True, capture_output=True, text=True)
+    res = subprocess.run([*command, "--max_insns", "1"], capture_output=True, text=True)
     assert "[❌] OutOfGas()" in res.stdout
 
     code = """
@@ -191,25 +189,35 @@ def test_cli():
         kd_exit func_end "(= RAX (_ bv43 64))"
         ret
     """
-    with open("/tmp/mov42.s", "w") as f:
-        f.write(code)
-        f.flush()
-    res = subprocess.run("python3 -m kdrag.contrib.pcode /tmp/mov42.s", shell=True, capture_output=True, text=True)
+    asm_path.write_text(code)
+    res = subprocess.run(command, capture_output=True, text=True)
     assert "verification conditions failed. ❌❌❌❌" in res.stdout
 
-def riscv_as(code):
-    with open("/tmp/mov42.s", "w") as f:
-        f.write(code)
-        f.flush()
-    res = subprocess.run("""nix-shell -p pkgsCross.riscv32-embedded.buildPackages.gcc \
-        --run "riscv32-none-elf-as /tmp/mov42.s -o /tmp/mov42.o" """, shell=True, check=True, capture_output=True, text=True)
-
+def riscv_as(code, tmp_path):
+    asm_path = tmp_path / "mov42.s"
+    obj_path = tmp_path / "mov42.o"
+    asm_path.write_text(code)
+    (tmp_path / "knuckle.s").write_text(kd_macro)
+    subprocess.run(
+        [
+            "nix-shell",
+            "-p",
+            "pkgsCross.riscv32-embedded.buildPackages.gcc",
+            "--run",
+            "riscv32-none-elf-as mov42.s -o mov42.o",
+        ],
+        cwd=tmp_path,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return asm_path, obj_path
 
 
 @pytest.mark.slow
-def test_riscv32():
+def test_riscv32(tmp_path):
     code = """
-    .include "/tmp/knuckle.s"
+    .include "knuckle.s"
         .text
         .globl  myfunc
     kd_entry myfunc, "true"
@@ -219,17 +227,13 @@ def test_riscv32():
     kd_exit myfunc_end,  "(= (select ram32 sp) (_ bv42 32))"
         ret
     """
-    with open("/tmp/mov42.s", "w") as f:
-        f.write(code)
-        f.flush()
-    res = subprocess.run("""nix-shell -p pkgsCross.riscv32-embedded.buildPackages.gcc \
-        --run "riscv32-none-elf-as /tmp/mov42.s -o /tmp/mov42.o" """, shell=True, check=True, capture_output=True, text=True)
+    riscv_as(code, tmp_path)
 
 
 @pytest.mark.slow
-def test_riscv32_write():
+def test_riscv32_write(tmp_path):
     code = """
-    .include "/tmp/knuckle.s"
+    .include "knuckle.s"
     .option norvc
     .text
     .globl _start
@@ -242,22 +246,18 @@ kd_entry myfunc, "true"
 kd_exit myfunc_end, "(select write (_ bv1000 32))"
     ret
     """
-    with open("/tmp/mov42.s", "w") as f:
-        f.write(code)
-        f.flush()
-    res = subprocess.run("""nix-shell -p pkgsCross.riscv32-embedded.buildPackages.gcc \
-        --run "riscv32-none-elf-as /tmp/mov42.s -o /tmp/mov42.o" """, shell=True, check=True, capture_output=True, text=True)
-    ctx = pcode.BinaryContext("/tmp/mov42.o", langid="RISCV:LE:32:default")
-    spec = AsmSpec.of_file("/tmp/mov42.s", ctx)
+    asm_path, obj_path = riscv_as(code, tmp_path)
+    ctx = pcode.BinaryContext(str(obj_path), langid="RISCV:LE:32:default")
+    spec = AsmSpec.of_file(str(asm_path), ctx)
     vcs = run_all_paths(ctx, spec)
     assert len(vcs) == 1
     for vc in vcs:
         vc.verify(ctx)
 
 @pytest.mark.slow
-def test_debugger():
+def test_debugger(tmp_path):
     code = """
-    .include "/tmp/knuckle.s"
+    .include "knuckle.s"
     .option norvc
     .text
     .globl _start
@@ -267,9 +267,9 @@ def test_debugger():
     sw   t0, 0(t1)       # store t0 at memory address
     ret
     """
-    riscv_as(code)
-    ctx = pcode.BinaryContext("/tmp/mov42.o", langid="RISCV:LE:32:default")
-    spec = AsmSpec.of_file("/tmp/mov42.s", ctx)
+    asm_path, obj_path = riscv_as(code, tmp_path)
+    ctx = pcode.BinaryContext(str(obj_path), langid="RISCV:LE:32:default")
+    spec = AsmSpec.of_file(str(asm_path), ctx)
     d = Debug(ctx, spec)
     d.add_entry("_start")
     d.start()

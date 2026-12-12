@@ -1,7 +1,7 @@
 import kdrag as kd
 import kdrag.smt as smt
 
-import kdrag.theories.real as real
+import kdrag.real as real
 import kdrag.utils as utils
 import kdrag.rewrite as rewrite
 

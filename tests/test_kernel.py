@@ -2,20 +2,20 @@ import pytest
 import kdrag.smt as smt
 
 import kdrag as kd
-import kdrag.theories.nat
-import kdrag.theories.int
-import kdrag.theories.real as R
-import kdrag.theories.bitvec as bitvec
-import kdrag.theories.real.complex as complex
-import kdrag.theories.algebra.group as group
-import kdrag.theories as datatypes
-import kdrag.theories.logic.axioms as axioms
+import kdrag.contrib.junk_drawer.theories.nat
+import kdrag.int as int_
+import kdrag.real as R
+import kdrag.contrib.junk_drawer.theories.bitvec as bitvec
+import kdrag.contrib.junk_drawer.theories.real.complex as complex
+import kdrag.contrib.junk_drawer.theories.algebra.group as group
+import kdrag.contrib.junk_drawer.theories as datatypes
+import kdrag.contrib.junk_drawer.theories.logic.axioms as axioms
 import re
 
 if smt.solver != smt.VAMPIRESOLVER:
-    import kdrag.theories.real.interval
+    import kdrag.contrib.junk_drawer.theories.real.interval
 
-import kdrag.theories.seq as seq
+import kdrag.contrib.junk_drawer.theories.seq as seq
 
 from kdrag import Calc
 import kdrag.utils as utils
@@ -156,7 +156,7 @@ def test_qforall():
     assert kd.QForAll([x, y], x > 0, y > 0).eq(
         smt.ForAll([x, y], smt.Implies(x > 0, y > 0))
     )
-    NatI = kd.theories.int.NatI
+    NatI = int_.NatI
     x = smt.Const("x", NatI)
     assert kd.QForAll([x], x == NatI.mk(14)).eq(
         smt.ForAll([x], smt.Implies(x.wf(), x == NatI.mk(14)))

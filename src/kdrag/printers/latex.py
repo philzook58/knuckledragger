@@ -103,7 +103,7 @@ def update_notation() -> None:
     Only unary and binary `FuncDeclRef` methods are added. Call this after
     importing a theory that registers new notation-backed function declarations.
 
-    >>> from kdrag.theories.real import vec2
+    >>> from kdrag.contrib.junk_drawer.theories.real import vec2
     >>> update_notation()
     >>> u, v = smt.Consts("u v", vec2.Vec2)
     >>> to_latex(u + v)

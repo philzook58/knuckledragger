@@ -2,7 +2,7 @@ import pytest
 
 from kdrag import Lemma, define
 from kdrag.smt import Abs, Bool, ForAll, FreshFunction, If, Int, IntSort, Real
-from kdrag.theories.int import induct_strong
+from kdrag.int import induct_strong
 
 
 def test_strong_integer_induction_handles_both_signs_and_a_two_step_call():

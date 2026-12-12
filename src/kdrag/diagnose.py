@@ -16,7 +16,9 @@ def _name(pf: kernel.Proof) -> str:
     """How a `by=` list would refer to `pf`: its library name, else its statement."""
     for name, q in utils.lemma_db().items():
         if q.thm.eq(pf.thm):
-            return name.removeprefix("kdrag.theories.").removeprefix("__main__.")
+            return name.removeprefix(
+                "kdrag.contrib.junk_drawer.theories."
+            ).removeprefix("__main__.")
     s = " ".join(str(pf.thm).split())
     return s if len(s) <= 40 else s[:37] + "..."
 

@@ -4,6 +4,7 @@ from kdrag import Theorem, define
 from kdrag.smt import (
     And,
     Const,
+    Consts,
     Exists,
     ForAll,
     If,
@@ -14,9 +15,9 @@ from kdrag.smt import (
     ToInt,
     ToReal,
 )
-import kdrag.theories.int as int_
-import kdrag.theories.real as real
-from kdrag.theories.real import rseq
+import kdrag.int as int_
+import kdrag.real as real
+from kdrag.real import rseq
 
 from .compact import is_compact, is_compact_icc, uniform_cont_on_of_is_compact
 from .cont import cont_on, cont_within_at, uniform_cont_on
@@ -27,7 +28,7 @@ from ._approximation import (
 )
 
 a = rseq.a
-f, g = real.f, real.g
+f, g = Consts("f g", real.RFun)
 x, y, lo, hi, eps, M, slope, intercept = Reals("x y lo hi eps M slope intercept")
 n, k = Ints("n k")
 

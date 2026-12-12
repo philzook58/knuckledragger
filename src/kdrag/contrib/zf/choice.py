@@ -10,8 +10,8 @@ Only `choice`, `zorn`, `wellord`, and `cardinal` may use it.
 
 from kdrag import Theorem, define
 from kdrag.smt import And, Consts, Exists, ForAll, Not
-import kdrag.theories.zf.zf as zf
-from kdrag.theories.zf.zf import ZFSet, bigunion, elem, le, pow, sing
+import kdrag.zf as zf
+from kdrag.zf import ZFSet, bigunion, elem, le, pow, sing
 from kdrag.contrib.zf.axioms import choice_ax
 from kdrag.contrib.zf.fun import app, elem_sub, is_func
 

@@ -2,9 +2,9 @@
 
 from kdrag import Theorem, prove
 from kdrag.smt import Eq, Exists, ForAll, If, IntVal, RealVal
-import kdrag.theories.real as real
-import kdrag.theories.real.rseq as seq
-from kdrag.theories.real.rseq import F, N, a, eps, has_lim, is_cauchy, k, m, n, x
+import kdrag.real as real
+import kdrag.real.rseq as seq
+from kdrag.real.rseq import F, N, a, eps, has_lim, is_cauchy, k, m, n, x
 
 from .subsequence import (
     bolzano_weierstrass,

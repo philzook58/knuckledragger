@@ -5,8 +5,8 @@ inr(y) = (y, 1). Used for ordinal sums (Halmos §21) and cardinal sums (§24).
 
 from kdrag import Theorem, define
 from kdrag.smt import And, Consts, ForAll, Or
-import kdrag.theories.zf.zf as zf
-from kdrag.theories.zf.zf import ZFSet, elem, pair, prod, sing, zero
+import kdrag.zf as zf
+from kdrag.zf import ZFSet, elem, pair, prod, sing, zero
 from kdrag.contrib.zf.fun import pair_elem_prod, pfst, pfst_pair
 from kdrag.contrib.zf.nat import one
 

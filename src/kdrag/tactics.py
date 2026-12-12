@@ -211,7 +211,7 @@ def simp_tac(e: smt.ExprRef) -> kd.kernel.Proof:
     """
     Simplify an expression using simp and return the resulting equality as a proof.
 
-    >>> import kdrag.theories.nat as nat
+    >>> import kdrag.contrib.junk_drawer.theories.nat as nat
     >>> simp_tac(nat.Z + nat.S(nat.Z))
     |= Nat.add(Z, S(Z)) == S(Z)
     """
@@ -666,18 +666,18 @@ class ProofState:
         Pass a function symbol such as `real.sin` to find lemmas mentioning it.
         Set `quiet=True` to use the returned dictionary without printing.
 
-        >>> import kdrag.theories.nat as nat
+        >>> import kdrag.contrib.junk_drawer.theories.nat as nat
         >>> n = smt.Const("n", nat.Nat)
         >>> l = Lemma(smt.ForAll([n], nat.Z + n == n))
         >>> db = kd.utils.lemma_db()
-        >>> res = l.search(db={"kdrag.theories.nat.add_Z": nat.add_Z})
+        >>> res = l.search(db={"kdrag.contrib.junk_drawer.theories.nat.add_Z": nat.add_Z})
         Search results:
           -  nat.add_Z: ...
-        >>> ("kdrag.theories.nat.add_Z", nat.add_Z) in res
+        >>> ("kdrag.contrib.junk_drawer.theories.nat.add_Z", nat.add_Z) in res
         True
-        >>> ("kdrag.theories.nat.add_S", nat.add_S) in res
+        >>> ("kdrag.contrib.junk_drawer.theories.nat.add_S", nat.add_S) in res
         False
-        >>> ("kdrag.theories.nat.add_S", nat.add_S) in l.search(nat.add, db=db, quiet=True)
+        >>> ("kdrag.contrib.junk_drawer.theories.nat.add_S", nat.add_S) in l.search(nat.add, db=db, quiet=True)
         True
         """
         if at is not None:
@@ -1024,7 +1024,7 @@ class ProofState:
         [n > 0] ?|= True
         >>> _ = l.auto()
 
-        >>> import kdrag.theories.nat as nat
+        >>> import kdrag.contrib.junk_drawer.theories.nat as nat
         >>> x = smt.Const("x", nat.Nat)
         >>> l = Lemma(smt.BoolVal(True))
         >>> l.cases(x)
@@ -1829,7 +1829,7 @@ class ProofState:
         With `beta`, beta normalize afterward, so lambda-valued definitions don't leave
         `(λx. ...)[t]` behind.
 
-        >>> import kdrag.theories.nat as nat
+        >>> import kdrag.contrib.junk_drawer.theories.nat as nat
         >>> l = Lemma(nat.Z + nat.Z == nat.Z)
         >>> l
         [] ?|= Nat.add(Z, Z) == Z

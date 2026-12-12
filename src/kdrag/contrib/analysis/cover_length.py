@@ -2,9 +2,9 @@
 
 from kdrag import Theorem, define
 from kdrag.smt import And, Consts, ForAll, Ints, Lambda, Reals
-import kdrag.theories.int as int_
-import kdrag.theories.real as real
-from kdrag.theories.real import rseq
+import kdrag.int as int_
+import kdrag.real as real
+from kdrag.real import rseq
 
 from .finsum import finsum_sub
 from .null_cover import _nonnegative_lengths, interval_lengths

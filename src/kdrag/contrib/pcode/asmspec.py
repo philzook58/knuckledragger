@@ -7,7 +7,9 @@ from dataclasses import dataclass
 import kdrag.contrib.pcode as pcode
 from collections import defaultdict
 import json
+from pathlib import Path
 import subprocess
+from tempfile import TemporaryDirectory
 from typing import Callable, NamedTuple, Optional
 import kdrag.contrib.ir as ir
 
@@ -874,15 +876,21 @@ class Results:
 def assemble_and_gen_vcs(
     filename: str, langid="x86:LE:64:default", as_bin="as", max_insns=None
 ) -> tuple[pcode.BinaryContext, list[VerificationCondition]]:
-    with open("/tmp/knuckle.s", "w") as f:
-        f.write(kd_macro)
-        f.flush()
-    subprocess.run(
-        [as_bin, filename, "-L", "-o", "/tmp/kdrag_temp.o"], check=True
-    )  # -L to support local labels
-    ctx = pcode.BinaryContext("/tmp/kdrag_temp.o", langid=langid)
-    spec = AsmSpec.of_file(filename, ctx)
-    return ctx, run_all_paths(ctx, spec, max_insns=max_insns)
+    macro_path = Path("/tmp/knuckle.s")
+    # Existing assembly includes this absolute path. Publish the complete file atomically.
+    with TemporaryDirectory(dir=macro_path.parent) as directory:
+        pending_macro = Path(directory) / macro_path.name
+        pending_macro.write_text(kd_macro, encoding="utf-8")
+        pending_macro.replace(macro_path)
+
+    with TemporaryDirectory() as directory:
+        object_path = str(Path(directory) / "input.o")
+        subprocess.run(
+            [as_bin, filename, "-L", "-o", object_path], check=True
+        )  # -L to support local labels
+        ctx = pcode.BinaryContext(object_path, langid=langid)
+        spec = AsmSpec.of_file(filename, ctx)
+        return ctx, run_all_paths(ctx, spec, max_insns=max_insns)
 
 
 def assemble_and_check(
@@ -900,7 +908,7 @@ def assemble_and_check(
 
 
 def assemble_and_check_str(asm_str: str) -> Results:
-    with open("/tmp/kdrag_temp.s", "w") as f:
-        f.write(asm_str)
-        f.flush()
-    return assemble_and_check("/tmp/kdrag_temp.s")
+    with TemporaryDirectory() as directory:
+        source_path = Path(directory) / "input.s"
+        source_path.write_text(asm_str, encoding="utf-8")
+        return assemble_and_check(str(source_path))

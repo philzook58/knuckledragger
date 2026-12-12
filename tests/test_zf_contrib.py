@@ -78,7 +78,7 @@ import sys
 import kdrag.config as config
 import kdrag.smt as smt
 smt.set_param("smt.random_seed", int(sys.argv[1]))
-import kdrag.theories.zf.zf
+import kdrag.zf
 
 config.timing = True
 for module in sys.argv[2].split():
@@ -166,10 +166,10 @@ def _axioms_used(modules):
     ],
 )
 def test_zf_contrib_axioms(modules, extra):
-    # contrib.zf rests on the theories.zf axioms plus infinity, adding Replacement
+    # contrib.zf rests on the kdrag.zf axioms plus infinity, adding Replacement
     # and definite description, or Halmos' axiom of choice, only where noted, with
     # no Foundation and never the global-choice `pick`.
-    import kdrag.theories.zf.zf as zf
+    import kdrag.zf as zf
     from kdrag.contrib.zf.axioms import choice_ax, elem_repl, infinity_ax, the_eq
 
     allowed = [
@@ -186,8 +186,8 @@ def test_zf_contrib_axioms(modules, extra):
     if extra == "choice":
         allowed += [elem_repl, the_eq, choice_ax]
     if extra == "int":
-        # Only the Int induction axiom behind theories.int.induct_nat_ax.
-        import kdrag.theories.int as int_
+        # Only the Int induction axiom behind kdrag.int.induct_nat_ax.
+        import kdrag.int as int_
 
         allowed += [
             p for p in _dependencies([int_.induct_nat_ax]) if p.reason == ["axiom"]

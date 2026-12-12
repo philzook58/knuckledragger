@@ -8,8 +8,8 @@ ordinal. The counting theorem uses Replacement and definite description.
 
 from kdrag import Theorem, prove
 from kdrag.smt import And, ArraySort, Consts, Exists, ForAll, Implies, Lambda, Not, Or
-import kdrag.theories.zf.zf as zf
-from kdrag.theories.zf.zf import ZFSet, bigunion, elem, le, succ
+import kdrag.zf as zf
+from kdrag.zf import ZFSet, bigunion, elem, le, succ
 from kdrag.contrib.zf.fun import bij_on, elem_sub, inj_on, maps_to, surj_on
 from kdrag.contrib.zf.nat import elem_succ_self, is_transitive
 from kdrag.contrib.zf.order import nat_le

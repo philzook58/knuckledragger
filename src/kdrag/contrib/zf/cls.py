@@ -28,8 +28,8 @@ from kdrag.smt import (
     Not,
     Or,
 )
-import kdrag.theories.zf.zf as zf
-from kdrag.theories.zf.zf import (
+import kdrag.zf as zf
+from kdrag.zf import (
     Class,
     ZFSet,
     bigunion,

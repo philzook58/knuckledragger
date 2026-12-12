@@ -8,8 +8,8 @@ order-preserving map of a well ordered set into itself satisfies a ≤ f(a).
 
 from kdrag import Theorem, define, prove
 from kdrag.smt import And, ArraySort, BoolSort, Consts, Exists, ForAll, Lambda, Not, Or
-import kdrag.theories.zf.zf as zf
-from kdrag.theories.zf.zf import ZFSet, elem, le, sep
+import kdrag.zf as zf
+from kdrag.zf import ZFSet, elem, le, sep
 from kdrag.contrib.zf.fun import bij_on, bij_on_of_inverse, inj_on, maps_to, surj_on
 from kdrag.contrib.zf.finite import (
     bij_on_comp,
