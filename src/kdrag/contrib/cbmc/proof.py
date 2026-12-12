@@ -332,7 +332,7 @@ def reachable_invariant(
     ``forall before, event, after``. Preservation can include a stronger
     postcondition, such as a constraint on the event.
     """
-    from kdrag.theories.int import induct_nat
+    from kdrag.int import induct_nat
 
     # Induct on an opaque copy of the invariant, so that the cost of the
     # induction does not grow with the invariant.
