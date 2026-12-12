@@ -82,6 +82,7 @@ jobs:
         run: | 
             curl https://elan.lean-lang.org/elan-init.sh -sSf | sh -s -- -y
             export PATH="$HOME/.elan/bin:$PATH"
+            elan toolchain install leanprover/lean4:v4.35.0
             echo "$HOME/.elan/bin" >> "$GITHUB_PATH" 
       - name: Install dependencies
         run: |
