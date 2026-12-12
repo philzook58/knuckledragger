@@ -6,7 +6,7 @@ from math import factorial
 from kdrag import Theorem, define, define_const, prove
 import kdrag.real as real
 from kdrag.real import rseq
-from kdrag.smt import And, Exists, ForAll, Lambda, Reals, RealVal
+from kdrag.smt import And, ArithRef, Exists, ForAll, Lambda, Reals, RealVal
 from kdrag.tactics import choose_fun, skolem
 
 from .cont import cont_on
@@ -101,6 +101,7 @@ def _exists_half_pi(l):
 
 
 (half_pi,), _half_pi_spec = skolem(_exists_half_pi)
+assert isinstance(half_pi, ArithRef)
 pi = define_const("analysis.pi", 2 * half_pi)
 pi_bnd = prove(
     And(RealVal("3.14159") < pi, pi < RealVal("3.14160")), by=[_half_pi_spec, pi.defn]

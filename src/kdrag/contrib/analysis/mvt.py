@@ -1,7 +1,7 @@
 """Rolle's theorem and the mean value theorems."""
 
 from kdrag import Theorem
-from kdrag.smt import And, Consts, Exists, ForAll, Lambda, RealVal, Reals
+from kdrag.smt import And, Consts, Exists, ForAll, Lambda, Real, RealVal, Reals
 import kdrag.real as real
 from kdrag.real.rset import icc_subset_icc_iff
 
@@ -175,7 +175,7 @@ def abs_increment_le_of_abs_deriv_le(l):
         )
 
 
-t = Reals("t")[0]
+t = Real("t")
 
 
 @Theorem(ForAll([f, lo, hi], ForAll(t, has_deriv_at(f, 0, t)), f[lo] == f[hi]))

@@ -7,6 +7,7 @@ from kdrag.real import rseq
 from kdrag.smt import Exists, ForAll, Int, Lambda, Real, RealVal, ToInt, ToReal
 
 from .powerseries import power_series_at, power_series_sum
+from .rseq import lim_eq_of_has_lim
 from .series import (
     exists_has_sum_of_geometric_decay,
     has_sum_error_of_geometric_decay,
@@ -116,11 +117,4 @@ def power_series_at_zero(l):
         by=[has_sum_error_of_geometric_decay(terms, half, 1, actual), real.abs.defn],
     )
     l.have(rseq.has_lim(partial, actual), by=[rseq.has_sum.defn(terms, actual)])
-    l.have(rseq.is_conv(partial), by=[rseq.is_conv.defn(partial)])
-    l.auto(
-        by=[
-            power_series_sum.defn(coeffs),
-            rseq.lim_defn(partial),
-            rseq.lim_unique(partial, actual, rseq.lim(partial)),
-        ]
-    )
+    l.auto(by=[power_series_sum.defn(coeffs), lim_eq_of_has_lim(partial, actual)])

@@ -22,7 +22,7 @@ from .deriv import (
 from .mvt import constant_by_mvt, mean_value_theorem
 from .power_series_derivative import deriv_coefficients, has_deriv_at_power_series_sum
 from .powerseries import power_series_at, power_series_sum
-from .rseq import has_lim_congr_nonneg
+from .rseq import has_lim_congr_nonneg, lim_eq_of_has_lim
 
 x, y, t = Reals("x y t")
 n = Int("n")
@@ -89,7 +89,7 @@ def has_deriv_at_exp(l):
     target_coeffs = deriv_coefficients(exp_coefficients)
     target = power_series_at(target_coeffs, x)
     source_sums, target_sums = rseq.cumsum(source), rseq.cumsum(target)
-    l.have(ForAll(n, n >= 0, source_sums[n] == target_sums[n]))
+    agreement = l.have(ForAll(n, n >= 0, source_sums[n] == target_sums[n]))
     with l:
         k = l.fix()
         l.intro()
@@ -99,20 +99,15 @@ def has_deriv_at_exp(l):
         by=[exp_series_summable(x), rseq.is_summable.defn(source)],
     )
     value, _ = l.obtain(existence)
-    l.have(rseq.has_lim(source_sums, value), by=[rseq.has_sum.defn(source, value)])
-    l.have(
-        rseq.has_lim(target_sums, value),
-        by=[has_lim_congr_nonneg(source_sums, target_sums, value)],
+    source_limit = l.have(
+        rseq.has_lim(source_sums, value), by=[rseq.has_sum.defn(source, value)]
     )
-    for partials in (source_sums, target_sums):
-        l.have(rseq.is_conv(partials), by=[rseq.is_conv.defn(partials)])
-        l.have(
-            rseq.lim(partials) == value,
-            by=[
-                rseq.lim_defn(partials),
-                rseq.lim_unique(partials, rseq.lim(partials), value),
-            ],
-        )
+    target_limit = l.specialize(
+        has_lim_congr_nonneg, source_sums, target_sums, value, source_limit, agreement
+    )
+    l.clear(agreement)
+    l.specialize(lim_eq_of_has_lim, source_sums, value, source_limit)
+    l.specialize(lim_eq_of_has_lim, target_sums, value, target_limit)
     larger = real.abs(x) + 1
     l.have(_exp == power_series_sum(exp_coefficients), by=[exp.defn])
     l.auto(

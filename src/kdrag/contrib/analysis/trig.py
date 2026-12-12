@@ -25,7 +25,7 @@ from .deriv import (
 from .mvt import constant_by_mvt
 from .power_series_derivative import deriv_coefficients, has_deriv_at_power_series_sum
 from .powerseries import _mul_div_rearrange, power_series_at, power_series_sum
-from .rseq import has_lim_congr_nonneg
+from .rseq import has_lim_congr_nonneg, lim_eq_of_has_lim
 from .sine import (
     sin_series as sin,
     sin_series_zero as sin_zero,
@@ -189,14 +189,7 @@ def _power_series_value(l):
     terms = power_series_at(a, x)
     sums = rseq.cumsum(terms)
     l.have(rseq.has_lim(sums, total), by=[rseq.has_sum.defn(terms, total)])
-    l.have(rseq.is_conv(sums), by=[rseq.is_conv.defn(sums)])
-    l.auto(
-        by=[
-            power_series_sum.defn(a),
-            rseq.lim_defn(sums),
-            rseq.lim_unique(sums, rseq.lim(sums), total),
-        ]
-    )
+    l.auto(by=[power_series_sum.defn(a), lim_eq_of_has_lim(sums, total)])
 
 
 @Theorem(ForAll(t, has_deriv_at(sine, cos(t), t)))

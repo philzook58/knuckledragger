@@ -2,7 +2,7 @@
 
 from kdrag import Theorem, define
 import kdrag.real as real
-from kdrag.smt import Consts, Exists, ForAll, Lambda, Reals
+from kdrag.smt import Const, Consts, Exists, ForAll, Lambda, Reals
 
 from .weierstrass import (
     Polynomial,
@@ -14,7 +14,7 @@ from .weierstrass import (
 )
 
 f, g = Consts("f g", real.RFun)
-p = Consts("p", Polynomial)[0]
+p = Const("p", Polynomial)
 c, x = Reals("c x")
 
 poly = define("analysis.poly", f, Exists(p, ForAll(x, f[x] == eval_polynomial(p, x))))
