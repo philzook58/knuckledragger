@@ -58,6 +58,10 @@ from kdrag.real.rseq import (
     has_lim_neg,
     has_lim_squeeze,
     has_lim_sub,
+    is_conv,
+    lim,
+    lim_defn,
+    lim_unique,
     mul,
     near,
     neg,
@@ -105,6 +109,20 @@ def has_lim_congr_nonneg(l):
     a, b, x = l.fixes()
     l.intros()
     l.auto(by=[has_lim_squeeze(a, b, a, x)])
+
+
+@Theorem(ForAll([a, x], has_lim(a, x), lim(a) == x))
+def lim_eq_of_has_lim(l):
+    a, x = l.fixes()
+    limit = l.intro()
+    l.have(is_conv(a))
+    with l:
+        l.unfold(is_conv)
+        l.exists(x)
+        l.assumption()
+    chosen_limit = l.specialize(lim_defn, a, is_conv(a))
+    l.specialize(lim_unique, a, lim(a), x, chosen_limit, limit)
+    l.assumption()
 
 
 @Theorem(ForAll([a, x, k], has_lim(a, x), has_lim(shift(a, k), x)))
@@ -411,6 +429,7 @@ def lim_lemma(e: ExprRef, n: Optional[ExprRef] = None) -> Proof:
         target, e = Lambda([n], e), _to_seq(e, n)
         defns = [f.defn for f in (add, const, div, mul, neg, sub)]
         eqs = [prove(Eq(target, e), by=defns)]
+
     def build(new_leaf) -> tuple[list[ExprRef], list[Proof], BoolRef]:
         """Walk `e`, naming each unknown atom's limit by `new_leaf()`."""
         leaves: dict[ExprRef, ExprRef] = {}

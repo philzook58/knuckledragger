@@ -1,7 +1,7 @@
 """Rolle's theorem and the mean value theorems."""
 
 from kdrag import Theorem
-from kdrag.smt import And, Consts, Exists, ForAll, Lambda, Reals
+from kdrag.smt import And, Consts, Exists, ForAll, Lambda, Real, RealVal, Reals
 import kdrag.real as real
 from kdrag.real.rset import icc_subset_icc_iff
 
@@ -173,3 +173,45 @@ def abs_increment_le_of_abs_deriv_le(l):
                 real.abs_neg(f[q] - f[p]),
             ],
         )
+
+
+t = Real("t")
+
+
+@Theorem(ForAll([f, lo, hi], ForAll(t, has_deriv_at(f, 0, t)), f[lo] == f[hi]))
+def constant_by_mvt(l):
+    """An everywhere-zero derivative makes a function constant."""
+    f, first, second = l.fixes()
+    derivative = l.intro()
+    zero = Lambda(x, RealVal(0))
+    l.cases(first == second, first < second, second < first)
+    l.auto()
+    for lo, hi in ((first, second), (second, first)):
+        interval = real.icc(lo, hi)
+        l.have(cont_on(f, interval))
+        with l:
+            l.unfold(cont_on)
+            point = l.fix()
+            l.intro()
+            l.specialize(derivative, point)
+            l.auto(
+                by=[
+                    cont_at_of_has_deriv_at(f, point, 0),
+                    cont_within_at_of_cont_at(f, interval, point),
+                ]
+            )
+        l.have(ForAll(x, lo < x, x < hi, has_deriv_at(f, zero[x], x)))
+        with l:
+            point = l.fix()
+            l.intros()
+            l.specialize(derivative, point)
+            l.auto(by=[])
+        l.have(
+            ForAll(x, lo < x, x < hi, real.abs(zero[x]) <= 0),
+            by=[real.abs.defn(0)],
+        )
+        l.have(
+            real.abs(f[hi] - f[lo]) <= 0,
+            by=[abs_increment_le_of_abs_deriv_le(f, zero, lo, hi, 0, lo, hi)],
+        )
+        l.auto(by=[real.abs.defn(f[hi] - f[lo])])

@@ -169,3 +169,26 @@ comparison to generate the cell-width and index premises. Compare
 
 [Mathlib's box integrability proof](https://raw.githubusercontent.com/leanprover-community/mathlib4/master/Mathlib/Analysis/BoxIntegral/Basic.lean) ·
 [Mathlib's `gcongr` tactic](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Tactic/GCongr/Core.html)
+
+
+## Defined real functions
+
+`sine.sin_series` and `cos.cos_series` are the sums of their factorial series. The
+lemmas in `trig` use these same functions and prove their derivatives, addition
+laws, parity, and the Pythagorean and half-angle identities. `inverse_trig`
+defines π as twice the zero of cosine between 3.14159/2 and 3.14160/2.
+Rational partial sums and geometric tail bounds certify the endpoint signs.
+The intermediate value theorem and monotonicity characterize the principal
+inverse sine and cosine.
+
+`exp.exp` is the sum of the exponential series. `log.ln` selects its unique
+inverse on the positive reals, and `log.pow` defines real powers via
+`exp(y * ln(x))` for positive bases. For limits and derivatives use `cont.lim`
+and `differentiable.deriv`; their specifications use the punctured limit and
+difference quotient. The global sum and product rules require differentiable
+operands. `polynomial` proves the closure laws for functions represented by
+polynomial expressions, and `sqrt.sqrt_bnd` proves the Babylonian bounds at a
+given refinement depth, including for zero.
+
+These are analysis definitions. The uninterpreted declarations in `kdrag.real`
+and their opt-in legacy axioms have separate SMT symbols.
