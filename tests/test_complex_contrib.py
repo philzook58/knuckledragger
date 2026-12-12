@@ -28,6 +28,7 @@ import kdrag.contrib.analysis.root
 
 config.timing = True
 import kdrag.contrib.complex.cseq
+import kdrag.contrib.complex.polar
 import kdrag.contrib.complex.cubic
 import kdrag.contrib.complex.cseries
 import kdrag.contrib.complex.compact
