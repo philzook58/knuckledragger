@@ -95,8 +95,13 @@ def test_pretty_function_includes_every_block(program):
     assert "CFG successors:" in display
     assert "  assert(i == n);" in display
     assert display.count("  unsigned i = 0;") == 1
-    assert "ASSERT count_up::1::i" not in display
-    assert "ASSERT count_up::1::i" in f.pretty(show_goto=True)
+    # macOS <assert.h> lowers assert() through __assert_rtn, so the exact
+    # GOTO text differs by platform; check the raw instructions are shown.
+    raw = f.pretty(show_goto=True)
+    for block in f.blocks.values():
+        for i in block.instructions:
+            assert i.text in raw
+    assert "ASSERT" in raw and "ASSERT" not in display
     overview = f.pretty(show_equations=False)
     assert "Check (failure event" in overview and "assertion i == n" in overview
     assert "(before," not in overview

@@ -16,7 +16,7 @@ import kdrag as kd
 from kdrag import smt
 
 if TYPE_CHECKING:
-    import cbmcpy as cp  # ty: ignore
+    import cbmcpy as cp
 
 RETURNED_PC = -1
 """PC of a frame whose function has executed ``END_FUNCTION``."""
@@ -313,7 +313,7 @@ def reflect(
     supported. Runs CBMC's ``rewrite_rw_ok`` and recomputes the model's
     location numbers, which become PCs.
     """
-    import cbmcpy as cp  # ty: ignore
+    import cbmcpy as cp
 
     if not hasattr(cp, "rewrite_rw_ok"):
         raise ImportError("kdrag.contrib.cbmc needs a newer cbmcpy (rewrite_rw_ok)")

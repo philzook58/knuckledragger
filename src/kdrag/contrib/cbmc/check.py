@@ -22,7 +22,7 @@ def cbmc_properties(
     ``FAILURE``, ...). In-process instrumentation leaves reflected
     properties without IDs, so match them by description.
     """
-    import cbmcpy as cp  # ty: ignore
+    import cbmcpy as cp
 
     bundled = getattr(cp, "cbmc_path", None)
     cbmc = bundled if bundled and Path(bundled).exists() else shutil.which("cbmc")
