@@ -820,6 +820,13 @@ def _monomials(numerators, denominators, powers):
     )
 
 
+@Theorem(ForAll([x, y, c], c != 0, (x * y) / c == (x / c) * y))
+def _mul_div_rearrange(l):
+    l.fixes()
+    l.intro()
+    l.auto()
+
+
 @Theorem(
     ForAll(
         [a, b, degrees, f, p, radius],
@@ -846,10 +853,10 @@ def cont_at_of_monomial_series(l):
         sample = l.fix()
         l.intro()
         k = l.fix()
-        l.intro()
+        nonneg_index = l.intro()
         degree = degrees[k]
         l.specialize(nonneg, k, keep=True)
-        l.specialize(nonzero, k, keep=True)
+        l.specialize(nonzero, k, nonneg_index, keep=True)
         l.have(
             real.abs(sample) <= real.abs(radius),
             by=[
@@ -865,8 +872,9 @@ def cont_at_of_monomial_series(l):
             by=[abs_pownat_le(sample, radius, degree)],
         )
         scale = a[k] / b[k]
-        l.have(majorant[k] == real.abs(scale * right), by=[rseq.abs_ext(at_radius, k)])
-        l.have(real.abs(terms[k][sample]) == real.abs(scale * left), by=[])
+        l.have(majorant[k] == real.abs(terms[k][radius]), by=[rseq.abs_ext(at_radius, k)])
+        l.have(terms[k][radius] == scale * right, by=[_mul_div_rearrange(a[k], right, b[k])])
+        l.have(terms[k][sample] == scale * left, by=[_mul_div_rearrange(a[k], left, b[k])])
         l.auto(
             by=[
                 real.abs_mul(scale, left),
@@ -914,16 +922,16 @@ def cont_at_of_monomial_series(l):
     l.have(ForAll(n, n >= 0, cont_on(terms[n], domain)))
     with l:
         k = l.fix()
-        l.intro()
+        nonneg_index = l.intro()
         l.specialize(nonneg, k, keep=True)
-        l.specialize(nonzero, k, keep=True)
+        l.specialize(nonzero, k, nonneg_index, keep=True)
         scale = a[k] / b[k]
         term = Lambda(x, scale * real.pownat(x, degrees[k]))
         l.have(terms[k] == term)
         with l:
             l.ext()
-            l.fix()
-            l.auto()
+            point = l.fix()
+            l.auto(by=[_mul_div_rearrange(a[k], real.pownat(point, degrees[k]), b[k])])
         l.have(real.is_cont(term), by=[is_cont_monomial(scale, degrees[k])])
         l.unfold(cont_on)
         point = l.fix()
