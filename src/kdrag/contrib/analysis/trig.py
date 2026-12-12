@@ -206,17 +206,23 @@ def has_deriv_at_sin(l):
                 _has_sum_dense_sin(point),
             ]
         )
-    l.auto(
-        by=[
-            has_deriv_at_power_series_sum(sin_coefficients, x, larger),
-            _has_sum_dense_sin(larger),
-            rseq.is_summable.defn(power_series_at(sin_coefficients, larger)),
-            _power_series_value(cos_coefficients, x, cos(x)),
-            _has_sum_dense_cos(x),
-            real.abs.defn(larger),
-            real.abs_pos(x),
-        ]
+    endpoint_terms = power_series_at(sin_coefficients, larger)
+    summable = l.have(rseq.is_summable(endpoint_terms))
+    with l:
+        l.unfold(rseq.is_summable)
+        l.exists(sin(larger))
+        l.auto(by=[_has_sum_dense_sin(larger)])
+    inside = l.have(
+        real.abs(x) < real.abs(larger), by=[real.abs_pos(x), real.abs.defn(larger)]
     )
+    l.specialize(
+        has_deriv_at_power_series_sum, sin_coefficients, x, larger, inside, summable
+    )
+    l.have(
+        power_series_sum(cos_coefficients)[x] == cos(x),
+        by=[_power_series_value(cos_coefficients, x, cos(x)), _has_sum_dense_cos(x)],
+    )
+    l.auto(by=[])
 
 
 @Theorem(
@@ -284,7 +290,7 @@ def has_deriv_at_cos(l):
     coeffs = deriv_coefficients(cos_coefficients)
     target = power_series_at(coeffs, x)
     target_sums = rseq.cumsum(target)
-    l.have(ForAll(n, n >= 0, (-sums)[n] == target_sums[n]))
+    agreement = l.have(ForAll(n, n >= 0, (-sums)[n] == target_sums[n]))
     with l:
         k = l.fix()
         l.intro()
@@ -300,6 +306,7 @@ def has_deriv_at_cos(l):
             has_lim_congr_nonneg(-sums, target_sums, -sin(x)),
         ],
     )
+    l.clear(agreement)
     l.have(rseq.has_sum(target, -sin(x)), by=[rseq.has_sum.defn(target, -sin(x))])
     l.have(cosine == power_series_sum(cos_coefficients))
     with l:
@@ -311,16 +318,23 @@ def has_deriv_at_cos(l):
                 _has_sum_dense_cos(point),
             ]
         )
-    l.auto(
-        by=[
-            has_deriv_at_power_series_sum(cos_coefficients, x, larger),
-            _has_sum_dense_cos(larger),
-            rseq.is_summable.defn(power_series_at(cos_coefficients, larger)),
-            _power_series_value(coeffs, x, -sin(x)),
-            real.abs_pos(x),
-            real.abs.defn(larger),
-        ]
+    endpoint_terms = power_series_at(cos_coefficients, larger)
+    summable = l.have(rseq.is_summable(endpoint_terms))
+    with l:
+        l.unfold(rseq.is_summable)
+        l.exists(cos(larger))
+        l.auto(by=[_has_sum_dense_cos(larger)])
+    inside = l.have(
+        real.abs(x) < real.abs(larger), by=[real.abs_pos(x), real.abs.defn(larger)]
     )
+    l.specialize(
+        has_deriv_at_power_series_sum, cos_coefficients, x, larger, inside, summable
+    )
+    l.have(
+        power_series_sum(coeffs)[x] == -sin(x),
+        by=[_power_series_value(coeffs, x, -sin(x))],
+    )
+    l.auto(by=[])
 
 
 @Theorem(
