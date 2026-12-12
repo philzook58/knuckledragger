@@ -13,6 +13,7 @@ import kdrag.real as real
 from kdrag.contrib.analysis.cont import has_lim_at_congr
 from kdrag.contrib.analysis.deriv import has_deriv_at as real_has_deriv_at
 from kdrag.contrib.complex.basic import (
+    norm_of_real,
     abs_im_le_norm,
     abs_re_le_norm,
     add,
@@ -42,18 +43,6 @@ one, J = Complex.C(1, 0), Complex.C(0, 1)
 def line(z: Complex, w: Complex, t):
     """The point z + t w on the line through z in direction w."""
     return z + Complex.C(t, 0) * w
-
-
-@Theorem(ForAll(t, norm(Complex.C(t, 0)) == real.abs(t)))
-def norm_of_real(l):
-    t = l.fix()
-    l.auto(
-        by=[
-            norm_eq_of_mul_self(Complex.C(t, 0), real.abs(t)),
-            norm_sq.defn(Complex.C(t, 0)),
-            real.abs.defn(t),
-        ]
-    )
 
 
 @Theorem(ForAll([z, w, t], norm(w) == 1, dist(line(z, w, t), z) == real.abs(t)))
