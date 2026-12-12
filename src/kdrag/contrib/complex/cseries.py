@@ -2,21 +2,20 @@
 
 from kdrag import Complex, Theorem, define
 from kdrag.smt import And, Consts, Eq, Exists, ForAll, Lambda, Reals
-from kdrag.contrib.analysis.finsum import finsum_sub
 from kdrag.contrib.analysis.rseq import has_lim_shift
 from kdrag.contrib.analysis.series import is_summable_of_eventually_abs_le
-from kdrag.contrib.complex.basic import mul_zero
-from kdrag.contrib.complex import cseq
 from kdrag.contrib.complex.basic import (
     abs_im_le_norm,
     abs_re_le_norm,
     add,
-    mul,
+    mul_add,
+    mul_zero,
     norm,
     norm_add_le,
     norm_zero,
     sub,
 )
+from kdrag.contrib.complex import cseq
 import kdrag.int as int_
 from kdrag.tactics import choose_fun
 import kdrag.real as real
@@ -140,6 +139,94 @@ def has_lim_zero_of_has_sum(l):
     )
 
 
+c1, c2, c3, c4 = Consts("c1 c2 c3 c4", Complex)
+_add_add_add_comm = ForAll(
+    [c1, c2, c3, c4], (c1 + c2) + (c3 + c4) == (c1 + c3) + (c2 + c4)
+).by(add.defn)
+_sub_add_sub_comm = ForAll(
+    [c1, c2, c3, c4], (c1 - c2) + (c3 - c4) == (c1 + c3) - (c2 + c4)
+).by(add.defn, sub.defn)
+_zero_add_zero = (zero + zero == zero).by(add.defn)
+_zero_sub_zero = (zero - zero == zero).by(sub.defn)
+
+
+def _pointwise(op, a, b):
+    return Lambda(n, op(a[n], b[n]))
+
+
+@Theorem(
+    ForAll(
+        [a, b, n],
+        n >= 0,
+        cumsum(_pointwise(lambda u, v: u + v, a, b))[n] == cumsum(a)[n] + cumsum(b)[n],
+    )
+)
+def cumsum_add(l):
+    a, b, k = l.fixes()
+    l.intro()
+    total = _pointwise(lambda u, v: u + v, a, b)
+    l.induct(k, using=int_.induct_nat)
+    l.auto(by=[cumsum_zero(total), cumsum_zero(a), cumsum_zero(b), _zero_add_zero])
+    j = l.fix()
+    l.intros()
+    l.auto(
+        by=[
+            cumsum_succ(total, j),
+            cumsum_succ(a, j),
+            cumsum_succ(b, j),
+            _add_add_add_comm(cumsum(a)[j], cumsum(b)[j], a[j], b[j]),
+        ]
+    )
+
+
+@Theorem(
+    ForAll(
+        [a, b, n],
+        n >= 0,
+        cumsum(_pointwise(lambda u, v: u - v, a, b))[n] == cumsum(a)[n] - cumsum(b)[n],
+    )
+)
+def cumsum_sub(l):
+    a, b, k = l.fixes()
+    l.intro()
+    diff = _pointwise(lambda u, v: u - v, a, b)
+    l.induct(k, using=int_.induct_nat)
+    l.auto(by=[cumsum_zero(diff), cumsum_zero(a), cumsum_zero(b), _zero_sub_zero])
+    j = l.fix()
+    l.intros()
+    l.auto(
+        by=[
+            cumsum_succ(diff, j),
+            cumsum_succ(a, j),
+            cumsum_succ(b, j),
+            _sub_add_sub_comm(cumsum(a)[j], cumsum(b)[j], a[j], b[j]),
+        ]
+    )
+
+
+def _has_sum_pointwise(l, op, cumsum_op, limit_op):
+    """Sums and differences of series: the partial sums combine termwise."""
+    a, b, y, w = l.fixes()
+    l.intros()
+    l.unfold(has_sum)
+    partial = _pointwise(op, cumsum(a), cumsum(b))
+    target = cumsum(_pointwise(op, a, b))
+    l.have(
+        cseq.has_lim(partial, op(y, w)),
+        by=[
+            has_sum.defn(a, y),
+            has_sum.defn(b, w),
+            limit_op(cumsum(a), cumsum(b), y, w),
+        ],
+    )
+    l.have(ForAll(n, n >= 0, partial[n] == target[n]))
+    with l:
+        j = l.fix()
+        l.intro()
+        l.auto(by=[cumsum_op(a, b, j)])
+    l.auto(by=[cseq.has_lim_congr_nonneg(partial, target, op(y, w))])
+
+
 @Theorem(
     ForAll(
         [a, b, y, w],
@@ -149,35 +236,7 @@ def has_lim_zero_of_has_sum(l):
     )
 )
 def has_sum_add(l):
-    a, b, y, w = l.fixes()
-    left, right = l.intros()
-    l.rw(has_sum_iff_re_im(a, y), at=left)
-    l.rw(has_sum_iff_re_im(b, w), at=right)
-    l.unfold(rseq.has_sum, at=0)
-    l.unfold(rseq.has_sum, at=1)
-    terms = Lambda(n, a[n] + b[n])
-    l.rw(has_sum_iff_re_im(terms, y + w))
-    l.unfold(rseq.has_sum)
-    l.split()
-    for part, a_value, b_value in ((cseq.re, y.re, w.re), (cseq.im, y.im, w.im)):
-        with l:
-            left, right = part(a), part(b)
-            l.have(part(terms) == left + right)
-            with l:
-                l.ext()
-                j = l.fix()
-                l.auto(by=[add.defn(a[j], b[j]), rseq.add.defn(left, right)])
-            first, second = rseq.cumsum(left), rseq.cumsum(right)
-            l.have(rseq.cumsum(part(terms)) == first + second)
-            with l:
-                l.ext()
-                j = l.fix()
-                l.auto(
-                    by=[rseq.cumsum_add(left, right, j), rseq.add.defn(first, second)]
-                )
-            l.auto(
-                by=[rseq.has_lim_add(first, second, a_value, b_value), add.defn(y, w)]
-            )
+    _has_sum_pointwise(l, lambda u, v: u + v, cumsum_add, cseq.has_lim_add)
 
 
 @Theorem(
@@ -189,41 +248,7 @@ def has_sum_add(l):
     )
 )
 def has_sum_sub(l):
-    a, b, y, w = l.fixes()
-    left, right = l.intros()
-    l.rw(has_sum_iff_re_im(a, y), at=left)
-    l.rw(has_sum_iff_re_im(b, w), at=right)
-    l.unfold(rseq.has_sum, at=0)
-    l.unfold(rseq.has_sum, at=1)
-    terms = Lambda(n, a[n] - b[n])
-    l.rw(has_sum_iff_re_im(terms, y - w))
-    l.unfold(rseq.has_sum)
-    l.split()
-    for part, a_value, b_value in ((cseq.re, y.re, w.re), (cseq.im, y.im, w.im)):
-        with l:
-            left, right = part(a), part(b)
-            l.have(part(terms) == left - right)
-            with l:
-                l.ext()
-                j = l.fix()
-                l.auto(by=[sub.defn(a[j], b[j]), rseq.sub.defn(left, right)])
-            first, second = rseq.cumsum(left), rseq.cumsum(right)
-            l.have(rseq.cumsum(part(terms)) == first - second)
-            with l:
-                l.ext()
-                j = l.fix()
-                l.auto(
-                    by=[
-                        finsum_sub(left, right, j),
-                        rseq.sub.defn(first, second),
-                        rseq.finsum.defn(left - right, j),
-                        rseq.finsum.defn(left, j),
-                        rseq.finsum.defn(right, j),
-                    ]
-                )
-            l.auto(
-                by=[rseq.has_lim_sub(first, second, a_value, b_value), sub.defn(y, w)]
-            )
+    _has_sum_pointwise(l, lambda u, v: u - v, cumsum_sub, cseq.has_lim_sub)
 
 
 u, v, q = Consts("u v q", Complex)
@@ -233,7 +258,6 @@ bb = Consts("bb", rseq.RSeq)[0]
 # Ring identities for partial sums, proved on coordinates.
 _add_sub_add = ForAll([u, v, q], (u - q) + v == (u + v) - q).by(add.defn, sub.defn)
 _zero_add_sub = ForAll(u, (zero + u) - u == zero).by(add.defn, sub.defn)
-_mul_add = ForAll([u, v, q], q * u + q * v == q * (u + v)).by(add.defn, mul.defn)
 
 
 @Theorem(
@@ -348,7 +372,7 @@ def cumsum_mul_left(l):
         by=[
             cumsum_succ(scaled, j),
             cumsum_succ(a, j),
-            _mul_add(cumsum(a)[j], a[j], q),
+            mul_add(q, cumsum(a)[j], a[j]),
         ]
     )
 

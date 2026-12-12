@@ -2,6 +2,7 @@
 
 from kdrag import Complex, Theorem, define
 from kdrag.smt import (
+    Reals,
     And,
     Consts,
     EmptySet,
@@ -78,6 +79,15 @@ def segment_comm(l):
             l.auto(by=[lerp.defn(first, second, t), lerp.defn(second, first, 1 - t)])
 
 
+_oa, _ob, _fa, _fb, _t = Reals("_oa _ob _fa _fb _t")
+_scaled_sum_sq = ForAll(
+    [_oa, _ob, _fa, _fb, _t],
+    _oa == _t * _fa,
+    _ob == _t * _fb,
+    _oa * _oa + _ob * _ob == _t * _t * (_fa * _fa + _fb * _fb),
+).by()
+
+
 @Theorem(ForAll([x, y, t], t >= 0, dist(x, lerp(x, y, t)) == t * dist(x, y)))
 def dist_lerp_left(l):
     x, y, t = l.fixes()
@@ -85,14 +95,17 @@ def dist_lerp_left(l):
     z = lerp(x, y, t)
     offset = x - z
     full = x - y
+    # Each coordinate of x - lerp(x, y, t) is t times that of x - y.
+    l.have(full.re == x.re - y.re, by=[sub.defn(x, y)])
+    l.have(full.im == x.im - y.im, by=[sub.defn(x, y)])
+    l.have(offset.re == t * full.re, by=[sub.defn(x, z), lerp.defn(x, y, t)])
+    l.have(offset.im == t * full.im, by=[sub.defn(x, z), lerp.defn(x, y, t)])
     l.have(
         norm_sq(offset) == t * t * norm_sq(full),
         by=[
             norm_sq.defn(offset),
             norm_sq.defn(full),
-            sub.defn(x, z),
-            sub.defn(x, y),
-            lerp.defn(x, y, t),
+            _scaled_sum_sq(offset.re, offset.im, full.re, full.im, t),
         ],
     )
     l.have(0 <= t * norm(full), by=[norm_nonneg(full)])

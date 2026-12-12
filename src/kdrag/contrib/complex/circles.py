@@ -105,6 +105,9 @@ _circle_scale = ForAll(
     kr * (sq - 2 * (zr * cr + zi * ci)) == kr * sq + nx * zr + ny * zi,
 ).by()
 
+_cancel_scale = ForAll(
+    [kr, X, Y, S, D], kr != 0, kr * (X - Y) == S - D, Eq(X == Y, S == D)
+).by()
 _fold_radius = ForAll(
     [kr, X, Y, S, D, q], kr * (X - Y) == S, kr * q == D, kr * (X - (Y + q)) == S - D
 ).by()
@@ -148,7 +151,10 @@ def plane_section_circle_equation(l):
     )
     l.clear(scaled)
     l.clear(radius_term)
-    l.auto()
+    # With k != 0, the scaled difference vanishes exactly when the plane equation holds.
+    l.auto(
+        by=[_cancel_scale(k, norm_sq(offset), circle_radius_sq(normal, d), source, d)]
+    )
 
 
 @Theorem(

@@ -38,10 +38,15 @@ from kdrag.contrib.analysis.limsup import (
     frequently_mono,
     has_limsup,
 )
+from kdrag.contrib.complex._real import (
+    exists_mul_eq,
+    mul_le_mul_of_nonneg_left,
+    mul_lt_mul_of_pos_right,
+)
 from kdrag.contrib.analysis.powerseries import (
-    abs_pownat_le,
+    pownat_le_pownat,
+    pownat_succ_of_ne_zero,
     pownat_mul,
-    pownat_nonneg,
     pownat_one,
 )
 from kdrag.contrib.analysis.root import root, root_spec
@@ -51,10 +56,12 @@ from kdrag.contrib.analysis.series import (
     has_sum_smul,
     is_summable_of_eventually_abs_le,
 )
-from kdrag.contrib.complex.basic import mul_assoc, mul_comm, mul_one, mul_zero
-from kdrag.contrib.complex import cseq
 from kdrag.contrib.complex.basic import (
-    mul,
+    mul_assoc,
+    mul_comm,
+    mul_left_comm,
+    mul_one,
+    mul_zero,
     norm,
     norm_eq_of_mul_self,
     norm_mul,
@@ -64,6 +71,7 @@ from kdrag.contrib.complex.basic import (
     norm_sub_rev,
     sub,
 )
+from kdrag.contrib.complex import cseq
 from kdrag.contrib.complex.field import div_mul_cancel
 from kdrag.contrib.complex.cseries import (
     has_sum_congr_nonneg as has_sum_congr_nonneg_c,
@@ -120,31 +128,6 @@ is_root_seq = define(
     [r, b],
     ForAll(k, k >= 1, And(r[k] >= 0, real.pownat(r[k], k) == b[k])),
 )
-
-
-@Theorem(
-    ForAll(
-        [x, m, k],
-        RealVal(0) <= x,
-        x <= m,
-        k >= 0,
-        real.pownat(x, k) <= real.pownat(m, k),
-    )
-)
-def pownat_le_pownat(l):
-    x, m, k = l.fixes()
-    l.intros()
-    l.auto(
-        by=[
-            abs_pownat_le(x, m, k),
-            pownat_nonneg(x, k),
-            pownat_nonneg(m, k),
-            real.abs.defn(x),
-            real.abs.defn(m),
-            real.abs.defn(real.pownat(x, k)),
-            real.abs.defn(real.pownat(m, k)),
-        ]
-    )
 
 
 @Theorem(
@@ -368,14 +351,6 @@ def is_summable_of_norm_mul_limsup_lt_one(l):
     )
 
 
-@Theorem(ForAll(x, x > 0, Exists(d, d * x == 1)))
-def _exists_inv(l):
-    x = l.fix()
-    l.intro()
-    l.exists(1 / x)
-    l.auto()
-
-
 @Theorem(
     ForAll(
         [C, r, z, L],
@@ -393,7 +368,7 @@ def not_summable_of_one_lt_norm_mul_limsup(l):
     s = norm(z)
     l.have(s > 0, by=[norm_pos(z)])
     # c = 1/|z| lies below L, so r_k > c, i.e. r_k |z| > 1, infinitely often.
-    c, spec = l.obtain(Exists(d, d * s == 1), by=[_exists_inv(s)])
+    c, spec = l.obtain(Exists(d, d * s == 1), by=[exists_mul_eq(s, 1)])
     l.have(above(L, c), by=[])
     scaled = Lambda(k, r[k] * s)
     l.have(frequently(Lambda(k, r[k] > c)), by=[frequently_gt_of_has_limsup(r, L, c)])
@@ -433,9 +408,6 @@ def shift(C):
     return Lambda(k, C[k + 1])
 
 
-_comm_assoc = ForAll([z, w, c0], w * (z * c0) == z * (w * c0)).by(mul.defn)
-
-
 @Theorem(
     ForAll(
         [C, z, k],
@@ -447,15 +419,7 @@ def terms_succ(l):
     """C_{k+1} z^{k+1} = z (C_{k+1} z^k)."""
     C, z, j = l.fixes()
     l.intro()
-    l.auto(by=[cpow.defn(z, j + 1), _comm_assoc(z, C[j + 1], cpow(z, j))])
-
-
-@Theorem(ForAll([x, k], x != 0, real.pownat(x, k + 1) == x * real.pownat(x, k)))
-def pownat_succ_of_ne_zero(l):
-    """For nonzero x the successor rule also holds at negative exponents."""
-    x, j = l.fixes()
-    l.intro()
-    l.auto(by=[real.pownat.defn(x, j + 1), real.pownat.defn(x, j)])
+    l.auto(by=[cpow.defn(z, j + 1), mul_left_comm(C[j + 1], z, cpow(z, j))])
 
 
 @Theorem(
@@ -486,7 +450,9 @@ def is_summable_majorant_shift(l):
         l.ext()
         j = l.fix()
         l.auto(by=[rseq.smul.defn(1 / rho, tail), pownat_succ_of_ne_zero(rho, j)])
-    l.auto(by=[rseq.is_summable.defn(majorant(shift(C), rho))])
+    l.unfold(rseq.is_summable)
+    l.exists((1 / rho) * (total - full[0]))
+    l.auto()
 
 
 @Theorem(
@@ -562,18 +528,6 @@ def norm_first_coeff_le(l):
     l.auto(by=[norm_sub_rev(zero, D[0]), sub.defn(D[0], zero)])
 
 
-_mul_le_mul_left = ForAll([x, m, d], x >= 0, m <= d, x * m <= x * d).by()
-_mul_lt_mul_right = ForAll([x, m, d], x < m, d > 0, x * d < m * d).by()
-
-
-@Theorem(ForAll([x, m], x > 0, Exists(d, d * x == m)))
-def _exists_div(l):
-    x, m = l.fixes()
-    l.intro()
-    l.exists(m / x)
-    l.auto()
-
-
 def _vanishes_along(D, zs, rho):
     """The series vanishes at each nonzero z_i in the closed disc of radius rho.
 
@@ -615,7 +569,7 @@ def first_coeff_eq_zero(l):
     scale = real.abs(M) + 1
     l.have(gap > 0, by=[norm_pos(D[0])])
     l.have(scale > 0, by=[real.abs.defn(M)])
-    e, spec = l.obtain(Exists(d, d * scale == gap), by=[_exists_div(scale, gap)])
+    e, spec = l.obtain(Exists(d, d * scale == gap), by=[exists_mul_eq(scale, gap)])
     l.have(e > 0, by=[])
     # ... and an index k >= 0 with |z_k| < e.
     near = l.have(
@@ -637,11 +591,11 @@ def first_coeff_eq_zero(l):
     l.have(M <= scale, by=[real.abs.defn(M)])
     l.have(
         norm(point) * M <= norm(point) * scale,
-        by=[norm_nonneg(point), _mul_le_mul_left(norm(point), M, scale)],
+        by=[norm_nonneg(point), mul_le_mul_of_nonneg_left(norm(point), M, scale)],
     )
     l.have(
         norm(point) * scale < e * scale,
-        by=[_mul_lt_mul_right(norm(point), e, scale)],
+        by=[mul_lt_mul_of_pos_right(norm(point), e, scale)],
     )
     l.auto()
 

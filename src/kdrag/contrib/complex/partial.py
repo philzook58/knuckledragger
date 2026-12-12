@@ -5,9 +5,18 @@ from kdrag.smt import And, ArraySort, Consts, ForAll, Lambda, Or, RealVal, Reals
 from kdrag.contrib.analysis.cont import cont_on, cont_within_at_of_cont_at
 from kdrag.contrib.analysis.deriv import cont_at_of_has_deriv_at, has_deriv_at
 from kdrag.contrib.analysis.mvt import abs_increment_le_of_abs_deriv_le
-from kdrag.contrib.complex.basic import norm_mul_self_eq_norm_sq, norm_sq, sub
 from kdrag.contrib.complex.connected import is_connected, is_region
-from kdrag.contrib.complex.topology import A, ball, dist, dist_nonneg, is_open, x, y, z
+from kdrag.contrib.complex.topology import (
+    A,
+    ball,
+    dist,
+    dist_mul_self,
+    dist_nonneg,
+    is_open,
+    x,
+    y,
+    z,
+)
 import kdrag.real as real
 
 f = Consts("f", ArraySort(Complex, real.R))[0]
@@ -80,34 +89,10 @@ def _eq_of_zero_deriv_between(l):
             )
 
 
-_dr, _di, _xr, _xi, _yr, _yi = Reals("_dr _di _xr _xi _yr _yi")
-_sq_flip = ForAll(
-    [_dr, _di, _xr, _xi, _yr, _yi],
-    _dr == _xr - _yr,
-    _di == _xi - _yi,
-    _dr * _dr + _di * _di == (_yr - _xr) * (_yr - _xr) + (_yi - _xi) * (_yi - _xi),
+_ra, _rb = Reals("_ra _rb")
+_sq_sub_comm = ForAll(
+    [_ra, _rb], (_ra - _rb) * (_ra - _rb) == (_rb - _ra) * (_rb - _ra)
 ).by()
-
-
-@Theorem(
-    ForAll(
-        [x, y],
-        dist(x, y) * dist(x, y)
-        == (y.re - x.re) * (y.re - x.re) + (y.im - x.im) * (y.im - x.im),
-    )
-)
-def _dist_mul_self(l):
-    x, y = l.fixes()
-    d = x - y
-    l.have(
-        dist(x, y) * dist(x, y) == norm_sq(d),
-        by=[dist.defn(x, y), norm_mul_self_eq_norm_sq(d)],
-    )
-    # Name the coordinates of x - y before squaring them.
-    l.have(d.re == x.re - y.re, by=[sub.defn(x, y)])
-    l.have(d.im == x.im - y.im, by=[sub.defn(x, y)])
-    l.have(norm_sq(d) == d.re * d.re + d.im * d.im, by=[norm_sq.defn(d)])
-    l.auto(by=[_sq_flip(d.re, d.im, x.re, x.im, y.re, y.im)])
 
 
 @Theorem(
@@ -122,7 +107,16 @@ def _dist_le_of_sq_coords(l):
     x, y, z = l.fixes()
     comparison = l.intro()
     squares = [
-        l.have(_dist_mul_self(x, p).thm, by=[_dist_mul_self(x, p)]) for p in (y, z)
+        l.have(
+            dist(x, p) * dist(x, p)
+            == (p.re - x.re) * (p.re - x.re) + (p.im - x.im) * (p.im - x.im),
+            by=[
+                dist_mul_self(x, p),
+                _sq_sub_comm(x.re, p.re),
+                _sq_sub_comm(x.im, p.im),
+            ],
+        )
+        for p in (y, z)
     ]
     l.have(dist(x, z) * dist(x, z) <= dist(x, y) * dist(x, y), by=[])
     for fact in (comparison, *squares):

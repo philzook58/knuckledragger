@@ -2,7 +2,14 @@
 
 from kdrag import Complex, ComplexP as plane, Theorem, define
 from kdrag.smt import Consts, Exists, ForAll, If, Lambda, Store
-from kdrag.contrib.complex.basic import add, mul, neg, sub
+from kdrag.contrib.complex.basic import (
+    add,
+    mul,
+    neg,
+    neg_one_mul,
+    one_mul,
+    sub,
+)
 from kdrag.contrib.complex.cont import (
     cont_on,
     cont_on_const,
@@ -443,7 +450,6 @@ one = Complex.C(1, 0)
 minus_one = Complex.C(-1, 0)
 
 # More coordinate ring identities, stated without hypotheses.
-_neg_one_mul = ForAll(u, minus_one * u == -u).by(mul.defn, neg.defn)
 _neg_sub = ForAll([u, v], v - u == minus_one * (u - v)).by(mul.defn, sub.defn)
 _reassoc = ForAll(
     [p, q, s, c], p * (q * (minus_one * (s * c))) == (p * (q * (minus_one * s))) * c
@@ -451,7 +457,6 @@ _reassoc = ForAll(
 _square_reassoc = ForAll(
     [p, u, v], (p * (p * v)) * (u * u) == (p * u) * ((p * u) * v)
 ).by(mul.defn)
-_one_one = ForAll(v, one * (one * v) == v).by(mul.defn)
 
 
 @Theorem(
@@ -487,9 +492,9 @@ def _inv_deriv_value(l):
     l.have((one / v) * v == one, by=[div_mul_cancel(one, v)])
     l.have(
         ((one / v) * ((one / v) * w)) * (v * v) == w,
-        by=[_square_reassoc(one / v, v, w), _one_one(w)],
+        by=[_square_reassoc(one / v, v, w), one_mul(one * w), one_mul(w)],
     )
-    l.have(w == -e, by=[_neg_one_mul(e)])
+    l.have(w == -e, by=[neg_one_mul(e)])
     l.auto(by=[eq_div_of_mul_eq(v * v, (one / v) * ((one / v) * w), -e)])
 
 
