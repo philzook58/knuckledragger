@@ -59,19 +59,9 @@ def cont_at_add(l):
     eps = l.fix()
     l.intro()
     # Each summand gets half the error budget.
-    hf = l.specialize(hf, eps / 2)
-    hg = l.specialize(hg, eps / 2)
-    d, y = Reals("delta y")
-    witness_f = l.have(
-        Exists(d, d > 0, ForAll(y, abs(p - y) < d, abs(f[p] - f[y]) < eps / 2)), by=[]
-    )
-    l.clear(hf)
-    d1, _ = l.obtain(witness_f)
-    witness_g = l.have(
-        Exists(d, d > 0, ForAll(y, abs(p - y) < d, abs(g[p] - g[y]) < eps / 2)), by=[]
-    )
-    l.clear(hg)
-    d2, _ = l.obtain(witness_g)
+    half = l.have(eps / 2 > 0, by=[])
+    d1, _ = l.obtain(l.specialize(hf, eps / 2, half))
+    d2, _ = l.obtain(l.specialize(hg, eps / 2, half))
     # The smaller radius satisfies both continuity bounds.
     l.exists(min(d1, d2))
     l.auto(by=[abs.defn, min.defn])
@@ -86,20 +76,9 @@ def cont_at_mul(l):
     l.intro()
     # Keep both errors below one and control the product error.
     eta = min(1, eps / (2 * (abs(f[p]) + abs(g[p]) + 1)))
-    l.have(eta > 0, by=[abs.defn, min.defn])
-    hf = l.specialize(hf, eta)
-    hg = l.specialize(hg, eta)
-    d, y = Reals("delta y")
-    witness_f = l.have(
-        Exists(d, d > 0, ForAll(y, abs(p - y) < d, abs(f[p] - f[y]) < eta)), by=[]
-    )
-    l.clear(hf)
-    d1, _ = l.obtain(witness_f)
-    witness_g = l.have(
-        Exists(d, d > 0, ForAll(y, abs(p - y) < d, abs(g[p] - g[y]) < eta)), by=[]
-    )
-    l.clear(hg)
-    d2, _ = l.obtain(witness_g)
+    positive = l.have(eta > 0, by=[abs.defn, min.defn])
+    d1, _ = l.obtain(l.specialize(hf, eta, positive))
+    d2, _ = l.obtain(l.specialize(hg, eta, positive))
     l.exists(min(d1, d2))
     l.split()
     l.auto(by=[min.defn])

@@ -282,6 +282,7 @@ def bernstein_blend_error_le(l):
         l.intros()
         l.specialize(samples, k)
         l.auto(by=[blend_zero(a, t, k)])
+    l.clear(samples)
     j = l.fix()
     _, previous = l.intros()
     k = l.fix()
