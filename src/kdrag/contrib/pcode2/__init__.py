@@ -89,8 +89,8 @@ class Instruction:
     length: int
     text: str
     pcode: tuple[str, ...]
-    exec: smt.FuncDeclRef
-    fault: smt.FuncDeclRef | None
+    exec: smt.FuncDeclRef  # State -> State
+    fault: smt.FuncDeclRef | None  # State -> Bool
     targets: tuple[int, ...]
     """Constant branch and call targets."""
     falls_through: bool
@@ -113,8 +113,8 @@ class Block:
 
     address: int
     instructions: tuple[Instruction, ...]
-    exec: smt.FuncDeclRef
-    fault: smt.FuncDeclRef | None
+    exec: smt.FuncDeclRef  # State -> State
+    fault: smt.FuncDeclRef | None  # State -> Bool
 
     @property
     def successors(self) -> tuple[int, ...]:
@@ -135,19 +135,19 @@ class Program:
     name: str
     langid: str
     State: smt.DatatypeSortRef
-    registers: dict[str, smt.FuncDeclRef]
+    registers: dict[str, smt.FuncDeclRef]  # each State -> BitVec(8 * register bytes)
     """Field accessors by SLEIGH register name, including the PC."""
-    pc: smt.FuncDeclRef
-    mem: smt.FuncDeclRef
+    pc: smt.FuncDeclRef  # State -> BitVec(addr_bits)
+    mem: smt.FuncDeclRef  # State -> Array(BitVec(addr_bits), BitVec(8))
     addr_bits: int
     little_endian: bool
     instructions: dict[int, Instruction]
     blocks: dict[int, Block]
-    next: smt.FuncDeclRef
-    run: smt.FuncDeclRef
+    next: smt.FuncDeclRef  # State -> State
+    run: smt.FuncDeclRef  # Int, State -> State
     """``run(n, s)``: ``next`` applied ``n`` times."""
-    halted: smt.FuncDeclRef
-    in_code: smt.FuncDeclRef
+    halted: smt.FuncDeclRef  # State -> Bool
+    in_code: smt.FuncDeclRef  # BitVec(addr_bits) -> Bool
     """``in_code(addr)``: ``addr`` is the address of a reflected block."""
     symbols: dict[str, int] = field(default_factory=dict)
     """Labels from the binary, for ``address``."""
