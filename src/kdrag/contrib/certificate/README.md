@@ -70,11 +70,22 @@ exceptions. Failure of Lean automation leaves a Lean diagnostic to repair.
 
 The supported fragment includes propositions, equality, quantifiers, nonempty
 uninterpreted sorts, functions, integer and real arithmetic, conditionals,
-array reads (curried in Lean) and lambdas. Symbols get unique names and bound variables
-use de Bruijn indices. Nonrecursive definitions are local to the theorem
-statement. Real division by a nonzero rational literal is supported. General
-division (including division by zero), array updates, datatypes, induction, bitvectors
-and set operations are outside this fragment.
+lambdas and nonrecursive definitions. Arrays become curried functions.
+The printer supports reads, stores, constant arrays, maps of uninterpreted
+functions and predicate sets (subset, union, intersection, difference and
+complement). Single-constructor records with at least two fields become
+nested products. Recursive datatypes, induction and bitvectors remain
+unsupported.
+
+Real division, integer Euclidean division and integer modulus use separate
+function parameters for their unspecified results at zero. For example,
+`x / y` on reals becomes `if y = 0 then realDivZero x else x / y`. Repeated
+occurrences share the same function. A nonzero literal avoids the branch.
+Positive integral powers of reals use natural exponents. Floor and square
+root use classical choice with their defining inequalities or equations,
+including nonnegativity for square root. When no such value exists, the
+theorem quantifies over a fallback function. In particular, abstract
+ordered fields need not have all square roots.
 
 ## Analysis with Lean core
 
@@ -105,6 +116,20 @@ monotonicity in `h0`. A repair supplies the tactic body only. Unknown keys
 raise an error. Step numbers can change when the proof graph changes.
 Treat repair strings as executable Lean code and compare the result against
 the original frozen challenge. For untrusted repairs use the sandbox above.
+
+### Check the analysis modules
+
+Run `python tools/analysis_certificates.py build/analysis-check` from the
+repository root with a fresh output directory. The tool collects names
+without a leading underscore that refer to proof objects in the analysis
+submodules, excluding the `all` aggregator. Imported names count too.
+It groups aliases by Python object identity and records them in
+`results.tsv`. Two proofs of the same formula may have different traces.
+
+Each row represents one full proof attempt in steps mode over abstract
+ordered fields, with no extra assumptions. Inspect its generated Lean file
+and diagnostic log. The tool uses Lean directly with a 90-second limit
+per file. Run the comparator separately for independent kernel checks.
 
 ## Optional declaration export
 

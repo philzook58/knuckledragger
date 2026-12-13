@@ -131,7 +131,7 @@ def test_rejections():
     with pytest.raises(NotImplementedError, match="sort"):
         cert.lean({"target": kd.prove(bv == bv)})
     with pytest.raises(NotImplementedError, match="operator"):
-        cert.lean({"target": kd.prove(x / 2 == x / 2)})
+        cert.lean({"target": kd.prove(x**x == x**x)})
 
 
 def test_forged_proofs():
@@ -336,12 +336,21 @@ def test_analysis_core(tmp_path):
 
 def test_real_division():
     x, y = z.Reals("x y")
-    for divisor in [z.RealVal(0), y]:
-        with pytest.raises(NotImplementedError, match="operator"):
-            cert.lean({"bad": kd.prove(x / divisor == x / divisor)})
+    false = kd.Proof(frozenset(), x / 0 == 0, ["prove"])
+    check(cert.lean({"bad": false}, mode="steps", abstract_reals=True), ok=False)
+    i, j = z.Ints("i j")
+    for x0 in [i / 0, i % 0]:
+        fake = kd.Proof(frozenset(), x0 == 0, ["prove"])
+        check(cert.lean({"bad": fake}, mode="steps"), ok=False)
     check(
         cert.lean(
             {
+                "div": kd.prove(z.Implies(y == 0, x / y == x / 0)),
+                "idiv": kd.prove(z.Implies(j == 0, i / j == i / 0)),
+                "imod": kd.prove(z.Implies(j == 0, i % j == i % 0)),
+                "negative": kd.prove(
+                    z.And(z.IntVal(-5) / -2 == 3, z.IntVal(-5) % -2 == 1)
+                ),
                 "half": kd.prove(x / 2 + x / 2 == x),
                 "square": kd.prove(z.Implies(x > 0, x * x > 0)),
                 "cast": kd.prove(z.ToReal(z.Int("i")) + x == x + z.ToReal(z.Int("i"))),
@@ -382,3 +391,58 @@ def test_solver_step_cannot_use_unlisted_premise():
         cert.lean({"bad": fake}, assumptions={"positive": positive}, mode="steps"),
         ok=False,
     )
+
+
+def test_set_and_array_printer():
+    t = z.IntSort()
+    x, y = z.Ints("x y")
+    a, b = z.Consts("a b", z.SetSort(t))
+    f = z.Function("f", t, t)
+    g = z.Array("g", t, t)
+    h = z.Array("h", t, t, t)
+    goals = {
+        "subset": z.IsSubset(z.SetIntersect(a, b), z.SetUnion(a, b)),
+        "diff": z.SetDifference(a, b)[x] == z.And(a[x], z.SetComplement(b)[x]),
+        "update": z.Store(z.K(t, y), x, x)[y] == y,
+        "store2": z.Select(z.Store(h, x, y, x), x, y) == x,
+        "map": z.Map(f, g)[x] == f(g[x]),
+    }
+    check(cert.lean({n: kd.prove(g) for n, g in goals.items()}, mode="steps"))
+
+
+def test_record_and_real_operations():
+    t = z.RealSort()
+    sort, mk, fields = z.TupleSort("CertTriple", [t, t, t])
+    x, y, z0 = z.Reals("x y z0")
+    p = z.Const("p", sort)
+    checks = {
+        "project": z.And(
+            *[f(mk(x, y, z0)) == v for f, v in zip(fields, [x, y, z0], strict=True)]
+        ),
+        "ctor": sort.recognizer(0)(p),
+        "power": x**2 == x * x,
+        "floor": z.ToInt(z.RealVal("1/2")) == 0,
+        "sqrt": z.RealVal(0) ** "1/2" == 0,
+    }
+    source = cert.lean(
+        {n: kd.prove(g) for n, g in checks.items()},
+        mode="steps",
+        abstract_reals=True,
+        repairs={
+            "kdSolve_sqrt_0": """have h : ∃ r : ℝ, 0 ≤ r ∧ r * r = 0 := ⟨0, by grind⟩
+dsimp only
+rw [ite_eq_left h]
+have he := Classical.epsilon_spec h
+grind""",
+            "kdSolve_floor_0": """have h : ∃ r : Int, (r : ℝ) ≤ 1/2 ∧ (1:ℝ)/2 < (r : ℝ) + 1 := ⟨0, by grind⟩
+dsimp only
+rw [ite_eq_left h]
+have he := Classical.epsilon_spec h
+generalize Classical.epsilon (fun r : Int => (r : ℝ) ≤ 1/2 ∧ (1:ℝ)/2 < (r : ℝ) + 1) = n at he ⊢
+have h1 : n < 1 := Lean.Grind.OrderedRing.lt_of_intCast_lt_intCast (R := ℝ) n 1 (by grind)
+have h2 : -1 < n := Lean.Grind.OrderedRing.lt_of_intCast_lt_intCast (R := ℝ) (-1) n (by grind)
+omega""",
+        },
+    )
+    assert "noSqrt" in source and "noFloor" in source
+    check(source)

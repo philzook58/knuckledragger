@@ -190,9 +190,7 @@ def _solver_lemma(name, p, pr, refs, abstract_reals, repairs):
     hyps = [f"(h{i} : {sub.expr(a.thm)})" for i, a in enumerate(deps)]
     goal = sub.expr(p.thm)
     params = [*sub.params, *hyps]
-    args = [
-        pr.sort(d) if isinstance(d, z.SortRef) else pr.decl(d) for d in sub.arguments
-    ]
+    args = [pr.argument(d) for d in sub.arguments]
     if sub.real and abstract_reals:
         params.insert(0, _FIELD)
         args.insert(0, "ℝ")

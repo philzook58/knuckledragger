@@ -25,6 +25,13 @@ _INFIX = {
 }
 
 
+_DIVISION = {
+    z.Z3_OP_DIV: ("/", "realDivZero", "ℝ"),
+    z.Z3_OP_IDIV: ("/", "intDivZero", "Int"),
+    z.Z3_OP_MOD: ("%", "intModZero", "Int"),
+}
+
+
 class Printer:
     def __init__(self, *, definitions=True):
         self.definitions = definitions
@@ -36,6 +43,7 @@ class Printer:
         self.real = False
         self.local = False
         self.choices = {}
+        self.fallbacks = set()
 
     def name(self, decl):
         # A sort, a function and a binder can all have the same spelling.
@@ -63,6 +71,11 @@ class Printer:
                     self.arguments.append(s)
                     self.params.append(f"({name} : Type) [Nonempty {name}]")
             return self.name(s)
+        if isinstance(s, z.DatatypeSortRef) and s.num_constructors() == 1:
+            ctor = s.constructor(0)
+            if ctor.arity() >= 2:
+                fields = [self.sort(ctor.domain(i)) for i in range(ctor.arity())]
+                return "(" + " × ".join(fields) + ")"
         if isinstance(s, z.ArraySortRef):
             parts = [*smt.domains(s), s.range()]
             return "(" + " → ".join(map(self.sort, parts)) + ")"
@@ -110,6 +123,84 @@ class Printer:
         self.lets[name] = f"{typ} := {value}"
         self.active.remove(d)
         return name
+
+    def argument(self, d):
+        if isinstance(d, tuple):
+            return self.fallback(*d)
+        return self.sort(d) if isinstance(d, z.SortRef) else self.decl(d)
+
+    def fallback(self, name, domain, result):
+        # Keep each underspecified operation functional across occurrences.
+        if name not in self.fallbacks:
+            self.fallbacks.add(name)
+            if self.local:
+                self.lets[name] = f"{domain} → {result} := fun _ => 0"
+            else:
+                self.params.append(f"({name} : {domain} → {result})")
+                self.arguments.append((name, domain, result))
+        return name
+
+    def root_or_floor(self, x, *, floor):
+        # Abstract ordered fields need not have floors or square roots.
+        if floor:
+            typ, name = "Int", "noFloor"
+            condition = "(r : ℝ) ≤ t ∧ t < (r : ℝ) + 1"
+        else:
+            typ, name = "ℝ", "noSqrt"
+            condition = "0 ≤ r ∧ r * r = t"
+        self.fallback(name, "ℝ", typ)
+        return (
+            f"((fun t : ℝ => if (∃ r : {typ}, {condition}) then "
+            f"Classical.epsilon (fun r : {typ} => {condition}) else ({name} t)) {x})"
+        )
+
+    def array(self, e, args):
+        kind = e.decl().kind()
+        s = e.arg(0).sort() if kind == z.Z3_OP_SET_SUBSET else e.sort()
+        domains = list(smt.domains(s))
+        xs = [f"i{i}" for i in range(len(domains))]
+        binders = " ".join(
+            f"({x} : {self.sort(t)})" for x, t in zip(xs, domains, strict=True)
+        )
+        if kind == z.Z3_OP_CONST_ARRAY:
+            body = args[0]
+        elif kind == z.Z3_OP_STORE:
+            test = " ∧ ".join(
+                f"({x} = {a})" for x, a in zip(xs, args[1:-1], strict=True)
+            )
+            body = f"(if {test} then {args[-1]} else {apply(args[0], xs)})"
+        else:
+            values = [apply(a, xs) for a in args]
+            if kind == z.Z3_OP_SET_SUBSET:
+                return f"(∀ {binders}, ({values[0]} → {values[1]}))"
+            if kind == z.Z3_OP_ARRAY_MAP:
+                (fn,) = e.decl().params()
+                if fn.kind() != z.Z3_OP_UNINTERPRETED:
+                    raise NotImplementedError("Unsupported builtin array map")
+                body = apply(self.decl(fn), values)
+            elif kind == z.Z3_OP_SET_COMPLEMENT:
+                body = f"(¬ {values[0]})"
+            elif kind == z.Z3_OP_SET_DIFFERENCE:
+                body = f"({values[0]} ∧ ¬ {values[1]})"
+            else:
+                op = " ∨ " if kind == z.Z3_OP_SET_UNION else " ∧ "
+                body = "(" + op.join(values) + ")"
+        return f"(fun {binders} => {body})"
+
+    def record(self, e, args):
+        d = e.decl()
+        if d.kind() == z.Z3_OP_DT_CONSTRUCTOR:
+            self.sort(e.sort())
+            return "(" + ", ".join(args) + ")"
+        s = d.domain(0)
+        self.sort(s)
+        if d.kind() in (z.Z3_OP_DT_IS, z.Z3_OP_DT_RECOGNISER):
+            return "True"
+        n = s.constructor(0).arity()
+        for i in range(n):
+            if d.eq(s.accessor(0, i)):
+                return f"({args[0]})" + ".2" * i + (".1" if i < n - 1 else "")
+        raise NotImplementedError("Unknown record projection")
 
     def choice(self, q, ds, i, vs):
         # Choose one binder at a time, substituting earlier choices and
@@ -166,12 +257,46 @@ class Printer:
             return f"(({args[0]} : Int) : ℝ)"
         if z.is_app_of(e, z.Z3_OP_ITE):
             return f"(if {args[0]} then {args[1]} else {args[2]})"
-        # SMT division by zero is underspecified. Only translate real
-        # division when the denominator itself certifies nonzeroness.
-        if d.kind() == z.Z3_OP_DIV and len(args) == 2:
-            divisor = e.arg(1)
-            if z.is_rational_value(divisor) and divisor.numerator_as_long() != 0:
-                return f"({args[0]} / {args[1]})"
+        kind = d.kind()
+        if kind in _DIVISION and len(args) == 2:
+            op, name, typ = _DIVISION[kind]
+            x, y = args
+            value = f"({x} {op} {y})"
+            b = e.arg(1)
+            if z.is_int_value(b) or z.is_rational_value(b):
+                if (
+                    b.numerator_as_long() if z.is_rational_value(b) else b.as_long()
+                ) != 0:
+                    return value
+                return apply(self.fallback(name, typ, typ), [x])
+            return f"(if {y} = (0 : {typ}) then ({self.fallback(name, typ, typ)} {x}) else {value})"
+        if kind == z.Z3_OP_TO_INT:
+            return self.root_or_floor(args[0], floor=True)
+        if kind == z.Z3_OP_POWER and z.is_real(e.arg(0)):
+            b = e.arg(1)
+            if z.is_rational_value(b):
+                if b.is_int_value() and b.as_long() > 0:
+                    return f"({args[0]} ^ ({b.as_long()} : Nat))"
+                if b.numerator_as_long() == 1 and b.denominator_as_long() == 2:
+                    return self.root_or_floor(args[0], floor=False)
+        if kind in (
+            z.Z3_OP_DT_CONSTRUCTOR,
+            z.Z3_OP_DT_ACCESSOR,
+            z.Z3_OP_DT_IS,
+            z.Z3_OP_DT_RECOGNISER,
+        ):
+            return self.record(e, args)
+        if kind in (
+            z.Z3_OP_STORE,
+            z.Z3_OP_CONST_ARRAY,
+            z.Z3_OP_ARRAY_MAP,
+            z.Z3_OP_SET_SUBSET,
+            z.Z3_OP_SET_COMPLEMENT,
+            z.Z3_OP_SET_UNION,
+            z.Z3_OP_SET_INTERSECT,
+            z.Z3_OP_SET_DIFFERENCE,
+        ):
+            return self.array(e, args)
         if z.is_distinct(e) and len(args) == 2:
             return f"({args[0]} ≠ {args[1]})"
         if op := _INFIX.get(d.kind()):
