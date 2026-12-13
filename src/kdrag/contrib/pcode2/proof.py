@@ -196,21 +196,17 @@ def run_invariant(
     run = program.run
     initial, n, m = smt.Const("s0", program.State), smt.Int("n"), smt.Int("m")
 
-    def induction(initial, n, goal):
+    def induction(s0, n, goal):  # s0: Fun names the z3 constant after it
         def holds(m):
-            return smt.Implies(
-                precondition(initial), invariant(initial, run(m, initial))
-            )
+            return smt.Implies(precondition(s0), invariant(s0, run(m, s0)))
 
         # run(m, initial) is initial for m ≤ 0, and next(run(m - 1, initial)) above.
-        base = holds(smt.IntVal(0)).by(run.defn(0, initial), base_case(initial))
+        base = holds(smt.IntVal(0)).by(run.defn(0, s0), base_case(s0))
         down = smt.ForAll([m], m <= 0, holds(m), holds(m - 1)).fun(
-            lambda m, goal: goal.by(run.defn(m - 1, initial), base_case(initial))
+            lambda m, goal: goal.by(run.defn(m - 1, s0), base_case(s0))
         )
         up = smt.ForAll([m], m >= 0, holds(m), holds(m + 1)).fun(
-            lambda m, goal: goal.by(
-                run.defn(m + 1, initial), step_case(initial, run(m, initial))
-            )
+            lambda m, goal: goal.by(run.defn(m + 1, s0), step_case(s0, run(m, s0)))
         )
         return goal.by(kd.notation.induct_int(n, holds), base, down, up)
 
@@ -424,42 +420,44 @@ def prove_never_fails(
         ]
         return parts
 
+    # Fun names its z3 constants after a callback's parameters, and z3's
+    # search depends on names: the callbacks below keep the short s0, s, t.
     def no_fault(block):
-        return lambda initial, state, goal: _by(
+        return lambda s0, s, goal: _by(
             goal,
-            precondition.defn(initial),
-            fact[block.address].defn(initial, state),
-            *_unfolding(block, state),
-            *hints(block, initial, state),
+            precondition.defn(s0),
+            fact[block.address].defn(s0, s),
+            *_unfolding(block, s),
+            *hints(block, s0, s),
             timeout=timeout,
         )
 
     def keeps_invariant(block):
-        def proof(initial, state, goal):
-            addr, next_state = block.address, block.exec(state)
+        def proof(s0, s, goal):
+            addr, next_state = block.address, block.exec(s)
             here = [
-                precondition(initial),
-                pc(state) == addr,
-                fact[addr](initial, state),
+                precondition(s0),
+                pc(s) == addr,
+                fact[addr](s0, s),
             ]
             pfs = [
-                precondition.defn(initial),
-                fact[addr].defn(initial, state),
-                *hints(block, initial, state),
+                precondition.defn(s0),
+                fact[addr].defn(s0, s),
+                *hints(block, s0, s),
             ]
             if addr in cuts:  # one query per fragment to the next cuts
-                parts = after_block(block, initial, state, here, pfs)
+                parts = after_block(block, s0, s, here, pfs)
                 return kd.prove(
                     goal,
-                    by=[invariant.defn(initial, next_state), *parts],
+                    by=[invariant.defn(s0, next_state), *parts],
                     timeout=timeout,
                 )
             # the precondition already states it, folded
             return _by(
                 goal,
-                invariant.defn(initial, next_state),
+                invariant.defn(s0, next_state),
                 *pfs,
-                *_unfolding(block, state),
+                *_unfolding(block, s),
                 timeout=timeout,
             )
 
@@ -484,12 +482,12 @@ def prove_never_fails(
 
     # The initial state is at some block: establish its fact or precondition.
     def starts_at(addr):
-        return lambda initial, goal: establish(
+        return lambda s0, goal: establish(
             addr,
-            initial,
-            initial,
-            [precondition(initial), pc(initial) == addr],
-            [precondition.defn(initial)],
+            s0,
+            s0,
+            [precondition(s0), pc(s0) == addr],
+            [precondition.defn(s0)],
         )
 
     starts = [
@@ -505,10 +503,10 @@ def prove_never_fails(
     base = smt.ForAll(
         [initial], precondition(initial), invariant(initial, initial)
     ).fun(
-        lambda initial, goal: goal.by(
-            precondition.defn(initial),
-            invariant.defn(initial, initial),
-            *(pf(initial) for pf in starts),
+        lambda s0, goal: goal.by(
+            precondition.defn(s0),
+            invariant.defn(s0, s0),
+            *(pf(s0) for pf in starts),
             timeout=timeout,
         )
     )
@@ -518,37 +516,37 @@ def prove_never_fails(
         invariant(initial, state),
         invariant(initial, program.next(state)),
     ).fun(
-        lambda initial, state, goal: goal.by(
-            program.next.defn(state),
-            invariant.defn(initial, state),
-            *(pf(initial, state) for pf in keeps.values()),
+        lambda s0, s, goal: goal.by(
+            program.next.defn(s),
+            invariant.defn(s0, s),
+            *(pf(s0, s) for pf in keeps.values()),
             timeout=timeout,
         )
     )
     reached = run_invariant(program, precondition, invariant, base, step)
 
     # A halted state is outside the blocks: the facts there rule out faults.
-    def halted_states(initial, goal):
-        n, after = smt.Int("n"), smt.Const("t", State)
+    def halted_states(s0, goal):
+        n, t = smt.Int("n"), smt.Const("t", State)
         done = smt.ForAll(
-            [n, after],
-            precondition(initial),
-            after == program.run(n, initial),
-            program.halted(after),
-            smt.And(pc(after) == exit(initial), ensures(initial, after)),
+            [n, t],
+            precondition(s0),
+            t == program.run(n, s0),
+            program.halted(t),
+            smt.And(pc(t) == exit(s0), ensures(s0, t)),
         ).fun(
-            lambda n, after, goal: goal.by(
-                reached(initial, n),
-                invariant.defn(initial, after),
-                program.halted.defn(after),
-                *(pf(initial, after) for pf in safe.values()),
+            lambda n, t, goal: goal.by(
+                reached(s0, n),
+                invariant.defn(s0, t),
+                program.halted.defn(t),
+                *(pf(s0, t) for pf in safe.values()),
                 timeout=timeout,
             )
         )
         return goal.by(
             done,
-            precondition.defn(initial),
-            program.in_code.defn(exit(initial)),
+            precondition.defn(s0),
+            program.in_code.defn(exit(s0)),
             timeout=timeout,
         )
 

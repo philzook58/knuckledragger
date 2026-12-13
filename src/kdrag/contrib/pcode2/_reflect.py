@@ -48,10 +48,11 @@ def build(
         if addr in decoded:
             continue
         text, length, ops = lifter.translate(addr)
-        targets, falls, indirect, call, regs, userops = lifter.scan(addr, ops)
-        decoded[addr] = (text, length, ops, targets, falls, indirect, call, userops)
-        used |= regs
-        succ = list(targets) + ([addr + length] if falls or call else [])
+        flow = lifter.scan(addr, ops)
+        decoded[addr] = (text, length, ops, flow)
+        used |= flow.registers
+        returns_here = flow.falls_through or flow.call
+        succ = [*flow.targets, *([addr + length] if returns_here else [])]
         todo.extend(a for a in succ if _contains(image, a))
     for reg in used:
         if reg not in lifter.ctx.registers:
@@ -73,7 +74,7 @@ def build(
     s = smt.Const("s", State)
 
     instructions = {}
-    for addr, (text, length, ops, *flow, userops) in sorted(decoded.items()):
+    for addr, (text, length, ops, flow) in sorted(decoded.items()):
         env = PathValues({n: f(s) for n, f in accessors.items()}, {}, mem(s))
         # SLEIGH reads the PC register as the address of the current instruction.
         env.regs[lifter.pc_name] = smt.BitVecVal(addr, lifter.addr_bits)
@@ -101,15 +102,18 @@ def build(
             else None
         )
         instructions[addr] = Instruction(
-            addr,
-            length,
-            text,
-            tuple(pretty_op(op) for op in ops),
-            exec_,
-            fault,
-            *flow,
-            tuple(userops),
-            frozenset(writes),
+            address=addr,
+            length=length,
+            text=text,
+            pcode=tuple(pretty_op(op) for op in ops),
+            exec=exec_,
+            fault=fault,
+            targets=flow.targets,
+            falls_through=flow.falls_through,
+            indirect=flow.indirect,
+            call=flow.call,
+            userops=flow.userops,
+            writes=frozenset(writes),
         )
 
     blocks = {
@@ -117,7 +121,16 @@ def build(
         for a, insns in _basic_blocks(instructions, entries).items()
     }
     program = _transition_system(
-        name, langid, State, accessors, pc, mem, lifter, instructions, blocks, symbols
+        name=name,
+        langid=langid,
+        State=State,
+        registers=accessors,
+        pc=pc,
+        mem=mem,
+        addr_bits=lifter.addr_bits,
+        instructions=instructions,
+        blocks=blocks,
+        symbols=symbols,
     )
     _reflected[name] = (key, program)
     return program
@@ -126,11 +139,14 @@ def build(
 _reflected: dict[str, tuple[tuple, Program]] = {}
 
 
-def _contains(image, addr):
+def _contains(image: Mapping[int, bytes], addr: int) -> bool:
+    """Some loaded range holds ``addr``."""
     return any(base <= addr < base + len(data) for base, data in image.items())
 
 
-def _basic_blocks(instructions, entries):
+def _basic_blocks(
+    instructions: dict[int, Instruction], entries: Iterable[int]
+) -> dict[int, list[Instruction]]:
     """Split decoded instructions at entries, branch targets and return sites."""
     ends = {
         a
@@ -159,7 +175,8 @@ def _basic_blocks(instructions, entries):
     return blocks
 
 
-def _block(name, s, insns) -> Block:
+def _block(name: str, s: smt.ExprRef, insns: list[Instruction]) -> Block:
+    """A block's definitions; a one-instruction block reuses the instruction's."""
     if len(insns) == 1:
         return Block(insns[0].address, tuple(insns), insns[0].exec, insns[0].fault)
     state, faults = s, []
@@ -176,21 +193,34 @@ def _block(name, s, insns) -> Block:
 
 
 def _transition_system(
-    name, langid, State, accessors, pc, mem, lifter, instructions, blocks, symbols
-):
+    *,
+    name: str,
+    langid: str,
+    State: smt.DatatypeSortRef,
+    registers: dict[str, smt.FuncDeclRef],
+    pc: smt.FuncDeclRef,
+    mem: smt.FuncDeclRef,
+    addr_bits: int,
+    instructions: dict[int, Instruction],
+    blocks: dict[int, Block],
+    symbols: dict[str, int],
+) -> Program:
+    """Define ``halted``, ``next``, ``run`` and ``in_code``, and gather the Program."""
     s = smt.Const("s", State)
 
-    def runs(b, x):
-        return conjoin(
-            pc(x) == b.address, *([] if b.fault is None else [smt.Not(b.fault(x))])
-        )
+    def runs(block: Block, state: smt.ExprRef) -> smt.BoolRef:
+        """``state`` is at ``block``, and the block does not fault."""
+        no_fault = [] if block.fault is None else [smt.Not(block.fault(state))]
+        return conjoin(pc(state) == block.address, *no_fault)
 
     halted = kd.define(
-        f"{name}.halted", [s], smt.Not(smt.Or(*(runs(b, s) for b in blocks.values())))
+        f"{name}.halted",
+        [s],
+        smt.Not(smt.Or(*(runs(block, s) for block in blocks.values()))),
     )
     after = s
-    for b in blocks.values():
-        after = smt.If(runs(b, s), b.exec(s), after)
+    for block in blocks.values():
+        after = smt.If(runs(block, s), block.exec(s), after)
     next_ = kd.define(f"{name}.next", [s], after)
     n = smt.Int("n")
     run = smt.Function(f"{name}.run", smt.IntSort(), State, State)
@@ -198,19 +228,19 @@ def _transition_system(
     addr = smt.Const("addr", pc.range())
     in_code = kd.define(f"{name}.in_code", [addr], smt.Or(*(addr == a for a in blocks)))
     return Program(
-        name,
-        langid,
-        State,
-        accessors,
-        pc,
-        mem,
-        lifter.addr_bits,
-        lifter.little_endian,
-        instructions,
-        blocks,
-        next_,
-        run,
-        halted,
-        in_code,
-        symbols,
+        name=name,
+        langid=langid,
+        State=State,
+        registers=registers,
+        pc=pc,
+        mem=mem,
+        addr_bits=addr_bits,
+        little_endian=True,
+        instructions=instructions,
+        blocks=blocks,
+        next=next_,
+        run=run,
+        halted=halted,
+        in_code=in_code,
+        symbols=symbols,
     )

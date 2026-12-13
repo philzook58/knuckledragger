@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from functools import cache
-from typing import Any, cast
+from typing import Any, NamedTuple, cast
 
 import pypcode
 from pypcode import OpCode
@@ -121,11 +121,27 @@ _INDIRECT = {OpCode.BRANCHIND, OpCode.CALLIND, OpCode.RETURN}
 class PathValues:
     """The values of one p-code path: register fields, temporaries, memory."""
 
-    def __init__(self, regs, unique, mem):
+    def __init__(
+        self,
+        regs: dict[str, smt.ExprRef],
+        unique: dict[int, tuple[int, smt.ExprRef]],
+        mem: smt.ExprRef,
+    ) -> None:
         self.regs, self.unique, self.mem = regs, unique, mem
 
-    def copy(self):
+    def copy(self) -> PathValues:
         return PathValues(dict(self.regs), dict(self.unique), self.mem)
+
+
+class Flow(NamedTuple):
+    """What ``Lifter.scan`` finds in one instruction's p-code."""
+
+    targets: tuple[int, ...]
+    falls_through: bool
+    indirect: bool
+    call: bool
+    registers: set[str]
+    userops: tuple[str, ...]
 
 
 def merge_paths(
@@ -211,7 +227,7 @@ class Lifter:
             raise UnsupportedPcode(f"{addr:#x}: expected one IMARK (delay slots?)")
         return f"{insn.mnem} {insn.body}".strip(), insn.length, ops[1:]
 
-    def scan(self, addr, ops):
+    def scan(self, addr: int, ops: list[pypcode.PcodeOp]) -> Flow:
         """Static successors of one instruction, and the registers it uses."""
         targets, indirect, call, regs, userops = [], False, False, set(), []
         reaches_end = {0}  # op indices reachable within the instruction
@@ -245,7 +261,14 @@ class Lifter:
                 userops.append(op.inputs[0].getUserDefinedOpName())
             else:
                 reaches_end.add(i + 1)
-        return tuple(targets), len(ops) in reaches_end, indirect, call, regs, userops
+        return Flow(
+            tuple(targets),
+            len(ops) in reaches_end,
+            indirect,
+            call,
+            regs,
+            tuple(userops),
+        )
 
     def read(self, env: PathValues, v) -> smt.ExprRef:
         space, bits = v.space.name, 8 * v.size
