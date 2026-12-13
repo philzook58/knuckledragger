@@ -162,12 +162,31 @@ def read_past(addr_bits: int, m: int) -> kd.Proof:
 
 @cache
 def load_store_disjoint(addr_bits: int, n: int, m: int, le: bool = True) -> kd.Proof:
-    """A store of ``m`` bytes at ``a + d`` does not change a load of ``n`` bytes at ``a``.
+    """A store of ``m`` bytes at ``b`` does not change a load of ``n`` bytes at ``a``
+    when ``disjoint(a, n, b, m)``.
 
-    The offset ``d`` must clear both ranges (``n ≤ d ≤ 2^w - m``), which is
-    ``disjoint(a, n, a + d, m)``. z3 instantiates it modulo equalities, so it
-    serves as a default hint for stack and buffer accesses.
+    z3 instantiates it modulo equalities, so it serves as a default hint for
+    stack and buffer accesses. Its trigger, ``load(store(mem, b, v), a)``, has
+    no arithmetic: a trigger such as ``store(mem, a + d, v)`` only matches
+    when z3 happens to order the arguments of ``a + d`` the same way, which
+    depends on everything else in the context.
     """
+    mem = smt.Array("mem", smt.BitVecSort(addr_bits), smt.BitVecSort(8))
+    a, b = smt.BitVecs("a b", addr_bits)
+    v = smt.BitVec("v", 8 * m)
+    by_offset = _load_store_offset(addr_bits, n, m, le)
+    return smt.ForAll(
+        [mem, a, b, v],
+        smt.Implies(
+            disjoint(a, n, b, m),
+            read(write(mem, b, v, le), a, n, le) == read(mem, a, n, le),
+        ),
+    ).fun(lambda mem, a, b, v, goal: goal.by(by_offset(mem, a, b - a, v)))
+
+
+@cache
+def _load_store_offset(addr_bits: int, n: int, m: int, le: bool = True) -> kd.Proof:
+    """``load_store_disjoint`` with the store at ``a + d``, where ``d`` clears both ranges."""
     mem = smt.Array("mem", smt.BitVecSort(addr_bits), smt.BitVecSort(8))
     a, d = smt.BitVecs("a d", addr_bits)
     v = smt.BitVec("v", 8 * m)
