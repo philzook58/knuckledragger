@@ -60,6 +60,18 @@ def test_definitions_read_like_the_listing():
     assert "RIP := load64(s.mem, s.RSP)" in text
 
 
+def test_subregisters_are_slices():
+    # and esi,1; mov ah,5; ret: ESI and AH are slices of the RSI and RAX fields
+    p = reflect(
+        bytes.fromhex("83e601b405c3"), X86, [BASE], base=BASE, name="x86.slices"
+    )
+    assert "ESI" not in p.registers and p.subregisters["AH"] == ("RAX", 8, 8)
+    text = p.pretty(pcode=True)
+    assert "| RSI = zext(ESI)" in text
+    assert "RSI := zero_extend[32](s.ESI & #x00000001)" in text
+    assert "RAX := concat(concat(extract[63, 16](s.RAX), #x05), s.AL)" in text
+
+
 def test_blocks_split_at_branch_targets():
     assert list(x86("count64").blocks) == [0x1000, 0x1007, 0x100F]
     # cmovb branches to its own fall-through, which does not end a block

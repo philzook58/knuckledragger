@@ -8,7 +8,7 @@ import kdrag as kd
 from kdrag import smt
 
 from . import Block, Instruction, Program, UnsupportedPcode, abi
-from ._lift import as_bv, PathValues, Lifter, conjoin, merge_paths
+from ._lift import as_bv, PathValues, Lifter, conjoin, merge_paths, pretty_op
 
 
 def build(
@@ -106,6 +106,7 @@ def build(
             address=addr,
             length=length,
             text=text,
+            pcode=tuple(pretty_op(op) for op in ops),
             exec=exec_,
             fault=fault,
             targets=flow.targets,
@@ -144,6 +145,15 @@ def build(
         langid=langid,
         State=State,
         registers=accessors,
+        subregisters={
+            sub: (reg, 8 * (v.offset - whole.offset), 8 * v.size)
+            for reg in accessors
+            for whole in [lifter.ctx.registers[reg]]
+            for sub, v in lifter.ctx.registers.items()
+            if whole.offset <= v.offset
+            and v.offset + v.size <= whole.offset + whole.size
+            and v.size < whole.size
+        },
         pc=pc,
         mem=mem,
         addr_bits=lifter.addr_bits,

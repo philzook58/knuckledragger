@@ -84,11 +84,13 @@ class UnsupportedPcode(NotImplementedError):
 
 @dataclass(frozen=True)
 class Instruction:
-    """One machine instruction and its definitions."""
+    """One machine instruction, its p-code, and its definitions."""
 
     address: int
     length: int
     text: str
+    pcode: tuple[str, ...]
+    """The p-code ops SLEIGH translates it to, printed."""
     exec: smt.FuncDeclRef
     """``insn_<addr>(s: State) -> State``: the state after the instruction."""
     fault: smt.FuncDeclRef | None
@@ -157,6 +159,9 @@ class Program:
     """``halted(s: State) -> Bool``: the PC is at no block, or its block faults."""
     in_code: smt.FuncDeclRef
     """``in_code(addr: BitVec(addr_bits)) -> Bool``: a reflected block starts at ``addr``."""
+    subregisters: dict[str, tuple[str, int, int]]
+    """``subregisters[name] = (field, lo, bits)``: SLEIGH registers that are
+    slices of a field, such as ``ESI``, bits 0 to 31 of ``RSI``."""
     symbols: dict[str, int] = field(default_factory=dict)
     """Labels from the binary, for ``address``."""
 
@@ -252,17 +257,31 @@ class Program:
             state = _eval(block.exec(state))
         raise RuntimeError(f"{self.name} did not halt within {fuel} blocks")
 
-    def pretty(self, width: int = 80) -> str:
-        """Each block: its instructions and their definitions."""
+    def pretty(self, width: int = 80, pcode: bool = False) -> str:
+        """Each block: its instructions, their p-code if ``pcode``, and their definitions.
+
+        Register slices show by name: ``s.ESI`` is ``extract[31, 0](s.RSI)``.
+        """
         s = smt.Const("s", self.State)
+        names = [
+            (
+                smt.Extract(lo + bits - 1, lo, self.registers[reg](s)),
+                smt.Const(f"s.{name}", smt.BitVecSort(bits)),
+            )
+            for name, (reg, lo, bits) in self.subregisters.items()
+        ]
         lines = []
         for addr, block in self.blocks.items():
             lines.append(f"block {addr:#x}:")
             for insn in block.instructions:
                 lines.append(f"  {insn.address:#x}: {insn.text}")
+                if pcode:
+                    lines.extend(f"      | {op}" for op in insn.pcode)
                 for f, label in ((insn.exec, ""), (insn.fault, "fault: ")):
                     if f is not None:
                         body = kd.rewrite.unfold(f(s), [f])
+                        if names:
+                            body = smt.substitute(body, *names)
                         text = label + pretty_expr(body, width=width - 6)
                         lines.extend("      " + line for line in text.splitlines())
         return "\n".join(lines)

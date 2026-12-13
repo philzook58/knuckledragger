@@ -37,9 +37,12 @@ block 0x40100e:
 ```
 
 - A state field holds a whole SLEIGH register: `EAX`, `AX` and `AH` are
-  slices of the `RAX` field. `p["RAX"]` is its accessor, `p.pc` the program
+  slices of the `RAX` field, so overlapping registers always agree. Reads
+  of `EAX` are `extract[31, 0](s.RAX)`, which `pretty` shows as `s.EAX`, and
+  writes rebuild the field. `p["RAX"]` is its accessor, `p.pc` the program
   counter's and `p.mem` memory's. The registers of the calling convention
   always get fields; `registers=[...]` adds more.
+- `p.pretty(pcode=True)` also lists each instruction's p-code ops.
 - `p.load(s, addr, n)` reads memory through the folded `load<8n>`
   definitions in `memory`.
 - `p.execute(p.state(RIP=..., RDI=..., mem={addr: data}))` runs a concrete
