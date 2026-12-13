@@ -17,16 +17,14 @@ A, B, C = Consts("A B C", Shape)
 point = define("point", [p], Store(K(Point2D, False), p, True))
 is_point = define("is_point", [A], Exists([p], point(p) == A))
 
-"""
-line = define(
-    "line",
-    [x, y, z],
-    Lambda(
-        [p],
-        p.x * x + p.y * y + z == 0,
-    ),
-)
-"""
+# line = define(
+#     "line",
+#     [x, y, z],
+#     Lambda(
+#         [p],
+#         p.x * x + p.y * y + z == 0,
+#     ),
+# )
 
 line = define("line", [p, q], Lambda([a], vec2.cross(a - p, q - p) == 0))
 
@@ -136,139 +134,130 @@ def _is_dir1(l):
 # is_dir_dir = prove(ForAll([p], p != origin, is_dir(dir(p))), by=[is_dir.defn, dir.defn])
 
 
-"""
-@PTheorem(ForAll(p, p != origin, is_dir(dir(p))))
-def unit_dir(l):
-    p = l.fix()
-    l.intro()
-    l.unfold(is_dir)
-    l.exists(vec2.smul(1 / vec2.norm(p), p))
-    l.unfold(vec2.norm)
+# @PTheorem(ForAll(p, p != origin, is_dir(dir(p))))
+# def unit_dir(l):
+#     p = l.fix()
+#     l.intro()
+#     l.unfold(is_dir)
+#     l.exists(vec2.smul(1 / vec2.norm(p), p))
+#     l.unfold(vec2.norm)
+#
+#     l.have(vec2.norm2(p) != 0, by=[vec2.norm2_zero])
+#     l.have(vec2.norm2(p) > 0, by=[vec2.norm2_pos])
+#     l.have(real.sqrt(vec2.norm2(p)) != 0, by=[real.sqrt_define(vec2.norm2(p))])
+#     l.have(vec2.norm2(p) == vec2.dot(p, p), by=[vec2.norm2.defn])
+#     l.split()
+#     l.auto(by=[vec2.dot.defn, vec2.smul.defn])
+#
+#     l.unfold(vec2.norm2, vec2.smul, vec2.dot)
+#     l.unfold(vec2.dot)
+#     l.simp()
+#     l.have(
+#         real.sqrt(p.x * p.x + p.y * p.y) ** 2 == p.x * p.x + p.y * p.y,
+#         by=[real.sqrt_square(p.x * p.x + p.y * p.y)],
+#     )
+#     l.auto()
+#     # l.have(is_dir(dir(p))
 
-    l.have(vec2.norm2(p) != 0, by=[vec2.norm2_zero])
-    l.have(vec2.norm2(p) > 0, by=[vec2.norm2_pos])
-    l.have(real.sqrt(vec2.norm2(p)) != 0, by=[real.sqrt_define(vec2.norm2(p))])
-    l.have(vec2.norm2(p) == vec2.dot(p, p), by=[vec2.norm2.defn])
-    l.split()
-    l.auto(by=[vec2.dot.defn, vec2.smul.defn])
-
-    l.unfold(vec2.norm2, vec2.smul, vec2.dot)
-    l.unfold(vec2.dot)
-    l.simp()
-    l.have(
-        real.sqrt(p.x * p.x + p.y * p.y) ** 2 == p.x * p.x + p.y * p.y,
-        by=[real.sqrt_square(p.x * p.x + p.y * p.y)],
-    )
-    l.auto()
-    # l.have(is_dir(dir(p))
-
-"""
-
-"""
-seg = define(
-    "seg",
-    [p, q],
-    Lambda(
-        [a],
-        And(coll(p, q, a), vec2.dot(q - p, a - p) >= 0, vec2.dot(p - q, a - q) >= 0),
-    ),
-)
-
-is_seg = define(
-    "is_seg",
-    [A],
-    Exists([p, q], p != q, ForAll([a], seg(p, q)[a] == A[a])),
-)
-_is_seg1 = prove(
-    ForAll(
-        [A],
-        Exists([p, q], is_seg(A) == And(p != q, ForAll([a], seg(p, q)[a] == A[a]))),
-    ),
-    by=[is_seg.defn],
-)
-(endp1, endp2), sp_defn = kd.kernel.choose(_is_seg1)
-"""
+# seg = define(
+#     "seg",
+#     [p, q],
+#     Lambda(
+#         [a],
+#         And(coll(p, q, a), vec2.dot(q - p, a - p) >= 0, vec2.dot(p - q, a - q) >= 0),
+#     ),
+# )
+#
+# is_seg = define(
+#     "is_seg",
+#     [A],
+#     Exists([p, q], p != q, ForAll([a], seg(p, q)[a] == A[a])),
+# )
+# _is_seg1 = prove(
+#     ForAll(
+#         [A],
+#         Exists([p, q], is_seg(A) == And(p != q, ForAll([a], seg(p, q)[a] == A[a]))),
+#     ),
+#     by=[is_seg.defn],
+# )
+# (endp1, endp2), sp_defn = kd.kernel.choose(_is_seg1)
 
 
-"""
-is_line(A) is_line(B) -> is_parallel -> exists point in intersection
-
-https://geocoq.github.io/GeoCoq/
-
-Angle is canonical line?
-Just use dot product as angle?
-
-
-is_line = kd.define(
-    "is_line",
-    [A],
-    Exists([x, y, z], Not(And(x == 0, y == 0)), ForAll([p], line(x, y, z)[p] == A[p])),
-)
-@Theorem(
-    ForAll(
-        [A],
-        Exists([p, q], Not(p == q), ForAll([a], linep(p, q)[a] == A[a])),
-        is_line(A),
-    )
-)
-def is_line_iff_linep(l):
-    A = l.fix()
-    l.unfold(is_line)
-    l.unfold(linep)
-    l.unfold(line)
-    l.unfold(vec2.cross)
-    l.unfold(vec2.sub)
-    # l.split()
-    # -> implication
-    l.intro()
-    (p, q), _ = l.obtain(0)
-    l.exists(p.y - q.y, q.x - p.x, p.x * q.y - p.y * q.x)
-    l.auto()
-"""
-"""
-        # <- implication
-        l.intro()
-        (x, y, z), _ = l.obtain(0)
-        l.cases(x == 0, x != 0)
-
-        l.case(x == 0)
-        l.have(y != 0, by=[])
-        l.exists(Point2D(0, -z / y), Point2D(1, -(z / y)))
-        l.auto()
-
-        l.case(x != 0)
-        l.exists(Point2D(-(y + z) / x, 1), Point2D(-(z - y) / x, -1))
-        l.split()
-        l.auto()
-        a = l.fix()
-        l.simp()
-        l.split(0)
-        l.specialize(1, a)
-        l.simp(1)
-
-        l.rw(1, rev=True)
-        l.clear(1)
-        # l.model()
-        # l.auto()
-        l.have(x != 0, by=[])
-        l.clear(0)
-        l.clear(0)
-        l.cases(smt.simplify(x * a.x + y * a.y + z == 0))
-        l.rw(-1)
-        l.abort()
-        # l.auto()
-
-        # l.auto()
-        # l.auto()
-        # l.model(x, y, z, a, p, q)
-
-        # l.exists(
-        #    If(x == 0, Point2D(0, -z / y), Point2D(-(y + z) / x, 1)),
-        #    If(y == 0, Point2D(-z / x, 0), Point2D(1, -(x + z) / y)),
-        # )
-        # l.simp()
-        # l.auto()
-"""
+# is_line(A) is_line(B) -> is_parallel -> exists point in intersection
+#
+# https://geocoq.github.io/GeoCoq/
+#
+# Angle is canonical line?
+# Just use dot product as angle?
+#
+#
+# is_line = kd.define(
+#     "is_line",
+#     [A],
+#     Exists([x, y, z], Not(And(x == 0, y == 0)), ForAll([p], line(x, y, z)[p] == A[p])),
+# )
+# @Theorem(
+#     ForAll(
+#         [A],
+#         Exists([p, q], Not(p == q), ForAll([a], linep(p, q)[a] == A[a])),
+#         is_line(A),
+#     )
+# )
+# def is_line_iff_linep(l):
+#     A = l.fix()
+#     l.unfold(is_line)
+#     l.unfold(linep)
+#     l.unfold(line)
+#     l.unfold(vec2.cross)
+#     l.unfold(vec2.sub)
+#     # l.split()
+#     # -> implication
+#     l.intro()
+#     (p, q), _ = l.obtain(0)
+#     l.exists(p.y - q.y, q.x - p.x, p.x * q.y - p.y * q.x)
+#     l.auto()
+#         # <- implication
+#         l.intro()
+#         (x, y, z), _ = l.obtain(0)
+#         l.cases(x == 0, x != 0)
+#
+#         l.case(x == 0)
+#         l.have(y != 0, by=[])
+#         l.exists(Point2D(0, -z / y), Point2D(1, -(z / y)))
+#         l.auto()
+#
+#         l.case(x != 0)
+#         l.exists(Point2D(-(y + z) / x, 1), Point2D(-(z - y) / x, -1))
+#         l.split()
+#         l.auto()
+#         a = l.fix()
+#         l.simp()
+#         l.split(0)
+#         l.specialize(1, a)
+#         l.simp(1)
+#
+#         l.rw(1, rev=True)
+#         l.clear(1)
+#         # l.model()
+#         # l.auto()
+#         l.have(x != 0, by=[])
+#         l.clear(0)
+#         l.clear(0)
+#         l.cases(smt.simplify(x * a.x + y * a.y + z == 0))
+#         l.rw(-1)
+#         l.abort()
+#         # l.auto()
+#
+#         # l.auto()
+#         # l.auto()
+#         # l.model(x, y, z, a, p, q)
+#
+#         # l.exists(
+#         #    If(x == 0, Point2D(0, -z / y), Point2D(-(y + z) / x, 1)),
+#         #    If(y == 0, Point2D(-z / x, 0), Point2D(1, -(x + z) / y)),
+#         # )
+#         # l.simp()
+#         # l.auto()
 
 
 # seg = define("seg", [p, q], Lambda([a], vec2.cross()))

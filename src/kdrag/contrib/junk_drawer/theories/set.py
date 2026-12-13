@@ -137,6 +137,7 @@ def inter(A: smt.ArrayRef, B: smt.ArrayRef) -> smt.ArrayRef:
 def diff(A: smt.ArrayRef, B: smt.ArrayRef) -> smt.ArrayRef:
     """
     Set difference.
+
     >>> IntSet = Set(IntSort())
     >>> A = Const("A", IntSet)
     >>> prove(diff(A, A) == IntSet.empty)
@@ -162,6 +163,7 @@ def subset(A: smt.ArrayRef, B: smt.ArrayRef) -> smt.BoolRef:
 def complement(A: smt.ArrayRef) -> smt.ArrayRef:
     """
     Complement of a set.
+
     >>> IntSet = Set(IntSort())
     >>> A = Const("A", IntSet)
     >>> prove(complement(complement(A)) == A)
@@ -211,6 +213,7 @@ def Singleton(x: smt.ExprRef) -> smt.ArrayRef:
 def PowerSet(A: smt.ArrayRef) -> smt.ArrayRef:
     """
     Power set of A : Set( Set(T) )
+
     >>> IntSet = Set(IntSort())
     >>> A = Singleton(IntVal(3))
     >>> P = PowerSet(A)
@@ -448,6 +451,7 @@ def Choose(A: smt.FuncRef, auto=False) -> tuple[list[smt.ExprRef], kd.Proof]:
 def Closed(S: smt.ArrayRef, f: smt.FuncDeclRef) -> smt.BoolRef:
     """
     A set S is closed under function f if for all x1,...,xn in S, f(x1,...,xn) is also in S.
+
     >>> x = Int("x")
     >>> prove(Closed(Lambda([x], x >= 0), (x + x).decl()))
     |= ForAll([x0!..., x1!...],

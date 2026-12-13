@@ -424,10 +424,8 @@ def expr2py_default(e: smt.ExprRef) -> object:
 
 expr2py = kd.notation.SortDispatch(default=expr2py_default)
 
-"""
-class SymPartial[T] 
-A single entry of symunion. The Maybe monand to it's List. But why bother?
-"""
+# class SymPartial[T]
+# A single entry of symunion. The Maybe monand to it's List. But why bother?
 
 
 @dataclass(frozen=True)

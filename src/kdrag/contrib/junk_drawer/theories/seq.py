@@ -36,20 +36,18 @@ from kdrag.smt import (  # noqa: F401
 induct_list = kd.notation.induct_seq_list
 
 
-"""
-def induct(T: smt.SortRef, P) -> kd.kernel.Proof:
-    z = smt.FreshConst(T, prefix="z")
-    sort = smt.SeqSort(T)
-    x, y = smt.FreshConst(sort), smt.FreshConst(sort)
-    return kd.axiom(
-        smt.And(
-            P(smt.Empty(sort)),
-            kd.QForAll([z], P(smt.Unit(z))),
-            kd.QForAll([x, y], P(x), P(y), P(smt.Concat(x, y))),
-        )  # -------------------------------------------------
-        == kd.QForAll([x], P(x))
-    )
-"""
+# def induct(T: smt.SortRef, P) -> kd.kernel.Proof:
+#     z = smt.FreshConst(T, prefix="z")
+#     sort = smt.SeqSort(T)
+#     x, y = smt.FreshConst(sort), smt.FreshConst(sort)
+#     return kd.axiom(
+#         smt.And(
+#             P(smt.Empty(sort)),
+#             kd.QForAll([z], P(smt.Unit(z))),
+#             kd.QForAll([x, y], P(x), P(y), P(smt.Concat(x, y))),
+#         )  # -------------------------------------------------
+#         == kd.QForAll([x], P(x))
+#     )
 
 induct = kd.notation.induct_seq
 

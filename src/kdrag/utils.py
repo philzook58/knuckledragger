@@ -86,6 +86,7 @@ def pathmap(
 ) -> smt.ExprRef:
     """
     Apply function at position in term
+
     >>> x,y,z = smt.Ints("x y z")
     >>> pathmap(lambda t: t + 1, x + y * z, [1,0])
     x + (y + 1)*z
@@ -1374,6 +1375,7 @@ def lemma_db() -> dict[str, kd.kernel.Proof]:
 def proofstep_to_smt2(pf: kd.kernel.Proof) -> str:
     """
     Turn a Proof into an smt2 string that should result in unsat
+
     >>> x = smt.Int("x")
     >>> p1 = kd.axiom(x > 0)
     >>> _ = proofstep_to_smt2(kd.prove(x > -1, by=[p1]))

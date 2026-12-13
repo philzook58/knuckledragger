@@ -139,6 +139,4 @@ or_intro2 = prove(QForAll([a, b], Valid(Implies(b, Or(a, b)))))
 # )
 # dne = kd.prove(kd.QForAll([a], Valid(Implies(Not(Not(a)), a))))
 
-"""
-Finite model property + 
-"""
+# Finite model property +
