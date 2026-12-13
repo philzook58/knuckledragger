@@ -353,12 +353,12 @@ def prove_entry(
         contexts["memcpy"] = lambda calls_: Length(calls_) == 0
 
     def hints(
-        fn: Function, block: Block, s: StateRef, e: ExprRef, t: StateRef
+        fn: Function, block: Block, before: StateRef, event: ExprRef, after: StateRef
     ) -> list[kd.Proof]:
         """Lemma instances for each block's step."""
-        fr = frame(s)
+        fr = frame(before)
         D, S, N, i = dst_(fr), src_(fr), size_(fr), i_(fr)
-        W = call(s)[3]
+        W = call(before)[3]
         if fn is mc and block.pc in (decl, body):
             # Copying keeps every field but the heap.
             same = [copy_same(W, D, S, i), copy_same(W, D, S, i + 1)]
@@ -389,14 +389,14 @@ def prove_entry(
         return []
 
     def safety_hints(
-        fn: Function, block: Block, s: StateRef, e: ExprRef, t: StateRef
+        fn: Function, block: Block, before: StateRef, event: ExprRef, after: StateRef
     ) -> list[kd.Proof]:
         """Lemma instances for the loop body's pointer checks."""
         if fn is not mc or block.pc != body:
             return []
-        fr = frame(s)
+        fr = frame(before)
         D, S, N, i = dst_(fr), src_(fr), size_(fr), i_(fr)
-        W = call(s)[3]
+        W = call(before)[3]
         bound = indexed_byte_bound(program)
         return [valid_copy.defn(W, D, S, N), bound(W, D, N, i), bound(W, S, N, i)]
 

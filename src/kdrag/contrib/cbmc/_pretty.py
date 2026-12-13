@@ -58,7 +58,9 @@ def pretty_function(
             lines.append(f"Calls {block.callee}")
         if block.successors:
             edge = "Resumes at" if block.callee is not None else "CFG successors"
-            targets = ", ".join(f"PC {t} {fn.blocks[t].name}" for t in block.successors)
+            targets = ", ".join(
+                f"PC {pc} {fn.blocks[pc].name}" for pc in block.successors
+            )
             lines.append(f"{edge}: {targets}")
         lines += _source(block)
         for i in block.instructions:

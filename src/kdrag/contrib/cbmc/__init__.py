@@ -341,7 +341,9 @@ def goto_model(
     """
     import cbmcpy as cp
 
-    model = cp.initialize_goto_model([str(s) for s in sources], {"function": function})
+    model = cp.initialize_goto_model(
+        [str(source) for source in sources], {"function": function}
+    )
     enforce = set(enforce)
     if enforce:
         cp.remove_function_pointers(model)

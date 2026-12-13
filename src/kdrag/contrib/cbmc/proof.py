@@ -55,26 +55,28 @@ def _step_at(
     With ``None``, there is no step at ``pc`` (by default ``RETURNED_PC``).
     Instantiate with before, event, and after. Block effects stay folded.
     """
-    s, t = smt.Consts("before after", program.State)
-    e = smt.Int("event")
-    frame = program.State.frame(s)
+    before, after = smt.Consts("before after", program.State)
+    event = smt.Int("event")
+    frame = program.State.frame(before)
     pc = pc if block is None else block.pc
-    relation = smt.BoolVal(False) if block is None else block.step(s, e, t)
+    relation = smt.BoolVal(False) if block is None else block.step(before, event, after)
     goal = kd.Lemma(
         smt.ForAll(
-            [s, e, t],
+            [before, event, after],
             smt.Implies(
                 smt.And(function.recognizer(frame), function.pc(frame) == pc),
-                program.step(s, e, t) == relation,
+                program.step(before, event, after) == relation,
             ),
         )
     )
-    s, e, t = goal.fixes()
+    before, event, after = goal.fixes()
     goal.auto(
         by=[
-            program.step.defn(s, e, t),
+            program.step.defn(before, event, after),
             *(
-                _block_guard(program.State.frame, f.recognizer, f.pc, b)(s, e, t)
+                _block_guard(program.State.frame, f.recognizer, f.pc, b)(
+                    before, event, after
+                )
                 for f in program.functions.values()
                 for b in f.blocks.values()
             ),
@@ -154,14 +156,14 @@ def _block_guard(
     block: Block,
 ) -> kd.Proof:
     """A block's step only fires at its own frame constructor and PC."""
-    s, t = smt.Consts("before after", frame.domain(0))
-    e = smt.Int("event")
+    before, after = smt.Consts("before after", frame.domain(0))
+    event = smt.Int("event")
     return kd.prove(
         smt.ForAll(
-            [s, e, t],
+            [before, event, after],
             smt.Implies(
-                block.step(s, e, t),
-                smt.And(recognizer(frame(s)), pc(frame(s)) == block.pc),
+                block.step(before, event, after),
+                smt.And(recognizer(frame(before)), pc(frame(before)) == block.pc),
             ),
         ),
         unfold=[block.step],
@@ -190,7 +192,7 @@ def prove_invariant(
     requires: smt.BoolRef,
     facts: dict[str, Callable[[StateRef], dict[int, smt.BoolRef]]],
     contexts: dict[str, Callable[[smt.SeqRef], smt.BoolRef]],
-    hints: Hints = lambda f, b, s, e, t: [],
+    hints: Hints = lambda f, b, before, event, after: [],
     timeout: int = 5000,
     safety_hints: Hints | None = None,
 ) -> PCInvariant:
@@ -225,21 +227,21 @@ def prove_invariant(
         for name in names
     }
 
-    def holds(name: str, s: StateRef) -> smt.BoolRef:
+    def holds(name: str, state: StateRef) -> smt.BoolRef:
         """``name`` is the active function, at a PC whose facts hold."""
         f = program.functions[name]
         assertions: dict[int, smt.BoolRef | bool] = {
             RETURNED_PC: True,
             STOPPED_PC: True,
         }
-        assertions |= {pc: d(s) for (g, pc), d in at.items() if g == name}
+        assertions |= {pc: d(state) for (g, pc), d in at.items() if g == name}
         return smt.And(
-            context[name](stack(s)), _pc_assertions(program, f, s, assertions)
+            context[name](stack(state)), _pc_assertions(program, f, state, assertions)
         )
 
-    def invariant(s: StateRef) -> smt.BoolRef:
+    def invariant(state: StateRef) -> smt.BoolRef:
         """Under ``requires``, some function's facts hold."""
-        return smt.Implies(requires, smt.Or(*(holds(name, s) for name in names)))
+        return smt.Implies(requires, smt.Or(*(holds(name, state) for name in names)))
 
     def targets(f: Function, block: Block) -> list[tuple[str, int]]:
         """Where the block can go: (function name, PC) pairs."""
@@ -258,18 +260,18 @@ def prove_invariant(
             ]
         return out
 
-    s, t = smt.Consts("before after", State)
-    e = smt.Int("event")
+    before, after = smt.Consts("before after", State)
+    event = smt.Int("event")
     preserve = kd.Lemma(
         smt.ForAll(
-            [s, e, t],
+            [before, event, after],
             smt.Implies(
-                smt.And(invariant(s), program.step(s, e, t)),
-                smt.And(smt.Implies(requires, smt.Not(e > 0)), invariant(t)),
+                smt.And(invariant(before), program.step(before, event, after)),
+                smt.And(smt.Implies(requires, smt.Not(event > 0)), invariant(after)),
             ),
         )
     )
-    s, e, t = preserve.fixes()
+    before, event, after = preserve.fixes()
     memory = memory_lemmas(program)
     cases = []
     for name in names:
@@ -277,12 +279,20 @@ def prove_invariant(
 
         def here(b: Block, f: Function = f) -> smt.BoolRef:
             """The facts and context at block ``b``, before its step."""
-            return smt.And(at[f.name, b.pc](s), context[f.name](stack(s)))
+            return smt.And(at[f.name, b.pc](before), context[f.name](stack(before)))
 
         def own(b: Block, f: Function = f, extra: Hints = hints) -> list[kd.Proof]:
             """The block's step, its own facts unfolded, and the hints."""
-            facts_here = [at[f.name, b.pc].defn(s), context[f.name].defn(stack(s))]
-            return [b.step.defn(s, e, t), *facts_here, *memory, *extra(f, b, s, e, t)]
+            facts_here = [
+                at[f.name, b.pc].defn(before),
+                context[f.name].defn(stack(before)),
+            ]
+            return [
+                b.step.defn(before, event, after),
+                *facts_here,
+                *memory,
+                *extra(f, b, before, event, after),
+            ]
 
         def own_safe(b: Block, f: Function = f) -> list[kd.Proof]:
             """Like ``own``, with the safety hints."""
@@ -292,23 +302,26 @@ def prove_invariant(
             """Like ``own``, plus the facts at every place the block can go."""
             out = []
             for g, pc in targets(f, b):
-                out.append(context[g].defn(stack(t)))
+                out.append(context[g].defn(stack(after)))
                 if (g, pc) in at:
-                    out.append(at[g, pc].defn(t))
+                    out.append(at[g, pc].defn(after))
             return own(b) + out
 
         def safe(b: Block, here: Callable[[Block], smt.BoolRef] = here) -> smt.BoolRef:
             """A step from block ``b`` does not fail."""
             return smt.Implies(
-                smt.And(here(b), requires, program.step(s, e, t)), smt.Not(e > 0)
+                smt.And(here(b), requires, program.step(before, event, after)),
+                smt.Not(event > 0),
             )
 
         def keeps(b: Block, here: Callable[[Block], smt.BoolRef] = here) -> smt.BoolRef:
             """A step from block ``b`` keeps the invariant."""
-            return smt.Implies(smt.And(here(b), program.step(s, e, t)), invariant(t))
+            return smt.Implies(
+                smt.And(here(b), program.step(before, event, after)), invariant(after)
+            )
 
-        cases += _block_cases(program, f, safe, s, e, t, own_safe, timeout)
-        cases += _block_cases(program, f, keeps, s, e, t, where, timeout)
+        cases += _block_cases(program, f, safe, before, event, after, own_safe, timeout)
+        cases += _block_cases(program, f, keeps, before, event, after, where, timeout)
     preserve.auto(by=cases, timeout=timeout)
     step = preserve.qed()
     # The start state is some function's entry.
@@ -351,7 +364,7 @@ def _reachable_invariant(
     # Induct on an opaque copy of the invariant, so that the cost of the
     # induction does not grow with the invariant.
     state, after = smt.Consts("state after", program.State)
-    e = smt.Int("event")
+    event = smt.Int("event")
     full = invariant
     opaque = kd.define(
         f"{program.State}.invariant{next(_invariants)}", [state], full(state)
@@ -359,9 +372,9 @@ def _reachable_invariant(
     initial = kd.prove(opaque(start), by=[initial, opaque.defn(start)])
     preserves = kd.prove(
         smt.ForAll(
-            [state, e, after],
+            [state, event, after],
             smt.Implies(
-                smt.And(opaque(state), program.step(state, e, after)), opaque(after)
+                smt.And(opaque(state), program.step(state, event, after)), opaque(after)
             ),
         ),
         by=[preserves, opaque.defn],
@@ -393,7 +406,7 @@ def _reachable_invariant(
     induction = induct_nat(length - 1, at)
     advance = kd.Lemma(induction.thm.arg(0).arg(1))
     i = advance.fix()
-    exists_edge = smt.Exists([e], program.step(trace[i], e, trace[i + 1]))
+    exists_edge = smt.Exists([event], program.step(trace[i], event, trace[i + 1]))
     adjacent = kd.prove(
         smt.Implies(smt.And(program.trace(trace), i >= 0, i + 1 < length), exists_edge),
         unfold=[program.trace],

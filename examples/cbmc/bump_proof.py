@@ -82,9 +82,9 @@ def prove_bump(program: Program, statement: BoolRef) -> kd.Proof:
     ]
     (call,) = [pc for pc in pcs if wrapper.blocks[pc].callee is not None]
 
-    def wrapper_facts(s: StateRef) -> dict[int, BoolRef]:
+    def wrapper_facts(state: StateRef) -> dict[int, BoolRef]:
         """The facts at each PC of the wrapper."""
-        f, w = frame(s), world(s)
+        f, w = frame(state), world(state)
         checked = And(unchanged(w, old), tmp(f) == p, rw_ok(w), no_overflow)
         returned = And(
             unchanged(w, old + 1), tmp(f) == p, tmp_old(f) == old, rw_ok(w), no_overflow
@@ -103,9 +103,9 @@ def prove_bump(program: Program, statement: BoolRef) -> kd.Proof:
     # The original body writes *p = *p + 1.
     body = sorted(pc for pc in original.blocks if pc >= 0)
 
-    def original_facts(s: StateRef) -> dict[int, BoolRef]:
+    def original_facts(state: StateRef) -> dict[int, BoolRef]:
         """The facts at each PC of the original body."""
-        f, w = frame(s), world(s)
+        f, w = frame(state), world(state)
         running = And(
             unchanged(w, old), rw_ok(w), no_overflow, stored_p(w, f, original)
         )

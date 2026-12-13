@@ -66,11 +66,15 @@ def prove_sum_two(
     # sum_two is straight-line: entry, decl, call 1, after, call 2, after, ...
     _, _, call1, after1, call2, after2, jump, end = sorted(caller.blocks)
 
-    def caller_facts(s: StateRef) -> dict[int, BoolRef]:
+    def caller_facts(state: StateRef) -> dict[int, BoolRef]:
         """The facts at each PC of sum_two."""
-        f = frame(s)
+        f = frame(state)
         common = And(
-            world(s) == initial_world, p_(f) == p, n_(f) == n, q_(f) == q, m_(f) == m
+            world(state) == initial_world,
+            p_(f) == p,
+            n_(f) == n,
+            q_(f) == q,
+            m_(f) == m,
         )
         return {
             caller.entry_pc: common,
@@ -102,9 +106,9 @@ def prove_sum_two(
             m_(f) == m,
         )
 
-    def arguments(s: StateRef) -> tuple[ExprRef, ExprRef]:
+    def arguments(state: StateRef) -> tuple[ExprRef, ExprRef]:
         """The current call's buffer: (p, n) from call 1, else (q, m)."""
-        _, at1, _ = saved(program.State.call_stack(s))
+        _, at1, _ = saved(program.State.call_stack(state))
         return If(at1, p, q), If(at1, n, m)
 
     decl = sorted(callee.blocks)[1]
@@ -112,17 +116,17 @@ def prove_sum_two(
     leave, body = callee.blocks[head].successors
     (back,) = callee.blocks[body].successors
 
-    def callee_facts(s: StateRef) -> dict[int, BoolRef]:
+    def callee_facts(state: StateRef) -> dict[int, BoolRef]:
         """The facts at each PC of sum_bytes.
 
         The loop is stated over sum_bytes's own arguments, which are the
         current call's buffer and length.
         """
-        f = frame(s)
+        f = frame(state)
         buf, length, i = ptr_(f), len_(f), i_(f)
-        which, count = arguments(s)
+        which, count = arguments(state)
         common = And(
-            world(s) == initial_world,
+            world(state) == initial_world,
             buf == which,
             length == count,
             valid_bytes(initial_world, buf, length),
@@ -142,10 +146,10 @@ def prove_sum_two(
         }
 
     def hints(
-        fn: Function, block: Block, s: StateRef, e: ExprRef, t: StateRef
+        fn: Function, block: Block, before: StateRef, event: ExprRef, after: StateRef
     ) -> list[kd.Proof]:
         """The loop's lemmas, at the blocks that need them."""
-        f = frame(s)
+        f = frame(before)
         buf, length, i = ptr_(f), len_(f), i_(f)
         if fn is callee and block.pc == decl:
             return [sum_zero(initial_world, buf)]
