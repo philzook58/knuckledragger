@@ -1,7 +1,7 @@
 """Prove ``Program.never_fails`` from facts at each block (Floyd's inductive assertions).
 
 ``prove_never_fails`` takes one fact per block, relating the initial state
-``s0`` to the current state ``s``, as one writes assertions on a listing.
+``initial`` to the current ``state``, as one writes assertions on a listing.
 Every block gets small z3 calls that assume only its own fact: it does not
 fault, and the state after it satisfies the fact at the next block, or the
 postcondition at the exit. Induction on the number of steps then gives
@@ -40,18 +40,18 @@ def _by(goal: smt.BoolRef, *pfs: kd.Proof, timeout: int) -> kd.Proof:
         return kd.prove(goal, by=[*pfs, *extra], timeout=timeout)
 
 
-def _unfolding(block: Block, s: StateRef) -> list[kd.Proof]:
+def _unfolding(block: Block, state: StateRef) -> list[kd.Proof]:
     """Instances of the definitions that ``block.exec(s)`` and ``block.fault(s)`` unfold to."""
-    pfs, state = [], s
+    pfs, current = [], state
     if len(block.instructions) > 1:
-        pfs.append(block.exec.defn(s))
+        pfs.append(block.exec.defn(state))
         if block.fault is not None:
-            pfs.append(block.fault.defn(s))
+            pfs.append(block.fault.defn(state))
     for insn in block.instructions:
-        pfs.append(insn.exec.defn(state))
+        pfs.append(insn.exec.defn(current))
         if insn.fault is not None:
-            pfs.append(insn.fault.defn(state))
-        state = insn.exec(state)
+            pfs.append(insn.fault.defn(current))
+        current = insn.exec(current)
     return pfs
 
 
@@ -79,21 +79,23 @@ def bmc(
     each query is small.
     """
     pc = program.pc
-    s0 = smt.Const("s0", program.State)
-    cuts = {program.address(a): f for a, f in facts.items()}
+    initial = smt.Const("s0", program.State)
+    cuts = {program.address(addr): f for addr, f in facts.items()}
     axioms = {}  # definitions that are not the program's, like a recursive spec
 
-    def ground(e):
+    def ground(expr):
         """Unfold the reflected definitions, and simplify."""
         while True:
-            decls = kd.utils.defined_decls(e)
-            ours = [d for d in decls if _reflected(program, d)]
+            decls = kd.utils.defined_decls(expr)
+            ours = [decl for decl in decls if _reflected(program, decl)]
             axioms.update(
-                (d, kd.kernel.defns[d].ax.thm) for d in decls if d not in ours
+                (decl, kd.kernel.defns[decl].ax.thm)
+                for decl in decls
+                if decl not in ours
             )
             if not ours:
-                return smt.simplify(e)
-            e = kd.rewrite.unfold(e, ours)
+                return smt.simplify(expr)
+            expr = kd.rewrite.unfold(expr, ours)
 
     def sat(*constraints):
         # A fresh solver per query: incremental z3 is much slower on bit vectors.
@@ -101,42 +103,44 @@ def bmc(
         solver.add(*(ground(c) for c in constraints), *axioms.values())
         return solver.model() if solver.check() == smt.sat else None
 
-    def halts_badly(path, s):
-        bad = smt.Not(smt.And(pc(s) == exit(s0), ensures(s0, s)))
-        return sat(path, smt.Not(program.at_block(pc(s))), bad)
+    def halts_badly(path, state):
+        bad = smt.Not(smt.And(pc(state) == exit(initial), ensures(initial, state)))
+        return sat(path, smt.Not(program.at_block(pc(state))), bad)
 
-    pre = smt.And(requires(s0), smt.Not(program.at_block(exit(s0))))
-    todo = [(0, smt.And(pre, pc(s0) == a), a, s0) for a in program.blocks]
-    found = [(0, m, s0) for m in [halts_badly(pre, s0)] if m is not None]
+    pre = smt.And(requires(initial), smt.Not(program.at_block(exit(initial))))
+    todo = [
+        (0, smt.And(pre, pc(initial) == addr), addr, initial) for addr in program.blocks
+    ]
+    found = [(0, m, initial) for m in [halts_badly(pre, initial)] if m is not None]
     while todo and not found:
-        i, path, a, s = todo.pop()
+        i, path, addr, state = todo.pop()
         if sat(path) is None:
             continue
-        block = program.blocks[a]
-        checks = [smt.Not(cuts[a](s0, s))] if a in cuts else []
+        block = program.blocks[addr]
+        checks = [smt.Not(cuts[addr](initial, state))] if addr in cuts else []
         if block.fault is not None:  # a fault halts at a block, never at the exit
-            checks.append(block.fault(s))
+            checks.append(block.fault(state))
         model = sat(path, smt.Or(*checks)) if checks else None
         if model is None and i < steps:
             if block.fault is not None:
-                path = smt.And(path, smt.Not(block.fault(s)))
-            t = ground(block.exec(s))
-            model = halts_badly(path, t)
+                path = smt.And(path, smt.Not(block.fault(state)))
+            after = ground(block.exec(state))
+            model = halts_badly(path, after)
             heads = program.blocks if block.indirect else block.successors
             todo += [
-                (i + 1, smt.And(path, pc(t) == h), h, t)
-                for h in heads
-                if h in program.blocks
+                (i + 1, smt.And(path, pc(after) == head), head, after)
+                for head in heads
+                if head in program.blocks
             ]
-            s = t
+            state = after
             i += 1
         if model is not None:
-            found.append((i, model, s))
+            found.append((i, model, state))
     if not found:
         return None
-    i, model, s = found[0]
+    i, model, state = found[0]
     return Counterexample(
-        i, _registers(program, model, s0), _registers(program, model, s)
+        i, _registers(program, model, initial), _registers(program, model, state)
     )
 
 
@@ -148,63 +152,71 @@ def _reflected(program: Program, decl: smt.FuncDeclRef) -> bool:
     return name.startswith(program.name + ".") or bool(_MEMORY.fullmatch(name))
 
 
-def _registers(program: Program, model, s) -> dict[str, int]:
+def _registers(program: Program, model, state) -> dict[str, int]:
     values = {
-        n: model.eval(f(s), model_completion=True) for n, f in program.registers.items()
+        n: model.eval(f(state), model_completion=True)
+        for n, f in program.registers.items()
     }
     return {n: v.as_long() for n, v in values.items()}
 
 
-def _after_state(block: Block, s: StateRef) -> tuple[StateRef, kd.Proof]:
-    """The state after ``block`` at ``s``, simplified, and ``|= block.exec(s) == it``.
+def _after_state(block: Block, state: StateRef) -> tuple[StateRef, kd.Proof]:
+    """The state after ``block`` at ``state``, simplified, and ``|= block.exec(state) == it``.
 
     Later queries then mention a short term instead of nested block
     applications that each have to be unfolded again.
     """
     ours = {block.exec.get_id(), *(i.exec.get_id() for i in block.instructions)}
-    e = block.exec(s)
-    pf = kd.prove(smt.Eq(e, e))
+    expr = block.exec(state)
+    pf = kd.prove(smt.Eq(expr, expr))
     while True:  # unfold by kernel rules, no solver
-        decls = [d for d in kd.utils.defined_decls(e) if d.get_id() in ours]
+        decls = [decl for decl in kd.utils.defined_decls(expr) if decl.get_id() in ours]
         if not decls:
             break
         trace: list[kd.Proof] = []
-        e = kd.rewrite.unfold(e, decls, trace=trace)
+        expr = kd.rewrite.unfold(expr, decls, trace=trace)
         pf = kd.kernel.trans(pf, trace[0])
-    t = smt.simplify(e)
-    return t, kd.kernel.trans(pf, kd.prove(smt.Eq(e, t)))
+    simplified = smt.simplify(expr)
+    return simplified, kd.kernel.trans(pf, kd.prove(smt.Eq(expr, simplified)))
 
 
 def run_invariant(
     program: Program,
-    pre: smt.FuncDeclRef,
-    inv: smt.FuncDeclRef,
-    initial: kd.Proof,
-    preserves: kd.Proof,
+    precondition: smt.FuncDeclRef,
+    invariant: smt.FuncDeclRef,
+    base_case: kd.Proof,
+    step_case: kd.Proof,
 ) -> kd.Proof:
-    """``∀ s0 n, pre(s0) → inv(s0, run(n, s0))``, by induction on ``n``.
+    """``∀ initial n, pre(initial) → inv(initial, run(n, initial))``, by induction on ``n``.
 
-    ``initial`` is ``∀ s0, pre(s0) → inv(s0, s0)``, and ``preserves`` is
-    ``∀ s0 s, pre(s0) → inv(s0, s) → inv(s0, next(s))``.
+    ``base_case`` is ``∀ initial, pre(initial) → inv(initial, initial)``, and
+    ``step_case`` is ``∀ initial state, pre(initial) → inv(initial, state) →
+    inv(initial, next(state))``.
     """
     run = program.run
-    s0, n, m = smt.Const("s0", program.State), smt.Int("n"), smt.Int("m")
+    initial, n, m = smt.Const("s0", program.State), smt.Int("n"), smt.Int("m")
 
-    def induction(s0, n, goal):
+    def induction(initial, n, goal):
         def holds(m):
-            return smt.Implies(pre(s0), inv(s0, run(m, s0)))
+            return smt.Implies(
+                precondition(initial), invariant(initial, run(m, initial))
+            )
 
-        # run(m, s0) is s0 for m ≤ 0, and next(run(m - 1, s0)) above.
-        base = holds(smt.IntVal(0)).by(run.defn(0, s0), initial(s0))
+        # run(m, initial) is initial for m ≤ 0, and next(run(m - 1, initial)) above.
+        base = holds(smt.IntVal(0)).by(run.defn(0, initial), base_case(initial))
         down = smt.ForAll([m], m <= 0, holds(m), holds(m - 1)).fun(
-            lambda m, goal: goal.by(run.defn(m - 1, s0), initial(s0))
+            lambda m, goal: goal.by(run.defn(m - 1, initial), base_case(initial))
         )
         up = smt.ForAll([m], m >= 0, holds(m), holds(m + 1)).fun(
-            lambda m, goal: goal.by(run.defn(m + 1, s0), preserves(s0, run(m, s0)))
+            lambda m, goal: goal.by(
+                run.defn(m + 1, initial), step_case(initial, run(m, initial))
+            )
         )
         return goal.by(kd.notation.induct_int(n, holds), base, down, up)
 
-    return smt.ForAll([s0, n], pre(s0), inv(s0, run(n, s0))).fun(induction)
+    return smt.ForAll(
+        [initial, n], precondition(initial), invariant(initial, run(n, initial))
+    ).fun(induction)
 
 
 def _unwritten_fields_equal(
@@ -229,23 +241,23 @@ def _successors_first(program: Program, cuts, next_heads) -> list[int]:
     """Blocks without a cut, each after its successors. Every loop must be cut."""
     order, state = [], {}  # state: 1 on the DFS stack, 2 finished
 
-    def visit(a, path):
-        if a in cuts or state.get(a) == 2:
+    def visit(addr, path):
+        if addr in cuts or state.get(addr) == 2:
             return
-        if state.get(a) == 1:
-            loop = path[path.index(a) :]
+        if state.get(addr) == 1:
+            loop = path[path.index(addr) :]
             raise ValueError(
                 f"the loop through {[hex(x) for x in loop]} has no cut; "
                 "give a fact for one of these blocks"
             )
-        state[a] = 1
-        for h in next_heads(program.blocks[a]):
-            visit(h, path + [h])
-        state[a] = 2
-        order.append(a)
+        state[addr] = 1
+        for head in next_heads(program.blocks[addr]):
+            visit(head, path + [head])
+        state[addr] = 2
+        order.append(addr)
 
-    for a in program.blocks:
-        visit(a, [a])
+    for addr in program.blocks:
+        visit(addr, [addr])
     return order
 
 
@@ -260,224 +272,284 @@ def prove_never_fails(
 ) -> kd.Proof:
     """Prove ``program.never_fails(requires, ensures, exit)`` from facts at cut blocks.
 
-    ``facts[addr](s0, s)`` holds whenever execution from ``s0`` is at the
-    block at ``addr`` (an address or a label) in state ``s``. The facts are
+    ``facts[addr](initial, state)`` holds whenever execution from ``initial``
+    is at the block at ``addr`` (an address or a label). The facts are
     cuts, like asm_verify's ``kd_cut``: every loop needs one on at least one
     of its blocks. Each other block gets its weakest precondition, the
     definition ``wp_<addr>``, computed over the acyclic graph between cuts.
 
     Each block then gets small z3 calls: it does not fault, and the state
     after it satisfies the fact or precondition at its successor, or
-    ``ensures`` at ``exit(s0)``. At a cut, this unfolds the preconditions
+    ``ensures`` at ``exit(initial)``. At a cut, this unfolds the preconditions
     down to the next cuts, one call per trace fragment bundle.
-    ``hints(block, s0, s)`` supplies lemma instances for the block at ``s``.
+    ``hints(block, initial, state)`` supplies lemma instances for ``block``.
     """
-    cuts = {program.address(a): f for a, f in facts.items()}
+    cuts = {program.address(addr): f for addr, f in facts.items()}
     unknown = set(cuts) - set(program.blocks)
     if unknown:
         raise KeyError(f"no block at {sorted(map(hex, unknown))}")
-    k = next(_specs)
+    serial = next(_specs)
     calls = any(i.call for i in program.instructions.values())
-    name = f"{program.name}.spec{k}"
+    name = f"{program.name}.spec{serial}"
     State, pc = program.State, program.pc
-    s0, s, t = smt.Consts("s0 s t", State)
+    initial, state, after = smt.Consts("s0 s t", State)
 
-    def outside(s0, t):
+    def outside(initial, after):
         return smt.Implies(
-            smt.Not(program.at_block(pc(t))),
-            smt.And(pc(t) == exit(s0), ensures(s0, t)),
+            smt.Not(program.at_block(pc(after))),
+            smt.And(pc(after) == exit(initial), ensures(initial, after)),
         )
 
     def next_heads(block):
         """Blocks that can follow ``block``. A computed jump may reach any cut."""
-        heads = [a for a in block.successors if a in program.blocks]
+        heads = [addr for addr in block.successors if addr in program.blocks]
         if block.indirect:
             heads += [c for c in cuts if c not in heads]
         return list(dict.fromkeys(heads))
 
     # A fact also says that the fields no instruction writes are unchanged.
-    def full(a, s0, s):
-        return smt.And(_unwritten_fields_equal(program, s0, s), cuts[a](s0, s))
+    def full(addr, initial, state):
+        return smt.And(
+            _unwritten_fields_equal(program, initial, state), cuts[addr](initial, state)
+        )
 
-    fact = {a: kd.define(f"{name}.fact_{a:x}", [s0, s], full(a, s0, s)) for a in cuts}
-    for a in _successors_first(program, cuts, next_heads):
-        block = program.blocks[a]
-        nxt = block.exec(s)
+    fact = {
+        addr: kd.define(
+            f"{name}.fact_{addr:x}", [initial, state], full(addr, initial, state)
+        )
+        for addr in cuts
+    }
+    for addr in _successors_first(program, cuts, next_heads):
+        block = program.blocks[addr]
+        next_state = block.exec(state)
         heads = next_heads(block)
-        others = [h for h in program.blocks if h not in heads]
+        others = [head for head in program.blocks if head not in heads]
         body = smt.And(
-            *([smt.Not(block.fault(s))] if block.fault is not None else []),
-            *(smt.Implies(pc(nxt) == h, fact[h](s0, nxt)) for h in heads),
+            *([smt.Not(block.fault(state))] if block.fault is not None else []),
             *(
-                [smt.Not(smt.Or(*(pc(nxt) == h for h in others)))]
+                smt.Implies(pc(next_state) == head, fact[head](initial, next_state))
+                for head in heads
+            ),
+            *(
+                [smt.Not(smt.Or(*(pc(next_state) == head for head in others)))]
                 if block.indirect and others
                 else []
             ),
-            outside(s0, nxt),
+            outside(initial, next_state),
         )
-        fact[a] = kd.define(f"{name}.wp_{a:x}", [s0, s], body)
+        fact[addr] = kd.define(f"{name}.wp_{addr:x}", [initial, state], body)
 
-    pre = kd.define(
+    precondition = kd.define(
         f"{name}.pre",
-        [s0],
-        smt.And(requires(s0), smt.Not(program.at_block(exit(s0)))),
+        [initial],
+        smt.And(requires(initial), smt.Not(program.at_block(exit(initial)))),
     )
-    inv = kd.define(
+    invariant = kd.define(
         f"{name}.inv",
-        [s0, s],
+        [initial, state],
         smt.And(
-            *(smt.Implies(pc(s) == a, fact[a](s0, s)) for a in program.blocks),
-            outside(s0, s),
+            *(
+                smt.Implies(pc(state) == addr, fact[addr](initial, state))
+                for addr in program.blocks
+            ),
+            outside(initial, state),
         ),
     )
 
-    def establish(a, s0, s, hyps, pfs):
-        """``|= hyps → fact[a](s0, s)``, one small z3 call per trace fragment.
+    def establish(addr, initial, state, hyps, pfs):
+        """``|= hyps → fact[addr](initial, state)``, one small z3 call per trace fragment.
 
         ``pfs`` unfold the blocks on the path so far. At a cut this is the
         fragment's query; elsewhere the precondition is proved part by part.
         """
-        goal = smt.Implies(smt.And(*hyps), fact[a](s0, s))
-        if a in cuts:  # one query per conjunct of the fact
+        goal = smt.Implies(smt.And(*hyps), fact[addr](initial, state))
+        if addr in cuts:  # one query per conjunct of the fact
             conjuncts = [
-                _unwritten_fields_equal(program, s0, s),
-                *_conjuncts(cuts[a](s0, s)),
+                _unwritten_fields_equal(program, initial, state),
+                *_conjuncts(cuts[addr](initial, state)),
             ]
             parts = [
                 _by(smt.Implies(smt.And(*hyps), c), *pfs, timeout=timeout)
                 for c in conjuncts
             ]
-            return kd.prove(goal, by=[fact[a].defn(s0, s), *parts], timeout=timeout)
-        block = program.blocks[a]
-        pfs = pfs + hints(block, s0, s)
+            return kd.prove(
+                goal, by=[fact[addr].defn(initial, state), *parts], timeout=timeout
+            )
+        block = program.blocks[addr]
+        pfs = pfs + hints(block, initial, state)
         return kd.prove(
             goal,
-            by=[fact[a].defn(s0, s), *after_block(block, s0, s, hyps, pfs)],
+            by=[
+                fact[addr].defn(initial, state),
+                *after_block(block, initial, state, hyps, pfs),
+            ],
             timeout=timeout,
         )
 
-    def after_block(block, s0, s, hyps, pfs):
+    def after_block(block, initial, state, hyps, pfs):
         """What holds after ``block`` under ``hyps``: no fault, then each successor."""
         parts, runs = [], list(hyps)
         if block.fault is not None:
-            fault = smt.Implies(smt.And(*hyps), smt.Not(block.fault(s)))
-            parts.append(_by(fault, *pfs, *_unfolding(block, s), timeout=timeout))
-            runs.append(smt.Not(block.fault(s)))
-        t, eq = _after_state(block, s)
+            fault = smt.Implies(smt.And(*hyps), smt.Not(block.fault(state)))
+            parts.append(_by(fault, *pfs, *_unfolding(block, state), timeout=timeout))
+            runs.append(smt.Not(block.fault(state)))
+        after, eq = _after_state(block, state)
         parts.append(eq)
         pfs = pfs + [eq]
         if block.indirect and not calls:  # a return: prove where it goes once
-            returns = smt.Implies(smt.And(*runs), pc(t) == exit(s0))
+            returns = smt.Implies(smt.And(*runs), pc(after) == exit(initial))
             lemmas = memory.lemmas(returns, *(pf.thm for pf in pfs))
             try:
                 pfs.append(kd.kernel.prove(returns, by=pfs + lemmas, timeout=1000))
             except Exception:
                 pass  # a computed jump inside the code; check each target
         heads = next_heads(block)
-        for h in heads:
-            parts.append(establish(h, s0, t, runs + [pc(t) == h], pfs))
-        left = smt.Not(program.at_block(pc(t)))
+        for head in heads:
+            parts.append(
+                establish(head, initial, after, runs + [pc(after) == head], pfs)
+            )
+        left = smt.Not(program.at_block(pc(after)))
         if not block.indirect and set(block.successors) <= set(program.blocks):
             goals = [smt.Not(left)]  # a direct jump stays in the code
         else:  # leaving the code: one query per conjunct of the postcondition
-            others = [h for h in program.blocks if h not in heads]
-            done = _conjuncts(smt.And(pc(t) == exit(s0), ensures(s0, t)))
-            goals = [pc(t) != h for h in others] + [smt.Implies(left, c) for c in done]
+            others = [head for head in program.blocks if head not in heads]
+            done = _conjuncts(
+                smt.And(pc(after) == exit(initial), ensures(initial, after))
+            )
+            goals = [pc(after) != head for head in others] + [
+                smt.Implies(left, c) for c in done
+            ]
         parts += [
             _by(smt.Implies(smt.And(*runs), g), *pfs, timeout=timeout) for g in goals
         ]
         return parts
 
     def no_fault(block):
-        return lambda s0, s, goal: _by(
+        return lambda initial, state, goal: _by(
             goal,
-            pre.defn(s0),
-            fact[block.address].defn(s0, s),
-            *_unfolding(block, s),
-            *hints(block, s0, s),
+            precondition.defn(initial),
+            fact[block.address].defn(initial, state),
+            *_unfolding(block, state),
+            *hints(block, initial, state),
             timeout=timeout,
         )
 
     def keeps_invariant(block):
-        def proof(s0, s, goal):
-            a, nxt = block.address, block.exec(s)
-            here = [pre(s0), pc(s) == a, fact[a](s0, s)]
-            pfs = [pre.defn(s0), fact[a].defn(s0, s), *hints(block, s0, s)]
-            if a in cuts:  # one query per fragment to the next cuts
-                parts = after_block(block, s0, s, here, pfs)
-                return kd.prove(goal, by=[inv.defn(s0, nxt), *parts], timeout=timeout)
+        def proof(initial, state, goal):
+            addr, next_state = block.address, block.exec(state)
+            here = [
+                precondition(initial),
+                pc(state) == addr,
+                fact[addr](initial, state),
+            ]
+            pfs = [
+                precondition.defn(initial),
+                fact[addr].defn(initial, state),
+                *hints(block, initial, state),
+            ]
+            if addr in cuts:  # one query per fragment to the next cuts
+                parts = after_block(block, initial, state, here, pfs)
+                return kd.prove(
+                    goal,
+                    by=[invariant.defn(initial, next_state), *parts],
+                    timeout=timeout,
+                )
             # the precondition already states it, folded
             return _by(
-                goal, inv.defn(s0, nxt), *pfs, *_unfolding(block, s), timeout=timeout
+                goal,
+                invariant.defn(initial, next_state),
+                *pfs,
+                *_unfolding(block, state),
+                timeout=timeout,
             )
 
         return proof
 
     # Small z3 calls per block, each assuming only that block's fact.
     safe, keeps = {}, {}
-    for a, block in program.blocks.items():
-        here = smt.And(pre(s0), pc(s) == a, fact[a](s0, s))
+    for addr, block in program.blocks.items():
+        here = smt.And(
+            precondition(initial), pc(state) == addr, fact[addr](initial, state)
+        )
         if block.fault is None:
             runs = here
         else:
-            safe[a] = smt.ForAll(
-                [s0, s], smt.Implies(here, smt.Not(block.fault(s)))
+            safe[addr] = smt.ForAll(
+                [initial, state], smt.Implies(here, smt.Not(block.fault(state)))
             ).fun(no_fault(block))
-            runs = smt.And(here, smt.Not(block.fault(s)))
-        keeps[a] = smt.ForAll([s0, s], smt.Implies(runs, inv(s0, block.exec(s)))).fun(
-            keeps_invariant(block)
-        )
+            runs = smt.And(here, smt.Not(block.fault(state)))
+        keeps[addr] = smt.ForAll(
+            [initial, state], smt.Implies(runs, invariant(initial, block.exec(state)))
+        ).fun(keeps_invariant(block))
 
     # The initial state is at some block: establish its fact or precondition.
-    def starts_at(a):
-        return lambda s0, goal: establish(
-            a, s0, s0, [pre(s0), pc(s0) == a], [pre.defn(s0)]
+    def starts_at(addr):
+        return lambda initial, goal: establish(
+            addr,
+            initial,
+            initial,
+            [precondition(initial), pc(initial) == addr],
+            [precondition.defn(initial)],
         )
 
     starts = [
         smt.ForAll(
-            [s0], smt.Implies(smt.And(pre(s0), pc(s0) == a), fact[a](s0, s0))
-        ).fun(starts_at(a))
-        for a in program.blocks
+            [initial],
+            smt.Implies(
+                smt.And(precondition(initial), pc(initial) == addr),
+                fact[addr](initial, initial),
+            ),
+        ).fun(starts_at(addr))
+        for addr in program.blocks
     ]
-    initial = smt.ForAll([s0], pre(s0), inv(s0, s0)).fun(
-        lambda s0, goal: goal.by(
-            pre.defn(s0),
-            inv.defn(s0, s0),
-            *(pf(s0) for pf in starts),
+    base = smt.ForAll(
+        [initial], precondition(initial), invariant(initial, initial)
+    ).fun(
+        lambda initial, goal: goal.by(
+            precondition.defn(initial),
+            invariant.defn(initial, initial),
+            *(pf(initial) for pf in starts),
             timeout=timeout,
         )
     )
-    preserves = smt.ForAll([s0, s], pre(s0), inv(s0, s), inv(s0, program.next(s))).fun(
-        lambda s0, s, goal: goal.by(
-            program.next.defn(s),
-            inv.defn(s0, s),
-            *(pf(s0, s) for pf in keeps.values()),
+    step = smt.ForAll(
+        [initial, state],
+        precondition(initial),
+        invariant(initial, state),
+        invariant(initial, program.next(state)),
+    ).fun(
+        lambda initial, state, goal: goal.by(
+            program.next.defn(state),
+            invariant.defn(initial, state),
+            *(pf(initial, state) for pf in keeps.values()),
             timeout=timeout,
         )
     )
-    reached = run_invariant(program, pre, inv, initial, preserves)
+    reached = run_invariant(program, precondition, invariant, base, step)
 
     # A halted state is outside the blocks: the facts there rule out faults.
-    def halted_states(s0, goal):
-        n, t = smt.Int("n"), smt.Const("t", State)
+    def halted_states(initial, goal):
+        n, after = smt.Int("n"), smt.Const("t", State)
         done = smt.ForAll(
-            [n, t],
-            pre(s0),
-            t == program.run(n, s0),
-            program.halted(t),
-            smt.And(pc(t) == exit(s0), ensures(s0, t)),
+            [n, after],
+            precondition(initial),
+            after == program.run(n, initial),
+            program.halted(after),
+            smt.And(pc(after) == exit(initial), ensures(initial, after)),
         ).fun(
-            lambda n, t, goal: goal.by(
-                reached(s0, n),
-                inv.defn(s0, t),
-                program.halted.defn(t),
-                *(pf(s0, t) for pf in safe.values()),
+            lambda n, after, goal: goal.by(
+                reached(initial, n),
+                invariant.defn(initial, after),
+                program.halted.defn(after),
+                *(pf(initial, after) for pf in safe.values()),
                 timeout=timeout,
             )
         )
         return goal.by(
-            done, pre.defn(s0), program.in_code.defn(exit(s0)), timeout=timeout
+            done,
+            precondition.defn(initial),
+            program.in_code.defn(exit(initial)),
+            timeout=timeout,
         )
 
     return Fun(program.never_fails(requires, ensures, exit), halted_states)
