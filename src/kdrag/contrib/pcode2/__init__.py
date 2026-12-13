@@ -171,10 +171,6 @@ class Program:
             raise KeyError(f"no label {label!r} in {self.name}")
         return self.symbols[label]
 
-    def at_block(self, addr: smt.ExprRef) -> smt.BoolRef:
-        """``addr`` is the address of a reflected block."""
-        return smt.Or(*(addr == a for a in self.blocks))
-
     def load(self, state: StateRef, addr: smt.BitVecRef, nbytes: int) -> smt.ExprRef:
         """Read ``nbytes`` of memory in ``state``, little-endian."""
         return memory.read(self.mem(state), addr, nbytes)
