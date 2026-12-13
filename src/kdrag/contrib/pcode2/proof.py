@@ -1,9 +1,9 @@
-"""Prove ``Program.never_fails`` from facts at each block (Floyd's inductive assertions).
+"""Prove ``Program.never_fails`` from invariants at blocks (Floyd's inductive assertions).
 
-``prove_never_fails`` takes one fact per block, relating the initial state
+``prove_never_fails`` takes invariants at loop heads, relating the initial state
 ``initial`` to the current ``state``, as one writes assertions on a listing.
-Every block gets small z3 calls that assume only its own fact: it does not
-fault, and the state after it satisfies the fact at the next block, or the
+Every block gets small z3 calls that assume only its own assertion: it does
+not fault, and the state after it satisfies the assertion at the next block, or the
 postcondition at the exit. Induction on the number of steps then gives
 ``never_fails``.
 """
@@ -17,7 +17,7 @@ import kdrag as kd
 from kdrag import smt
 from kdrag.tactics import Fun
 
-from . import Block, Ensures, Exit, Fact, Program, Requires, StateRef, memory
+from . import Block, Ensures, Exit, Invariant, Program, Requires, StateRef, memory
 
 type Hints = Callable[[Block, StateRef, StateRef], list[kd.Proof]]
 """``hints(block, initial, state)``: lemma instances for ``block`` at ``state``."""
@@ -69,18 +69,18 @@ def bmc(
     ensures: Ensures,
     exit: Exit,
     steps: int,
-    facts: Mapping[int | str, Fact] = {},
+    invariants: Mapping[int | str, Invariant] = {},
 ) -> Counterexample | None:
-    """Look for a violation of ``never_fails``, or of a fact, within ``steps`` blocks.
+    """Look for a violation of ``never_fails``, or of an invariant, within ``steps`` blocks.
 
     Bounded model checking first is cheap, and catches wrong specifications
-    and invariants before a proof attempt: pass the cut facts in ``facts``.
+    and invariants before a proof attempt: pass them in ``invariants``.
     Paths are split on the block they reach, as in a symbolic executor, so
     each query is small.
     """
     pc = program.pc
     initial = smt.Const("s0", program.State)
-    cuts = {program.address(addr): f for addr, f in facts.items()}
+    cuts = {program.address(addr): f for addr, f in invariants.items()}
     axioms = {}  # definitions that are not the program's, like a recursive spec
 
     def ground(expr):
@@ -244,7 +244,7 @@ def _successors_first(program: Program, cuts, next_heads) -> list[int]:
             loop = path[path.index(addr) :]
             raise ValueError(
                 f"the loop through {[hex(x) for x in loop]} has no cut; "
-                "give a fact for one of these blocks"
+                "give an invariant for one of these blocks"
             )
         state[addr] = 1
         for head in next_heads(program.blocks[addr]):
@@ -262,25 +262,25 @@ def prove_never_fails(
     requires: Requires,
     ensures: Ensures,
     exit: Exit,
-    facts: Mapping[int | str, Fact],
+    invariants: Mapping[int | str, Invariant],
     hints: Hints = lambda block, initial, state: [],
     timeout: int = 5000,
 ) -> kd.Proof:
-    """Prove ``program.never_fails(requires, ensures, exit)`` from facts at cut blocks.
+    """Prove ``program.never_fails(requires, ensures, exit)`` from invariants at blocks.
 
-    ``facts[addr](initial, state)`` holds whenever execution from ``initial``
-    is at the block at ``addr`` (an address or a label). The facts are
+    ``invariants[addr](initial_state, state)`` holds whenever execution from
+    ``initial_state`` is at the block at ``addr`` (an address or a label). They are
     cuts, like asm_verify's ``kd_cut``: every loop needs one on at least one
     of its blocks. Each other block gets its weakest precondition, the
     definition ``wp_<addr>``, computed over the acyclic graph between cuts.
 
     Each block then gets small z3 calls: it does not fault, and the state
-    after it satisfies the fact or precondition at its successor, or
+    after it satisfies the invariant or precondition at its successor, or
     ``ensures`` at ``exit(initial)``. At a cut, this unfolds the preconditions
     down to the next cuts, one call per trace fragment bundle.
     ``hints(block, initial, state)`` supplies lemma instances for ``block``.
     """
-    cuts = {program.address(addr): f for addr, f in facts.items()}
+    cuts = {program.address(addr): f for addr, f in invariants.items()}
     unknown = set(cuts) - set(program.blocks)
     if unknown:
         raise KeyError(f"no block at {sorted(map(hex, unknown))}")
@@ -303,13 +303,13 @@ def prove_never_fails(
             heads += [c for c in cuts if c not in heads]
         return list(dict.fromkeys(heads))
 
-    # A fact also says that the fields no instruction writes are unchanged.
+    # An invariant also says that the fields no instruction writes are unchanged.
     def full(addr, initial, state):
         return smt.And(
             _unwritten_fields_equal(program, initial, state), cuts[addr](initial, state)
         )
 
-    fact = {
+    assertion = {
         addr: kd.define(
             f"{name}.fact_{addr:x}", [initial, state], full(addr, initial, state)
         )
@@ -323,7 +323,9 @@ def prove_never_fails(
         body = smt.And(
             *([smt.Not(block.fault(state))] if block.fault is not None else []),
             *(
-                smt.Implies(pc(next_state) == head, fact[head](initial, next_state))
+                smt.Implies(
+                    pc(next_state) == head, assertion[head](initial, next_state)
+                )
                 for head in heads
             ),
             *(
@@ -333,7 +335,7 @@ def prove_never_fails(
             ),
             outside(initial, next_state),
         )
-        fact[addr] = kd.define(f"{name}.wp_{addr:x}", [initial, state], body)
+        assertion[addr] = kd.define(f"{name}.wp_{addr:x}", [initial, state], body)
 
     precondition = kd.define(
         f"{name}.pre",
@@ -345,7 +347,7 @@ def prove_never_fails(
         [initial, state],
         smt.And(
             *(
-                smt.Implies(pc(state) == addr, fact[addr](initial, state))
+                smt.Implies(pc(state) == addr, assertion[addr](initial, state))
                 for addr in program.blocks
             ),
             outside(initial, state),
@@ -358,8 +360,8 @@ def prove_never_fails(
         ``pfs`` unfold the blocks on the path so far. At a cut this is the
         fragment's query; elsewhere the precondition is proved part by part.
         """
-        goal = smt.Implies(smt.And(*hyps), fact[addr](initial, state))
-        if addr in cuts:  # one query per conjunct of the fact
+        goal = smt.Implies(smt.And(*hyps), assertion[addr](initial, state))
+        if addr in cuts:  # one query per conjunct of the invariant
             conjuncts = [
                 _unwritten_fields_equal(program, initial, state),
                 *_conjuncts(cuts[addr](initial, state)),
@@ -369,14 +371,14 @@ def prove_never_fails(
                 for c in conjuncts
             ]
             return kd.prove(
-                goal, by=[fact[addr].defn(initial, state), *parts], timeout=timeout
+                goal, by=[assertion[addr].defn(initial, state), *parts], timeout=timeout
             )
         block = program.blocks[addr]
         pfs = pfs + hints(block, initial, state)
         return kd.prove(
             goal,
             by=[
-                fact[addr].defn(initial, state),
+                assertion[addr].defn(initial, state),
                 *after_block(block, initial, state, hyps, pfs),
             ],
             timeout=timeout,
@@ -426,7 +428,7 @@ def prove_never_fails(
         return lambda s0, s, goal: _by(
             goal,
             precondition.defn(s0),
-            fact[block.address].defn(s0, s),
+            assertion[block.address].defn(s0, s),
             *_unfolding(block, s),
             *hints(block, s0, s),
             timeout=timeout,
@@ -438,11 +440,11 @@ def prove_never_fails(
             here = [
                 precondition(s0),
                 pc(s) == addr,
-                fact[addr](s0, s),
+                assertion[addr](s0, s),
             ]
             pfs = [
                 precondition.defn(s0),
-                fact[addr].defn(s0, s),
+                assertion[addr].defn(s0, s),
                 *hints(block, s0, s),
             ]
             if addr in cuts:  # one query per fragment to the next cuts
@@ -463,11 +465,11 @@ def prove_never_fails(
 
         return proof
 
-    # Small z3 calls per block, each assuming only that block's fact.
+    # Small z3 calls per block, each assuming only that block's assertion.
     safe, keeps = {}, {}
     for addr, block in program.blocks.items():
         here = smt.And(
-            precondition(initial), pc(state) == addr, fact[addr](initial, state)
+            precondition(initial), pc(state) == addr, assertion[addr](initial, state)
         )
         if block.fault is None:
             runs = here
@@ -480,7 +482,7 @@ def prove_never_fails(
             [initial, state], smt.Implies(runs, invariant(initial, block.exec(state)))
         ).fun(keeps_invariant(block))
 
-    # The initial state is at some block: establish its fact or precondition.
+    # The initial state is at some block: establish its assertion.
     def starts_at(addr):
         return lambda s0, goal: establish(
             addr,
@@ -495,7 +497,7 @@ def prove_never_fails(
             [initial],
             smt.Implies(
                 smt.And(precondition(initial), pc(initial) == addr),
-                fact[addr](initial, initial),
+                assertion[addr](initial, initial),
             ),
         ).fun(starts_at(addr))
         for addr in program.blocks
@@ -525,7 +527,7 @@ def prove_never_fails(
     )
     reached = run_invariant(program, precondition, invariant, base, step)
 
-    # A halted state is outside the blocks: the facts there rule out faults.
+    # A halted state is outside the blocks: the assertions rule out faults.
     def halted_states(s0, goal):
         n, t = smt.Int("n"), smt.Const("t", State)
         done = smt.ForAll(

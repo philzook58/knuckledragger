@@ -51,7 +51,7 @@ def lemmas(*exprs: smt.ExprRef) -> list[kd.Proof]:
     """Read-over-write lemmas for the load and store widths in ``exprs``.
 
     z3 instantiates them modulo the equalities it knows, such as
-    ``mem(s) = store64(...)`` from a fact, which a syntactic rewrite misses.
+    ``mem(s) = store64(...)`` from an invariant, which a syntactic rewrite misses.
     """
     widths: dict[str, set[int]] = {"load": set(), "store": set()}
     w, le = None, True

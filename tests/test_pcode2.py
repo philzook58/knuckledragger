@@ -163,7 +163,7 @@ def test_bmc_finds_the_missing_length_check():
         ensures=lambda s0, t: True,
         exit=lambda s0: p["ra"](s0) & ~1,
         steps=4,
-        facts={BASE: lambda s0, s: smt.ULE(a2(s), a2(s0))},  # len only decreases
+        invariants={BASE: lambda s0, s: smt.ULE(a2(s), a2(s0))},  # len only decreases
     )
     assert cex is not None
     assert (cex.steps, cex.initial["a2"], cex.final["a2"]) == (1, 0, 2**64 - 1)
@@ -195,7 +195,7 @@ def test_prove_rv64_inc64():
         requires=lambda s0: p.pc(s0) == BASE,
         ensures=lambda s0, t: a0(t) == a0(s0) + 1,
         exit=lambda s0: ra(s0) & ~1,
-        facts={BASE: lambda s0, s: s == s0},
+        invariants={BASE: lambda s0, s: s == s0},
     )
     assert pf.thm.eq(
         p.never_fails(
@@ -215,7 +215,7 @@ def test_prove_rv64_count64():
         requires=lambda s0: p.pc(s0) == BASE,
         ensures=lambda s0, t: a0(t) == a0(s0),
         exit=lambda s0: ra(s0) & ~1,
-        facts={
+        invariants={
             0x1000: lambda s0, s: s == s0,
             0x1008: lambda s0, s: smt.And(
                 ra(s) == ra(s0), a0(s) != 0, t0(s) + a0(s) == a0(s0)
@@ -240,7 +240,7 @@ def test_prove_x86_count64():
             RAX(t) == RDI(s0), RSP(t) == RSP(s0) + 8, p.mem(t) == p.mem(s0)
         ),
         exit=lambda s0: p.load(s0, RSP(s0), 8),
-        facts={
+        invariants={
             0x1000: lambda s0, s: s == s0,
             0x1007: lambda s0, s: smt.And(
                 frame(s0, s), RDI(s) != 0, RAX(s) + RDI(s) == RDI(s0)
@@ -262,7 +262,7 @@ def test_prove_x86_umax64_with_frame():
             p.unchanged(s0, t, may_change=["RAX", "RSP", "CF", "PF", "ZF", "SF", "OF"]),
         ),
         exit=lambda s0: p.load(s0, RSP(s0), 8),
-        facts={BASE: lambda s0, s: s == s0},
+        invariants={BASE: lambda s0, s: s == s0},
     )
 
 
@@ -274,13 +274,13 @@ def test_never_fails_rejects_a_wrong_spec():
             requires=lambda s0: p.pc(s0) == BASE,
             ensures=lambda s0, t: p["a0"](t) == p["a0"](s0) + 2,
             exit=lambda s0: p["ra"](s0) & ~1,
-            facts={BASE: lambda s0, s: s == s0},
+            invariants={BASE: lambda s0, s: s == s0},
             timeout=1000,
         )
 
 
 def test_prove_x86_count64_with_one_cut():
-    """Only the loop head has a fact; the other blocks get preconditions."""
+    """Only the loop head has an invariant; the other blocks get preconditions."""
     p = x86("count64")
     RAX, RDI, RSP = p["RAX"], p["RDI"], p["RSP"]
     prove_never_fails(
@@ -290,7 +290,7 @@ def test_prove_x86_count64_with_one_cut():
             RAX(t) == RDI(s0), RSP(t) == RSP(s0) + 8, p.mem(t) == p.mem(s0)
         ),
         exit=lambda s0: p.load(s0, RSP(s0), 8),
-        facts={
+        invariants={
             0x1007: lambda s0, s: smt.And(
                 RSP(s) == RSP(s0),
                 p.mem(s) == p.mem(s0),
@@ -309,7 +309,7 @@ def test_a_loop_needs_a_cut():
             requires=lambda s0: p.pc(s0) == BASE,
             ensures=lambda s0, t: True,
             exit=lambda s0: p["ra"](s0) & ~1,
-            facts={},
+            invariants={},
         )
 
 
@@ -368,7 +368,7 @@ def test_prove_rv32_sum_i32_from_object(tmp_path):
         requires=lambda s0: p.pc(s0) == p.address("sum_i32"),
         ensures=lambda s0, t: a0(t) == sum_i32(p.mem(s0), 0, a0(s0), a1(s0)),
         exit=lambda s0: ra(s0),  # RV32 SLEIGH's ret does not clear bit 0
-        facts={
+        invariants={
             ".loop": lambda s0, s: smt.And(
                 ra(s) == ra(s0),
                 p.mem(s) == p.mem(s0),
@@ -403,7 +403,7 @@ inc64:
     reason="needs an x86-64 assembler",
 )
 def test_prove_x86_calls_inline(tmp_path):
-    """A loop-free callee needs no facts; each return site is a cut."""
+    """A loop-free callee needs no invariants; each return site is a cut."""
     from kdrag.contrib.pcode2.binary import load_binary
 
     (tmp_path / "calls.s").write_text(CALLS)
@@ -421,7 +421,7 @@ def test_prove_x86_calls_inline(tmp_path):
         requires=lambda s0: p.pc(s0) == p.address("caller"),
         ensures=lambda s0, t: smt.And(RAX(t) == RDI(s0) + 2, RSP(t) == RSP(s0) + 8),
         exit=lambda s0: p.load(s0, RSP(s0), 8),
-        facts={
+        invariants={
             ".ret1": lambda s0, s: smt.And(returned(s0, s, r1), RAX(s) == RDI(s0) + 1),
             ".ret2": lambda s0, s: smt.And(returned(s0, s, r2), RAX(s) == RDI(s0) + 2),
         },

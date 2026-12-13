@@ -223,5 +223,5 @@ def prove_fill_u64(p, requires, ensures) -> kd.Proof:
 
     called, returned, exit = contract(p, "fill_u64", requires, ensures)
     return prove_never_fails(
-        p, called, returned, exit, facts={loop: at_loop}, hints=hints
+        p, called, returned, exit, invariants={loop: at_loop}, hints=hints
     )

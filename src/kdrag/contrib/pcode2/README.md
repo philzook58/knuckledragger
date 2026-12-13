@@ -123,15 +123,14 @@ specification.
 
 `proof.bmc` takes the same arguments plus a depth, and returns a
 `Counterexample` of register values or `None`. It is a quick sanity check
-of a specification or of cut facts.
+of a specification or of invariants.
 
 `proof.prove_never_fails` is the main proof tool. It proves the statement
-from facts at cuts, as asm_verify's
-`kd_cut` does. A fact relates the initial state to the current one, like an
-assertion written on the listing. Every loop needs a fact on one of its
-blocks. Every other block gets its weakest precondition `wp_<addr>`,
-computed over the acyclic graph between cuts. Facts may also be given at
-every block:
+from invariants at blocks (asm_verify's `kd_cut`). An invariant relates the
+initial state to the current one, like an assertion written on the listing.
+Every loop needs an invariant on one of its blocks. Every other block gets
+its weakest precondition `wp_<addr>`, computed over the acyclic graph
+between invariants. Invariants may also be given at every block:
 
 ```python
 from kdrag import smt
@@ -140,27 +139,31 @@ from kdrag.contrib.pcode2.proof import prove_never_fails
 a0, t0, ra = p["a0"], p["t0"], p["ra"]
 prove_never_fails(
     p,
-    requires=lambda s0: p.pc(s0) == 0x1000,
-    ensures=lambda s0, t: a0(t) == a0(s0),
-    exit=lambda s0: ra(s0) & ~1,
-    facts={
-        0x1000: lambda s0, s: s == s0,
-        0x1008: lambda s0, s: smt.And(ra(s) == ra(s0), a0(s) != 0, t0(s) + a0(s) == a0(s0)),
-        0x1014: lambda s0, s: smt.And(ra(s) == ra(s0), t0(s) == a0(s0)),
+    requires=lambda initial_state: p.pc(initial_state) == 0x1000,
+    ensures=lambda initial_state, final_state: a0(final_state) == a0(initial_state),
+    exit=lambda initial_state: ra(initial_state) & ~1,
+    invariants={
+        0x1000: lambda initial_state, s: s == initial_state,
+        0x1008: lambda initial_state, s: smt.And(
+            ra(s) == ra(initial_state), a0(s) != 0, t0(s) + a0(s) == a0(initial_state)
+        ),
+        0x1014: lambda initial_state, s: smt.And(
+            ra(s) == ra(initial_state), t0(s) == a0(initial_state)
+        ),
     },
 )
 ```
 
 This proves the theorem for every 64-bit count, without unwinding, in
-about 0.6 s. Only the loop head at `0x1008` needs its fact; the others can
-be left out. Each fact becomes an opaque definition. Each block then gets
-small z3 calls that assume only its own fact:
+about 0.6 s. Only the loop head at `0x1008` needs its invariant; the others
+can be left out. Each invariant becomes an opaque definition. Each block
+then gets small z3 calls that assume only its own assertion:
 
 - the block does not fault;
-- the state after it satisfies the fact at its successor, or `ensures` at
+- the state after it satisfies the assertion at its successor, or `ensures` at
   the exit.
 
-At a cut, the call unfolds the preconditions down to the next cuts: the
+At an invariant, the call unfolds the preconditions down to the next ones: the
 trace fragments of the asm_verify tools. `run_invariant` then lifts the
 invariant to every `run(n, s0)` by induction on `n`. Lemma instances for a block go in
 `hints(block, s0, s)`. Instances at exact terms are much faster than a
@@ -170,7 +173,7 @@ passes `sum_i32.defn(p.mem(s), a0(s), t0(s), t1(s))`.
 Memory terms stay folded (`load64`, `store64`), and every block's query
 gets read-over-write lemmas for the widths it uses: reading back a store,
 a store overwriting one at the same address, and a store at a disjoint
-offset from the load. z3 instantiates them through the facts' equalities,
+offset from the load. z3 instantiates them through the invariants' equalities,
 so stack pushes and pops need no hints.
 
 Framing follows s2n-bignum. `p.unchanged(s0, t, may_change=[...])` states

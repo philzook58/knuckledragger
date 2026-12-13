@@ -3,7 +3,7 @@
 1. ``reflect`` the code, or load a binary with ``binary.load_binary``.
 2. State a specification: ``program.never_fails(requires, ensures, exit)``,
    or ``abi.subroutine`` for a function call.
-3. Prove it with ``proof.prove_never_fails``, from facts at loop heads.
+3. Prove it with ``proof.prove_never_fails``, from invariants at loop heads.
 
 An RV64 loop that counts ``t0`` up while ``a0`` counts down, then returns
 ``t0``:
@@ -22,17 +22,20 @@ The specification: called at ``0x1000``, it returns to ``ra`` with ``a0``
 unchanged.
 
 >>> a0, t0, ra = program["a0"], program["t0"], program["ra"]
->>> requires = lambda initial: program.pc(initial) == 0x1000
->>> ensures = lambda initial, final: a0(final) == a0(initial)
->>> exit = lambda initial: ra(initial) & ~1
+>>> requires = lambda initial_state: program.pc(initial_state) == 0x1000
+>>> ensures = lambda initial_state, final_state: a0(final_state) == a0(initial_state)
+>>> exit = lambda initial_state: ra(initial_state) & ~1
 >>> spec = program.never_fails(requires, ensures, exit)
 
-The proof needs one fact, the loop invariant at the loop head ``0x1008``:
+The proof needs one invariant, at the loop head ``0x1008``:
 
->>> invariant = lambda initial, state: smt.And(
-...     ra(state) == ra(initial), t0(state) + a0(state) == a0(initial), a0(state) != 0
+>>> loop_invariant = lambda initial_state, state: smt.And(
+...     ra(state) == ra(initial_state),
+...     t0(state) + a0(state) == a0(initial_state),
+...     a0(state) != 0,
 ... )
->>> proof = prove_never_fails(program, requires, ensures, exit, facts={0x1008: invariant})
+>>> invariants = {0x1008: loop_invariant}
+>>> proof = prove_never_fails(program, requires, ensures, exit, invariants=invariants)
 >>> proof.thm.eq(spec)
 True
 
@@ -66,13 +69,13 @@ from . import memory
 type StateRef = smt.ExprRef
 """A term of ``Program.State``."""
 type Requires = Callable[[StateRef], smt.BoolRef | bool]
-"""``requires(initial)``: the precondition on the initial state."""
+"""``requires(initial_state)``: the precondition."""
 type Ensures = Callable[[StateRef, StateRef], smt.BoolRef | bool]
-"""``ensures(initial, final)``: the postcondition on the halted state."""
-type Fact = Callable[[StateRef, StateRef], smt.BoolRef | bool]
-"""``fact(initial, state)``: holds whenever execution reaches the fact's block."""
+"""``ensures(initial_state, final_state)``: the postcondition on the halted state."""
+type Invariant = Callable[[StateRef, StateRef], smt.BoolRef | bool]
+"""``invariant(initial_state, state)``: holds whenever execution reaches its block."""
 type Exit = Callable[[StateRef], smt.ExprRef]
-"""``exit(initial)``: the address execution should halt at."""
+"""``exit(initial_state)``: the address execution should halt at."""
 
 
 class UnsupportedPcode(NotImplementedError):
