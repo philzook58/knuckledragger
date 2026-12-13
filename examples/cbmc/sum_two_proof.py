@@ -1,7 +1,7 @@
 """Prove sum_two by a per-PC invariant over sum_two and both sum_bytes calls."""
 
 import kdrag as kd
-from kdrag.contrib.cbmc import RETURNED_PC, Program
+from kdrag.contrib.cbmc import RETURNED_PC, Block, FrameRef, Function, Program, StateRef
 from kdrag.contrib.cbmc.memory import indexed_byte_access
 from kdrag.contrib.cbmc.proof import (
     discharge_call_safety,
@@ -13,12 +13,14 @@ from kdrag.smt import (
     BitVec,
     BoolRef,
     Const,
+    ExprRef,
     ForAll,
     FuncDeclRef,
     If,
     Implies,
     Length,
     Or,
+    SeqRef,
     ULE,
     ULT,
     ZeroExt,
@@ -31,6 +33,7 @@ def prove_sum_two(
     byte_sum: FuncDeclRef,
     valid_bytes: FuncDeclRef,
 ) -> kd.Proof:
+    """Prove ``statement``, sum_two's spec, from facts at each PC of both functions."""
     caller, callee = program.functions["sum_two"], program.functions["sum_bytes"]
     frame, world = program.State.frame, program.State.world
     p_, n_, q_, m_, first, tmp1, tmp2 = (
@@ -63,7 +66,8 @@ def prove_sum_two(
     # sum_two is straight-line: entry, decl, call 1, after, call 2, after, ...
     _, _, call1, after1, call2, after2, jump, end = sorted(caller.blocks)
 
-    def caller_facts(s):
+    def caller_facts(s: StateRef) -> dict[int, BoolRef]:
+        """The facts at each PC of sum_two."""
         f = frame(s)
         common = And(
             world(s) == initial_world, p_(f) == p, n_(f) == n, q_(f) == q, m_(f) == m
@@ -79,14 +83,14 @@ def prove_sum_two(
             RETURNED_PC: And(common, caller.return_value(f) == total),
         }
 
-    def saved(stack):
+    def saved(stack: SeqRef) -> tuple[FrameRef, BoolRef, BoolRef]:
         """sum_two's frame, the only one on the stack, and its call site."""
         f = stack[0]
         at1 = And(caller.recognizer(f), caller.pc(f) == call1)
         at2 = And(caller.recognizer(f), caller.pc(f) == call2)
         return f, at1, at2
 
-    def calling(stack):
+    def calling(stack: SeqRef) -> BoolRef:
         """sum_two is suspended at one of its calls, with its arguments."""
         f, at1, at2 = saved(stack)
         return And(
@@ -98,7 +102,7 @@ def prove_sum_two(
             m_(f) == m,
         )
 
-    def arguments(s):
+    def arguments(s: StateRef) -> tuple[ExprRef, ExprRef]:
         """The current call's buffer: (p, n) from call 1, else (q, m)."""
         _, at1, _ = saved(program.State.call_stack(s))
         return If(at1, p, q), If(at1, n, m)
@@ -108,9 +112,12 @@ def prove_sum_two(
     leave, body = callee.blocks[head].successors
     (back,) = callee.blocks[body].successors
 
-    def callee_facts(s):
-        # The loop is stated over sum_bytes's own arguments, which are the
-        # current call's buffer and length.
+    def callee_facts(s: StateRef) -> dict[int, BoolRef]:
+        """The facts at each PC of sum_bytes.
+
+        The loop is stated over sum_bytes's own arguments, which are the
+        current call's buffer and length.
+        """
         f = frame(s)
         buf, length, i = ptr_(f), len_(f), i_(f)
         which, count = arguments(s)
@@ -134,7 +141,9 @@ def prove_sum_two(
             sorted(callee.blocks)[-1]: And(common, callee.return_value(f) == done),
         }
 
-    def hints(fn, block, s, e, t):
+    def hints(
+        fn: Function, block: Block, s: StateRef, e: ExprRef, t: StateRef
+    ) -> list[kd.Proof]:
         """The loop's lemmas, at the blocks that need them."""
         f = frame(s)
         buf, length, i = ptr_(f), len_(f), i_(f)

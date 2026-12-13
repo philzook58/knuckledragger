@@ -1,7 +1,9 @@
 """Prove the AutoCorres copies by per-PC invariants over each entry point."""
 
+from collections.abc import Callable
+
 import kdrag as kd
-from kdrag.contrib.cbmc import RETURNED_PC, Program
+from kdrag.contrib.cbmc import RETURNED_PC, Block, Function, Program, StateRef, WorldRef
 from kdrag.contrib.cbmc.memory import (
     indexed_byte_access,
     indexed_byte_bound,
@@ -17,6 +19,7 @@ from kdrag.smt import (
     BoolRef,
     Const,
     DatatypeRef,
+    ExprRef,
     Ext,
     ForAll,
     FuncDeclRef,
@@ -25,13 +28,19 @@ from kdrag.smt import (
     Length,
     Not,
     Or,
+    SeqRef,
     Store,
     ULE,
     ULT,
 )
 
+# One copy an entry point makes: (dst, src, size, world before the copy).
+type Copy = tuple[ExprRef, ExprRef, ExprRef, WorldRef]
 
-def copy_lemmas(program: Program, valid_copy: FuncDeclRef, copied_world: FuncDeclRef):
+
+def copy_lemmas(
+    program: Program, valid_copy: FuncDeclRef, copied_world: FuncDeclRef
+) -> tuple[kd.Proof, kd.Proof, kd.Proof, kd.Proof]:
     """Facts about the model: copying zero bytes, one more byte, and the source."""
     heap = program.World.heap
     w = Const("world", program.World)
@@ -41,7 +50,8 @@ def copy_lemmas(program: Program, valid_copy: FuncDeclRef, copied_world: FuncDec
     )
 
     # One more byte: the copy of k + 1 bytes stores byte k into the copy of k.
-    def next_heap(w, d, r, k):
+    def next_heap(w: WorldRef, d: ExprRef, r: ExprRef, k: ExprRef) -> ExprRef:
+        """The heap after copying k bytes, then byte k."""
         return Store(heap(copied_world(w, d, r, k)), d + k, heap(w)[r + k])
 
     after = copied_world(w, d, r, k + 1)
@@ -137,10 +147,22 @@ def copy_lemmas(program: Program, valid_copy: FuncDeclRef, copied_world: FuncDec
     return zero, step.qed(), source, same
 
 
-def memcpy_facts(program, valid_copy, copied_world, call):
+def memcpy_facts(
+    program: Program,
+    valid_copy: FuncDeclRef,
+    copied_world: FuncDeclRef,
+    call: Callable[[StateRef], Copy],
+) -> tuple[
+    Function,
+    Callable[[StateRef], dict[int, BoolRef]],
+    tuple[int, int],
+    tuple[FuncDeclRef, FuncDeclRef, FuncDeclRef, FuncDeclRef],
+]:
     """memcpy's loop invariant, for the call ``call(state)`` describes.
 
-    ``call(state)`` gives the expected (dst, src, size, world at the call).
+    ``call(state)`` gives the expected copy. Returns memcpy, its facts, the
+    PCs of its declaration and loop body blocks, and its dst, src, size and
+    i slots.
     """
     f = program.functions["memcpy"]
     dst, src, size, i, d, s = (
@@ -153,7 +175,8 @@ def memcpy_facts(program, valid_copy, copied_world, call):
     (back,) = f.blocks[body].successors
     frame, world = program.State.frame, program.State.world
 
-    def facts(state):
+    def facts(state: StateRef) -> dict[int, BoolRef]:
+        """The facts at each PC of memcpy."""
         fr, w = frame(state), world(state)
         D, S, N, W = call(state)
         common = And(dst(fr) == D, src(fr) == S, size(fr) == N, valid_copy(W, D, S, N))
@@ -193,6 +216,7 @@ def prove_memcpy(
     valid_copy: FuncDeclRef,
     copied_world: FuncDeclRef,
 ) -> dict[str, kd.Proof]:
+    """Prove each of ``specs``, keyed by entry point."""
     # Check that the premises admit disjoint interior slices of one object.
     empty = program.zero_world
     assert isinstance(empty, DatatypeRef)
@@ -219,7 +243,15 @@ def prove_memcpy(
     }
 
 
-def prove_entry(program, name, statement, valid_copy, copied_world, lemmas):
+def prove_entry(
+    program: Program,
+    name: str,
+    statement: BoolRef,
+    valid_copy: FuncDeclRef,
+    copied_world: FuncDeclRef,
+    lemmas: tuple[kd.Proof, kd.Proof, kd.Proof, kd.Proof],
+) -> kd.Proof:
+    """Prove one entry point's spec, with memcpy's facts for each call it makes."""
     copy_zero, copy_step, read_original, copy_same = lemmas
     frame, world, stack = (
         program.State.frame,
@@ -232,10 +264,12 @@ def prove_entry(program, name, statement, valid_copy, copied_world, lemmas):
     entry = program.functions[name]
     params = [entry.locals[p] for p in entry.parameters]
 
-    def has_args(fr):
+    def has_args(fr: ExprRef) -> BoolRef:
+        """The entry point's parameters hold its arguments."""
         return And(*(slot(fr) == a for slot, a in zip(params, args, strict=True)))
 
     # The copies each entry point makes: (dst, src, size, world before).
+    copies: list[Copy]
     match name:
         case "memcpy_seq":
             dst, scratch, src, size = args
@@ -248,14 +282,17 @@ def prove_entry(program, name, statement, valid_copy, copied_world, lemmas):
             dst, src, size = args
             copies = [(dst, src, size, initial_world)]
 
-    def copied(c):
+    def copied(c: Copy) -> WorldRef:
+        """The world after copy ``c``."""
         dst_c, src_c, size_c, before = c
         return copied_world(before, dst_c, src_c, size_c)
 
-    facts, contexts = {}, {}
+    facts: dict[str, Callable[[StateRef], dict[int, BoolRef]]] = {}
+    contexts: dict[str, Callable[[SeqRef], BoolRef]] = {}
     if name == "memcpy":
 
-        def call(state):
+        def call(state: StateRef) -> Copy:
+            """memcpy called directly: the only copy."""
             return copies[0]
 
         contexts[name] = lambda calls: Length(calls) == 0
@@ -265,20 +302,30 @@ def prove_entry(program, name, statement, valid_copy, copied_world, lemmas):
         blocks = sorted(entry.blocks)
         tmp = entry.locals[f"{name}::$tmp::return_value_memcpy"]
 
-        def site(calls_):
+        def site(calls_: SeqRef) -> list[BoolRef]:
             """Which call the suspended entry point is waiting at."""
             top = calls_[0]
             return [And(entry.recognizer(top), entry.pc(top) == pc) for pc in calls]
 
-        def call(state):
+        def call(state: StateRef) -> Copy:
+            """The copy of the call the entry point is waiting at."""
             at = site(stack(state))
             if len(copies) == 1:
                 return copies[0]
-            return tuple(If(at[0], a, b) for a, b in zip(copies[0], copies[1]))
+            (d0, s0, n0, w0), (d1, s1, n1, w1) = copies
+            return (
+                If(at[0], d0, d1),
+                If(at[0], s0, s1),
+                If(at[0], n0, n1),
+                If(at[0], w0, w1),
+            )
 
-        def entry_facts(state):
-            # The world after the calls completed so far; after the last
-            # call, the temporary and then the return value hold dst.
+        def entry_facts(state: StateRef) -> dict[int, BoolRef]:
+            """The facts at each PC of the entry point.
+
+            The world is the one after the calls completed so far; after the
+            last call, the temporary and then the return value hold dst.
+            """
             fr, w = frame(state), world(state)
             out = {}
             for pc in [*blocks, RETURNED_PC]:
@@ -305,7 +352,10 @@ def prove_entry(program, name, statement, valid_copy, copied_world, lemmas):
     if name == "memcpy":
         contexts["memcpy"] = lambda calls_: Length(calls_) == 0
 
-    def hints(fn, block, s, e, t):
+    def hints(
+        fn: Function, block: Block, s: StateRef, e: ExprRef, t: StateRef
+    ) -> list[kd.Proof]:
+        """Lemma instances for each block's step."""
         fr = frame(s)
         D, S, N, i = dst_(fr), src_(fr), size_(fr), i_(fr)
         W = call(s)[3]
@@ -338,7 +388,10 @@ def prove_entry(program, name, statement, valid_copy, copied_world, lemmas):
             ]
         return []
 
-    def safety_hints(fn, block, s, e, t):
+    def safety_hints(
+        fn: Function, block: Block, s: StateRef, e: ExprRef, t: StateRef
+    ) -> list[kd.Proof]:
+        """Lemma instances for the loop body's pointer checks."""
         if fn is not mc or block.pc != body:
             return []
         fr = frame(s)

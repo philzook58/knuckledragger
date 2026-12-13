@@ -141,7 +141,7 @@ def test_failure_survives_assumption(program):
         assert return_value is None
         return True
 
-    contract = program.valid_nf("fails_before_assume", ensures=ensures)
+    contract = program.valid_no_fail("fails_before_assume", ensures=ensures)
     kd.prove(smt.Implies(smt.Not(program.no_fail(start)), smt.Not(contract)))
 
 

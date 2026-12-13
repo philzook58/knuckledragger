@@ -1,14 +1,20 @@
 """Run CBMC itself on a GOTO model, for example before attempting a proof."""
 
+from __future__ import annotations
+
 import json
 import shutil
 import subprocess
 import tempfile
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import cbmcpy as cp
 
 
 def cbmc_properties(
-    model, function: str, *options: str, timeout: float | None = 60
+    model: cp.goto_modelt, function: str, *options: str, timeout: float | None = 60
 ) -> list[dict]:
     """CBMC's verdict for each property of this exact GOTO model.
 

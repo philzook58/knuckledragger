@@ -3,28 +3,27 @@
 import kdrag as kd
 from kdrag import smt
 
-from . import Program
+from . import Program, WorldRef
 
 
-def pointer_plus(program: Program, pointer, i: int) -> smt.BitVecRef:
-    """``pointer + i`` within its object, as reflected loads and stores address bytes."""
-    offset_bits = program.pointer_bits - program.object_bits
-    return smt.Concat(
-        program.pointer_object(pointer),
-        program.pointer_offset(pointer) + smt.BitVecVal(i, offset_bits),
-    )
-
-
-def load_bytes(program: Program, world, pointer, n: int) -> smt.BitVecRef:
+def load_bytes(
+    program: Program, world: WorldRef, pointer: smt.ExprRef, n: int
+) -> smt.ExprRef:
     """The ``n`` little-endian bytes at ``pointer``, as a reflected load reads them."""
     heap = program.World.heap(world)
     if n > 1 and f"load{n}" in program.memory_ops:
         return program.memory_ops[f"load{n}"](heap, pointer)
-    return smt.Concat(
-        *(heap[pointer_plus(program, pointer, i)] for i in reversed(range(n)))
-    )
+    # Byte i is at pointer + i within the object, as reflected loads address it.
+    offset_bits = program.pointer_bits - program.object_bits
+    obj, offset = program.pointer_object(pointer), program.pointer_offset(pointer)
+    data = [
+        heap[smt.Concat(obj, offset + smt.BitVecVal(i, offset_bits))]
+        for i in reversed(range(n))
+    ]
+    return data[0] if n == 1 else smt.Concat(*data)
 
 
+# Lemmas about the shared heap operations, keyed by the operations.
 _lemmas: dict[tuple, kd.Proof] = {}
 
 
@@ -44,7 +43,10 @@ def memory_lemmas(program: Program) -> list[kd.Proof]:
     loads = {int(n[4:]): f for n, f in ops.items() if n.startswith("load")}
     stores = {int(n[5:]): f for n, f in ops.items() if n.startswith("store")}
 
-    def lemma(key, statement, unfold):
+    def lemma(
+        key: tuple, statement: smt.BoolRef, unfold: list[smt.FuncDeclRef]
+    ) -> kd.Proof:
+        """Prove ``statement`` once per ``key``."""
         if key not in _lemmas:
             _lemmas[key] = kd.prove(statement, unfold=unfold)
         return _lemmas[key]
@@ -97,7 +99,7 @@ def memory_lemmas(program: Program) -> list[kd.Proof]:
     return lemmas
 
 
-def allocated(program: Program, world, pointer) -> smt.BoolRef:
+def allocated(program: Program, world: WorldRef, pointer: smt.ExprRef) -> smt.BoolRef:
     """The pointer names an object that has already been allocated.
 
     A pointer argument cannot name a future object in CBMC; state that here.
@@ -105,7 +107,12 @@ def allocated(program: Program, world, pointer) -> smt.BoolRef:
     return smt.ULT(program.pointer_object(pointer), program.World.next_object(world))
 
 
-def valid_byte_range(program: Program, world, pointer, count) -> smt.BoolRef:
+def valid_byte_range(
+    program: Program,
+    world: WorldRef,
+    pointer: smt.ExprRef,
+    count: smt.ExprRef,
+) -> smt.BoolRef:
     """A range that passes ``goto_check_c``'s pointer checks (cf. ACSL ``\\valid``).
 
     ``program.in_bounds`` holds, the offset arithmetic cannot overflow, the object
@@ -130,7 +137,7 @@ def valid_byte_range(program: Program, world, pointer, count) -> smt.BoolRef:
     )
 
 
-_access: dict = {}
+_access: dict[smt.FuncDeclRef, kd.Proof] = {}  # per program, keyed by its step
 
 
 def indexed_byte_access(program: Program) -> kd.Proof:
@@ -165,7 +172,7 @@ def indexed_byte_access(program: Program) -> kd.Proof:
     return _access[program.step]
 
 
-_bound: dict = {}
+_bound: dict[smt.FuncDeclRef, kd.Proof] = {}
 
 
 def indexed_byte_bound(program: Program) -> kd.Proof:

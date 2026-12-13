@@ -1,27 +1,29 @@
 """Convert GOTO expressions and object memory to SMT terms (cf. ``smt2_convt``)."""
 
+from __future__ import annotations
+
 from functools import reduce
 import operator
+from typing import TYPE_CHECKING
 
 import kdrag as kd
 from kdrag import smt
 
-from . import (
-    UnsupportedGoto,
-    _join,
-    _name,
-    _pointer_object,
-    _pointer_offset,
-    _resize,
-    _zero,
-)
+from . import UnsupportedGoto, _name, _resize, _zero
 
+if TYPE_CHECKING:
+    import cbmcpy as cp
 
-_memory_ops: dict[tuple[int, int], dict] = {}
+    from . import _Reflector, _SymexState
+
+# Heap operations shared by every program with the same (pointer, object) bits.
+_memory_ops: dict[tuple[int, int], dict[str, smt.FuncDeclRef]] = {}
 
 
 class Lowering:
-    def __init__(self, ctx):
+    """Converts one program's GOTO types, expressions and memory accesses to SMT."""
+
+    def __init__(self, ctx: _Reflector) -> None:
         self.ctx, self.cp = ctx, ctx.cp
         cp = ctx.cp
         self.scalars = {
@@ -38,15 +40,17 @@ class Lowering:
             cp.ID_c_enum_tag: cp.to_c_enum_tag_type,
         }
 
-    def follow(self, t):
+    def follow(self, t: cp.typet) -> cp.typet:
+        """``t`` with struct, union and enum tags resolved to their definitions."""
         cp = self.cp
         if t.id() in self.tags:
             t = self.ctx.ns.follow_tag(self.tags[t.id()](t))
         if t.id() == cp.ID_c_enum:
-            (t,) = t.get_sub()
+            t = cp.to_c_enum_type(t).underlying_type()
         return t
 
-    def bits(self, t):
+    def bits(self, t: cp.typet) -> int:
+        """The width of ``t`` in bits, as CBMC lays it out."""
         if t.id() == self.cp.ID_empty:
             return 8  # CBMC's byte-sized void pointer arithmetic
         width = self.cp.pointer_offset_bits(t, self.ctx.ns)
@@ -54,13 +58,15 @@ class Lowering:
             raise UnsupportedGoto(f"no fixed nonempty layout for {t}")
         return width
 
-    def nbytes(self, t):
+    def nbytes(self, t: cp.typet) -> int:
+        """The size of ``t`` in bytes."""
         width = self.bits(t)
         if width % 8:
             raise UnsupportedGoto(f"non-byte-aligned object {t}")
         return width // 8
 
-    def sort(self, t):
+    def sort(self, t: cp.typet) -> smt.SortRef:
+        """The sort of ``t``'s values: bitvectors for scalars and packed aggregates."""
         cp = self.cp
         t = self.follow(t)
         ident = t.id()
@@ -82,10 +88,13 @@ class Lowering:
             return smt.IntSort()
         raise UnsupportedGoto(f"type {t}")
 
-    def signed(self, t):
+    def signed(self, t: cp.typet) -> bool:
+        """``t`` is a signed bitvector type."""
         return self.follow(t).id() == self.cp.ID_signedbv
 
-    def array(self, t, *, infinite=False):
+    def array(
+        self, t: cp.typet, *, infinite: bool = False
+    ) -> tuple[cp.array_typet, int | None]:
         """The array type and its constant size, or None for an infinite array.
 
         Infinite arrays (such as CBMC's contract bookkeeping maps) are SMT
@@ -99,7 +108,8 @@ class Lowering:
             raise UnsupportedGoto(f"array without a positive constant size: {t}")
         return array, size
 
-    def array_bound(self, array, index):
+    def array_bound(self, array: cp.typet, index: smt.ExprRef) -> smt.BoolRef:
+        """``index`` is within the array type's size (always, for an infinite array)."""
         arr, length = self.array(array, infinite=True)
         if length is None:
             return smt.BoolVal(True)
@@ -108,17 +118,16 @@ class Lowering:
         natural = smt.BV2Int(index, is_signed=self.signed(arr.index_type()))
         return smt.And(natural >= 0, natural < length)
 
-    def index(self, t, value):
+    def index(self, t: cp.typet, value: smt.ExprRef) -> smt.ExprRef:
+        """``value`` resized to the index sort of array type ``t``."""
         array, _ = self.array(t, infinite=True)
         index = self.sort(array.index_type())
-        if isinstance(index, smt.BitVecSortRef) and isinstance(value, smt.BitVecRef):
+        if isinstance(index, smt.BitVecSortRef) and isinstance(value, smt.ExprRef):
             return _resize(value, index.size())
         return value
 
-    def index_literal(self, array, value):
-        return self.sort(array.index_type()).cast(value)
-
-    def member(self, t, name):
+    def member(self, t: cp.typet, name: str) -> tuple[int, cp.typet]:
+        """The bit offset and type of member ``name`` of a struct or union."""
         cp = self.cp
         t = self.follow(t)
         for c in cp.to_struct_union_type(t).components():
@@ -133,37 +142,41 @@ class Lowering:
                 return offset, c.type()
         raise UnsupportedGoto(f"no layout for member {name}")
 
-    def to_bits(self, value, t):
+    def to_bits(self, value: smt.ExprRef, t: cp.typet) -> smt.ExprRef:
+        """The little-endian bit image of a value of type ``t``."""
         cp = self.cp
         t = self.follow(t)
         if t.id() == cp.ID_bool:
             return smt.If(value, smt.BitVecVal(1, 1), smt.BitVecVal(0, 1))
         if t.id() == cp.ID_array:
+            assert isinstance(value, smt.ArrayRef)
             array, size = self.array(t)
-            return _join(
-                [
-                    self.to_bits(
-                        value[self.index_literal(array, i)], array.element_type()
-                    )
-                    for i in reversed(range(size))
-                ]
-            )
+            assert size is not None
+            index = self.sort(array.index_type())
+            elements = [
+                self.to_bits(value[index.cast(i)], array.element_type())
+                for i in reversed(range(size))
+            ]
+            return elements[0] if size == 1 else smt.Concat(*elements)
         return value
 
-    def from_bits(self, value, t):
+    def from_bits(self, value: smt.ExprRef, t: cp.typet) -> smt.ExprRef:
+        """The value of type ``t`` whose bit image is ``value``."""
         cp = self.cp
         t = self.follow(t)
         if t.id() == cp.ID_bool:
-            return value != 0
+            return smt.Distinct(value, 0)
         if t.id() == cp.ID_array:
             array, size = self.array(t)
+            assert size is not None
             element = array.element_type()
             width = self.bits(element)
+            index = self.sort(array.index_type())
             out = _zero(self.sort(t))
             for i in range(size):
                 out = smt.Store(
                     out,
-                    self.index_literal(array, i),
+                    index.cast(i),
                     self.from_bits(
                         smt.Extract(width * (i + 1) - 1, width * i, value), element
                     ),
@@ -171,40 +184,51 @@ class Lowering:
             return out
         return value
 
-    def splice(self, original, value, offset):
+    def splice(
+        self, original: smt.ExprRef, value: smt.ExprRef, offset: int
+    ) -> smt.ExprRef:
+        """``original`` with ``value`` written at bit ``offset``."""
+        assert isinstance(original, smt.BitVecRef) and isinstance(value, smt.BitVecRef)
         top = offset + value.size()
         pieces = [value]
         if top < original.size():
             pieces.insert(0, smt.Extract(original.size() - 1, top, original))
         if offset:
             pieces.append(smt.Extract(offset - 1, 0, original))
-        return _join(pieces)
+        return pieces[0] if len(pieces) == 1 else smt.Concat(*pieces)
 
-    def cast(self, value, src, dst):
+    def cast(self, value: smt.ExprRef, src: cp.typet, dst: cp.typet) -> smt.ExprRef:
+        """C's conversion of ``value`` from type ``src`` to ``dst``."""
         target = self.sort(dst)
         if target == smt.BoolSort():
-            return value if smt.is_bool(value) else value != 0
+            return value if smt.is_bool(value) else smt.Distinct(value, 0)
         if isinstance(target, smt.BitVecSortRef):
             if smt.is_bool(value) or self.follow(dst).id() == self.cp.ID_c_bool:
                 flag = value if smt.is_bool(value) else value != 0
                 return smt.If(flag, target.cast(1), target.cast(0))
-            if isinstance(value, smt.BitVecRef):
+            if isinstance(value, smt.ExprRef):
                 return _resize(value, target.size(), self.signed(src))
             if smt.is_int(value):
                 return smt.Int2BV(value, target.size())
-        if target == smt.IntSort() and isinstance(value, smt.BitVecRef):
+        if target == smt.IntSort() and isinstance(value, smt.ExprRef):
             return smt.BV2Int(value, is_signed=self.signed(src))
         if target == value.sort():
             return value
         raise UnsupportedGoto(f"cast from {src} to {dst}")
 
-    def pointer_object(self, pointer):
-        return _pointer_object(pointer, self.ctx.object_bits)
+    def pointer_object(self, pointer: smt.ExprRef) -> smt.ExprRef:
+        """The object ID: the high ``object_bits`` of ``pointer``."""
+        width = self.ctx.pointer_bits
+        return smt.Extract(width - 1, width - self.ctx.object_bits, pointer)
 
-    def pointer_offset(self, pointer):
-        return _pointer_offset(pointer, self.ctx.object_bits)
+    def pointer_offset(self, pointer: smt.ExprRef) -> smt.ExprRef:
+        """The byte offset: the low bits of ``pointer``."""
+        return smt.Extract(self.ctx.offset_bits - 1, 0, pointer)
 
-    def pointer_plus(self, pointer, amount):
+    def pointer_plus(
+        self, pointer: smt.ExprRef, amount: int | smt.ExprRef
+    ) -> smt.ExprRef:
+        """``pointer`` moved by ``amount`` bytes within its object."""
         width = self.ctx.offset_bits
         off = (
             smt.BitVecVal(amount, width)
@@ -215,7 +239,15 @@ class Lowering:
             self.pointer_object(pointer), self.pointer_offset(pointer) + off
         )
 
-    def allocate(self, st, size, *, dynamic, zero=False):
+    def allocate(
+        self,
+        st: _SymexState,
+        size: int | smt.ExprRef,
+        *,
+        dynamic: bool,
+        zero: smt.ExprRef | bool = False,
+    ) -> smt.ExprRef:
+        """Allocate a fresh object of ``size`` bytes in ``st``; return its address."""
         ctx = self.ctx
         obj = st.memory["next_object"]
         # IDs 0 and 1 are NULL and invalid; wrapping around to them means the
@@ -232,7 +264,7 @@ class Lowering:
         address = smt.Concat(obj, smt.BitVecVal(0, ctx.offset_bits))
         return address
 
-    def alloc(self):
+    def alloc(self) -> smt.FuncDeclRef:
         """``alloc(world, size, dynamic, contents)``: the world with a new object.
 
         The object takes the next ID with the given size and bytes; every
@@ -259,7 +291,7 @@ class Lowering:
             ctx.memory_ops["alloc"] = alloc
         return ctx.memory_ops["alloc"]
 
-    def memory_op(self, name):
+    def memory_op(self, name: str) -> smt.FuncDeclRef:
         """The defined heap operation ``load<n>``, ``store<n>`` or ``fresh``.
 
         Multi-byte accesses and allocations are definitions, so that block
@@ -275,7 +307,8 @@ class Lowering:
         ctx.memory_ops[name] = shared[name]
         return shared[name]
 
-    def _define_memory_op(self, name, prefix):
+    def _define_memory_op(self, name: str, prefix: str) -> smt.FuncDeclRef:
+        """Define the heap operation ``name`` (see ``memory_op``) under ``prefix``."""
         ctx = self.ctx
         heap = smt.Const("heap", smt.ArraySort(ctx.ptr, smt.BitVecSort(8)))
         p = smt.Const("p", ctx.ptr)
@@ -290,8 +323,10 @@ class Lowering:
             )
             return kd.define(f"{prefix}.fresh", [heap, obj, contents], body)
         elif name.startswith("load"):
-            n = int(name[4:])
-            body = _join([heap[self.pointer_plus(p, i)] for i in reversed(range(n))])
+            n = int(name[4:])  # n > 1: single bytes are plain selects
+            body = smt.Concat(
+                *(heap[self.pointer_plus(p, i)] for i in reversed(range(n)))
+            )
             return kd.define(f"{prefix}.{name}", [heap, p], body)
         else:
             n = int(name[5:])
@@ -303,7 +338,8 @@ class Lowering:
                 )
             return kd.define(f"{prefix}.{name}", [heap, p, v], body)
 
-    def load(self, st, address, typ):
+    def load(self, st: _SymexState, address: smt.ExprRef, typ: cp.typet) -> smt.ExprRef:
+        """Read a value of type ``typ`` at ``address``."""
         size = self.nbytes(typ)
         heap = st.memory["heap"]
         if size == 1:
@@ -314,9 +350,17 @@ class Lowering:
         # assertions goto_check_c adds before it say that.
         return self.from_bits(image, typ)
 
-    def store(self, st, address, value, typ):
+    def store(
+        self,
+        st: _SymexState,
+        address: smt.ExprRef,
+        value: smt.ExprRef,
+        typ: cp.typet,
+    ) -> None:
+        """Write a value of type ``typ`` at ``address``."""
         size = self.nbytes(typ)
         image = self.to_bits(value, typ)
+        assert isinstance(image, smt.BitVecRef)
         if image.size() != size * 8:
             raise UnsupportedGoto(f"layout size differs from bit image of {typ}")
         heap = st.memory["heap"]
@@ -325,7 +369,8 @@ class Lowering:
         else:
             st.memory["heap"] = self.memory_op(f"store{size}")(heap, address, image)
 
-    def in_memory(self, st, expr):
+    def in_memory(self, st: _SymexState, expr: cp.exprt) -> bool:
+        """``expr`` is an lvalue in memory: address-taken, static, or dereferenced."""
         cp = self.cp
         op = expr.id()
         if op == cp.ID_symbol:
@@ -335,7 +380,8 @@ class Lowering:
             return self.in_memory(st, expr.operands()[0])
         return op == cp.ID_dereference
 
-    def address(self, st, expr):
+    def address(self, st: _SymexState, expr: cp.exprt) -> smt.ExprRef:
+        """The address of the in-memory lvalue ``expr``."""
         cp = self.cp
         op, args = expr.id(), expr.operands()
         if op == cp.ID_symbol:
@@ -365,7 +411,8 @@ class Lowering:
             return self.pointer_plus(self.address(st, args[0]), bit // 8)
         raise UnsupportedGoto(f"address of {expr}")
 
-    def convert_rhs(self, st, expr):
+    def convert_rhs(self, st: _SymexState, expr: cp.exprt) -> smt.ExprRef:
+        """Convert an assignment's right side, which may be an allocation."""
         cp = self.cp
         if (
             expr.id() == cp.ID_side_effect
@@ -377,7 +424,8 @@ class Lowering:
             )
         return self.convert(st, expr)
 
-    def convert(self, st, expr):
+    def convert(self, st: _SymexState, expr: cp.exprt) -> smt.ExprRef:
+        """The value of ``expr`` in symbolic state ``st``."""
         cp, ctx = self.cp, self.ctx
         op, typ, args = expr.id(), expr.type(), expr.operands()
         if self.in_memory(st, expr):
@@ -483,6 +531,9 @@ class Lowering:
                 return smt.If(d == 0, st.nondet(self.sort(typ), "zero_divisor"), result)
             case cp.ID_shl | cp.ID_lshr | cp.ID_ashr:
                 a, amount = values
+                assert isinstance(a, smt.BitVecRef) and isinstance(
+                    amount, smt.BitVecRef
+                )
                 width = a.size()
                 distance = _resize(amount, width)
                 if amount.size() > width:
@@ -523,7 +574,7 @@ class Lowering:
             case cp.ID_equal | cp.ID_notequal:
                 if args[0].type().id() == cp.ID_array:
                     values = [self.to_bits(v, a.type()) for a, v in zip(args, values)]
-                equal = values[0] == values[1]
+                equal = smt.Eq(values[0], values[1])
                 return equal if op == cp.ID_equal else smt.Not(equal)
             case cp.ID_not:
                 return smt.Not(values[0])
@@ -537,6 +588,7 @@ class Lowering:
                 return smt.Implies(*values)
             case cp.ID_index:
                 arr, index = values
+                assert isinstance(arr, smt.ArrayRef)
                 index = self.index(args[0].type(), index)
                 return smt.If(
                     self.array_bound(args[0].type(), index),
@@ -546,12 +598,12 @@ class Lowering:
             case cp.ID_array | cp.ID_array_of | cp.ID_string_constant:
                 return self.array_value(expr, values)
             case cp.ID_struct:
-                packed = _join(
-                    [
-                        self.to_bits(v, a.type())
-                        for a, v in reversed(list(zip(args, values)))
-                    ]
-                )
+                fields = [
+                    self.to_bits(v, a.type())
+                    for a, v in reversed(list(zip(args, values)))
+                ]
+                packed = fields[0] if len(fields) == 1 else smt.Concat(*fields)
+                assert isinstance(packed, smt.BitVecRef)
                 if packed.size() != self.bits(typ):
                     raise UnsupportedGoto(f"packed field sizes do not match {typ}")
                 return packed
@@ -572,7 +624,10 @@ class Lowering:
                 | cp.ID_overflow_mult
                 | cp.ID_overflow_unary_minus
             ):
-                wide = [_resize(v, v.size() * 2, signed) for v in values]
+                wide = [
+                    _resize(v, 2 * self.bits(a.type()), signed)
+                    for a, v in zip(args, values)
+                ]
                 opfunc = {
                     cp.ID_overflow_plus: operator.add,
                     cp.ID_overflow_minus: operator.sub,
@@ -582,9 +637,9 @@ class Lowering:
                 result = opfunc(*wide)
                 return result != _resize(opfunc(*values), result.size(), signed)
             case cp.ID_pointer_object:
-                return _resize(self.pointer_object(values[0]), self.sort(typ).size())
+                return _resize(self.pointer_object(values[0]), self.bits(typ))
             case cp.ID_pointer_offset:
-                return _resize(self.pointer_offset(values[0]), self.sort(typ).size())
+                return _resize(self.pointer_offset(values[0]), self.bits(typ))
             case cp.ID_object_size:
                 # As in CBMC: an allocated object (including a dead one) has its
                 # size; the size of an ID never allocated is unconstrained.
@@ -598,17 +653,20 @@ class Lowering:
                 )
                 return smt.If(
                     known,
-                    _resize(st.memory["object_size"][obj], sort.size()),
+                    _resize(st.memory["object_size"][obj], self.bits(typ)),
                     st.nondet(sort, "unknown_size"),
                 )
             case cp.ID_is_invalid_pointer:
-                return self.pointer_object(values[0]) == 1
+                return smt.Eq(
+                    self.pointer_object(values[0]), smt.BitVecVal(1, ctx.object_bits)
+                )
             case cp.ID_is_dynamic_object:
                 return st.memory["dynamic"][self.pointer_object(values[0])]
             case cp.ID_r_ok | cp.ID_w_ok | cp.ID_rw_ok:
                 raise UnsupportedGoto("r_ok outside rewrite_rw_ok")
             case cp.ID_byte_extract_little_endian:
                 packed = self.to_bits(values[0], args[0].type())
+                assert isinstance(packed, smt.BitVecRef)
                 bits = self.bits(typ)
                 offset = smt.simplify(values[1])
                 if (
@@ -622,13 +680,16 @@ class Lowering:
                 return self.from_bits(smt.Extract(bit + bits - 1, bit, packed), typ)
         raise UnsupportedGoto(f"expression {op}: {expr}")
 
-    def pointer_arithmetic(self, st, expr, values):
+    def pointer_arithmetic(
+        self, st: _SymexState, expr: cp.exprt, values: list[smt.ExprRef]
+    ) -> smt.ExprRef:
+        """A pointer plus or minus integers, or the difference of two pointers."""
         cp, ctx = self.cp, self.ctx
         args = expr.operands()
         indexes = [i for i, arg in enumerate(args) if arg.type().id() == cp.ID_pointer]
         if len(indexes) == 2 and expr.id() == cp.ID_minus:
             scale = self.nbytes(cp.to_pointer_type(args[0].type()).base_type())
-            width = self.sort(expr.type()).size()
+            width = self.bits(expr.type())
             left, right = (_resize(self.pointer_offset(v), width) for v in values)
             return smt.If(
                 self.pointer_object(values[0]) == self.pointer_object(values[1]),
@@ -648,7 +709,8 @@ class Lowering:
             values[p], delta if expr.id() == cp.ID_plus else -delta
         )
 
-    def array_value(self, expr, values):
+    def array_value(self, expr: cp.exprt, values: list[smt.ExprRef]) -> smt.ExprRef:
+        """An array literal, ``array_of``, or string constant."""
         cp = self.cp
         arr, size = self.array(expr.type(), infinite=expr.id() == cp.ID_array_of)
         if expr.id() == cp.ID_array_of:
@@ -658,20 +720,26 @@ class Lowering:
             if any(ord(char) > 255 for char in value):
                 raise UnsupportedGoto("wide string constant")
             values = [self.sort(arr.element_type()).cast(ord(char)) for char in value]
+        assert size is not None
         if len(values) > size:
             raise UnsupportedGoto(f"array literal exceeds its size: {expr}")
+        index = self.sort(arr.index_type())
         out = _zero(self.sort(expr.type()))
         for i, value in enumerate(values):
-            out = smt.Store(out, self.index_literal(arr, i), value)
+            out = smt.Store(out, index.cast(i), value)
         return out
 
-    def update_array(self, typ, array, index, value):
+    def update_array(
+        self, typ: cp.typet, array: smt.ExprRef, index: smt.ExprRef, value: smt.ExprRef
+    ) -> smt.ExprRef:
+        """``array`` with ``index`` set to ``value``; unchanged when out of bounds."""
         index = self.index(typ, index)
         return smt.If(
             self.array_bound(typ, index), smt.Store(array, index, value), array
         )
 
-    def assign(self, st, lhs, value):
+    def assign(self, st: _SymexState, lhs: cp.exprt, value: smt.ExprRef) -> None:
+        """Assign ``value`` to the lvalue ``lhs``."""
         cp = self.cp
         if self.in_memory(st, lhs):
             self.store(st, self.address(st, lhs), value, lhs.type())

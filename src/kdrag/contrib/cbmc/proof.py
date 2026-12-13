@@ -10,12 +10,17 @@ import kdrag as kd
 from kdrag import smt
 from kdrag.tactics import ProofState
 
-from . import RETURNED_PC, STOPPED_PC, Block, Function, Program
+from . import RETURNED_PC, STOPPED_PC, Block, FrameRef, Function, Program, StateRef
+
+# hints(function, block, before, event, after): lemma instances for a block's case.
+type Hints = Callable[
+    [Function, Block, StateRef, smt.ExprRef, StateRef], list[kd.Proof]
+]
 
 
 def saved_caller(
-    program: Program, caller: Function, call: Block, state: smt.ExprRef
-) -> tuple[smt.ExprRef, smt.BoolRef]:
+    program: Program, caller: Function, call: Block, state: StateRef
+) -> tuple[FrameRef, smt.BoolRef]:
     """Return the top saved frame and the guard that it is suspended at ``call``."""
     stack = program.State.call_stack(state)
     depth = smt.Length(stack)
@@ -28,7 +33,7 @@ def saved_caller(
 def discharge_call_safety(
     program: Program, goal: ProofState, reachable: kd.Proof, preserves: kd.Proof
 ) -> None:
-    """Discharge the ``no_fail`` clause of a ``valid_nf`` goal.
+    """Discharge the ``no_fail`` clause of a ``valid_no_fail`` goal.
 
     Open the input quantifiers and introduce the precondition first.
     ``preserves`` must exclude nonzero events under that precondition and
@@ -81,7 +86,7 @@ def _step_at(
 def _pc_assertions(
     program: Program,
     function: Function,
-    state: smt.ExprRef,
+    state: StateRef,
     assertions: dict[int, smt.BoolRef | bool],
 ) -> smt.BoolRef:
     """The active frame is ``function`` at an annotated PC, whose assertion holds.
@@ -102,9 +107,9 @@ def _block_cases(
     program: Program,
     function: Function,
     claim: smt.BoolRef | Callable[[Block], smt.BoolRef],
-    before: smt.ExprRef,
+    before: StateRef,
     event: smt.ExprRef,
-    after: smt.ExprRef,
+    after: StateRef,
     by: Callable[[Block], list[kd.Proof]],
     timeout: int = 5000,
 ) -> list[kd.Proof]:
@@ -181,13 +186,13 @@ class PCInvariant:
 
 def prove_invariant(
     program: Program,
-    start: smt.ExprRef,
+    start: StateRef,
     requires: smt.BoolRef,
-    facts: dict[str, Callable[[smt.ExprRef], dict[int, smt.BoolRef]]],
-    contexts: dict[str, Callable[[smt.ExprRef], smt.BoolRef]],
-    hints: Callable[..., list[kd.Proof]] = lambda f, b, s, e, t: [],
+    facts: dict[str, Callable[[StateRef], dict[int, smt.BoolRef]]],
+    contexts: dict[str, Callable[[smt.SeqRef], smt.BoolRef]],
+    hints: Hints = lambda f, b, s, e, t: [],
     timeout: int = 5000,
-    safety_hints: Callable[..., list[kd.Proof]] | None = None,
+    safety_hints: Hints | None = None,
 ) -> PCInvariant:
     """Prove that every state reachable from ``start`` satisfies per-PC facts.
 
@@ -220,7 +225,8 @@ def prove_invariant(
         for name in names
     }
 
-    def holds(name, s):
+    def holds(name: str, s: StateRef) -> smt.BoolRef:
+        """``name`` is the active function, at a PC whose facts hold."""
         f = program.functions[name]
         assertions: dict[int, smt.BoolRef | bool] = {
             RETURNED_PC: True,
@@ -231,10 +237,11 @@ def prove_invariant(
             context[name](stack(s)), _pc_assertions(program, f, s, assertions)
         )
 
-    def invariant(s):
+    def invariant(s: StateRef) -> smt.BoolRef:
+        """Under ``requires``, some function's facts hold."""
         return smt.Implies(requires, smt.Or(*(holds(name, s) for name in names)))
 
-    def targets(f, block):
+    def targets(f: Function, block: Block) -> list[tuple[str, int]]:
         """Where the block can go: (function name, PC) pairs."""
         if block.callee is not None:
             return [(block.callee, program.functions[block.callee].entry_pc)]
@@ -268,17 +275,21 @@ def prove_invariant(
     for name in names:
         f = program.functions[name]
 
-        def here(b, f=f):
+        def here(b: Block, f: Function = f) -> smt.BoolRef:
+            """The facts and context at block ``b``, before its step."""
             return smt.And(at[f.name, b.pc](s), context[f.name](stack(s)))
 
-        def own(b, f=f, extra=hints):
+        def own(b: Block, f: Function = f, extra: Hints = hints) -> list[kd.Proof]:
+            """The block's step, its own facts unfolded, and the hints."""
             facts_here = [at[f.name, b.pc].defn(s), context[f.name].defn(stack(s))]
             return [b.step.defn(s, e, t), *facts_here, *memory, *extra(f, b, s, e, t)]
 
-        def own_safe(b, f=f):
+        def own_safe(b: Block, f: Function = f) -> list[kd.Proof]:
+            """Like ``own``, with the safety hints."""
             return own(b, f, hints if safety_hints is None else safety_hints)
 
-        def where(b, f=f):
+        def where(b: Block, f: Function = f) -> list[kd.Proof]:
+            """Like ``own``, plus the facts at every place the block can go."""
             out = []
             for g, pc in targets(f, b):
                 out.append(context[g].defn(stack(t)))
@@ -286,12 +297,16 @@ def prove_invariant(
                     out.append(at[g, pc].defn(t))
             return own(b) + out
 
-        safe = lambda b, here=here: smt.Implies(  # noqa: E731
-            smt.And(here(b), requires, program.step(s, e, t)), smt.Not(e > 0)
-        )
-        keeps = lambda b, here=here: smt.Implies(  # noqa: E731
-            smt.And(here(b), program.step(s, e, t)), invariant(t)
-        )
+        def safe(b: Block, here: Callable[[Block], smt.BoolRef] = here) -> smt.BoolRef:
+            """A step from block ``b`` does not fail."""
+            return smt.Implies(
+                smt.And(here(b), requires, program.step(s, e, t)), smt.Not(e > 0)
+            )
+
+        def keeps(b: Block, here: Callable[[Block], smt.BoolRef] = here) -> smt.BoolRef:
+            """A step from block ``b`` keeps the invariant."""
+            return smt.Implies(smt.And(here(b), program.step(s, e, t)), invariant(t))
+
         cases += _block_cases(program, f, safe, s, e, t, own_safe, timeout)
         cases += _block_cases(program, f, keeps, s, e, t, where, timeout)
     preserve.auto(by=cases, timeout=timeout)
@@ -320,8 +335,8 @@ _invariants = count()
 
 def _reachable_invariant(
     program: Program,
-    start: smt.ExprRef,
-    invariant: Callable[[smt.ExprRef], smt.BoolRef],
+    start: StateRef,
+    invariant: Callable[[StateRef], smt.BoolRef],
     initial: kd.Proof,
     preserves: kd.Proof,
 ) -> kd.Proof:
@@ -369,7 +384,8 @@ def _reachable_invariant(
     length = smt.Length(trace)
     prefix = smt.And(program.trace(trace), trace[0] == start)
 
-    def at(i):
+    def at(i: smt.ExprRef) -> smt.BoolRef:
+        """If the trace reaches index ``i``, the invariant holds there."""
         return smt.Implies(smt.And(prefix, i < length), invariant(trace[i]))
 
     # Induct on the index into the trace.

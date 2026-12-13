@@ -1,12 +1,25 @@
 """Memory definitions used by the AutoCorres copy contracts."""
 
 import kdrag as kd
-from kdrag.contrib.cbmc import Program
+from kdrag.contrib.cbmc import Program, WorldRef
 from kdrag.contrib.cbmc.memory import valid_byte_range
-from kdrag.smt import And, BitVecs, Concat, Const, FuncDeclRef, If, Lambda, Or, ULE, ULT
+from kdrag.smt import (
+    ULE,
+    ULT,
+    And,
+    BitVecs,
+    Concat,
+    Const,
+    ExprRef,
+    FuncDeclRef,
+    If,
+    Lambda,
+    Or,
+)
 
 
 def copy_definitions(program: Program) -> tuple[FuncDeclRef, FuncDeclRef]:
+    """``valid_copy(world, dst, src, size)`` and ``copied_world(world, dst, src, size)``."""
     dst, src, size, address = BitVecs("dst src size address", 64)
     world = Const("world", program.World)
     image = program.World.heap
@@ -41,7 +54,7 @@ def copy_definitions(program: Program) -> tuple[FuncDeclRef, FuncDeclRef]:
     return valid_copy, copied_world
 
 
-def int_at(program: Program, world, address):
+def int_at(program: Program, world: WorldRef, address: ExprRef) -> ExprRef:
     """The four-byte integer image in the reflected little-endian world."""
     image = program.World.heap(world)
     return Concat(*(image[address + j] for j in (3, 2, 1, 0)))

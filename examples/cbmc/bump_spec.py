@@ -2,7 +2,7 @@
 
 ``enforce_contracts`` wraps ``bump``: assume ``requires``, save
 ``__CPROVER_old`` values, call the original body (whose writes assert
-``assigns``), then assert ``ensures``. The contract is ``valid_nf`` of the
+``assigns``), then assert ``ensures``. The contract is ``valid_no_fail`` of the
 wrapper.
 """
 
@@ -30,11 +30,14 @@ world = Const("world", program.World)
 
 bump_spec: BoolRef = ForAll(
     [p, world],
-    program.valid_nf("bump", p, world=world, requires=allocated(program, world, p)),
+    program.valid_no_fail(
+        "bump", p, world=world, requires=allocated(program, world, p)
+    ),
 )
 
 
 def main() -> kd.Proof:
+    """Prove bump's contract."""
     pf = prove_bump(program, bump_spec)
     assert pf.thm.eq(bump_spec)
     return pf

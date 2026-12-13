@@ -6,11 +6,12 @@ Prepare and instrument the model with CBMC before calling :func:`reflect`.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from itertools import count
 import os
 import re
+from types import ModuleType
 from typing import TYPE_CHECKING
 
 import kdrag as kd
@@ -23,6 +24,12 @@ RETURNED_PC = -1
 """PC of a frame whose function has executed ``END_FUNCTION``."""
 STOPPED_PC = -2
 """PC of a frame stopped by exhausted object IDs (event ``-1``)."""
+
+# Terms of the reflected sorts. These are plain z3 terms; the names only say
+# which sort to expect.
+type StateRef = smt.ExprRef  # Program.State: (frame, call_stack, world)
+type FrameRef = smt.ExprRef  # Program.Frame: one function's locals and PC
+type WorldRef = smt.ExprRef  # Program.World: memory and globals
 
 
 @dataclass(frozen=True)
@@ -96,7 +103,8 @@ class Function:
                 return block
         raise KeyError(location_number)
 
-    def _entry_frame(self, arguments):
+    def _entry_frame(self, arguments: Sequence[smt.ExprRef]) -> FrameRef:
+        """The frame at the entry PC: parameters from ``arguments``, other slots zero."""
         args = dict(zip(self.parameters, arguments))
         values = [
             args.get(name, _zero(slot.range())) for name, slot in self.locals.items()
@@ -132,20 +140,34 @@ class Program:
     no_fail: smt.FuncDeclRef
     memory_ops: dict[str, smt.FuncDeclRef] = field(default_factory=dict)
 
-    def pointer_object(self, pointer):
+    def pointer_object(self, pointer: smt.ExprRef) -> smt.ExprRef:
         """``__CPROVER_POINTER_OBJECT``: the high ``object_bits`` of a pointer."""
-        return _pointer_object(pointer, self.object_bits)
+        width = self.pointer_bits
+        return smt.Extract(width - 1, width - self.object_bits, pointer)
 
-    def pointer_offset(self, pointer):
+    def pointer_offset(self, pointer: smt.ExprRef) -> smt.ExprRef:
         """``__CPROVER_POINTER_OFFSET``: the remaining low bits of a pointer."""
-        return _pointer_offset(pointer, self.object_bits)
+        return smt.Extract(self.pointer_bits - self.object_bits - 1, 0, pointer)
 
-    def in_bounds(self, world, pointer, size) -> smt.BoolRef:
+    def in_bounds(
+        self, world: WorldRef, pointer: smt.ExprRef, size: smt.ExprRef
+    ) -> smt.BoolRef:
         """The bytes lie in a live object, within its ``object_size``."""
-        live, size_of = self.World.live(world), self.World.object_size(world)
-        return _r_ok(live, size_of, pointer, size, self.object_bits)
+        obj, offset = self.pointer_object(pointer), self.pointer_offset(pointer)
+        w = self.pointer_bits + 1
+        return smt.And(
+            smt.UGT(obj, 1),
+            self.World.live(world)[obj],
+            offset >= 0,
+            smt.ULE(
+                _resize(offset, w) + _resize(size, w),
+                _resize(self.World.object_size(world)[obj], w),
+            ),
+        )
 
-    def entry(self, function: str, *arguments, world=None) -> smt.ExprRef:
+    def entry(
+        self, function: str, *arguments: smt.ExprRef, world: WorldRef | None = None
+    ) -> StateRef:
         """Construct a direct entry. Pass the initialized world for a C call.
 
         ``zero_world`` is the input to ``__CPROVER__start`` or
@@ -160,19 +182,19 @@ class Program:
             f._entry_frame(arguments), smt.Empty(smt.SeqSort(self.Frame)), world
         )
 
-    def returned(self, function: str, state: smt.ExprRef) -> smt.BoolRef:
+    def returned(self, function: str, state: StateRef) -> smt.BoolRef:
         """The active frame of ``function`` has executed ``END_FUNCTION``."""
         f = self.functions[function]
         frame = self.State.frame(state)
         return smt.And(f.recognizer(frame), f.pc(frame) == RETURNED_PC)
 
-    def valid_nf(
+    def valid_no_fail(
         self,
         function: str,
-        *arguments,
-        world=None,
+        *arguments: smt.ExprRef,
+        world: WorldRef | None = None,
         requires: smt.BoolRef | bool = True,
-        ensures: Callable[[smt.ExprRef | None, smt.ExprRef], smt.BoolRef | bool] = (
+        ensures: Callable[[smt.ExprRef | None, WorldRef], smt.BoolRef | bool] = (
             lambda return_value, world: True
         ),
     ) -> smt.BoolRef:
@@ -186,7 +208,7 @@ class Program:
 
         For a function checked with CBMC's ``code_contractst`` the C
         contract is already in the program as assumptions and assertions,
-        so ``valid_nf(name, *args, world=world)`` states it.
+        so ``valid_no_fail(name, *args, world=world)`` states it.
         """
         initial = self.entry(function, *arguments, world=world)
         final = smt.FreshConst(self.State, prefix="final")
@@ -209,40 +231,9 @@ class Program:
         )
 
 
-def _pointer_object(pointer, object_bits):
-    width = pointer.size()
-    return smt.Extract(width - 1, width - object_bits, pointer)
-
-
-def _pointer_offset(pointer, object_bits):
-    return smt.Extract(pointer.size() - object_bits - 1, 0, pointer)
-
-
-def _r_ok(live, object_size, pointer, size, object_bits):
-    obj, offset = (
-        _pointer_object(pointer, object_bits),
-        _pointer_offset(pointer, object_bits),
-    )
-    w = pointer.size() + 1
-    return smt.And(
-        smt.UGT(obj, 1),
-        live[obj],
-        offset >= 0,
-        smt.ULE(_resize(offset, w) + _resize(size, w), _resize(object_size[obj], w)),
-    )
-
-
-def _and(*xs):
-    """And, without ``True`` conjuncts or a wrapper around a single one."""
-    xs = [x for x in xs if not (x is True or smt.is_true(x))]
-    return xs[0] if len(xs) == 1 else smt.And(*xs)
-
-
-def _or(*xs):
-    return xs[0] if len(xs) == 1 else smt.Or(*xs)
-
-
-def _first_failure(checks, otherwise):
+def _first_failure(
+    checks: Sequence[tuple[smt.BoolRef, int]], otherwise: smt.ArithRef
+) -> smt.ArithRef:
     """The event of the first failing check, or ``otherwise`` if all hold.
 
     ``checks`` lists ``(guard, event)`` in execution order. The result is a
@@ -254,7 +245,8 @@ def _first_failure(checks, otherwise):
     return event
 
 
-def _zero(sort):
+def _zero(sort: smt.SortRef) -> smt.ExprRef:
+    """The zero (or false) value of ``sort``, as CBMC zero-initializes."""
     if sort == smt.BoolSort():
         return smt.BoolVal(False)
     if sort == smt.IntSort():
@@ -266,7 +258,9 @@ def _zero(sort):
     raise UnsupportedGoto(f"no initial term for {sort}")
 
 
-def _resize(value, width, signed=False):
+def _resize(value: smt.ExprRef, width: int, signed: bool = False) -> smt.ExprRef:
+    """Truncate or extend the bitvector ``value`` to ``width`` bits."""
+    assert isinstance(value, smt.BitVecRef)
     extra = width - value.size()
     if extra < 0:
         return smt.Extract(width - 1, 0, value)
@@ -275,15 +269,16 @@ def _resize(value, width, signed=False):
     return value
 
 
-def _join(parts):
-    return parts[0] if len(parts) == 1 else smt.Concat(*parts)
-
-
-def _name(text):
+def _name(text: str) -> str:
+    """``text`` with every character not allowed in an identifier replaced by ``_``."""
     return re.sub(r"[^a-zA-Z0-9_]", "_", text)
 
 
-def _update_fields(original, fields):
+def _update_fields(
+    original: smt.ExprRef, fields: Iterable[tuple[smt.FuncDeclRef, smt.ExprRef]]
+) -> smt.ExprRef:
+    """``original`` with each field that differs from it updated."""
+    assert isinstance(original, smt.DatatypeRef)
     result = original
     for accessor, value in fields:
         if not value.eq(accessor(original)):
@@ -321,16 +316,28 @@ def reflect(
 
 @dataclass
 class _FunctionInfo:
+    """Reflection bookkeeping for one function, next to its public ``Function``."""
+
     fn: Function
-    body: object
-    basic_blocks: list
-    variables: dict
-    address_taken: dict
-    return_type: object
+    body: cp.goto_programt
+    basic_blocks: list[list[cp.instructiont]]
+    variables: dict[str, cp.typet]
+    # Address-taken locals: the frame slot holding each one's address.
+    address_taken: dict[str, smt.FuncDeclRef]
+    return_type: cp.typet | None
 
 
 class _Reflector:
-    def __init__(self, cp, model, entries, prefix, object_bits):
+    """Collects a model's functions, then defines their sorts and block steps."""
+
+    def __init__(
+        self,
+        cp: ModuleType,
+        model: cp.goto_modelt,
+        entries: tuple[str, ...] | None,
+        prefix: str,
+        object_bits: int,
+    ) -> None:
         from ._lower import Lowering
 
         self.cp, self.prefix = cp, prefix
@@ -338,11 +345,11 @@ class _Reflector:
         self.ns = cp.namespacet(self.symbols)
         self.low = Lowering(self)
         self.functions: dict[str, _FunctionInfo] = {}
-        self.properties = {}
-        self.call_sites = {}
-        self.address_taken = set()
-        self.global_types = {}
-        self.memory_ops = {}
+        self.properties: dict[int, Instruction] = {}
+        self.call_sites: dict[str, list[tuple[_FunctionInfo, cp.instructiont]]] = {}
+        self.address_taken: set[str] = set()
+        self.global_types: dict[str, cp.typet] = {}
+        self.memory_ops: dict[str, smt.FuncDeclRef] = {}
         self.pointer_bits = self.arch("pointer_width")
         if self.arch("endianness") != 1:
             raise UnsupportedGoto("expected a little-endian CBMC target")
@@ -365,7 +372,8 @@ class _Reflector:
         for name in roots:
             self.collect(name, bodies)
 
-    def arch(self, field):
+    def arch(self, field: str) -> int:
+        """The model's constant ``__CPROVER_architecture_<field>``."""
         symbol = self.symbols.lookup(f"__CPROVER_architecture_{field}")
         if symbol is None:
             raise UnsupportedGoto(f"GOTO model lacks architecture field {field}")
@@ -377,7 +385,8 @@ class _Reflector:
             raise UnsupportedGoto(f"nonconstant architecture field {field}")
         return result
 
-    def instruction(self, ins):
+    def instruction(self, ins: cp.instructiont) -> Instruction:
+        """The reflected record of a GOTO instruction, with its source location."""
         s = ins.source_location()
         line = s.get_line()
         file = s.get_file()
@@ -392,13 +401,17 @@ class _Reflector:
             s.get_comment(),
         )
 
-    def error(self, function, ins, error):
+    def error(
+        self, function: str, ins: cp.instructiont, error: Exception | str
+    ) -> UnsupportedGoto:
+        """``error``, located at an instruction of ``function``."""
         i = self.instruction(ins)
         return UnsupportedGoto(
             f"{function}, GOTO {i.location_number} ({i.file}:{i.line}): {error}"
         )
 
-    def collect(self, name, bodies):
+    def collect(self, name: str, bodies: dict[str, cp.goto_functiont]) -> None:
+        """Split ``name`` into basic blocks and collect its callees, recursively."""
         if name in self.functions:
             return
         cp = self.cp
@@ -459,7 +472,8 @@ class _Reflector:
             except UnsupportedGoto as exc:
                 raise self.error(name, ins, exc) from exc
 
-    def collect_expr(self, expr, variables):
+    def collect_expr(self, expr: cp.exprt, variables: dict[str, cp.typet]) -> None:
+        """Record the locals, globals and address-taken symbols in ``expr``."""
         cp = self.cp
         op = expr.id()
         # INPUT/OUTPUT and their format arguments are trace annotations.
@@ -491,10 +505,13 @@ class _Reflector:
         for sub in expr.operands():
             self.collect_expr(sub, variables)
 
-    def define(self, name, args, body):
+    def define(
+        self, name: str, args: list[smt.ExprRef], body: smt.ExprRef
+    ) -> smt.FuncDeclRef:
+        """A definition named within this program's namespace."""
         return kd.kernel.define_simple(f"{self.prefix}.{name}", args, body)
 
-    def setup_sorts(self):
+    def setup_sorts(self) -> None:
         """Declare Frame (one constructor per function), World, and State."""
         low = self.low
         frame = smt.Datatype(f"{self.prefix}.Frame")
@@ -506,17 +523,15 @@ class _Reflector:
             # An address-taken parameter keeps its value slot and gets an extra
             # address slot, filled by the entry-setup block.
             for n, typ in info.variables.items():
-                if n in self.address_taken:
-                    info.address_taken[n] = None
                 sort = (
                     self.ptr
-                    if n in info.address_taken and n not in fn.parameters
+                    if n in self.address_taken and n not in fn.parameters
                     else low.sort(typ)
                 )
                 local = _name(n.rsplit("::", 1)[-1])
                 fields.append((f"{tag}.v{len(fields)}.{local}", sort))
             for n in fn.parameters:
-                if n in info.address_taken:
+                if n in self.address_taken:
                     fields.append((f"{tag}.v{len(fields)}.address", self.ptr))
             if info.return_type is not None:
                 fields.append((f"{tag}.return_value", low.sort(info.return_type)))
@@ -530,7 +545,9 @@ class _Reflector:
             for j, n in enumerate(info.variables, 1):
                 fn.locals[n] = self.Frame.accessor(idx, j)
             j = 1 + len(info.variables)
-            for n in info.address_taken:
+            for n in info.variables:
+                if n not in self.address_taken:
+                    continue
                 if n in fn.parameters:
                     info.address_taken[n] = self.Frame.accessor(idx, j)
                     j += 1
@@ -544,7 +561,8 @@ class _Reflector:
             ):
                 # A synthetic entry-setup block runs before the first instruction.
                 fn.entry_pc = -3 - idx
-        self.static = {}
+        # Address-taken globals get fixed objects, from ID 2.
+        self.static: dict[str, smt.ExprRef] = {}
         for n in sorted(self.address_taken & self.global_types.keys()):
             obj = len(self.static) + 2
             if obj >= 1 << self.object_bits:
@@ -590,7 +608,8 @@ class _Reflector:
             ("world", self.World),
         )
 
-    def build(self):
+    def build(self) -> Program:
+        """Define every block's step and the transition system over them."""
         self.setup_sorts()
         s, t = smt.Consts("before after", self.State)
         e = smt.Int("event")
@@ -670,9 +689,22 @@ class _Reflector:
             self.memory_ops,
         )
 
-    def block(self, info, pc, bb, s, e, t, st, edges):
+    def block(
+        self,
+        info: _FunctionInfo,
+        pc: int,
+        bb: Sequence[cp.instructiont],
+        s: StateRef,
+        e: smt.ArithRef,
+        t: StateRef,
+        st: _SymexState,
+        edges: list[smt.BoolRef],
+    ) -> smt.FuncDeclRef:
+        """Define the step of the block at ``pc`` from its lowered state and edges."""
         guards = [g for g, _ in st.capacity_guards]
-        body = _and(*guards, _or(*edges))
+        body = edges[0] if len(edges) == 1 else smt.Or(*edges)
+        if guards:
+            body = smt.And(*guards, body)
         if guards:
             # Out of object IDs at the j-th allocation: stop at a terminal PC
             # with event -1, unless an assertion before it already failed.
@@ -725,7 +757,8 @@ class _Reflector:
         fn.blocks[pc] = Block(pc, name, instructions, step, successors, callee)
         return step
 
-    def successor(self, info, ins):
+    def successor(self, info: _FunctionInfo, ins: cp.instructiont) -> int:
+        """The PC after ``ins``, which must have exactly one successor."""
         successors = info.body.get_successors(ins)
         if len(successors) != 1:
             raise UnsupportedGoto(
@@ -733,7 +766,13 @@ class _Reflector:
             )
         return successors[0].location_number
 
-    def lower_instruction(self, st, ins, event, after):
+    def lower_instruction(
+        self,
+        st: _SymexState,
+        ins: cp.instructiont,
+        event: smt.ArithRef,
+        after: StateRef,
+    ) -> list[smt.BoolRef] | None:
         """Add one instruction's effect to ``st``; return edges if it ends the block."""
         cp, low, info = self.cp, self.low, st.info
         match ins.type():
@@ -793,7 +832,14 @@ class _Reflector:
                 raise UnsupportedGoto(f"instruction {ins.type()}")
         return None
 
-    def call(self, st, ins, event, after):
+    def call(
+        self,
+        st: _SymexState,
+        ins: cp.instructiont,
+        event: smt.ArithRef,
+        after: StateRef,
+    ) -> list[smt.BoolRef]:
+        """Push the caller and enter the callee; ``__CPROVER_deallocate`` frees."""
         low = self.low
         name = self.cp.to_symbol_expr(ins.call_function()).identifier()
         args = [low.convert(st, arg) for arg in ins.call_arguments()]
@@ -821,7 +867,9 @@ class _Reflector:
             )
         ]
 
-    def end_function(self, st, event, after):
+    def end_function(
+        self, st: _SymexState, event: smt.ArithRef, after: StateRef
+    ) -> list[smt.BoolRef]:
         """Return to the top-level caller, or pop and resume a saved call site."""
         for n in st.info.address_taken:
             st.dead(n)
@@ -847,7 +895,8 @@ class _Reflector:
         return edges
 
     @staticmethod
-    def call_block_pc(info, ins):
+    def call_block_pc(info: _FunctionInfo, ins: cp.instructiont) -> int:
+        """The PC of the block that ends with the call ``ins``."""
         n = ins.location_number
         return next(
             bb[0].location_number
@@ -864,7 +913,14 @@ class _SymexState:
     ``nondets`` are existentially bound in the block definition.
     """
 
-    def __init__(self, ctx, info, before, *, frame=None):
+    def __init__(
+        self,
+        ctx: _Reflector,
+        info: _FunctionInfo,
+        before: StateRef,
+        *,
+        frame: FrameRef | None = None,
+    ) -> None:
         self.ctx, self.info, self.before = ctx, info, before
         self.original = ctx.State.frame(before) if frame is None else frame
         self.call_stack = ctx.State.call_stack(before)
@@ -877,20 +933,25 @@ class _SymexState:
             fn.return_value(self.original) if fn.return_value is not None else None
         )
         self.rebase(ctx.State.world(before))
-        self.nondets = []
-        self.capacity_guards = []  # (guard, event so far)
-        self.checks = []  # (guard, event) for each assertion so far
+        self.nondets: list[smt.ExprRef] = []
+        # (guard, assertions so far) for each allocation
+        self.capacity_guards: list[
+            tuple[smt.BoolRef, list[tuple[smt.BoolRef, int]]]
+        ] = []
+        self.checks: list[tuple[smt.BoolRef, int]] = []  # (guard, event) per assertion
 
-    def event(self):
+    def event(self) -> smt.ArithRef:
         """0, or the event of the first assertion so far that fails."""
         return _first_failure(self.checks, smt.IntVal(0))
 
-    def nondet(self, sort, name):
+    def nondet(self, sort: smt.SortRef, name: str) -> smt.ExprRef:
+        """A fresh value, existentially bound in the block definition."""
         v = smt.FreshConst(sort, prefix=name)
         self.nondets.append(v)
         return v
 
-    def decl(self, n, value=None):
+    def decl(self, n: str, value: smt.ExprRef | None = None) -> None:
+        """Start local ``n``: allocate it if address-taken, else bind ``value`` or a nondet."""
         low, typ = self.ctx.low, self.info.variables[n]
         if n in self.addresses:
             self.addresses[n] = low.allocate(self, low.nbytes(typ), dynamic=False)
@@ -901,7 +962,8 @@ class _SymexState:
                 self.nondet(low.sort(typ), _name(n)) if value is None else value
             )
 
-    def dead(self, n):
+    def dead(self, n: str) -> None:
+        """End local ``n``'s lifetime, killing its object if it has one."""
         if n in self.addresses:
             p = self.addresses[n]
             obj = self.ctx.low.pointer_object(p)
@@ -909,7 +971,8 @@ class _SymexState:
             self.memory["live"] = smt.If(p == 0, live, smt.Store(live, obj, False))
             self.addresses[n] = smt.BitVecVal(0, self.ctx.pointer_bits)
 
-    def frame_at(self, pc):
+    def frame_at(self, pc: int) -> FrameRef:
+        """The current frame, at ``pc``."""
         fn = self.info.fn
         fields = [(fn.pc, smt.IntVal(pc))]
         fields.extend(
@@ -927,18 +990,19 @@ class _SymexState:
             if n in self.addresses
         )
         if fn.return_value is not None:
+            assert self.return_value is not None
             fields.append((fn.return_value, self.return_value))
         # The block or return edge guards the original frame's constructor.
         return _update_fields(self.original, fields)
 
-    def rebase(self, world):
+    def rebase(self, world: WorldRef) -> None:
         """Continue from ``world``, with no field changed yet."""
         ctx = self.ctx
         self.world_base = world
         self.memory = {n: acc(world) for n, acc in ctx.memory_fields.items()}
         self.globals = {n: acc(world) for n, acc in ctx.global_fields.items()}
 
-    def world(self):
+    def world(self) -> WorldRef:
         """The current world: the base with the changed fields updated."""
         ctx = self.ctx
         return _update_fields(
@@ -949,7 +1013,14 @@ class _SymexState:
             ),
         )
 
-    def state_term(self, frame, *, call_stack=None, world=None):
+    def state_term(
+        self,
+        frame: FrameRef,
+        *,
+        call_stack: smt.SeqRef | None = None,
+        world: WorldRef | None = None,
+    ) -> StateRef:
+        """The state with ``frame``, and the current call stack and world by default."""
         state = self.ctx.State
         if world is None:
             world = self.world()
@@ -960,7 +1031,15 @@ class _SymexState:
         ]
         return _update_fields(self.before, fields)
 
-    def edge(self, after, event, pc, guard=True):
-        return _and(
-            guard, event == self.event(), after == self.state_term(self.frame_at(pc))
-        )
+    def edge(
+        self,
+        after: StateRef,
+        event: smt.ArithRef,
+        pc: int,
+        guard: smt.ExprRef | bool = True,
+    ) -> smt.BoolRef:
+        """Under ``guard``, step to ``pc`` with the current event and state."""
+        moves = [event == self.event(), after == self.state_term(self.frame_at(pc))]
+        if guard is True or smt.is_true(guard):
+            return smt.And(*moves)
+        return smt.And(guard, *moves)

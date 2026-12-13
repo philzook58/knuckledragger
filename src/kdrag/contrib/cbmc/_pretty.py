@@ -1,21 +1,28 @@
 """Text listing of a reflected function, block by block."""
 
+from __future__ import annotations
+
 from functools import cache
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import kdrag as kd
 from kdrag import smt
 
+if TYPE_CHECKING:
+    from . import Block, Function
+
 
 @cache
 def _source_lines(path: Path) -> list[str]:
+    """The lines of a source file, or none if it cannot be read."""
     try:
         return path.read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
         return []
 
 
-def _source(block) -> list[str]:
+def _source(block: Block) -> list[str]:
     """Distinct ``file:line  text`` entries for a block's instructions."""
     out = []
     for i in block.instructions:
@@ -31,7 +38,7 @@ def _source(block) -> list[str]:
 
 
 def pretty_function(
-    fn,
+    fn: Function,
     *,
     width: int = 80,
     show_goto: bool = False,

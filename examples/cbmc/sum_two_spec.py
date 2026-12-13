@@ -23,7 +23,7 @@ byte_sum, valid_bytes = sum_definitions(program)
 
 sum_two_spec: BoolRef = ForAll(
     [p, n, q, m, world],
-    program.valid_nf(
+    program.valid_no_fail(
         "sum_two",
         p,
         n,
@@ -40,6 +40,7 @@ sum_two_spec: BoolRef = ForAll(
 
 
 def main() -> kd.Proof:
+    """Prove sum_two's spec."""
     pf = prove_sum_two(program, sum_two_spec, byte_sum, valid_bytes)
     assert pf.thm.eq(sum_two_spec)
     return pf

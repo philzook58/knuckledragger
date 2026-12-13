@@ -23,7 +23,7 @@ valid_copy, copied_world = copy_definitions(program)
 
 memcpy_spec: BoolRef = ForAll(
     [dst, src, size, world],
-    program.valid_nf(
+    program.valid_no_fail(
         "memcpy",
         dst,
         src,
@@ -37,7 +37,7 @@ memcpy_spec: BoolRef = ForAll(
 
 memcpy_int_spec: BoolRef = ForAll(
     [dst, src, world],
-    program.valid_nf(
+    program.valid_no_fail(
         "memcpy_int",
         dst,
         src,
@@ -52,7 +52,7 @@ memcpy_int_spec: BoolRef = ForAll(
 staged = copied_world(world, scratch, src, size)
 memcpy_seq_spec: BoolRef = ForAll(
     [dst, scratch, src, size, world],
-    program.valid_nf(
+    program.valid_no_fail(
         "memcpy_seq",
         dst,
         scratch,
@@ -83,6 +83,7 @@ specs = {
 
 
 def main() -> dict[str, kd.Proof]:
+    """Prove every copy spec."""
     proofs = prove_memcpy(program, specs, valid_copy, copied_world)
     for name, spec in specs.items():
         assert proofs[name].thm.eq(spec)

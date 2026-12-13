@@ -7,6 +7,7 @@ from kdrag.smt import And, BitVec, Const, Extract, FuncDeclRef, Function, If, Ze
 
 
 def sum_definitions(program: Program) -> tuple[FuncDeclRef, FuncDeclRef]:
+    """``byte_sum(world, p, n)`` of n bytes at p, and ``valid_bytes(world, p, n)``."""
     world = Const("world", program.World)
     p = BitVec("p", 64)
     n = BitVec("n", 32)

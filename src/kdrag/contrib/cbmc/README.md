@@ -52,7 +52,7 @@ every available body is reflected.
   failing assertion still advances, so a later `assume` cannot hide it.
 
 `trace`, `reach`, and `no_fail` are definitions over
-`step`. `program.valid_nf` states AutoCorres-style `validNF` for a direct
+`step`. `program.valid_no_fail` states AutoCorres-style `validNF` for a direct
 call. Under `requires`, the call has no failure, and every top-level
 return satisfies `ensures(return_value, final_world)`. Running out of
 object IDs stops execution without failing, as it is a tool limit in CBMC.
@@ -62,7 +62,7 @@ Quantify symbolic inputs yourself:
 from kdrag.smt import BitVec, ForAll
 
 n = BitVec("n", 32)
-spec = ForAll([n], program.valid_nf("count_up", n, ensures=lambda r, w: r == n))
+spec = ForAll([n], program.valid_no_fail("count_up", n, ensures=lambda r, w: r == n))
 ```
 
 ### C contracts
@@ -70,7 +70,7 @@ spec = ForAll([n], program.valid_nf("count_up", n, ensures=lambda r, w: r == n))
 CBMC's contract instrumentation (the `goto-instrument` mode without
 dynamic frames) turns `__CPROVER_requires`, `__CPROVER_ensures`,
 `__CPROVER_assigns` and `__CPROVER_old` into ordinary GOTO. Then the
-contract is just `valid_nf` of the wrapped function:
+contract is just `valid_no_fail` of the wrapped function:
 
 ```python
 model = cp.initialize_goto_model(["bump.c"], {"function": "bump"})
@@ -79,7 +79,7 @@ cp.ensure_one_backedge_per_target(model)
 cp.code_contractst(model, cp.loop_contract_configt()).enforce_contracts({"bump"})
 cp.goto_check_c({"pointer-check": True}, model)
 program = reflect(model, entries=("bump",))
-spec = ForAll([p, world], program.valid_nf("bump", p, world=world))
+spec = ForAll([p, world], program.valid_no_fail("bump", p, world=world))
 ```
 
 The wrapper `bump` assumes `requires`, saves `__CPROVER_old` values, calls
@@ -133,7 +133,7 @@ are written this way, with `saved_caller` and `discharge_call_safety`.
 Fixed-width integers, fixed arrays, packed structs and unions, globals,
 direct calls, and little-endian object memory. Pass `object_bits` to
 `reflect` when CBMC's differs from 8. Object IDs are assigned
-monotonically. Running out raises event `-1` and stops, so `valid_nf` says
+monotonically. Running out raises event `-1` and stops, so `valid_no_fail` says
 nothing about what happens after that. Pointer encodings,
 allocation identity, and the effects of invalid accesses are
 model-dependent. The checked properties are the ones present in the GOTO
