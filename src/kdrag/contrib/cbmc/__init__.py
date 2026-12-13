@@ -31,41 +31,22 @@ when ``x < 100``:
 [('no wrap', 'FAILURE')]
 >>> program = reflect(model, entries=("inc",))
 >>> f = program.functions["inc"]
->>> print(f.pretty(show_equations=False))
-inc (entry PC -3)
-<BLANKLINE>
-PC -3  inc.entry_setup
-CFG successors: PC 16 inc.assert_l1
-<BLANKLINE>
-PC 16  inc.assert_l1
-CFG successors: PC 18 inc.goto_l1
-inc.c:1  unsigned inc(unsigned x) { ... }
-Check (failure event 1): no wrap
-<BLANKLINE>
-PC 18  inc.goto_l1
-CFG successors: PC 19 inc.return_l1
-inc.c:1  unsigned inc(unsigned x) { ... }
-<BLANKLINE>
-PC 19  inc.return_l1
-inc.c:1  unsigned inc(unsigned x) { ... }
 >>> x = smt.BitVec("x", 32)
->>> spec = smt.ForAll([x], program.valid_no_fail(
-...     "inc", x, requires=smt.ULT(x, 100), ensures=lambda r, world: r == x + 1))
->>> theorem = kd.Lemma(spec)
->>> x0 = theorem.fix()
->>> requires = theorem.intro()
->>> def facts(state):  # what holds at each PC; block 16 sets the return value
-...     frame = program.State.frame(state)
-...     arg = f.locals["inc::x"](frame) == x0
-...     done = smt.And(arg, f.return_value(frame) == x0 + 1)
-...     return {-3: arg, 16: arg, 18: done, 19: done, RETURNED_PC: done}
->>> proof = prove_invariant(program, program.entry("inc", x0), requires,
-...     {"inc": facts}, {"inc": lambda call_stack: smt.Length(call_stack) == 0})
->>> discharge_call_safety(program, theorem, proof.reachable, proof.step)
->>> final = theorem.fix()
->>> _ = theorem.auto(by=[proof.reachable(final), proof.at["inc", RETURNED_PC].defn(final)])
->>> theorem.qed().thm.eq(spec)
-True
+>>> @kd.Theorem(smt.ForAll([x], program.valid_no_fail(
+...     "inc", x, requires=smt.ULT(x, 100), ensures=lambda r, world: r == x + 1)))
+... def inc_ok(l):
+...     x = l.fix()
+...     requires = l.intro()
+...     def facts(state):  # what holds at each PC; f.pretty() lists the PCs
+...         frame = program.State.frame(state)
+...         arg = f.locals["inc::x"](frame) == x
+...         done = smt.And(arg, f.return_value(frame) == x + 1)
+...         return {-3: arg, 16: arg, 18: done, 19: done, RETURNED_PC: done}
+...     proof = prove_invariant(program, program.entry("inc", x), requires,
+...         {"inc": facts}, {"inc": lambda call_stack: smt.Length(call_stack) == 0})
+...     discharge_call_safety(program, l, proof.reachable, proof.step)
+...     final = l.fix()
+...     l.auto(by=[proof.reachable(final), proof.at["inc", RETURNED_PC].defn(final)])
 
 More: ``README.md`` next to this file, and the proofs in ``examples/cbmc``.
 """
