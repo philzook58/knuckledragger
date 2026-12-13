@@ -109,7 +109,9 @@ how the proof goes.
 
 [fill_u64_proof.py](../../../../examples/pcode2/fill_u64_proof.py) proves
 the specification above from one loop invariant, over a closed form of the
-partly filled buffer.
+partly filled buffer. `memory.select_store` compares it with a store byte by
+byte, and `memory.byte` keeps the bytes of a word opaque until they are
+needed.
 
 `proof.bmc` takes a specification and a depth, and returns a
 `Counterexample` of register values or `None`: a quick check of a

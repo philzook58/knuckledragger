@@ -38,6 +38,21 @@ def store(addr_bits: int, nbytes: int) -> smt.FuncDeclRef:
     return f
 
 
+@cache
+def byte(addr_bits: int, nbytes: int) -> smt.FuncDeclRef:
+    """``byte<8n>(v, j)``: byte ``j`` of ``v``, little-endian, and 0 past its end.
+
+    A definition, so z3 compares bytes by congruence until given ``.defn``.
+    Written out, as a shift or as cases, it made a one-byte goal take seconds.
+    """
+    v = smt.BitVec("v", 8 * nbytes)
+    j = smt.BitVec("j", addr_bits)
+    body = smt.BitVecVal(0, 8)
+    for i in reversed(range(nbytes)):
+        body = smt.If(j == i, smt.Extract(8 * i + 7, 8 * i, v), body)
+    return kd.define(f"byte{8 * nbytes}", [v, j], body)
+
+
 _defs: dict[int, tuple[str, int, smt.FuncDeclRef]] = {}
 
 
@@ -155,6 +170,39 @@ def read_past(addr_bits: int, m: int) -> kd.Proof:
 
 
 @cache
+def select_store(addr_bits: int, nbytes: int) -> kd.Proof:
+    """A byte after a store: byte ``x - a`` of the value inside it, ``mem[x]`` outside."""
+    mem = smt.Array("mem", smt.BitVecSort(addr_bits), smt.BitVecSort(8))
+    a, x = smt.BitVecs("a x", addr_bits)
+    v = smt.BitVec("v", 8 * nbytes)
+    st, byte_ = store(addr_bits, nbytes), byte(addr_bits, nbytes)
+
+    # Split the bit-vector arithmetic from the arrays, as in _load_store_offset.
+    def bytewise(mem, a, v, x, goal):
+        at = [a + j if j else a for j in range(nbytes)]
+        hit = smt.Or(*(x == y for y in at))
+        cases = smt.Or(
+            hit, smt.And(smt.Not(within(x, a, nbytes)), *(x != y for y in at))
+        )
+        values = [smt.Extract(8 * j + 7, 8 * j, v) for j in range(nbytes)]
+        return goal.by(
+            cases.by(),
+            smt.Implies(hit, within(x, a, nbytes)).by(),
+            *(
+                smt.Implies(x == y, byte_(v, x - a) == b).by(byte_.defn(v, x - a))
+                for y, b in zip(at, values)
+            ),
+            read_past(addr_bits, nbytes)(mem, x, *at, *values),
+            st.defn(mem, a, v),
+        )
+
+    return smt.ForAll(
+        [mem, a, v, x],
+        st(mem, a, v)[x] == smt.If(within(x, a, nbytes), byte_(v, x - a), mem[x]),
+    ).fun(bytewise)
+
+
+@cache
 def load_store_disjoint(addr_bits: int, n: int, m: int) -> kd.Proof:
     """A store of ``m`` bytes at ``b`` does not change a load of ``n`` bytes at ``a``
     when ``disjoint(a, n, b, m)``.
@@ -203,10 +251,10 @@ def _load_store_offset(addr_bits: int, n: int, m: int) -> kd.Proof:
             smt.And(*(at(a, i) != at(a + d, j) for i in range(n) for j in range(m))),
         ).by()
         # the definition's store chain, in its order
-        byte = [smt.Extract(8 * k + 7, 8 * k, v) for k in range(m)]
+        values = [smt.Extract(8 * k + 7, 8 * k, v) for k in range(m)]
         stores = [at(a + d, i) for i in range(m)]
         misses = [
-            read_past(addr_bits, m)(mem, at(a, i), *stores, *byte) for i in range(n)
+            read_past(addr_bits, m)(mem, at(a, i), *stores, *values) for i in range(n)
         ]
         defs = [store(addr_bits, m).defn(mem, a + d, v)] if m > 1 else []
         if n > 1:
