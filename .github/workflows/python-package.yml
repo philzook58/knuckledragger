@@ -19,7 +19,7 @@ jobs:
           python-version: "3.12"
       - run: uv sync --locked
       # Standalone Linux solver binaries are covered by the build job below.
-      - run: uv run --no-sync python -m pytest tests src/kdrag/int.py src/kdrag/real src/kdrag/zf src/kdrag/contrib/junk_drawer/theories --ignore=tests/test_solver.py
+      - run: uv run --no-sync python -m pytest -n 3 tests src/kdrag/int.py src/kdrag/real src/kdrag/zf src/kdrag/contrib/junk_drawer/theories --ignore=tests/test_solver.py
 
   # `pip install knuckledragger` (no extras) must import. The test suite itself
   # assumes everything is installed (`uv sync` installs all extras via the dev group).
