@@ -113,9 +113,22 @@ partly filled buffer. `memory.select_store` compares it with a store byte by
 byte, and `memory.byte` keeps the bytes of a word opaque until they are
 needed.
 
-`proof.bmc` takes a specification and a depth, and returns a
-`Counterexample` of register values or `None`: a quick check of a
-specification or of invariants before a proof.
+When a z3 call fails, `prove_meets_spec` raises `CheckFailed`, naming the
+blocks run and the check, with a countermodel's registers:
+
+```
+0x1000 → 0x1000: the invariant at 0x1000 may not hold:
+    s'.a2 ≤ᵤ s0.a2
+A countermodel. s0 is the initial state, s the state entering the first block named, s' the state checked; registers not shown are 0:
+      s0      s                   s'
+  pc  0x1000  0x1000              0x1000
+  ...
+  a2  0x0     0x0                 0xffffffffffffffff
+```
+
+The state `s` need not be reachable: the invariants may only be too weak.
+`proof.bmc` finds reachable violations. It takes a specification and a
+depth, and returns a `Counterexample` of register values or `None`.
 
 ## Soundness
 

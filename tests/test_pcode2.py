@@ -11,7 +11,7 @@ import kdrag as kd
 from kdrag import smt
 from kdrag.contrib.pcode2 import memory, reflect
 from kdrag.contrib.pcode2.binary import load_binary
-from kdrag.contrib.pcode2.proof import bmc, prove_meets_spec
+from kdrag.contrib.pcode2.proof import CheckFailed, bmc, prove_meets_spec
 
 X86 = "x86:LE:64:default"
 RV64 = "RISCV:LE:64:default"
@@ -164,6 +164,38 @@ def test_memory_lemmas():
     sp = smt.BitVec("sp", 64)
     found = memory.lemmas(memory.read(mem, sp, 4), memory.write(mem, sp, sp))
     assert memory.load_store_disjoint(64, 4, 8) in found
+
+
+def test_failures_name_the_check():
+    p = rv64("mycpybad")
+    a2 = p["a2"]
+    with pytest.raises(CheckFailed) as failed:
+        prove_meets_spec(
+            p,
+            requires=lambda s0: p.pc(s0) == BASE,
+            ensures=lambda s0, t: True,
+            exit=lambda s0: p["ra"](s0) & ~1,
+            invariants={BASE: lambda s0, s: smt.ULE(a2(s), a2(s0))},
+        )
+    # the loop from len 0 wraps it around
+    lines = str(failed.value).splitlines()
+    assert lines[:2] == [
+        "0x1000 → 0x1000: the invariant at 0x1000 may not hold:",
+        "    s'.a2 ≤ᵤ s0.a2",
+    ]
+    assert lines[-1].split() == ["a2", "0x0", "0x0", "0xffffffffffffffff"]
+    # cmp rdi,0; je ret; ud2; ret
+    p = reflect(bytes.fromhex("4885ff74020f0bc3"), X86, [BASE], base=BASE, name="ud2")
+    with pytest.raises(
+        CheckFailed, match="0x1000 → 0x1005: the block may fault at 0x1005 UD2"
+    ):
+        prove_meets_spec(
+            p,
+            requires=lambda s0: p.pc(s0) == BASE,
+            ensures=lambda s0, t: True,
+            exit=lambda s0: p.load(s0, p["RSP"](s0), 8),
+            invariants={},
+        )
 
 
 def test_bmc_finds_the_missing_length_check():

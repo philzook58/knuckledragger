@@ -5,7 +5,9 @@ one: its invariant if one is given, otherwise its weakest precondition
 ``wp_<addr>`` down to the next invariants. Small z3 calls show that a block
 started in its assertion does not fault and ends in the assertion of the
 block it reaches, or in ``ensures`` at the exit. Induction on the number of
-steps then gives ``meets_spec``. ``bmc`` looks for counterexamples instead.
+steps then gives ``meets_spec``. A call that fails raises ``CheckFailed``,
+which names the blocks and the check and shows a countermodel's registers.
+``bmc`` looks for counterexamples instead.
 """
 
 from collections.abc import Callable, Mapping
@@ -15,6 +17,7 @@ from typing import NamedTuple
 
 import kdrag as kd
 from kdrag import smt
+from kdrag.printers.pretty import pretty_expr
 from kdrag.tactics import Fun
 
 from . import Block, Ensures, Exit, Invariant, Program, Requires, StateRef, memory
@@ -25,19 +28,63 @@ type Hints = Callable[[Block, StateRef, StateRef], list[kd.Proof]]
 _specs = count()
 
 
-def _by(goal: smt.BoolRef, *pfs: kd.Proof, timeout: int) -> kd.Proof:
-    """``goal.by(*pfs)``; if that fails, again with read-over-write lemmas.
+class CheckFailed(kd.kernel.LemmaError):
+    """A z3 call of ``prove_meets_spec`` failed. The message names the blocks
+    run and the check, and shows a countermodel's registers if z3 found one."""
 
-    The quantified memory lemmas are what stack and buffer reasoning needs,
-    but they slow down queries that do not.
+
+def _countermodel(error: kd.kernel.SolverFailure) -> smt.ModelRef | None:
+    """The model ``kd.kernel.prove`` found, or ``None`` if z3 gave up.
+
+    The kernel raises ``(thm, "Countermodel", model)`` or ``("prove", thm, result, file)``.
     """
-    try:  # the kernel's prove: no diagnostics on this expected failure
-        return kd.kernel.prove(goal, by=list(pfs), timeout=min(timeout, 1000))
-    except Exception:  # a countermodel or a timeout: retry with the lemmas
-        extra = memory.lemmas(goal, *(pf.thm for pf in pfs))
-        if not extra:
-            raise
-        return kd.prove(goal, by=[*pfs, *extra], timeout=timeout)
+    return error.args[2] if len(error.args) == 3 else None
+
+
+def _failure(
+    program: Program,
+    what: str,
+    shown: smt.BoolRef | None,
+    at: StateRef,
+    model: smt.ModelRef | None,
+    note: str,
+) -> str:
+    """The message of ``CheckFailed``: the check, then a table of registers."""
+    if shown is not None:
+        what += ":\n    " + pretty_expr(shown).replace("\n", "\n    ")
+    if model is None:
+        return f"{what}\nz3 gave up: hints for these blocks may help."
+    # Fun names the states after its callbacks' parameters, s0 and s.
+    named = {
+        d.name().split("!")[0]: d()
+        for d in model.decls()
+        if d.arity() == 0 and d.range() == program.State
+    }
+    states = {n: named[n] for n in sorted(named, key=lambda n: (n != "s0", n))}
+    states["s'"] = at
+    values = {n: _registers(program, model, s) for n, s in states.items()}
+    rows = [["", *states]]
+    rows += [
+        [r, *(f"{values[n][r]:#x}" for n in states)]
+        for r in program.registers
+        if any(values[n][r] for n in states)
+    ]
+    widths = [max(len(row[i]) for row in rows) for i in range(len(rows[0]))]
+    table = "\n".join(
+        "  " + "  ".join(c.ljust(w) for c, w in zip(row, widths)).rstrip()
+        for row in rows
+    )
+    return (
+        f"{what}\nA countermodel{note}. s0 is the initial state, s the state "
+        f"entering the first block named, s' the state checked; registers not "
+        f"shown are 0:\n{table}"
+    )
+
+
+def _may_fault(block: Block) -> str:
+    return "may fault at " + ", ".join(
+        f"{i.address:#x} {i.text}" for i in block.instructions if i.fault is not None
+    )
 
 
 def _at_block(program: Program, addr: smt.ExprRef) -> smt.BoolRef:
@@ -180,6 +227,36 @@ def prove_meets_spec(
     name = f"{program.name}.spec{next(_specs)}"
     pc = program.pc
     initial, state = smt.Consts("s0 s", program.State)
+    shown = smt.Consts("s0 s'", program.State)  # the states in failure messages
+
+    def check(
+        goal: smt.BoolRef,
+        *pfs: kd.Proof,
+        what: str,
+        at: StateRef,
+        formula: smt.BoolRef | None = None,
+    ) -> kd.Proof:
+        """``goal.by(*pfs)``; if that fails, again with read-over-write lemmas.
+
+        The quantified memory lemmas are what stack and buffer reasoning
+        needs, but they slow down queries that do not. On failure, ``what``
+        and ``formula`` (over ``shown``) describe the check at state ``at``.
+        """
+        try:  # the kernel's prove: no diagnostics on this expected failure
+            return kd.kernel.prove(goal, by=list(pfs), timeout=min(timeout, 1000))
+        except kd.kernel.SolverFailure as error:
+            model, note = _countermodel(error), ""
+        extra = memory.lemmas(goal, *(pf.thm for pf in pfs))
+        if extra or model is None:  # the lemmas, or more time, may help
+            try:
+                return kd.kernel.prove(goal, by=[*pfs, *extra], timeout=timeout)
+            except kd.kernel.SolverFailure as error:
+                if _countermodel(error) is not None:
+                    model = _countermodel(error)
+                elif model is not None:
+                    note = " without the memory lemmas, with which z3 gave up"
+        message = _failure(program, what, formula, at, model, note)
+        raise CheckFailed(message) from None
 
     def next_heads(block: Block) -> list[int]:
         """Blocks that can follow ``block``. A computed jump may reach any cut."""
@@ -250,35 +327,64 @@ def prove_meets_spec(
     # cuts, one small z3 call per trace fragment and per conjunct, instead of
     # one call that unfolds every wp at once.
     def establish(
-        addr: int, initial: StateRef, state: StateRef, hyps: list, pfs: list
+        addr: int,
+        initial: StateRef,
+        state: StateRef,
+        hyps: list,
+        pfs: list,
+        path: tuple[int, ...],
     ) -> kd.Proof:
-        """``|= hyps → assertion[addr](initial, state)``. ``pfs`` unfold the path so far."""
+        """``|= hyps → assertion[addr](initial, state)``. ``pfs`` unfold ``path``, the blocks run."""
         if addr in cuts:  # one query per conjunct of the invariant
             conjuncts = [
                 _unwritten_fields_equal(program, initial, state),
                 *_conjuncts(cuts[addr](initial, state)),
             ]
+            formulas = [
+                _unwritten_fields_equal(program, *shown),
+                *_conjuncts(cuts[addr](*shown)),
+            ]
+            if path:
+                reached = " → ".join(f"{a:#x}" for a in (*path, addr))
+            else:
+                reached = f"starting at {addr:#x}"
+            what = f"{reached}: the invariant at {addr:#x} may not hold"
             parts = [
-                _by(smt.Implies(smt.And(*hyps), c), *pfs, timeout=timeout)
-                for c in conjuncts
+                check(
+                    smt.Implies(smt.And(*hyps), c),
+                    *pfs,
+                    what=what,
+                    at=state,
+                    formula=f,
+                )
+                for c, f in zip(conjuncts, formulas, strict=True)
             ]
         else:
             block = program.blocks[addr]
             pfs = pfs + hints(block, initial, state)
-            parts = after_block(block, initial, state, hyps, pfs)
+            parts = after_block(block, initial, state, hyps, pfs, path)
         goal = smt.Implies(smt.And(*hyps), assertion[addr](initial, state))
         return kd.prove(
             goal, by=[assertion[addr].defn(initial, state), *parts], timeout=timeout
         )
 
     def after_block(
-        block: Block, initial: StateRef, state: StateRef, hyps: list, pfs: list
+        block: Block,
+        initial: StateRef,
+        state: StateRef,
+        hyps: list,
+        pfs: list,
+        path: tuple[int, ...],
     ) -> list[kd.Proof]:
         """``wp``'s body for ``block`` under ``hyps``, in parts: no fault, then each successor."""
+        path = (*path, block.address)
+        here = " → ".join(f"{a:#x}" for a in path)
         parts, runs = [], list(hyps)
         if block.fault is not None:
             fault = smt.Implies(smt.And(*hyps), smt.Not(block.fault(state)))
-            parts.append(_by(fault, *pfs, *_unfolding(block, state), timeout=timeout))
+            pfs_fault = [*pfs, *_unfolding(block, state)]
+            what = f"{here}: the block {_may_fault(block)}"
+            parts.append(check(fault, *pfs_fault, what=what, at=state))
             runs.append(smt.Not(block.fault(state)))
         after, eq = _after_state(block, state)
         parts.append(eq)
@@ -286,21 +392,31 @@ def prove_meets_spec(
         heads = next_heads(block)
         for head in heads:
             parts.append(
-                establish(head, initial, after, runs + [pc(after) == head], pfs)
+                establish(head, initial, after, runs + [pc(after) == head], pfs, path)
             )
         left = smt.Not(_at_block(program, pc(after)))
         if not block.indirect and set(block.successors) <= set(program.blocks):
-            goals = [smt.Not(left)]  # a direct jump stays in the code
+            # a direct jump stays in the code
+            checks = [(smt.Not(left), f"{here}: may leave the code", None)]
         else:  # leaving the code: one query per conjunct of the postcondition
             others = [head for head in program.blocks if head not in heads]
-            done = _conjuncts(
-                smt.And(pc(after) == exit(initial), ensures(initial, after))
-            )
-            goals = [pc(after) != head for head in others] + [
-                smt.Implies(left, c) for c in done
+            checks = [
+                (
+                    pc(after) != head,
+                    f"{here} → {head:#x}: may reach a block without an invariant",
+                    None,
+                )
+                for head in others
+            ]
+            done = smt.And(pc(after) == exit(initial), ensures(initial, after))
+            formulas = smt.And(pc(shown[1]) == exit(shown[0]), ensures(*shown))
+            checks += [
+                (smt.Implies(left, c), f"{here} → out: may miss the exit or ensures", f)
+                for c, f in zip(_conjuncts(done), _conjuncts(formulas), strict=True)
             ]
         parts += [
-            _by(smt.Implies(smt.And(*runs), g), *pfs, timeout=timeout) for g in goals
+            check(smt.Implies(smt.And(*runs), g), *pfs, what=w, at=after, formula=f)
+            for g, w, f in checks
         ]
         return parts
 
@@ -316,13 +432,14 @@ def prove_meets_spec(
         if block.fault is not None:
 
             def no_fault(s0, s, goal):
-                return _by(
+                return check(
                     goal,
                     precondition.defn(s0),
                     assertion[addr].defn(s0, s),
                     *_unfolding(block, s),
                     *hints(block, s0, s),
-                    timeout=timeout,
+                    what=f"{addr:#x}: the block {_may_fault(block)}",
+                    at=s,
                 )
 
             safe.append(
@@ -340,18 +457,19 @@ def prove_meets_spec(
             ]
             if addr in cuts:  # one query per fragment to the next cuts
                 hyps = [precondition(s0), pc(s) == addr, assertion[addr](s0, s)]
-                parts = after_block(block, s0, s, hyps, pfs)
+                parts = after_block(block, s0, s, hyps, pfs, ())
                 return kd.prove(
                     goal,
                     by=[invariant.defn(s0, block.exec(s)), *parts],
                     timeout=timeout,
                 )
-            return _by(  # wp_<addr> states it, folded
+            return check(  # wp_<addr> states it, folded
                 goal,
                 invariant.defn(s0, block.exec(s)),
                 *pfs,
                 *_unfolding(block, s),
-                timeout=timeout,
+                what=f"{addr:#x}: wp_{addr:x} may not give the invariant after it",
+                at=block.exec(s),
             )
 
         keeps.append(
@@ -376,6 +494,7 @@ def prove_meets_spec(
                 s0,
                 [precondition(s0), pc(s0) == addr],
                 [precondition.defn(s0)],
+                (),
             )
         )
         for addr in program.blocks
