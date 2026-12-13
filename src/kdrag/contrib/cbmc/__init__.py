@@ -39,16 +39,20 @@ when ``x < 100``:
 >>> @kd.Theorem(smt.ForAll([x], program.never_fails(
 ...     "inc", x, requires=smt.ULT(x, 100), ensures=lambda r, world: r == x + 1)))
 ... def inc_ok(l):
-...     x = l.fix()
-...     requires = l.intro()
+...     x = l.fix()  # any input x
+...     requires = l.intro()  # with x < 100
 ...     def facts(state):  # what holds at each PC; f.pretty() lists the PCs
 ...         frame = program.State.frame(state)
 ...         arg = f.locals["inc::x"](frame) == x
 ...         done = smt.And(arg, f.return_value(frame) == x + 1)
 ...         return {-3: arg, 16: arg, 18: done, 19: done, RETURNED_PC: done}
+...     # The facts hold in every reachable state, and no step fails. The
+...     # call stack is empty while inc runs, since it is called directly.
 ...     proof = prove_invariant(program, program.entry("inc", x), requires,
 ...         {"inc": facts}, {"inc": lambda call_stack: smt.Length(call_stack) == 0})
+...     # The goal's first half, no failing step, follows from that.
 ...     discharge_call_safety(program, l, proof.reachable, proof.step)
+...     # Its second half: a final returned state has the facts at RETURNED_PC.
 ...     final = l.fix()
 ...     l.auto(by=[proof.reachable(final), proof.at["inc", RETURNED_PC].defn(final)])
 
@@ -116,22 +120,25 @@ class Block:
     callee: str | None = None
 
 
-@dataclass
+@dataclass(frozen=True, eq=False)
 class Function:
-    """A reflected ``goto_functiont`` and its frame constructor."""
+    """A reflected ``goto_functiont`` and its frame constructor.
+
+    ``blocks`` and ``properties`` fill in as :func:`reflect` defines blocks.
+    """
 
     name: str
     parameters: tuple[str, ...]
     entry_pc: int
     loop_heads: tuple[int, ...]
+    constructor: smt.FuncDeclRef = field(repr=False)
+    recognizer: smt.FuncDeclRef = field(repr=False)
+    pc: smt.FuncDeclRef = field(repr=False)
+    locals: dict[str, smt.FuncDeclRef]
+    addresses: dict[str, smt.FuncDeclRef]
+    return_value: smt.FuncDeclRef | None
     blocks: dict[int, Block] = field(default_factory=dict)
     properties: dict[int, Instruction] = field(default_factory=dict)
-    locals: dict[str, smt.FuncDeclRef] = field(default_factory=dict)
-    addresses: dict[str, smt.FuncDeclRef] = field(default_factory=dict)
-    pc: smt.FuncDeclRef = field(init=False, repr=False)
-    return_value: smt.FuncDeclRef | None = None
-    constructor: smt.FuncDeclRef = field(init=False, repr=False)
-    recognizer: smt.FuncDeclRef = field(init=False, repr=False)
 
     def pretty(
         self,

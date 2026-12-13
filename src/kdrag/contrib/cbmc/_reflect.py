@@ -6,7 +6,7 @@ Internal to :mod:`kdrag.contrib.cbmc`; use :func:`kdrag.contrib.cbmc.reflect`.
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from itertools import count
 import os
 import re
@@ -80,13 +80,17 @@ _namespaces = count()
 class _FunctionInfo:
     """Reflection bookkeeping for one function, next to its public ``Function``."""
 
-    fn: Function
+    name: str
+    parameters: tuple[str, ...]
+    loop_heads: tuple[int, ...]
     body: cp.goto_programt
     basic_blocks: list[list[cp.instructiont]]
     variables: dict[str, cp.typet]
     # Address-taken locals: the frame slot holding each one's address.
     address_taken: dict[str, smt.FuncDeclRef]
     return_type: cp.typet | None
+    # The public Function, built by setup_sorts once Frame exists.
+    fn: Function = field(init=False)
 
 
 class _Reflector:
@@ -199,15 +203,19 @@ class _Reflector:
             basic_blocks[-1].append(insn)
             previous = insn
         variables = {p: self.symbols[p].type for p in params}
-        fn = Function(
-            name,
-            params,
-            instrs[0].location_number,
-            tuple(i.location_number for i in cp.natural_loops(goto_fn.body)),
-        )
+        loop_heads = tuple(i.location_number for i in cp.natural_loops(goto_fn.body))
         ret = cp.to_code_type(self.symbols[name].type).return_type()
         return_type = None if ret.id() == cp.ID_empty else ret
-        info = _FunctionInfo(fn, goto_fn.body, basic_blocks, variables, {}, return_type)
+        info = _FunctionInfo(
+            name,
+            params,
+            loop_heads,
+            goto_fn.body,
+            basic_blocks,
+            variables,
+            {},
+            return_type,
+        )
         try:
             for typ in variables.values():
                 self.low.sort(typ)
@@ -275,8 +283,7 @@ class _Reflector:
         low = self.low
         frame = smt.Datatype(f"{self.prefix}.Frame")
         for idx, info in enumerate(self.functions.values()):
-            fn = info.fn
-            tag = f"{self.prefix}.f{idx}.{_name(fn.name)}"
+            tag = f"{self.prefix}.f{idx}.{_name(info.name)}"
             fields = [(f"{tag}.pc", smt.IntSort())]
             # An address-taken local lives in memory; its slot holds the address.
             # An address-taken parameter keeps its value slot and gets an extra
@@ -284,12 +291,12 @@ class _Reflector:
             for n, typ in info.variables.items():
                 sort = (
                     self.ptr
-                    if n in self.address_taken and n not in fn.parameters
+                    if n in self.address_taken and n not in info.parameters
                     else low.sort(typ)
                 )
                 local = _name(n.rsplit("::", 1)[-1])
                 fields.append((f"{tag}.v{len(fields)}.{local}", sort))
-            for n in fn.parameters:
+            for n in info.parameters:
                 if n in self.address_taken:
                     fields.append((f"{tag}.v{len(fields)}.address", self.ptr))
             if info.return_type is not None:
@@ -297,29 +304,38 @@ class _Reflector:
             frame.declare(tag, *fields)
         self.Frame = frame.create()
         for idx, info in enumerate(self.functions.values()):
-            fn = info.fn
-            fn.constructor = self.Frame.constructor(idx)
-            fn.recognizer = self.Frame.recognizer(idx)
-            fn.pc = self.Frame.accessor(idx, 0)
-            for j, n in enumerate(info.variables, 1):
-                fn.locals[n] = self.Frame.accessor(idx, j)
+            locals_ = {
+                n: self.Frame.accessor(idx, j) for j, n in enumerate(info.variables, 1)
+            }
             j = 1 + len(info.variables)
             for n in info.variables:
                 if n not in self.address_taken:
                     continue
-                if n in fn.parameters:
+                if n in info.parameters:
                     info.address_taken[n] = self.Frame.accessor(idx, j)
                     j += 1
                 else:
-                    info.address_taken[n] = fn.locals[n]
-            fn.addresses.update(info.address_taken)
-            if info.return_type is not None:
-                fn.return_value = self.Frame.accessor(idx, j)
-            if fn.return_value is not None or any(
-                n in info.address_taken for n in fn.parameters
-            ):
-                # A synthetic entry-setup block runs before the first instruction.
-                fn.entry_pc = -3 - idx
+                    info.address_taken[n] = locals_[n]
+            return_value = (
+                None if info.return_type is None else self.Frame.accessor(idx, j)
+            )
+            # A synthetic entry-setup block runs before the first instruction.
+            setup = return_value is not None or any(
+                n in info.address_taken for n in info.parameters
+            )
+            entry_pc = -3 - idx if setup else info.basic_blocks[0][0].location_number
+            info.fn = Function(
+                info.name,
+                info.parameters,
+                entry_pc,
+                info.loop_heads,
+                self.Frame.constructor(idx),
+                self.Frame.recognizer(idx),
+                self.Frame.accessor(idx, 0),
+                locals_,
+                dict(info.address_taken),
+                return_value,
+            )
         # Address-taken globals get fixed objects, from ID 2.
         self.static: dict[str, smt.ExprRef] = {}
         for n in sorted(self.address_taken & self.global_types.keys()):
