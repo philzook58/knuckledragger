@@ -1213,6 +1213,7 @@ all = [
     { name = "cvc5" },
     { name = "dd" },
     { name = "egglog" },
+    { name = "kdrag-cbmc", marker = "(platform_machine == 'arm64' and sys_platform == 'darwin') or sys_platform == 'linux'" },
     { name = "kdrag-eprover" },
     { name = "kdrag-scryer" },
     { name = "kdrag-vampire" },

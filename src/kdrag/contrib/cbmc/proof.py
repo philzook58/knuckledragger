@@ -42,7 +42,7 @@ def discharge_call_safety(
     goal.auto(by=[reachable(before), preserves(before, event, after)])
 
 
-def step_at(
+def _step_at(
     program: Program, function: Function, block: Block | None, pc: int = RETURNED_PC
 ) -> kd.Proof:
     """At ``block``'s frame and PC, ``program.step`` is ``block.step``.
@@ -78,7 +78,7 @@ def step_at(
     return goal.qed()
 
 
-def pc_assertions(
+def _pc_assertions(
     program: Program,
     function: Function,
     state: smt.ExprRef,
@@ -98,7 +98,7 @@ def pc_assertions(
     )
 
 
-def block_cases(
+def _block_cases(
     program: Program,
     function: Function,
     claim: smt.BoolRef | Callable[[Block], smt.BoolRef],
@@ -110,7 +110,7 @@ def block_cases(
 ) -> list[kd.Proof]:
     """Prove ``claim`` separately at each block of ``function``.
 
-    Each case assumes the active frame is at that block and uses ``step_at``
+    Each case assumes the active frame is at that block and uses ``_step_at``
     together with ``by(block)``. ``claim`` may depend on the block, so that
     a case assumes only the facts at its own PC; small contexts are much
     faster. Two more cases cover ``RETURNED_PC`` and ``STOPPED_PC``, which
@@ -119,7 +119,7 @@ def block_cases(
     """
     frame = program.State.frame(before)
     cases = [
-        step_at(program, function, None, pc)(before, event, after)
+        _step_at(program, function, None, pc)(before, event, after)
         for pc in (RETURNED_PC, STOPPED_PC)
     ]
     for block in function.blocks.values():
@@ -130,7 +130,7 @@ def block_cases(
                     smt.Implies(
                         guard, claim if isinstance(claim, smt.BoolRef) else claim(block)
                     ),
-                    by=[step_at(program, function, block)(before, event, after)]
+                    by=[_step_at(program, function, block)(before, event, after)]
                     + by(block),
                     timeout=timeout,
                 )
@@ -174,7 +174,6 @@ class PCInvariant:
     definition of the facts at that PC.
     """
 
-    invariant: Callable[[smt.ExprRef], smt.BoolRef]
     reachable: kd.Proof
     step: kd.Proof
     at: dict[tuple[str, int], smt.FuncDeclRef]
@@ -229,7 +228,7 @@ def prove_invariant(
         }
         assertions |= {pc: d(s) for (g, pc), d in at.items() if g == name}
         return smt.And(
-            context[name](stack(s)), pc_assertions(program, f, s, assertions)
+            context[name](stack(s)), _pc_assertions(program, f, s, assertions)
         )
 
     def invariant(s):
@@ -293,8 +292,8 @@ def prove_invariant(
         keeps = lambda b, here=here: smt.Implies(  # noqa: E731
             smt.And(here(b), program.step(s, e, t)), invariant(t)
         )
-        cases += block_cases(program, f, safe, s, e, t, own_safe, timeout)
-        cases += block_cases(program, f, keeps, s, e, t, where, timeout)
+        cases += _block_cases(program, f, safe, s, e, t, own_safe, timeout)
+        cases += _block_cases(program, f, keeps, s, e, t, where, timeout)
     preserve.auto(by=cases, timeout=timeout)
     step = preserve.qed()
     # The start state is some function's entry.
@@ -312,14 +311,14 @@ def prove_invariant(
         ],
         timeout=timeout,
     )
-    reachable = reachable_invariant(program, start, invariant, initial, step)
-    return PCInvariant(invariant, reachable, step, at)
+    reachable = _reachable_invariant(program, start, invariant, initial, step)
+    return PCInvariant(reachable, step, at)
 
 
 _invariants = count()
 
 
-def reachable_invariant(
+def _reachable_invariant(
     program: Program,
     start: smt.ExprRef,
     invariant: Callable[[smt.ExprRef], smt.BoolRef],

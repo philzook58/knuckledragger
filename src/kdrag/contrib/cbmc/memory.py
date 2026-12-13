@@ -92,8 +92,8 @@ def memory_lemmas(program: Program) -> list[kd.Proof]:
                     [load, fresh],
                 )
             )
-    if program.alloc is not None:
-        lemmas.append(program.alloc.defn)
+    if "alloc" in program.memory_ops:
+        lemmas.append(program.memory_ops["alloc"].defn)
     return lemmas
 
 

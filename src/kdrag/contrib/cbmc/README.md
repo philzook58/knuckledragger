@@ -30,8 +30,8 @@ every available body is reflected.
 
 - **PCs** are GOTO location numbers. `reflect` recomputes them, because
   passes such as `goto_check_c` leave duplicates. `f.blocks[pc]` is the
-  basic block starting there, `block.successors` its intraprocedural CFG
-  edges, and `program.blocks` indexes every function. `RETURNED_PC` marks
+  basic block starting there, and `block.successors` its intraprocedural
+  CFG edges. `RETURNED_PC` marks
   a frame after `END_FUNCTION`. Functions that must allocate a parameter
   or initialize a return value start at a negative entry-setup PC.
 - **State** is `(frame, call_stack, world)`. `Frame` has one constructor per
@@ -47,11 +47,11 @@ every available body is reflected.
   and `pointer_offset` match the builtins. `program.in_bounds` says a
   range lies in a live object.
 - **Events.** `step(before, event, after)` uses event 0 for ordinary
-  execution. Event `k > 0` is a failed assertion `program.properties[k]`,
-  whose `property_id` is CBMC's. Event `-1` means object IDs ran out. A
+  execution. Event `k > 0` is a failed assertion `program.properties[k]`.
+  Event `-1` means object IDs ran out. A
   failing assertion still advances, so a later `assume` cannot hide it.
 
-`trace`, `reach`, `no_fail`, and `within_capacity` are definitions over
+`trace`, `reach`, and `no_fail` are definitions over
 `step`. `program.valid_nf` states AutoCorres-style `validNF` for a direct
 call. Under `requires`, the call has no failure, and every top-level
 return satisfies `ensures(return_value, final_world)`. Running out of
@@ -118,9 +118,7 @@ Each fact and context becomes an opaque definition. Every block gets two
 small z3 calls, "does not fail" and "keeps the invariant", that assume
 only the facts at its own PC. Small contexts are what keep these proofs
 fast. The examples in [`examples/cbmc`](../../../../examples/cbmc/README.md)
-are written this way. The pieces are also available separately:
-`reachable_invariant`, `pc_assertions`, `block_cases`, `step_at`,
-`saved_caller` and `discharge_call_safety`.
+are written this way, with `saved_caller` and `discharge_call_safety`.
 
 `kdrag.contrib.cbmc.memory` holds the memory facts:
 - `memory_lemmas` covers the defined `load<n>`, `store<n>`, `fresh` and
@@ -135,8 +133,8 @@ are written this way. The pieces are also available separately:
 Fixed-width integers, fixed arrays, packed structs and unions, globals,
 direct calls, and little-endian object memory. Pass `object_bits` to
 `reflect` when CBMC's differs from 8. Object IDs are assigned
-monotonically. Running out raises event `-1` and stops; prove
-`within_capacity` when a theorem relies on continued execution. Pointer encodings,
+monotonically. Running out raises event `-1` and stops, so `valid_nf` says
+nothing about what happens after that. Pointer encodings,
 allocation identity, and the effects of invalid accesses are
 model-dependent. The checked properties are the ones present in the GOTO
 model.

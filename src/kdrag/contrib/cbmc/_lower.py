@@ -239,7 +239,7 @@ class Lowering:
         other object and global is unchanged.
         """
         ctx = self.ctx
-        if ctx.alloc is None:
+        if "alloc" not in ctx.memory_ops:
             fields = ctx.memory_fields
             w = smt.Const("world", ctx.World)
             size = smt.Const("size", ctx.ptr)
@@ -255,8 +255,9 @@ class Lowering:
                 ("next_object", o + 1),
             ):
                 body = body.update_field(fields[name], value)
-            ctx.alloc = ctx.define("alloc", [w, size, dynamic, contents], body)
-        return ctx.alloc
+            alloc = ctx.define("alloc", [w, size, dynamic, contents], body)
+            ctx.memory_ops["alloc"] = alloc
+        return ctx.memory_ops["alloc"]
 
     def memory_op(self, name):
         """The defined heap operation ``load<n>``, ``store<n>`` or ``fresh``.

@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from itertools import count
+import os
 import re
 from typing import TYPE_CHECKING
 
@@ -28,14 +29,11 @@ STOPPED_PC = -2
 class Instruction:
     """A reflected GOTO instruction (``goto_programt::instructiont``)."""
 
-    function: str
     location_number: int
     type: str
     text: str
     file: str
     line: int | None
-    working_directory: str
-    property_id: str
     comment: str
 
 
@@ -120,23 +118,19 @@ class Program:
     """
 
     functions: dict[str, Function]
-    blocks: dict[int, Block]
     properties: dict[int, Instruction]
     State: smt.DatatypeSortRef
     Frame: smt.DatatypeSortRef
     World: smt.DatatypeSortRef
     zero_world: smt.ExprRef
     globals: dict[str, smt.FuncDeclRef]
-    static_addresses: dict[str, smt.ExprRef]
     pointer_bits: int
     object_bits: int
     step: smt.FuncDeclRef
     trace: smt.FuncDeclRef
     reach: smt.FuncDeclRef
     no_fail: smt.FuncDeclRef
-    within_capacity: smt.FuncDeclRef
     memory_ops: dict[str, smt.FuncDeclRef] = field(default_factory=dict)
-    alloc: smt.FuncDeclRef | None = None
 
     def pointer_object(self, pointer):
         """``__CPROVER_POINTER_OBJECT``: the high ``object_bits`` of a pointer."""
@@ -187,8 +181,8 @@ class Program:
         Under ``requires``, no reachable step fails a property, and every
         top-level return satisfies ``ensures(return_value, final_world)``
         (``None`` for void). Running out of object IDs stops execution
-        without failing, as in CBMC, where it is a tool limit; see
-        ``within_capacity``. Quantify symbolic inputs outside this call.
+        without failing, as in CBMC, where it is a tool limit. Quantify
+        symbolic inputs outside this call.
 
         For a function checked with CBMC's ``code_contractst`` the C
         contract is already in the program as assumptions and assertions,
@@ -349,7 +343,6 @@ class _Reflector:
         self.address_taken = set()
         self.global_types = {}
         self.memory_ops = {}
-        self.alloc = None
         self.pointer_bits = self.arch("pointer_width")
         if self.arch("endianness") != 1:
             raise UnsupportedGoto("expected a little-endian CBMC target")
@@ -384,23 +377,23 @@ class _Reflector:
             raise UnsupportedGoto(f"nonconstant architecture field {field}")
         return result
 
-    def instruction(self, function, ins):
+    def instruction(self, ins):
         s = ins.source_location()
         line = s.get_line()
+        file = s.get_file()
+        if file and not file.startswith("<"):
+            file = os.path.join(s.get(self.cp.ID_working_directory), file)
         return Instruction(
-            function,
             ins.location_number,
             ins.to_string(),
             str(ins).strip(),
-            s.get_file(),
+            file,
             int(line) if line.isdecimal() else None,
-            s.get(self.cp.ID_working_directory),
-            s.get_property_id(),
             s.get_comment(),
         )
 
     def error(self, function, ins, error):
-        i = self.instruction(function, ins)
+        i = self.instruction(ins)
         return UnsupportedGoto(
             f"{function}, GOTO {i.location_number} ({i.file}:{i.line}): {error}"
         )
@@ -659,31 +652,22 @@ class _Reflector:
             [s],
             smt.Not(smt.Exists([t, e, u], smt.And(reach(s, t), e > 0, step(t, e, u)))),
         )
-        within_capacity = self.define(
-            "within_capacity",
-            [s],
-            smt.Not(smt.Exists([t, u], smt.And(reach(s, t), step(t, -1, u)))),
-        )
         functions = {n: info.fn for n, info in self.functions.items()}
         return Program(
             functions,
-            {b.pc: b for f in functions.values() for b in f.blocks.values()},
             self.properties,
             self.State,
             self.Frame,
             self.World,
             self.zero_world,
             self.global_fields,
-            self.static,
             self.pointer_bits,
             self.object_bits,
             step,
             trace,
             reach,
             no_fail,
-            within_capacity,
             self.memory_ops,
-            self.alloc,
         )
 
     def block(self, info, pc, bb, s, e, t, st, edges):
@@ -707,7 +691,7 @@ class _Reflector:
             )
         body = smt.Exists(st.nondets, body) if st.nondets else body
         fn = info.fn
-        instructions = tuple(self.instruction(fn.name, ins) for ins in bb)
+        instructions = tuple(self.instruction(ins) for ins in bb)
         successors = (info.basic_blocks[0][0].location_number,)
         label = "entry_setup"
         callee = None
@@ -779,7 +763,7 @@ class _Reflector:
                 st.return_value = low.convert(st, ins.return_value())
             case cp.ASSERT:
                 event_id = len(self.properties) + 1
-                property = self.instruction(info.fn.name, ins)
+                property = self.instruction(ins)
                 self.properties[event_id] = info.fn.properties[event_id] = property
                 guard = low.convert(st, ins.condition())
                 st.checks.append((smt.simplify(guard), event_id))

@@ -21,8 +21,8 @@ def _source(block) -> list[str]:
     for i in block.instructions:
         if i.line is None or not i.file or i.file.startswith("<"):
             continue
-        entry = f"{i.file}:{i.line}"
-        lines = _source_lines(Path(i.working_directory) / i.file)
+        entry = f"{Path(i.file).name}:{i.line}"
+        lines = _source_lines(Path(i.file))
         if 0 < i.line <= len(lines):
             entry += f"  {lines[i.line - 1].strip()}"
         if entry not in out:
@@ -57,7 +57,7 @@ def pretty_function(
         for i in block.instructions:
             if i.location_number in checks:
                 event, check = checks[i.location_number]
-                note = check.comment or check.property_id or "assertion"
+                note = check.comment or "assertion"
                 lines.append(f"Check (failure event {event}): {note}")
         if show_goto:
             lines += [i.text for i in block.instructions]

@@ -45,16 +45,15 @@ def concrete_trace(program, function, *args, world=None):
     state = smt.simplify(program.entry(function, *args, world=world))
     out, event = smt.Const("next", program.State), smt.Int("event")
     frames = {f.constructor: f for f in program.functions.values()}
-    blocks = program.blocks
     trace = [(None, state)]
     for _ in range(300):
         active = smt.simplify(program.State.frame(state))
         f = frames[active.decl()]
         pc = smt.simplify(f.pc(active)).as_long()
-        if pc not in blocks:  # returned, or stopped out of object IDs
+        if pc not in f.blocks:  # returned, or stopped out of object IDs
             return trace
         # Unfold the block and the memory operations it uses.
-        formula = blocks[pc].step(state, event, out)
+        formula = f.blocks[pc].step(state, event, out)
         while kd.utils.defined_decls(formula):
             formula = kd.rewrite.unfold(formula)
         solver = smt.Solver()
@@ -238,12 +237,7 @@ def test_unsupported_call_has_location(tmp_path):
 
 
 def test_handwritten_loop_invariant():
-    from kdrag.contrib.cbmc.proof import (
-        block_cases,
-        pc_assertions,
-        reachable_invariant,
-        step_at,
-    )
+    from kdrag.contrib.cbmc.proof import prove_invariant
 
     p = load(("count_up",))
     f = p.functions["count_up"]
@@ -257,53 +251,32 @@ def test_handwritten_loop_invariant():
     assert f.block_at(assertion.location_number).pc == exit_
     n_slot, i_slot = (f.locals[name] for name in ("count_up::n", "count_up::1::i"))
 
-    def invariant(state):
+    def facts(state):
         frame = p.State.frame(state)
         n, i = n_slot(frame), i_slot(frame)
-        # Every other PC (setup, return) is annotated with True.
-        assertions = dict.fromkeys([*f.blocks, RETURNED_PC], True)
-        assertions |= {
+        # Every other PC (setup, return) has no facts.
+        return dict.fromkeys([*f.blocks, RETURNED_PC], smt.BoolVal(True)) | {
             head: smt.ULE(i, n),
             back: smt.ULE(i, n),
             body: smt.ULT(i, n),
             exit_: i == n,
         }
-        return smt.And(
-            smt.Length(p.State.call_stack(state)) == 0,
-            pc_assertions(p, f, state, assertions),
-        )
 
     n = smt.BitVec("n", 32)
     safety = kd.Lemma(smt.ForAll([n], p.no_fail(p.entry(f.name, n))))
     start = p.entry(f.name, safety.fix())
-    init = kd.prove(invariant(start))
-    s, t = smt.Consts("s t", p.State)
-    e = smt.Int("e")
-
-    # Establish the invariant and exclude failure at each block definition.
-    def preserves(relation):
-        return smt.Implies(
-            smt.And(invariant(s), relation(s, e, t)), smt.And(e == 0, invariant(t))
-        )
-
-    step_goal = kd.Lemma(smt.ForAll([s, e, t], preserves(p.step)))
-    s, e, t = step_goal.fixes()
-    cases = block_cases(
-        p, f, preserves(p.step), s, e, t, lambda b: [b.step.defn(s, e, t)]
+    proof = prove_invariant(
+        p,
+        start,
+        smt.BoolVal(True),
+        {f.name: facts},
+        {f.name: lambda calls: smt.Length(calls) == 0},
     )
-    step_goal.auto(by=cases)
-    step = step_goal.qed()
-
-    reachable = reachable_invariant(p, start, invariant, init, step)
-    dispatch = step_at(p, f, loop)
-    assert smt.is_quantifier(dispatch.thm)
-
     safety.unfold(p.no_fail)
     safety.intro()
     failure, _ = safety.obtain(0)
-    assert isinstance(failure, list)
     before, event, after = cast(list[smt.ExprRef], failure)
-    safety.auto(by=[reachable(before), step(before, event, after)])
+    safety.auto(by=[proof.reachable(before), proof.step(before, event, after)])
     theorem = safety.qed()
     assert smt.is_quantifier(theorem.thm)
 
