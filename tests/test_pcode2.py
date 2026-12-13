@@ -251,10 +251,7 @@ def test_prove_x86_count64():
         exit=lambda s0: p.load(s0, RSP(s0), 8),
         invariants={
             0x1007: lambda s0, s: smt.And(
-                RSP(s) == RSP(s0),
-                p.mem(s) == p.mem(s0),
-                RDI(s) != 0,
-                RAX(s) + RDI(s) == RDI(s0),
+                RSP(s) == RSP(s0), RDI(s) != 0, RAX(s) + RDI(s) == RDI(s0)
             )
         },
     )
@@ -329,8 +326,6 @@ def test_prove_rv32_sum_i32_from_object(tmp_path):
         exit=lambda s0: ra(s0),  # RV32 SLEIGH's ret does not clear bit 0
         invariants={
             ".loop": lambda s0, s: smt.And(
-                ra(s) == ra(s0),
-                p.mem(s) == p.mem(s0),
                 t1(s) != 0,
                 sum_i32(p.mem(s), a0(s), t0(s), t1(s))
                 == sum_i32(p.mem(s0), 0, a0(s0), a1(s0)),

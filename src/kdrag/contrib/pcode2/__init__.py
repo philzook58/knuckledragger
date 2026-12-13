@@ -27,10 +27,10 @@ unchanged.
 >>> exit = lambda initial_state: ra(initial_state) & ~1
 >>> spec = program.meets_spec(requires, ensures, exit)
 
-The proof needs one invariant, at the loop head ``0x1008``:
+The proof needs one invariant, at the loop head ``0x1008``. It need not
+mention ``ra``, which no instruction writes:
 
 >>> loop_invariant = lambda initial_state, state: smt.And(
-...     ra(state) == ra(initial_state),
 ...     t0(state) + a0(state) == a0(initial_state),
 ...     a0(state) != 0,
 ... )
