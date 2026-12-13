@@ -1,0 +1,31 @@
+name: Consistency
+
+# Looks for contradictions among the axioms, admits, and definitions that the
+# theory developments rest on. See tools/consistency.py.
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: consistency-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  consistency:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - run: uv sync --locked
+      - name: Check axiom groups
+        run: |
+          set -o pipefail
+          uv run --no-sync python tools/consistency.py --rlimit 2000000 --timeout 5000 --jobs 4 | tee -a "$GITHUB_STEP_SUMMARY"
