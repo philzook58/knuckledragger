@@ -150,13 +150,15 @@ def test_failure_survives_assumption(program):
 
 
 def test_object_capacity_is_a_distinct_event():
-    p = load(("call_case",), object_bits=2)
-    init = concrete_trace(p, "__CPROVER_initialize")[-1][1]
-    first = concrete_trace(p, "call_case", 0, world=p.State.world(init))
-    assert_result(p, "call_case", first[-1][1], 15)
-    second = concrete_trace(p, "call_case", 0, world=p.State.world(first[-1][1]))
+    program = load(("call_case",), object_bits=2)
+    init = concrete_trace(program, "__CPROVER_initialize")[-1][1]
+    first = concrete_trace(program, "call_case", 0, world=program.State.world(init))
+    assert_result(program, "call_case", first[-1][1], 15)
+    second = concrete_trace(
+        program, "call_case", 0, world=program.State.world(first[-1][1])
+    )
     assert [event for event, _ in second[1:] if event != 0] == [-1]
-    assert not smt.is_true(smt.simplify(p.returned("call_case", second[-1][1])))
+    assert not smt.is_true(smt.simplify(program.returned("call_case", second[-1][1])))
 
 
 @pytest.mark.parametrize("compiler", ["gcc", "clang"])
@@ -223,10 +225,10 @@ def test_native_trace(program, tmp_path, compiler, optimization):
 def test_cbmc_assertion_outcomes():
     # CBMC checks the same instrumented model that is reflected.
     model = goto_model(SOURCE, function="fails_before_assume")
-    p = reflect(model, entries=("fails_before_assume",))
+    program = reflect(model, entries=("fails_before_assume",))
     results = cbmc_verdicts(model, "fails_before_assume")
-    trace = concrete_trace(p, "fails_before_assume")
-    failed = {p.properties[label].comment for label, _ in trace[1:] if label}
+    trace = concrete_trace(program, "fails_before_assume")
+    failed = {program.properties[label].comment for label, _ in trace[1:] if label}
     assert failed == {r["description"] for r in results if r["status"] == "FAILURE"}
     assert {r["description"]: r["status"] for r in results}["unreachable"] == "SUCCESS"
 
@@ -242,8 +244,8 @@ def test_unsupported_call_has_location(tmp_path):
 def test_handwritten_loop_invariant():
     from kdrag.contrib.cbmc.proof import prove_invariant
 
-    p = load(("count_up",))
-    fn = p.functions["count_up"]
+    program = load(("count_up",))
+    fn = program.functions["count_up"]
     (head,) = fn.loop_heads
     loop = fn.blocks[head]
     assert loop.name.startswith("count_up.loop_head_")
@@ -255,7 +257,7 @@ def test_handwritten_loop_invariant():
     n_slot, i_slot = (fn.locals[name] for name in ("count_up::n", "count_up::1::i"))
 
     def facts(state):
-        frame = p.State.frame(state)
+        frame = program.State.frame(state)
         n, i = n_slot(frame), i_slot(frame)
         # Every other PC (setup, return) has no facts.
         return dict.fromkeys([*fn.blocks, RETURNED_PC], smt.BoolVal(True)) | {
@@ -266,16 +268,16 @@ def test_handwritten_loop_invariant():
         }
 
     n = smt.BitVec("n", 32)
-    safety = kd.Lemma(smt.ForAll([n], p.no_fail(p.entry(fn.name, n))))
-    start = p.entry(fn.name, safety.fix())
+    safety = kd.Lemma(smt.ForAll([n], program.no_fail(program.entry(fn.name, n))))
+    start = program.entry(fn.name, safety.fix())
     proof = prove_invariant(
-        p,
+        program,
         start,
         smt.BoolVal(True),
         {fn.name: facts},
         {fn.name: lambda calls: smt.Length(calls) == 0},
     )
-    safety.unfold(p.no_fail)
+    safety.unfold(program.no_fail)
     safety.intro()
     failure, _ = safety.obtain(0)
     before, event, after = cast(list[smt.ExprRef], failure)
@@ -291,17 +293,21 @@ def test_linked_heap_trace():
         model = cp.initialize_goto_model([str(source)], {"function": "heap_case"})
         cp.link_to_library(model)
         cp.goto_check_c(dict.fromkeys(STANDARD_CHECKS, True), model)
-        p = reflect(model, entries=("heap_case",))
+        program = reflect(model, entries=("heap_case",))
     finally:
         cp.config_set([])
-    initial_world = p.State.world(concrete_trace(p, "__CPROVER_initialize")[-1][1])
-    trace = concrete_trace(p, "heap_case", 11, world=initial_world)
+    initial_world = program.State.world(
+        concrete_trace(program, "__CPROVER_initialize")[-1][1]
+    )
+    trace = concrete_trace(program, "heap_case", 11, world=initial_world)
     assert all(event == 0 for event, _ in trace[1:])
     last = trace[-1][1]
-    worlds = [smt.simplify(p.State.world(state)) for _, state in trace]
-    assert any(smt.is_true(smt.simplify(p.World.live(world)[2])) for world in worlds)
-    assert_result(p, "heap_case", last, 11)
-    assert smt.is_false(smt.simplify(p.World.live(worlds[-1])[2]))
+    worlds = [smt.simplify(program.State.world(state)) for _, state in trace]
+    assert any(
+        smt.is_true(smt.simplify(program.World.live(world)[2])) for world in worlds
+    )
+    assert_result(program, "heap_case", last, 11)
+    assert smt.is_false(smt.simplify(program.World.live(worlds[-1])[2]))
 
 
 @pytest.mark.parametrize(
@@ -313,11 +319,11 @@ def test_linked_heap_trace():
     ],
 )
 def test_stack_and_aggregate_cases(name, argument, expected):
-    p = load((name,))
-    init = concrete_trace(p, "__CPROVER_initialize")[-1][1]
-    trace = concrete_trace(p, name, argument, world=p.State.world(init))
+    program = load((name,))
+    init = concrete_trace(program, "__CPROVER_initialize")[-1][1]
+    trace = concrete_trace(program, name, argument, world=program.State.world(init))
     assert all(event == 0 for event, _ in trace[1:])
-    assert_result(p, name, trace[-1][1], expected)
+    assert_result(program, name, trace[-1][1], expected)
 
 
 def enforce(name, *, with_model=False):
@@ -336,23 +342,25 @@ def enforce(name, *, with_model=False):
     ],
 )
 def test_enforced_c_contract(name, pointers, failures):
-    model, p = enforce(name, with_model=True)
-    W = p.World
+    model, program = enforce(name, with_model=True)
+    World = program.World
     # Objects 2 and 3 are live four-byte objects; the int at object 2 is 41.
-    world = p.zero_world
+    world = program.zero_world
     assert isinstance(world, smt.DatatypeRef)
     world = datatype_replace(
         world,
-        live=smt.Store(smt.Store(W.live(world), 2, True), 3, True),
-        object_size=smt.Store(smt.Store(W.object_size(world), 2, 4), 3, 4),
-        heap=smt.Store(W.heap(world), 2 << 56, 41),
+        live=smt.Store(smt.Store(World.live(world), 2, True), 3, True),
+        object_size=smt.Store(smt.Store(World.object_size(world), 2, 4), 3, 4),
+        heap=smt.Store(World.heap(world), 2 << 56, 41),
         next_object=smt.BitVecVal(4, 8),
     )
-    trace = concrete_trace(p, name, *[2 << 56, 3 << 56][:pointers], world=world)
-    assert [p.properties[e].comment for e, _ in trace[1:] if e] == failures
+    trace = concrete_trace(program, name, *[2 << 56, 3 << 56][:pointers], world=world)
+    assert [
+        program.properties[event].comment for event, _ in trace[1:] if event
+    ] == failures
     final = trace[-1][1]
-    assert smt.is_true(smt.simplify(p.returned(name, final)))
-    assert smt.simplify(W.heap(p.State.world(final))[2 << 56]).as_long() == 42
+    assert smt.is_true(smt.simplify(program.returned(name, final)))
+    assert smt.simplify(World.heap(program.State.world(final))[2 << 56]).as_long() == 42
     # CBMC, checking every input, finds exactly these contract violations.
     results = cbmc_verdicts(model, name)
     found = {r["description"] for r in results if r["status"] == "FAILURE"}
