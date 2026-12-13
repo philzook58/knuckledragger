@@ -9,7 +9,7 @@ from kdrag.contrib.cbmc.memory import (
     indexed_byte_bound,
     valid_byte_range,
 )
-from kdrag.contrib.cbmc.proof import PCInvariant, discharge_no_fail, prove_invariant
+from kdrag.contrib.cbmc.proof import PCInvariant, finish_never_fails, prove_invariant
 from kdrag.datatype import datatype_replace
 from kdrag.smt import (
     And,
@@ -319,14 +319,14 @@ def prove_entry(
         return copied_world(before, dst_c, src_c, size_c)
 
     facts: dict[str, Callable[[StateRef], dict[int, BoolRef]]] = {}
-    contexts: dict[str, Callable[[SeqRef], BoolRef]] = {}
+    call_stacks: dict[str, Callable[[SeqRef], BoolRef]] = {}
     if name == "memcpy":
 
         def call(state: StateRef) -> Copy:
             """memcpy called directly: the only copy."""
             return copies[0]
 
-        contexts[name] = lambda calls: Length(calls) == 0
+        call_stacks[name] = lambda calls: Length(calls) == 0
     else:
         # The entry point's straight-line blocks, and the world at each.
         calls = sorted(pc for pc, block in entry.blocks.items() if block.callee)
@@ -373,8 +373,8 @@ def prove_entry(
             return out
 
         facts[name] = entry_facts
-        contexts[name] = lambda calls_: Length(calls_) == 0
-        contexts["memcpy"] = lambda calls_: And(
+        call_stacks[name] = lambda calls_: Length(calls_) == 0
+        call_stacks["memcpy"] = lambda calls_: And(
             Length(calls_) == 1, has_args(calls_[0]), Or(*site(calls_))
         )
 
@@ -383,7 +383,7 @@ def prove_entry(
     )
     facts["memcpy"] = memcpy_invariant
     if name == "memcpy":
-        contexts["memcpy"] = lambda calls_: Length(calls_) == 0
+        call_stacks["memcpy"] = lambda calls_: Length(calls_) == 0
 
     def hints(
         fn: Function, block: Block, before: StateRef, event: ExprRef, after: StateRef
@@ -454,14 +454,12 @@ def prove_entry(
         program,
         program.entry(name, *args, world=initial_world),
         requires,
-        facts,
-        contexts,
-        hints,
+        facts=facts,
+        call_stacks=call_stacks,
+        hints=hints,
         safety_hints=safety_hints,
     )
-    discharge_no_fail(program, theorem, invariant)
-    final = theorem.fix()
-    by = [invariant.reachable(final), invariant.at[name, RETURNED_PC].defn(final)]
-    by += [copied_world.defn(c[3], *c[:3]) for c in copies]
-    theorem.auto(by=by, timeout=5000)
+    # The final world is the last copy's.
+    by = [copied_world.defn(c[3], *c[:3]) for c in copies]
+    finish_never_fails(program, theorem, invariant, name, by=by, timeout=5000)
     return theorem.qed()

@@ -1,6 +1,6 @@
 """Proof lemmas for the reflected block and finite-trace definitions."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from functools import cache
 from itertools import count
@@ -10,7 +10,16 @@ import kdrag as kd
 from kdrag import smt
 from kdrag.tactics import ProofState
 
-from . import RETURNED_PC, STOPPED_PC, Block, FrameRef, Function, Program, StateRef
+from . import (
+    RETURNED_PC,
+    STOPPED_PC,
+    Block,
+    FrameRef,
+    Function,
+    Program,
+    StateRef,
+    failed,
+)
 
 # hints(function, block, before, event, after): lemma instances for a block's case.
 type Hints = Callable[
@@ -102,7 +111,7 @@ def _block_cases(
 
     Each case assumes the active frame is at that block and uses ``_step_at``
     together with ``by(block)``. ``claim`` may depend on the block, so that
-    a case assumes only the facts at its own PC; small contexts are much
+    a case assumes only the facts at its own PC; small call-stack facts are much
     faster. Two more cases cover ``RETURNED_PC`` and ``STOPPED_PC``, which
     have no step. Pass the results to ``auto``, together with the facts that
     restrict which PCs are possible.
@@ -159,24 +168,31 @@ class PCInvariant:
 
     ``reachable`` proves ``forall s, reach(start, s) -> invariant(s)``;
     ``step`` proves ``forall s e t, invariant(s) /\\ step(s, e, t) ->
-    (requires -> not e > 0) /\\ invariant(t)``; :func:`discharge_no_fail`
-    uses both. ``at[name, pc]`` is the opaque
+    (requires -> not e > 0) /\\ invariant(t)``; :func:`finish_never_fails`
+    uses both. ``facts[name, pc]`` is the opaque
     definition of the facts at that PC.
     """
 
     reachable: kd.Proof
     step: kd.Proof
-    at: dict[tuple[str, int], smt.FuncDeclRef]
+    facts: dict[tuple[str, int], smt.FuncDeclRef]
 
 
-def discharge_no_fail(
-    program: Program, goal: ProofState, invariant: PCInvariant
+def finish_never_fails(
+    program: Program,
+    goal: ProofState,
+    invariant: PCInvariant,
+    function: str,
+    *,
+    by: Sequence[kd.Proof] = (),
+    timeout: int = 1000,
 ) -> None:
-    """Prove the ``no_fail`` half of a ``never_fails`` goal from ``invariant``.
+    """Close a ``never_fails(function, ...)`` goal from ``invariant``.
 
-    Open the input quantifiers and introduce the precondition first. Every
-    reachable state satisfies the invariant, and a step from such a state
-    has no failing event. Leaves the ``ensures`` half open.
+    Open the input quantifiers and introduce the precondition first. No
+    step fails, since every reachable state satisfies the invariant and
+    its steps have no failing event. A returned state has the facts at
+    ``RETURNED_PC``, which, with ``by``, must give ``ensures``.
     """
     goal.split()
     goal.unfold(program.no_fail)
@@ -184,14 +200,19 @@ def discharge_no_fail(
     witnesses, _ = goal.obtain(-1)
     before, event, after = cast(list[smt.ExprRef], witnesses)
     goal.auto(by=[invariant.reachable(before), invariant.step(before, event, after)])
+    final = goal.fix()
+    returned = invariant.facts.get((function, RETURNED_PC))
+    facts = [] if returned is None else [returned.defn(final)]
+    goal.auto(by=[invariant.reachable(final), *facts, *by], timeout=timeout)
 
 
 def prove_invariant(
     program: Program,
     start: StateRef,
     requires: smt.BoolRef,
+    *,
     facts: dict[str, Callable[[StateRef], dict[int, smt.BoolRef]]],
-    contexts: dict[str, Callable[[smt.SeqRef], smt.BoolRef]],
+    call_stacks: dict[str, Callable[[smt.SeqRef], smt.BoolRef]],
     hints: Hints = lambda fn, block, before, event, after: [],
     timeout: int = 5000,
     safety_hints: Hints | None = None,
@@ -200,11 +221,11 @@ def prove_invariant(
 
     ``facts[name](state)`` gives the facts at each PC of that function; a PC
     it leaves out cannot be reached, except ``RETURNED_PC`` and
-    ``STOPPED_PC``, which default to ``True``. ``contexts[name](call_stack)``
+    ``STOPPED_PC``, which default to ``True``. ``call_stacks[name](call_stack)``
     describes the call stack while that function is active. Under
     ``requires``, every block is proved not to fail and to keep the
     invariant, each in its own small z3 call that assumes only the facts at
-    its PC. The facts and contexts are opaque definitions, unfolded only at
+    its PC. The facts and call stacks are opaque definitions, unfolded only at
     their block and its targets: successors, a callee's entry, or the
     caller's return site. ``hints(function, block, before, event, after)``
     adds lemma instances for a block's cases; ``safety_hints``, if given,
@@ -217,13 +238,15 @@ def prove_invariant(
     state = smt.Const("state", State)
     calls = smt.Const("call_stack", smt.SeqSort(program.Frame))
     n = next(_invariants)
-    at = {
+    facts_at = {
         (name, pc): kd.define(f"{State}.{name}.at{pc}.{n}", [state], fact)
         for name in names
         for pc, fact in facts[name](state).items()
     }
-    context = {
-        name: kd.define(f"{State}.{name}.context.{n}", [calls], contexts[name](calls))
+    stack_facts = {
+        name: kd.define(
+            f"{State}.{name}.context.{n}", [calls], call_stacks[name](calls)
+        )
         for name in names
     }
 
@@ -235,10 +258,11 @@ def prove_invariant(
             STOPPED_PC: True,
         }
         assertions |= {
-            pc: d(state) for (fn_name, pc), d in at.items() if fn_name == name
+            pc: d(state) for (fn_name, pc), d in facts_at.items() if fn_name == name
         }
         return smt.And(
-            context[name](stack(state)), _pc_assertions(program, fn, state, assertions)
+            stack_facts[name](stack(state)),
+            _pc_assertions(program, fn, state, assertions),
         )
 
     def invariant(state: StateRef) -> smt.BoolRef:
@@ -269,7 +293,9 @@ def prove_invariant(
             [before, event, after],
             smt.Implies(
                 smt.And(invariant(before), program.step(before, event, after)),
-                smt.And(smt.Implies(requires, smt.Not(event > 0)), invariant(after)),
+                smt.And(
+                    smt.Implies(requires, smt.Not(failed(event))), invariant(after)
+                ),
             ),
         )
     )
@@ -284,7 +310,7 @@ def prove_invariant(
         def here(block: Block, fn: Function = fn) -> smt.BoolRef:
             """The facts and context at ``block``, before its step."""
             return smt.And(
-                at[fn.name, block.pc](before), context[fn.name](stack(before))
+                facts_at[fn.name, block.pc](before), stack_facts[fn.name](stack(before))
             )
 
         def own(
@@ -292,8 +318,8 @@ def prove_invariant(
         ) -> list[kd.Proof]:
             """The block's step, its own facts unfolded, and the hints."""
             facts_here = [
-                at[fn.name, block.pc].defn(before),
-                context[fn.name].defn(stack(before)),
+                facts_at[fn.name, block.pc].defn(before),
+                stack_facts[fn.name].defn(stack(before)),
             ]
             return [
                 block.step.defn(before, event, after),
@@ -310,9 +336,9 @@ def prove_invariant(
             """Like ``own``, plus the facts at every place the block can go."""
             out = []
             for target, pc in targets(fn, block):
-                out.append(context[target].defn(stack(after)))
-                if (target, pc) in at:
-                    out.append(at[target, pc].defn(after))
+                out.append(stack_facts[target].defn(stack(after)))
+                if (target, pc) in facts_at:
+                    out.append(facts_at[target, pc].defn(after))
             return own(block) + out
 
         def safe(
@@ -321,7 +347,7 @@ def prove_invariant(
             """A step from ``block`` does not fail."""
             return smt.Implies(
                 smt.And(here(block), requires, program.step(before, event, after)),
-                smt.Not(event > 0),
+                smt.Not(failed(event)),
             )
 
         def keeps(
@@ -349,13 +375,13 @@ def prove_invariant(
     initial = kd.prove(
         invariant(start),
         by=[
-            at[first.name, first.entry_pc].defn(start),
-            context[first.name].defn(stack(start)),
+            facts_at[first.name, first.entry_pc].defn(start),
+            stack_facts[first.name].defn(stack(start)),
         ],
         timeout=timeout,
     )
     reachable = _reachable_invariant(program, start, invariant, initial, step)
-    return PCInvariant(reachable, step, at)
+    return PCInvariant(reachable, step, facts_at)
 
 
 _invariants = count()
@@ -402,7 +428,7 @@ def _reachable_invariant(
         smt.ForAll(
             [trace],
             smt.Implies(
-                smt.And(program.trace(trace), trace[0] == start),
+                smt.And(program._trace(trace), trace[0] == start),
                 invariant(trace[smt.Length(trace) - 1]),
             ),
         )
@@ -410,7 +436,7 @@ def _reachable_invariant(
     trace = last.fix()
     assert isinstance(trace, smt.SeqRef)
     length = smt.Length(trace)
-    prefix = smt.And(program.trace(trace), trace[0] == start)
+    prefix = smt.And(program._trace(trace), trace[0] == start)
 
     def at(i: smt.ExprRef) -> smt.BoolRef:
         """If the trace reaches index ``i``, the invariant holds there."""
@@ -423,15 +449,17 @@ def _reachable_invariant(
     i = advance.fix()
     exists_edge = smt.Exists([event], program.step(trace[i], event, trace[i + 1]))
     adjacent = kd.prove(
-        smt.Implies(smt.And(program.trace(trace), i >= 0, i + 1 < length), exists_edge),
-        unfold=[program.trace],
+        smt.Implies(
+            smt.And(program._trace(trace), i >= 0, i + 1 < length), exists_edge
+        ),
+        unfold=[program._trace],
     )
     advance.intros()
     event, _ = advance.obtain(exists_edge, by=[adjacent])
     assert isinstance(event, smt.ExprRef)
     advance.auto(by=[preserves(trace[i], event, trace[i + 1])])
     nonempty = kd.prove(
-        smt.Implies(program.trace(trace), length > 0), unfold=[program.trace]
+        smt.Implies(program._trace(trace), length > 0), unfold=[program._trace]
     )
     last.auto(by=[induction, base, advance.qed(), nonempty])
     last_pf = last.qed()

@@ -5,7 +5,7 @@ from kdrag.contrib.cbmc import RETURNED_PC, Block, FrameRef, Function, Program, 
 from kdrag.contrib.cbmc.memory import indexed_byte_access
 from kdrag.contrib.cbmc.proof import (
     PCInvariant,
-    discharge_no_fail,
+    finish_never_fails,
     prove_invariant,
     saved_caller,
 )
@@ -173,16 +173,12 @@ def prove_sum_two(
         program,
         start,
         requires,
-        {caller.name: caller_facts, callee.name: callee_facts},
-        {caller.name: lambda stack: Length(stack) == 0, callee.name: calling},
-        hints,
+        facts={caller.name: caller_facts, callee.name: callee_facts},
+        call_stacks={
+            caller.name: lambda stack: Length(stack) == 0,
+            callee.name: calling,
+        },
+        hints=hints,
     )
-    discharge_no_fail(program, theorem, invariant)
-    final = theorem.fix()
-    theorem.auto(
-        by=[
-            invariant.reachable(final),
-            invariant.at[caller.name, RETURNED_PC].defn(final),
-        ]
-    )
+    finish_never_fails(program, theorem, invariant, caller.name)
     return theorem.qed()

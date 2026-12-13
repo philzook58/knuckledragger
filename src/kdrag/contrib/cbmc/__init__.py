@@ -27,7 +27,7 @@ when ``x < 100``:
 >>> import tempfile, pathlib
 >>> import kdrag as kd
 >>> from kdrag import smt
->>> from kdrag.contrib.cbmc.proof import PCInvariant, discharge_no_fail, prove_invariant
+>>> from kdrag.contrib.cbmc.proof import PCInvariant, finish_never_fails, prove_invariant
 >>> c = pathlib.Path(tempfile.mkdtemp()) / "inc.c"
 >>> _ = c.write_text('unsigned inc(unsigned x) { __CPROVER_assert(x + 1 != 0, "no wrap"); return x + 1; }')
 >>> model = goto_model(c, function="inc")
@@ -45,16 +45,15 @@ when ``x < 100``:
 ...         frame = program.State.frame(state)
 ...         arg = f.locals["inc::x"](frame) == x
 ...         done = smt.And(arg, f.return_value(frame) == x + 1)
-...         return {-3: arg, 16: arg, 18: done, 19: done, RETURNED_PC: done}
-...     # The facts hold in every reachable state, and no step fails. The
-...     # call stack is empty while inc runs, since it is called directly.
-...     invariant: PCInvariant = prove_invariant(program, program.entry("inc", x), requires,
-...         {"inc": facts}, {"inc": lambda call_stack: smt.Length(call_stack) == 0})
-...     # The goal's first half, no failing step, follows from that.
-...     discharge_no_fail(program, l, invariant)
-...     # Its second half: a final returned state has the facts at RETURNED_PC.
-...     final = l.fix()
-...     l.auto(by=[invariant.reachable(final), invariant.at["inc", RETURNED_PC].defn(final)])
+...         return {f.entry_pc: arg, 16: arg, 18: done, 19: done, RETURNED_PC: done}
+...     # The facts hold in every reachable state, and no step fails. inc
+...     # is called directly, so its call stack is empty while it runs.
+...     invariant: PCInvariant = prove_invariant(
+...         program, program.entry("inc", x), requires,
+...         facts={"inc": facts},
+...         call_stacks={"inc": lambda call_stack: smt.Length(call_stack) == 0})
+...     # So no step fails, and a returned state has the facts at RETURNED_PC.
+...     finish_never_fails(program, l, invariant, "inc")
 
 More: ``README.md`` next to this file, and the proofs in ``examples/cbmc``.
 """
@@ -69,12 +68,18 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from kdrag import smt
 
 if TYPE_CHECKING:
     import cbmcpy as cp
+
+OK_EVENT = 0
+"""Event of an ordinary step. A positive event is the ID of the property
+whose assertion failed (``Program.properties``)."""
+STOPPED_EVENT = -1
+"""Event of the step that runs out of object IDs, which stops the run."""
 
 RETURNED_PC = -1
 """PC of a frame whose function has executed ``END_FUNCTION``."""
@@ -124,6 +129,9 @@ class Block:
 class Function:
     """A reflected ``goto_functiont`` and its frame constructor.
 
+    ``entry_pc`` is the first instruction's PC, unless the function needs
+    setting up first (a return value, or parameters whose address is
+    taken): then it is an extra block's PC, ``-3`` or below.
     ``blocks`` and ``properties`` fill in as :func:`reflect` defines blocks.
     """
 
@@ -180,8 +188,8 @@ class Program:
     """Reflected functions and the transition system they define.
 
     ``step(before, event, after)`` is the disjunction of every block's step.
-    Event 0 is ordinary execution, a positive event indexes ``properties``
-    and marks a failed assertion, and ``-1`` marks exhausted object IDs.
+    The event is ``OK_EVENT``, ``STOPPED_EVENT``, or a property ID: see
+    :func:`failed`.
     """
 
     functions: dict[str, Function]
@@ -194,7 +202,7 @@ class Program:
     pointer_bits: int
     object_bits: int
     step: smt.FuncDeclRef
-    trace: smt.FuncDeclRef
+    _trace: smt.FuncDeclRef
     reach: smt.FuncDeclRef
     no_fail: smt.FuncDeclRef
     memory_ops: dict[str, smt.FuncDeclRef] = field(default_factory=dict)
@@ -289,6 +297,12 @@ class Program:
                 ),
             ),
         )
+
+
+def failed(event: smt.ExprRef) -> smt.BoolRef:
+    """The step's event is a failed assertion: a positive property ID."""
+    assert isinstance(event, smt.ArithRef)
+    return cast(smt.BoolRef, event > 0)  # ty types z3's > as bool
 
 
 def _zero(sort: smt.SortRef) -> smt.ExprRef:

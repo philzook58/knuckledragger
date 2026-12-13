@@ -17,6 +17,9 @@ import kdrag as kd
 from kdrag import smt
 
 from . import (
+    OK_EVENT,
+    STOPPED_EVENT,
+    failed,
     RETURNED_PC,
     STOPPED_PC,
     Block,
@@ -476,7 +479,9 @@ class _Reflector:
                 smt.Exists(
                     [state, event, next_state],
                     smt.And(
-                        reach(before, state), event > 0, step(state, event, next_state)
+                        reach(before, state),
+                        failed(event),
+                        step(state, event, next_state),
                     ),
                 )
             ),
@@ -527,7 +532,7 @@ class _Reflector:
                     smt.And(
                         *guards[:j],
                         smt.Not(guard),
-                        event == _first_failure(checks, smt.IntVal(-1)),
+                        event == _first_failure(checks, smt.IntVal(STOPPED_EVENT)),
                         after == stopped,
                     )
                     for j, (guard, checks) in enumerate(symex.capacity_guards)
@@ -760,7 +765,7 @@ class _SymexState:
 
     def event(self) -> smt.ArithRef:
         """0, or the event of the first assertion so far that fails."""
-        return _first_failure(self.checks, smt.IntVal(0))
+        return _first_failure(self.checks, smt.IntVal(OK_EVENT))
 
     def nondet(self, sort: smt.SortRef, name: str) -> smt.ExprRef:
         """A fresh value, existentially bound in the block definition."""

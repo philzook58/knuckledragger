@@ -274,8 +274,8 @@ def test_handwritten_loop_invariant():
         program,
         start,
         smt.BoolVal(True),
-        {fn.name: facts},
-        {fn.name: lambda calls: smt.Length(calls) == 0},
+        facts={fn.name: facts},
+        call_stacks={fn.name: lambda calls: smt.Length(calls) == 0},
     )
     safety.unfold(program.no_fail)
     safety.intro()
