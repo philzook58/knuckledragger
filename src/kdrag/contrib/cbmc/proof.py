@@ -33,7 +33,7 @@ def saved_caller(
 def discharge_call_safety(
     program: Program, goal: ProofState, reachable: kd.Proof, preserves: kd.Proof
 ) -> None:
-    """Discharge the ``no_fail`` clause of a ``valid_no_fail`` goal.
+    """Discharge the ``no_fail`` clause of a ``never_fails`` goal.
 
     Open the input quantifiers and introduce the precondition first.
     ``preserves`` must exclude nonzero events under that precondition and

@@ -145,7 +145,7 @@ def test_failure_survives_assumption(program):
         assert return_value is None
         return True
 
-    contract = program.valid_no_fail("fails_before_assume", ensures=ensures)
+    contract = program.never_fails("fails_before_assume", ensures=ensures)
     kd.prove(smt.Implies(smt.Not(program.no_fail(start)), smt.Not(contract)))
 
 
@@ -322,9 +322,7 @@ def test_stack_and_aggregate_cases(name, argument, expected):
 
 def enforce(name, *, with_model=False):
     """Instrument ``name`` with its C contract, as goto-instrument does."""
-    model = goto_model(
-        CONTRACTS, function=name, enforce=[name]
-    )
+    model = goto_model(CONTRACTS, function=name, enforce=[name])
     program = reflect(model, entries=(name,))
     return (model, program) if with_model else program
 

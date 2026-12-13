@@ -3,16 +3,20 @@
 Needs the ``cbmcpy`` bindings (``kdrag-cbmc`` on PyPI, in the ``solvers``
 extra). The workflow:
 
-1. Build an instrumented GOTO model with :func:`goto_model`. It adds
-   CBMC's pointer and bounds assertions, and with ``enforce=`` turns C
-   contracts (``__CPROVER_requires``, ``__CPROVER_ensures``, ...) into
-   assumptions and assertions.
+1. Build an instrumented GOTO model with :func:`goto_model`. It adds an
+   assertion before each operation CBMC can check for undefined behavior
+   (:data:`DEFAULT_CHECKS`), and with ``enforce=`` turns C contracts
+   (``__CPROVER_requires``, ``__CPROVER_ensures``, ...) into assumptions
+   and assertions.
 2. Ask CBMC first: :func:`cbmc_properties` runs the bundled ``cbmc`` on the
    same model. A wrong spec fails in milliseconds.
 3. :func:`reflect` the model. Every basic block becomes a definition
    ``step(before, event, after)``; ``Function.pretty`` lists them.
-4. State the theorem with :meth:`Program.valid_no_fail`: no assertion
-   fails, and every return satisfies ``ensures``.
+4. State the theorem with :meth:`Program.never_fails`: no assertion
+   fails, and every return satisfies ``ensures``. A proof means exactly
+   that, under CBMC's semantics of C: undefined behavior that no check
+   covers gets CBMC's meaning instead of being ruled out. See "What a
+   proof means" in ``README.md``.
 5. Prove it with :func:`kdrag.contrib.cbmc.proof.prove_invariant` from
    facts at each PC. :mod:`kdrag.contrib.cbmc.memory` has facts about
    memory.
@@ -32,7 +36,7 @@ when ``x < 100``:
 >>> program = reflect(model, entries=("inc",))
 >>> f = program.functions["inc"]
 >>> x = smt.BitVec("x", 32)
->>> @kd.Theorem(smt.ForAll([x], program.valid_no_fail(
+>>> @kd.Theorem(smt.ForAll([x], program.never_fails(
 ...     "inc", x, requires=smt.ULT(x, 100), ensures=lambda r, world: r == x + 1)))
 ... def inc_ok(l):
 ...     x = l.fix()
@@ -236,7 +240,7 @@ class Program:
         frame = self.State.frame(state)
         return smt.And(f.recognizer(frame), f.pc(frame) == RETURNED_PC)
 
-    def valid_no_fail(
+    def never_fails(
         self,
         function: str,
         *arguments: smt.ExprRef,
@@ -246,17 +250,18 @@ class Program:
             lambda return_value, world: True
         ),
     ) -> smt.BoolRef:
-        """Partial correctness without failure for a direct call (AutoCorres ``validNF``).
+        """A direct call never fails: no check fails, and ``ensures`` holds on return.
 
-        Under ``requires``, no reachable step fails a property, and every
+        Under ``requires``, no reachable step fails a check, and every
         top-level return satisfies ``ensures(return_value, final_world)``
-        (``None`` for void). Running out of object IDs stops execution
+        (``None`` for void). Like AutoCorres ``validNF``, this is partial
+        correctness: it says nothing about calls that never return. Running out of object IDs stops execution
         without failing, as in CBMC, where it is a tool limit. Quantify
         symbolic inputs outside this call.
 
         For a function checked with CBMC's ``code_contractst`` the C
         contract is already in the program as assumptions and assertions,
-        so ``valid_no_fail(name, *args, world=world)`` states it.
+        so ``never_fails(name, *args, world=world)`` states it.
         """
         initial = self.entry(function, *arguments, world=world)
         final = smt.FreshConst(self.State, prefix="final")
@@ -313,19 +318,26 @@ STANDARD_CHECKS = (
 )
 """The checks ``cbmc`` enables by default (``--no-standard-checks`` turns them off)."""
 
+DEFAULT_CHECKS = (*STANDARD_CHECKS, "pointer-overflow-check")
+""":func:`goto_model`'s checks: CBMC's defaults, plus pointer arithmetic overflow.
+
+``conversion-check`` is left out: it also flags casts C defines, such as
+signed to unsigned.
+"""
+
 
 def goto_model(
     *sources: str | os.PathLike[str],
     function: str,
     enforce: Iterable[str] = (),
-    checks: Iterable[str] = STANDARD_CHECKS,
+    checks: Iterable[str] = DEFAULT_CHECKS,
 ) -> cp.goto_modelt:
     """Compile C ``sources`` to GOTO with entry ``function``, ready for :func:`reflect`.
 
     Each function in ``enforce`` is wrapped to check its C contract
     (``__CPROVER_requires``/``ensures``/``assigns``), as
     ``goto-instrument --enforce-contract`` does. Then ``goto_check_c`` adds
-    an assertion for each of ``checks``; the default is CBMC's own defaults.
+    an assertion for each of ``checks`` (default :data:`DEFAULT_CHECKS`).
     """
     import cbmcpy as cp
 

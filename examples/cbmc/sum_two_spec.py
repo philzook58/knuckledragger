@@ -21,7 +21,7 @@ byte_sum, valid_bytes = sum_definitions(program)
 
 sum_two_spec: BoolRef = ForAll(
     [p, n, q, m, world],
-    program.valid_no_fail(
+    program.never_fails(
         "sum_two",
         p,
         n,

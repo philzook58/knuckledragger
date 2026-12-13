@@ -2,7 +2,7 @@
 
 ``enforce_contracts`` wraps ``bump``: assume ``requires``, save
 ``__CPROVER_old`` values, call the original body (whose writes assert
-``assigns``), then assert ``ensures``. The contract is ``valid_no_fail`` of the
+``assigns``), then assert ``ensures``. The contract is ``never_fails`` of the
 wrapper.
 """
 
@@ -24,7 +24,7 @@ world = Const("world", program.World)
 
 bump_spec: BoolRef = ForAll(
     [p, world],
-    program.valid_no_fail(
+    program.never_fails(
         "bump",
         p,
         world=world,
