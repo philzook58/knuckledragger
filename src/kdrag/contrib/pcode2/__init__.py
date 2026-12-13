@@ -55,8 +55,6 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 
-from typing import cast
-
 
 import kdrag as kd
 from kdrag import smt
@@ -268,16 +266,10 @@ class Program:
                 lines.append(f"  {insn.address:#x}: {insn.text}")
                 for f, label in ((insn.exec, ""), (insn.fault, "fault: ")):
                     if f is not None:
-                        body = _unfold_once(f, s)
+                        body = kd.rewrite.unfold(f(s), [f])
                         text = label + pretty_expr(body, width=width - 6)
                         lines.extend("      " + line for line in text.splitlines())
         return "\n".join(lines)
-
-
-def _unfold_once(f: smt.FuncDeclRef, *args) -> smt.ExprRef:
-    """The body of definition ``f`` at ``args``."""
-    defn = cast(smt.QuantifierRef, kd.kernel.defns[f].ax.thm)
-    return smt.substitute_vars(defn.body().arg(1), *reversed(args))
 
 
 def _eval(e: smt.ExprRef) -> smt.ExprRef:
