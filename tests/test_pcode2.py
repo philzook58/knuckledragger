@@ -12,7 +12,7 @@ pytest.importorskip("pypcode")
 import kdrag as kd  # noqa: E402
 from kdrag import smt  # noqa: E402
 from kdrag.contrib.pcode2 import memory, reflect  # noqa: E402
-from kdrag.contrib.pcode2.proof import bmc, prove_never_fails  # noqa: E402
+from kdrag.contrib.pcode2.proof import bmc, prove_meets_spec  # noqa: E402
 
 X86 = "x86:LE:64:default"
 RV64 = "RISCV:LE:64:default"
@@ -190,7 +190,7 @@ def test_bmc_checks_the_spec():
 def test_prove_rv64_inc64():
     p = rv64("inc64")
     a0, ra = p["a0"], p["ra"]
-    pf = prove_never_fails(
+    pf = prove_meets_spec(
         p,
         requires=lambda s0: p.pc(s0) == BASE,
         ensures=lambda s0, t: a0(t) == a0(s0) + 1,
@@ -198,7 +198,7 @@ def test_prove_rv64_inc64():
         invariants={BASE: lambda s0, s: s == s0},
     )
     assert pf.thm.eq(
-        p.never_fails(
+        p.meets_spec(
             lambda s0: p.pc(s0) == BASE,
             lambda s0, t: a0(t) == a0(s0) + 1,
             lambda s0: ra(s0) & ~1,
@@ -210,7 +210,7 @@ def test_prove_rv64_count64():
     """For every 64-bit count, without unwinding: t0 counts up as a0 counts down."""
     p = rv64("count64")
     a0, t0, ra = p["a0"], p["t0"], p["ra"]
-    prove_never_fails(
+    prove_meets_spec(
         p,
         requires=lambda s0: p.pc(s0) == BASE,
         ensures=lambda s0, t: a0(t) == a0(s0),
@@ -233,7 +233,7 @@ def test_prove_x86_count64():
     def frame(s0, s):
         return smt.And(RSP(s) == RSP(s0), p.mem(s) == p.mem(s0))
 
-    prove_never_fails(
+    prove_meets_spec(
         p,
         requires=lambda s0: p.pc(s0) == BASE,
         ensures=lambda s0, t: smt.And(
@@ -253,7 +253,7 @@ def test_prove_x86_count64():
 def test_prove_x86_umax64_with_frame():
     p = x86("umax64")
     RAX, RDI, RSI, RSP = p["RAX"], p["RDI"], p["RSI"], p["RSP"]
-    prove_never_fails(
+    prove_meets_spec(
         p,
         requires=lambda s0: p.pc(s0) == BASE,
         ensures=lambda s0, t: smt.And(
@@ -266,10 +266,10 @@ def test_prove_x86_umax64_with_frame():
     )
 
 
-def test_never_fails_rejects_a_wrong_spec():
+def test_meets_spec_rejects_a_wrong_spec():
     p = rv64("inc64")
     with pytest.raises(Exception):
-        prove_never_fails(
+        prove_meets_spec(
             p,
             requires=lambda s0: p.pc(s0) == BASE,
             ensures=lambda s0, t: p["a0"](t) == p["a0"](s0) + 2,
@@ -283,7 +283,7 @@ def test_prove_x86_count64_with_one_cut():
     """Only the loop head has an invariant; the other blocks get preconditions."""
     p = x86("count64")
     RAX, RDI, RSP = p["RAX"], p["RDI"], p["RSP"]
-    prove_never_fails(
+    prove_meets_spec(
         p,
         requires=lambda s0: p.pc(s0) == BASE,
         ensures=lambda s0, t: smt.And(
@@ -304,7 +304,7 @@ def test_prove_x86_count64_with_one_cut():
 def test_a_loop_needs_a_cut():
     p = rv64("count64")
     with pytest.raises(ValueError, match="has no cut"):
-        prove_never_fails(
+        prove_meets_spec(
             p,
             requires=lambda s0: p.pc(s0) == BASE,
             ensures=lambda s0, t: True,
@@ -363,7 +363,7 @@ def test_prove_rv32_sum_i32_from_object(tmp_path):
         ),
     )
     a0, a1, t0, t1, ra = p["a0"], p["a1"], p["t0"], p["t1"], p["ra"]
-    prove_never_fails(
+    prove_meets_spec(
         p,
         requires=lambda s0: p.pc(s0) == p.address("sum_i32"),
         ensures=lambda s0, t: a0(t) == sum_i32(p.mem(s0), 0, a0(s0), a1(s0)),
@@ -416,7 +416,7 @@ def test_prove_x86_calls_inline(tmp_path):
         pushed = memory.write(mem(s0), RSP(s0) - 8, smt.BitVecVal(ret, 64))
         return smt.And(RSP(s) == RSP(s0), mem(s) == pushed)
 
-    prove_never_fails(
+    prove_meets_spec(
         p,
         requires=lambda s0: p.pc(s0) == p.address("caller"),
         ensures=lambda s0, t: smt.And(RAX(t) == RDI(s0) + 2, RSP(t) == RSP(s0) + 8),

@@ -1,16 +1,16 @@
 """Reflect machine code into ordinary Knuckledragger definitions, through SLEIGH p-code.
 
 1. ``reflect`` the code, or load a binary with ``binary.load_binary``.
-2. State a specification: ``program.never_fails(requires, ensures, exit)``,
+2. State a specification: ``program.meets_spec(requires, ensures, exit)``,
    or ``abi.subroutine`` for a function call.
-3. Prove it with ``proof.prove_never_fails``, from invariants at loop heads.
+3. Prove it with ``proof.prove_meets_spec``, from invariants at loop heads.
 
 An RV64 loop that counts ``t0`` up while ``a0`` counts down, then returns
 ``t0``:
 
 >>> from kdrag import smt
 >>> from kdrag.contrib.pcode2 import reflect
->>> from kdrag.contrib.pcode2.proof import prove_never_fails
+>>> from kdrag.contrib.pcode2.proof import prove_meets_spec
 >>> code = bytes.fromhex("9302000063080500938212001305f5ffe31c05fe1385020067800000")
 >>> program = reflect(code, "RISCV:LE:64:default", [0x1000], base=0x1000, name="count64")
 >>> [hex(addr) for addr in program.blocks]  # print(program.pretty()) shows them
@@ -25,7 +25,7 @@ unchanged.
 >>> requires = lambda initial_state: program.pc(initial_state) == 0x1000
 >>> ensures = lambda initial_state, final_state: a0(final_state) == a0(initial_state)
 >>> exit = lambda initial_state: ra(initial_state) & ~1
->>> spec = program.never_fails(requires, ensures, exit)
+>>> spec = program.meets_spec(requires, ensures, exit)
 
 The proof needs one invariant, at the loop head ``0x1008``:
 
@@ -35,7 +35,7 @@ The proof needs one invariant, at the loop head ``0x1008``:
 ...     a0(state) != 0,
 ... )
 >>> invariants = {0x1008: loop_invariant}
->>> proof = prove_never_fails(program, requires, ensures, exit, invariants=invariants)
+>>> proof = prove_meets_spec(program, requires, ensures, exit, invariants=invariants)
 >>> proof.thm.eq(spec)
 True
 
@@ -198,7 +198,7 @@ class Program:
             *(f(after) == f(before) for n, f in self.registers.items() if n not in skip)
         )
 
-    def never_fails(
+    def meets_spec(
         self, requires: Requires, ensures: Ensures, exit: Exit
     ) -> smt.QuantifierRef:
         """Partial correctness without failure (AutoCorres ``validNF``).

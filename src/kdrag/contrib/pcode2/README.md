@@ -111,10 +111,10 @@ fill_u64_spec = subroutine(p, "fill_u64", requires, ensures)
 
 Its proof, in [fill_u64_proof.py](../../../../examples/pcode2/fill_u64_proof.py),
 proves lemmas about a closed form of the partly filled buffer and passes
-one loop invariant and some lemma instances to `prove_never_fails`.
+one loop invariant and some lemma instances to `prove_meets_spec`.
 
 
-`p.never_fails(requires, ensures, exit)` is partial correctness without
+`p.meets_spec(requires, ensures, exit)` is partial correctness without
 failure, AutoCorres-style. Take every `s0` with `requires(s0)` and an
 `exit(s0)` outside the reflected blocks. Then every halted `run(n, s0)` is
 at `exit(s0)` and satisfies `ensures(s0, run(n, s0))`. Faults, and jumps to
@@ -125,7 +125,7 @@ specification.
 `Counterexample` of register values or `None`. It is a quick sanity check
 of a specification or of invariants.
 
-`proof.prove_never_fails` is the main proof tool. It proves the statement
+`proof.prove_meets_spec` is the main proof tool. It proves the statement
 from invariants at blocks (asm_verify's `kd_cut`). An invariant relates the
 initial state to the current one, like an assertion written on the listing.
 Every loop needs an invariant on one of its blocks. Every other block gets
@@ -134,10 +134,10 @@ between invariants. Invariants may also be given at every block:
 
 ```python
 from kdrag import smt
-from kdrag.contrib.pcode2.proof import prove_never_fails
+from kdrag.contrib.pcode2.proof import prove_meets_spec
 
 a0, t0, ra = p["a0"], p["t0"], p["ra"]
-prove_never_fails(
+prove_meets_spec(
     p,
     requires=lambda initial_state: p.pc(initial_state) == 0x1000,
     ensures=lambda initial_state, final_state: a0(final_state) == a0(initial_state),
@@ -195,7 +195,7 @@ languages, and backward branches inside one instruction are rejected with
 
 ### Soundness
 
-A theorem from `prove_never_fails` is a `kd.Proof` of `p.never_fails(...)`. The
+A theorem from `prove_meets_spec` is a `kd.Proof` of `p.meets_spec(...)`. The
 cuts, preconditions, fragment queries, simplified states and memory lemmas
 are all proved, so none of them is trusted. What is trusted:
 
@@ -211,7 +211,7 @@ are all proved, so none of them is trusted. What is trusted:
 - **The loaded bytes.** `load_binary` refuses an object file with
   relocations cle did not apply (all RISC-V ones). Proofs are about the
   bytes reflected, so link first.
-- **`never_fails` itself.** It is partial correctness, and it assumes:
+- **`meets_spec` itself.** It is partial correctness, and it assumes:
   - the code bytes stay fixed (no `bytes_loaded` yet), so self-modifying
     code and buffer overflows into code are not modeled;
   - the only faults are division by zero and `CALLOTHER`, so memory

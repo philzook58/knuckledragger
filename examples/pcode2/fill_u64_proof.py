@@ -11,7 +11,7 @@ import kdrag as kd
 from kdrag import smt
 from kdrag.contrib.pcode2 import memory
 from kdrag.contrib.pcode2.abi import arguments, contract
-from kdrag.contrib.pcode2.proof import prove_never_fails
+from kdrag.contrib.pcode2.proof import prove_meets_spec
 from kdrag.smt import And, Extract, ForAll, If, Implies, Lambda, LShR, Not, ULT
 
 BV = smt.BitVecSort(64)
@@ -226,6 +226,6 @@ def prove_fill_u64(p, requires, ensures) -> kd.Proof:
         ]
 
     called, returned, exit = contract(p, "fill_u64", requires, ensures)
-    return prove_never_fails(
+    return prove_meets_spec(
         p, called, returned, exit, invariants={loop: at_loop, ret: at_ret}, hints=hints
     )

@@ -1,11 +1,11 @@
-"""Prove ``Program.never_fails`` from invariants at blocks (Floyd's inductive assertions).
+"""Prove ``Program.meets_spec`` from invariants at blocks (Floyd's inductive assertions).
 
-``prove_never_fails`` takes invariants at loop heads, relating the initial state
+``prove_meets_spec`` takes invariants at loop heads, relating the initial state
 ``initial`` to the current ``state``, as one writes assertions on a listing.
 Every block gets small z3 calls that assume only its own assertion: it does
 not fault, and the state after it satisfies the assertion at the next block, or the
 postcondition at the exit. Induction on the number of steps then gives
-``never_fails``.
+``meets_spec``.
 """
 
 from collections.abc import Callable, Mapping
@@ -71,7 +71,7 @@ def bmc(
     steps: int,
     invariants: Mapping[int | str, Invariant] = {},
 ) -> Counterexample | None:
-    """Look for a violation of ``never_fails``, or of an invariant, within ``steps`` blocks.
+    """Look for a violation of ``meets_spec``, or of an invariant, within ``steps`` blocks.
 
     Bounded model checking first is cheap, and catches wrong specifications
     and invariants before a proof attempt: pass them in ``invariants``.
@@ -257,7 +257,7 @@ def _successors_first(program: Program, cuts, next_heads) -> list[int]:
     return order
 
 
-def prove_never_fails(
+def prove_meets_spec(
     program: Program,
     requires: Requires,
     ensures: Ensures,
@@ -266,7 +266,7 @@ def prove_never_fails(
     hints: Hints = lambda block, initial, state: [],
     timeout: int = 5000,
 ) -> kd.Proof:
-    """Prove ``program.never_fails(requires, ensures, exit)`` from invariants at blocks.
+    """Prove ``program.meets_spec(requires, ensures, exit)`` from invariants at blocks.
 
     ``invariants[addr](initial_state, state)`` holds whenever execution from
     ``initial_state`` is at the block at ``addr`` (an address or a label). They are
@@ -552,4 +552,4 @@ def prove_never_fails(
             timeout=timeout,
         )
 
-    return Fun(program.never_fails(requires, ensures, exit), halted_states)
+    return Fun(program.meets_spec(requires, ensures, exit), halted_states)

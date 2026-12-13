@@ -3,7 +3,7 @@
 Memory is an array from addresses to bytes. ``load64(mem, a)`` and
 ``store64(mem, a, v)`` are definitions, so goals show them folded, like
 s2n-bignum's ``read (memory :> bytes64 a) s``. ``lemmas`` supplies the
-read-over-write lemmas a proof usually needs, and ``prove_never_fails`` passes
+read-over-write lemmas a proof usually needs, and ``prove_meets_spec`` passes
 them by default.
 """
 

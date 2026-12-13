@@ -85,7 +85,7 @@ def contract(
     requires: Requires,
     ensures: Ensures,
 ) -> tuple[Requires, Ensures, Exit]:
-    """``(requires, ensures, exit)`` of a call, for ``never_fails`` and ``prove_never_fails``.
+    """``(requires, ensures, exit)`` of a call, for ``meets_spec`` and ``prove_meets_spec``.
 
     The call starts at ``entry``, returns to its caller with the stack
     pointer restored and the callee-saved registers unchanged.
@@ -117,7 +117,7 @@ def subroutine(
     """A call to ``entry`` under ``requires(s0)`` returns, with ``ensures(s0, t)``.
 
     It returns to its caller with the stack pointer restored and the
-    callee-saved registers unchanged. It is ``never_fails``: partial
+    callee-saved registers unchanged. It is ``meets_spec``: partial
     correctness, and no fault on the way.
     """
-    return program.never_fails(*contract(program, entry, requires, ensures))
+    return program.meets_spec(*contract(program, entry, requires, ensures))
