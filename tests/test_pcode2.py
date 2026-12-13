@@ -12,7 +12,7 @@ pytest.importorskip("pypcode")
 import kdrag as kd  # noqa: E402
 from kdrag import smt  # noqa: E402
 from kdrag.contrib.pcode2 import memory, reflect  # noqa: E402
-from kdrag.contrib.pcode2.proof import bmc, prove_valid_nf  # noqa: E402
+from kdrag.contrib.pcode2.proof import bmc, prove_never_fails  # noqa: E402
 
 X86 = "x86:LE:64:default"
 RV64 = "RISCV:LE:64:default"
@@ -80,6 +80,9 @@ def test_rv64_concrete_runs():
     assert value(p["a0"](out)) == 0x8000000000000311
 
 
+_mappings: list[mmap.mmap] = []
+
+
 def _native(code: bytes):
     buf = mmap.mmap(
         -1, len(code), prot=mmap.PROT_READ | mmap.PROT_WRITE | mmap.PROT_EXEC
@@ -88,7 +91,7 @@ def _native(code: bytes):
     fn = ctypes.CFUNCTYPE(ctypes.c_uint64, *[ctypes.c_uint64] * 4)(
         ctypes.addressof(ctypes.c_char.from_buffer(buf))
     )
-    fn.buf = buf  # keep the mapping alive
+    _mappings.append(buf)  # keep the mapping alive
     return fn
 
 
@@ -142,8 +145,9 @@ def test_faults():
 
 def test_memory_lemmas():
     # the split proof keeps this fast: about 0.05 s rather than 6 s in one query
-    assert memory.load_store_disjoint(64, 8, 8).thm.is_forall()
-    assert memory.load_store_disjoint(64, 1, 8).thm.is_forall()
+    for n in (8, 1):
+        thm = memory.load_store_disjoint(64, n, 8).thm
+        assert isinstance(thm, smt.QuantifierRef) and thm.is_forall()
     mem = smt.Array("mem", smt.BitVecSort(64), smt.BitVecSort(8))
     sp = smt.BitVec("sp", 64)
     found = memory.lemmas(memory.read(mem, sp, 4), memory.write(mem, sp, sp))
@@ -186,7 +190,7 @@ def test_bmc_checks_the_spec():
 def test_prove_rv64_inc64():
     p = rv64("inc64")
     a0, ra = p["a0"], p["ra"]
-    pf = prove_valid_nf(
+    pf = prove_never_fails(
         p,
         requires=lambda s0: p.pc(s0) == BASE,
         ensures=lambda s0, t: a0(t) == a0(s0) + 1,
@@ -194,7 +198,7 @@ def test_prove_rv64_inc64():
         facts={BASE: lambda s0, s: s == s0},
     )
     assert pf.thm.eq(
-        p.valid_nf(
+        p.never_fails(
             lambda s0: p.pc(s0) == BASE,
             lambda s0, t: a0(t) == a0(s0) + 1,
             lambda s0: ra(s0) & ~1,
@@ -206,7 +210,7 @@ def test_prove_rv64_count64():
     """For every 64-bit count, without unwinding: t0 counts up as a0 counts down."""
     p = rv64("count64")
     a0, t0, ra = p["a0"], p["t0"], p["ra"]
-    prove_valid_nf(
+    prove_never_fails(
         p,
         requires=lambda s0: p.pc(s0) == BASE,
         ensures=lambda s0, t: a0(t) == a0(s0),
@@ -229,7 +233,7 @@ def test_prove_x86_count64():
     def frame(s0, s):
         return smt.And(RSP(s) == RSP(s0), p.mem(s) == p.mem(s0))
 
-    prove_valid_nf(
+    prove_never_fails(
         p,
         requires=lambda s0: p.pc(s0) == BASE,
         ensures=lambda s0, t: smt.And(
@@ -249,7 +253,7 @@ def test_prove_x86_count64():
 def test_prove_x86_umax64_with_frame():
     p = x86("umax64")
     RAX, RDI, RSI, RSP = p["RAX"], p["RDI"], p["RSI"], p["RSP"]
-    prove_valid_nf(
+    prove_never_fails(
         p,
         requires=lambda s0: p.pc(s0) == BASE,
         ensures=lambda s0, t: smt.And(
@@ -262,10 +266,10 @@ def test_prove_x86_umax64_with_frame():
     )
 
 
-def test_valid_nf_rejects_a_wrong_spec():
+def test_never_fails_rejects_a_wrong_spec():
     p = rv64("inc64")
     with pytest.raises(Exception):
-        prove_valid_nf(
+        prove_never_fails(
             p,
             requires=lambda s0: p.pc(s0) == BASE,
             ensures=lambda s0, t: p["a0"](t) == p["a0"](s0) + 2,
@@ -279,7 +283,7 @@ def test_prove_x86_count64_with_one_cut():
     """Only the loop head has a fact; the other blocks get preconditions."""
     p = x86("count64")
     RAX, RDI, RSP = p["RAX"], p["RDI"], p["RSP"]
-    prove_valid_nf(
+    prove_never_fails(
         p,
         requires=lambda s0: p.pc(s0) == BASE,
         ensures=lambda s0, t: smt.And(
@@ -300,7 +304,7 @@ def test_prove_x86_count64_with_one_cut():
 def test_a_loop_needs_a_cut():
     p = rv64("count64")
     with pytest.raises(ValueError, match="has no cut"):
-        prove_valid_nf(
+        prove_never_fails(
             p,
             requires=lambda s0: p.pc(s0) == BASE,
             ensures=lambda s0, t: True,
@@ -359,7 +363,7 @@ def test_prove_rv32_sum_i32_from_object(tmp_path):
         ),
     )
     a0, a1, t0, t1, ra = p["a0"], p["a1"], p["t0"], p["t1"], p["ra"]
-    prove_valid_nf(
+    prove_never_fails(
         p,
         requires=lambda s0: p.pc(s0) == p.address("sum_i32"),
         ensures=lambda s0, t: a0(t) == sum_i32(p.mem(s0), 0, a0(s0), a1(s0)),
@@ -412,7 +416,7 @@ def test_prove_x86_calls_inline(tmp_path):
         pushed = memory.write(mem(s0), RSP(s0) - 8, smt.BitVecVal(ret, 64))
         return smt.And(RSP(s) == RSP(s0), mem(s) == pushed)
 
-    prove_valid_nf(
+    prove_never_fails(
         p,
         requires=lambda s0: p.pc(s0) == p.address("caller"),
         ensures=lambda s0, t: smt.And(RAX(t) == RDI(s0) + 2, RSP(t) == RSP(s0) + 8),

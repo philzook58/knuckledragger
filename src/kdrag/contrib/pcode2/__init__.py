@@ -1,21 +1,53 @@
-"""Reflect SLEIGH p-code of machine code into ordinary Knuckledragger definitions.
+"""Reflect machine code into ordinary Knuckledragger definitions, through SLEIGH p-code.
 
-``reflect`` lifts every instruction reachable from ``entries`` with pypcode
-and defines, for a program named ``name``:
+1. ``reflect`` the code, or load a binary with ``binary.load_binary``.
+2. State a specification: ``program.never_fails(requires, ensures, exit)``,
+   or ``abi.subroutine`` for a function call.
+3. Prove it with ``proof.prove_never_fails``, from facts at loop heads.
+
+An RV64 loop that counts ``t0`` up while ``a0`` counts down, then returns
+``t0``:
+
+>>> from kdrag import smt
+>>> from kdrag.contrib.pcode2 import reflect
+>>> from kdrag.contrib.pcode2.proof import prove_never_fails
+>>> code = bytes.fromhex("9302000063080500938212001305f5ffe31c05fe1385020067800000")
+>>> program = reflect(code, "RISCV:LE:64:default", [0x1000], base=0x1000, name="count64")
+>>> [hex(addr) for addr in program.blocks]  # print(program.pretty()) shows them
+['0x1000', '0x1008', '0x1014']
+>>> program.instructions[0x1008].text
+'addi t0,t0,0x1'
+
+The specification: called at ``0x1000``, it returns to ``ra`` with ``a0``
+unchanged.
+
+>>> a0, t0, ra = program["a0"], program["t0"], program["ra"]
+>>> requires = lambda initial: program.pc(initial) == 0x1000
+>>> ensures = lambda initial, final: a0(final) == a0(initial)
+>>> exit = lambda initial: ra(initial) & ~1
+>>> spec = program.never_fails(requires, ensures, exit)
+
+The proof needs one fact, the loop invariant at the loop head ``0x1008``:
+
+>>> invariant = lambda initial, state: smt.And(
+...     ra(state) == ra(initial), t0(state) + a0(state) == a0(initial), a0(state) != 0
+... )
+>>> proof = prove_never_fails(program, requires, ensures, exit, facts={0x1008: invariant})
+>>> proof.thm.eq(spec)
+True
+
+The definitions, for a program named ``name``:
 
 - ``State``: one bit-vector field per SLEIGH register the code touches, a
-  whole register each (``EAX`` is a slice of the ``RAX`` field), and ``mem``,
-  a byte array. The program counter register's field is the PC.
+  whole register each (``EAX`` is a slice of the ``RAX`` field), and
+  ``mem``, a byte array. The program counter register's field is the PC.
 - ``name.insn_<addr>(s)``: the state after the instruction at ``addr``.
-  ``name.fault_<addr>(s)``: p-code is undefined there (division by zero, or
-  a ``CALLOTHER`` user-defined op such as ``syscall``).
+  ``name.fault_<addr>(s)``: p-code is undefined there (division by zero,
+  or a ``CALLOTHER`` such as ``syscall``).
 - ``name.block_<addr>(s)``: the instructions of a basic block, composed.
 - ``name.next(s)``: the state after the block at ``s``'s PC. A state halts
   when its PC is not at a block, or the block faults; then ``next(s) = s``.
   ``run(n, s)`` takes ``n`` steps.
-
-``Program.valid_nf`` states partial correctness without failure.
-``kdrag.contrib.pcode2.proof`` proves it from facts at each block.
 """
 
 from __future__ import annotations
@@ -31,6 +63,18 @@ from kdrag import smt
 from kdrag.printers.pretty import pretty_expr
 
 from . import memory
+
+
+type StateRef = smt.ExprRef
+"""A term of ``Program.State``."""
+type Requires = Callable[[StateRef], smt.BoolRef | bool]
+"""``requires(initial)``: the precondition on the initial state."""
+type Ensures = Callable[[StateRef, StateRef], smt.BoolRef | bool]
+"""``ensures(initial, final)``: the postcondition on the halted state."""
+type Fact = Callable[[StateRef, StateRef], smt.BoolRef | bool]
+"""``fact(initial, state)``: holds whenever execution reaches the fact's block."""
+type Exit = Callable[[StateRef], smt.ExprRef]
+"""``exit(initial)``: the address execution should halt at."""
 
 
 class UnsupportedPcode(NotImplementedError):
@@ -111,12 +155,6 @@ class Program:
     def __getitem__(self, register: str) -> smt.FuncDeclRef:
         return self.registers[register]
 
-    def untouched(self, s0: smt.ExprRef, s: smt.ExprRef) -> smt.BoolRef:
-        """The fields no reflected instruction writes are as in ``s0``."""
-        written = set().union(*(i.writes for i in self.instructions.values()))
-        fields = {**self.registers, "mem": self.mem}
-        return smt.And(*(f(s) == f(s0) for n, f in fields.items() if n not in written))
-
     def address(self, label: str | int) -> int:
         """The address of a label, such as ``".loop"``. Integers pass through."""
         if isinstance(label, int):
@@ -129,14 +167,14 @@ class Program:
         """``addr`` is the address of a reflected block."""
         return smt.Or(*(addr == a for a in self.blocks))
 
-    def load(self, s: smt.ExprRef, addr: smt.BitVecRef, nbytes: int) -> smt.ExprRef:
-        """Read ``nbytes`` of memory in state ``s``, in the program's byte order."""
-        return memory.read(self.mem(s), addr, nbytes, self.little_endian)
+    def load(self, state: StateRef, addr: smt.BitVecRef, nbytes: int) -> smt.ExprRef:
+        """Read ``nbytes`` of memory in ``state``, in the program's byte order."""
+        return memory.read(self.mem(state), addr, nbytes, self.little_endian)
 
     def unchanged(
-        self, s: smt.ExprRef, t: smt.ExprRef, may_change: Iterable[str] = ()
+        self, before: StateRef, after: StateRef, may_change: Iterable[str] = ()
     ) -> smt.BoolRef:
-        """Every register outside ``may_change``, other than the PC, is equal in ``s`` and ``t``.
+        """Every register outside ``may_change``, other than the PC, is equal in ``before`` and ``after``.
 
         The frame part of s2n-bignum's ``MAYCHANGE``. Memory is stated separately.
         """
@@ -145,14 +183,11 @@ class Program:
         if unknown:
             raise KeyError(f"not a field of {self.State}: {sorted(unknown)}")
         return smt.And(
-            *(f(t) == f(s) for n, f in self.registers.items() if n not in skip)
+            *(f(after) == f(before) for n, f in self.registers.items() if n not in skip)
         )
 
-    def valid_nf(
-        self,
-        requires: Callable[[smt.ExprRef], smt.BoolRef],
-        ensures: Callable[[smt.ExprRef, smt.ExprRef], smt.BoolRef],
-        exit: Callable[[smt.ExprRef], smt.ExprRef],
+    def never_fails(
+        self, requires: Requires, ensures: Ensures, exit: Exit
     ) -> smt.QuantifierRef:
         """Partial correctness without failure (AutoCorres ``validNF``).
 
@@ -195,21 +230,21 @@ class Program:
             raise KeyError(f"not a field of {self.State}: {sorted(fields)}")
         return self.State.constructor(0)(*values)
 
-    def execute(self, s: smt.ExprRef, fuel: int = 1000) -> smt.ExprRef:
-        """Execute a concrete state by unfolding definitions until it halts.
+    def execute(self, state: StateRef, fuel: int = 1000) -> StateRef:
+        """Run a concrete state by unfolding definitions until it halts.
 
         Raises ``RuntimeError`` if ``fuel`` blocks are not enough.
         """
         for _ in range(fuel):
-            pc = smt.simplify(self.pc(s))
+            pc = smt.simplify(self.pc(state))
             if not smt.is_bv_value(pc):
                 raise ValueError(f"PC is not concrete: {pc}")
             block = self.blocks.get(pc.as_long())
             if block is None:
-                return s
-            if block.fault is not None and smt.is_true(_eval(block.fault(s))):
-                return s
-            s = _eval(block.exec(s))
+                return state
+            if block.fault is not None and smt.is_true(_eval(block.fault(state))):
+                return state
+            state = _eval(block.exec(state))
         raise RuntimeError(f"{self.name} did not halt within {fuel} blocks")
 
     def pretty(self, width: int = 80) -> str:

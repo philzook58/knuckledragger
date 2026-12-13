@@ -109,10 +109,10 @@ fill_u64_spec = subroutine(p, "fill_u64", requires, ensures)
 
 Its proof, in [fill_u64_proof.py](../../../../examples/pcode2/fill_u64_proof.py),
 proves lemmas about a closed form of the partly filled buffer and passes
-one loop invariant and some lemma instances to `prove_valid_nf`.
+one loop invariant and some lemma instances to `prove_never_fails`.
 
 
-`p.valid_nf(requires, ensures, exit)` is partial correctness without
+`p.never_fails(requires, ensures, exit)` is partial correctness without
 failure, AutoCorres-style. Take every `s0` with `requires(s0)` and an
 `exit(s0)` outside the reflected blocks. Then every halted `run(n, s0)` is
 at `exit(s0)` and satisfies `ensures(s0, run(n, s0))`. Faults, and jumps to
@@ -123,7 +123,7 @@ specification.
 `Counterexample` of register values or `None`. It is a quick sanity check
 of a specification or of cut facts.
 
-`proof.prove_valid_nf` is the main proof tool. It proves the statement
+`proof.prove_never_fails` is the main proof tool. It proves the statement
 from facts at cuts, as asm_verify's
 `kd_cut` does. A fact relates the initial state to the current one, like an
 assertion written on the listing. Every loop needs a fact on one of its
@@ -133,10 +133,10 @@ every block:
 
 ```python
 from kdrag import smt
-from kdrag.contrib.pcode2.proof import prove_valid_nf
+from kdrag.contrib.pcode2.proof import prove_never_fails
 
 a0, t0, ra = p["a0"], p["t0"], p["ra"]
-prove_valid_nf(
+prove_never_fails(
     p,
     requires=lambda s0: p.pc(s0) == 0x1000,
     ensures=lambda s0, t: a0(t) == a0(s0),
@@ -191,7 +191,7 @@ languages, and backward branches inside one instruction are rejected with
 
 ### Soundness
 
-A theorem from `prove_valid_nf` is a `kd.Proof` of `p.valid_nf(...)`. The
+A theorem from `prove_never_fails` is a `kd.Proof` of `p.never_fails(...)`. The
 cuts, preconditions, fragment queries, simplified states and memory lemmas
 are all proved, so none of them is trusted. What is trusted:
 
@@ -207,7 +207,7 @@ are all proved, so none of them is trusted. What is trusted:
 - **The loaded bytes.** `load_binary` refuses an object file with
   relocations cle did not apply (all RISC-V ones). Proofs are about the
   bytes reflected, so link first.
-- **`valid_nf` itself.** It is partial correctness, and it assumes:
+- **`never_fails` itself.** It is partial correctness, and it assumes:
   - the code bytes stay fixed (no `bytes_loaded` yet), so self-modifying
     code and buffer overflows into code are not modeled;
   - the only faults are division by zero and `CALLOTHER`, so memory

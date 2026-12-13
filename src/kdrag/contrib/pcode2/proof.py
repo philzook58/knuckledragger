@@ -1,11 +1,11 @@
-"""Prove ``Program.valid_nf`` from facts at each block (Floyd's inductive assertions).
+"""Prove ``Program.never_fails`` from facts at each block (Floyd's inductive assertions).
 
-``prove_valid_nf`` takes one fact per block, relating the initial state
+``prove_never_fails`` takes one fact per block, relating the initial state
 ``s0`` to the current state ``s``, as one writes assertions on a listing.
 Every block gets small z3 calls that assume only its own fact: it does not
 fault, and the state after it satisfies the fact at the next block, or the
 postcondition at the exit. Induction on the number of steps then gives
-``valid_nf``.
+``never_fails``.
 """
 
 from collections.abc import Callable, Mapping
@@ -17,9 +17,10 @@ import kdrag as kd
 from kdrag import smt
 from kdrag.tactics import Fun
 
-from . import Block, Program, memory
+from . import Block, Ensures, Exit, Fact, Program, Requires, StateRef, memory
 
-type Fact = Callable[[smt.ExprRef, smt.ExprRef], smt.BoolRef]
+type Hints = Callable[[Block, StateRef, StateRef], list[kd.Proof]]
+"""``hints(block, initial, state)``: lemma instances for ``block`` at ``state``."""
 
 _specs = count()
 
@@ -39,7 +40,7 @@ def _by(goal: smt.BoolRef, *pfs: kd.Proof, timeout: int) -> kd.Proof:
         return kd.prove(goal, by=[*pfs, *extra], timeout=timeout)
 
 
-def unfolding(block: Block, s: smt.ExprRef) -> list[kd.Proof]:
+def _unfolding(block: Block, s: StateRef) -> list[kd.Proof]:
     """Instances of the definitions that ``block.exec(s)`` and ``block.fault(s)`` unfold to."""
     pfs, state = [], s
     if len(block.instructions) > 1:
@@ -64,13 +65,13 @@ class Counterexample(NamedTuple):
 
 def bmc(
     program: Program,
-    requires: Callable[[smt.ExprRef], smt.BoolRef],
-    ensures: Fact,
-    exit: Callable[[smt.ExprRef], smt.ExprRef],
+    requires: Requires,
+    ensures: Ensures,
+    exit: Exit,
     steps: int,
     facts: Mapping[int | str, Fact] = {},
 ) -> Counterexample | None:
-    """Look for a violation of ``valid_nf``, or of a fact, within ``steps`` blocks.
+    """Look for a violation of ``never_fails``, or of a fact, within ``steps`` blocks.
 
     Bounded model checking first is cheap, and catches wrong specifications
     and invariants before a proof attempt: pass the cut facts in ``facts``.
@@ -154,7 +155,7 @@ def _registers(program: Program, model, s) -> dict[str, int]:
     return {n: v.as_long() for n, v in values.items()}
 
 
-def after_state(block: Block, s: smt.ExprRef) -> tuple[smt.ExprRef, kd.Proof]:
+def _after_state(block: Block, s: StateRef) -> tuple[StateRef, kd.Proof]:
     """The state after ``block`` at ``s``, simplified, and ``|= block.exec(s) == it``.
 
     Later queries then mention a short term instead of nested block
@@ -206,8 +207,21 @@ def run_invariant(
     return smt.ForAll([s0, n], pre(s0), inv(s0, run(n, s0))).fun(induction)
 
 
-def _conjuncts(e: smt.BoolRef) -> list[smt.BoolRef]:
+def _unwritten_fields_equal(
+    program: Program, initial: StateRef, state: StateRef
+) -> smt.BoolRef:
+    """The fields no reflected instruction writes are as in ``initial``."""
+    written = set().union(*(i.writes for i in program.instructions.values()))
+    fields = {**program.registers, "mem": program.mem}
+    return smt.And(
+        *(f(state) == f(initial) for n, f in fields.items() if n not in written)
+    )
+
+
+def _conjuncts(e: smt.BoolRef | bool) -> list[smt.BoolRef]:
     """The conjuncts of nested ``And``s."""
+    if isinstance(e, bool):
+        return [smt.BoolVal(e)]
     return [c for x in e.children() for c in _conjuncts(x)] if smt.is_and(e) else [e]
 
 
@@ -235,18 +249,16 @@ def _successors_first(program: Program, cuts, next_heads) -> list[int]:
     return order
 
 
-def prove_valid_nf(
+def prove_never_fails(
     program: Program,
-    requires: Callable[[smt.ExprRef], smt.BoolRef],
-    ensures: Fact,
-    exit: Callable[[smt.ExprRef], smt.ExprRef],
+    requires: Requires,
+    ensures: Ensures,
+    exit: Exit,
     facts: Mapping[int | str, Fact],
-    hints: Callable[[Block, smt.ExprRef, smt.ExprRef], list[kd.Proof]] = (
-        lambda block, s0, s: []
-    ),
+    hints: Hints = lambda block, initial, state: [],
     timeout: int = 5000,
 ) -> kd.Proof:
-    """Prove ``program.valid_nf(requires, ensures, exit)`` from facts at cut blocks.
+    """Prove ``program.never_fails(requires, ensures, exit)`` from facts at cut blocks.
 
     ``facts[addr](s0, s)`` holds whenever execution from ``s0`` is at the
     block at ``addr`` (an address or a label) in state ``s``. The facts are
@@ -285,7 +297,7 @@ def prove_valid_nf(
 
     # A fact also says that the fields no instruction writes are unchanged.
     def full(a, s0, s):
-        return smt.And(program.untouched(s0, s), cuts[a](s0, s))
+        return smt.And(_unwritten_fields_equal(program, s0, s), cuts[a](s0, s))
 
     fact = {a: kd.define(f"{name}.fact_{a:x}", [s0, s], full(a, s0, s)) for a in cuts}
     for a in _successors_first(program, cuts, next_heads):
@@ -327,7 +339,10 @@ def prove_valid_nf(
         """
         goal = smt.Implies(smt.And(*hyps), fact[a](s0, s))
         if a in cuts:  # one query per conjunct of the fact
-            conjuncts = [program.untouched(s0, s), *_conjuncts(cuts[a](s0, s))]
+            conjuncts = [
+                _unwritten_fields_equal(program, s0, s),
+                *_conjuncts(cuts[a](s0, s)),
+            ]
             parts = [
                 _by(smt.Implies(smt.And(*hyps), c), *pfs, timeout=timeout)
                 for c in conjuncts
@@ -346,9 +361,9 @@ def prove_valid_nf(
         parts, runs = [], list(hyps)
         if block.fault is not None:
             fault = smt.Implies(smt.And(*hyps), smt.Not(block.fault(s)))
-            parts.append(_by(fault, *pfs, *unfolding(block, s), timeout=timeout))
+            parts.append(_by(fault, *pfs, *_unfolding(block, s), timeout=timeout))
             runs.append(smt.Not(block.fault(s)))
-        t, eq = after_state(block, s)
+        t, eq = _after_state(block, s)
         parts.append(eq)
         pfs = pfs + [eq]
         if block.indirect and not calls:  # a return: prove where it goes once
@@ -378,7 +393,7 @@ def prove_valid_nf(
             goal,
             pre.defn(s0),
             fact[block.address].defn(s0, s),
-            *unfolding(block, s),
+            *_unfolding(block, s),
             *hints(block, s0, s),
             timeout=timeout,
         )
@@ -393,7 +408,7 @@ def prove_valid_nf(
                 return kd.prove(goal, by=[inv.defn(s0, nxt), *parts], timeout=timeout)
             # the precondition already states it, folded
             return _by(
-                goal, inv.defn(s0, nxt), *pfs, *unfolding(block, s), timeout=timeout
+                goal, inv.defn(s0, nxt), *pfs, *_unfolding(block, s), timeout=timeout
             )
 
         return proof
@@ -465,4 +480,4 @@ def prove_valid_nf(
             done, pre.defn(s0), program.in_code.defn(exit(s0)), timeout=timeout
         )
 
-    return Fun(program.valid_nf(requires, ensures, exit), halted_states)
+    return Fun(program.never_fails(requires, ensures, exit), halted_states)

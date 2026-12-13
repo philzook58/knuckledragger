@@ -5,14 +5,21 @@ its caller with the stack pointer restored and the callee-saved registers
 preserved. ``arguments`` is its ``C_ARGUMENTS``.
 """
 
-from collections.abc import Callable
+from __future__ import annotations
+
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from kdrag import smt
+
+if TYPE_CHECKING:
+    from . import Ensures, Exit, Program, Requires, StateRef
 
 
 @dataclass(frozen=True)
 class ABI:
+    """A calling convention: which registers carry what across a call."""
+
     args: tuple[str, ...]
     ret: str
     sp: str
@@ -54,63 +61,63 @@ def registers(langid: str) -> tuple[str, ...]:
     return (*abi.args, abi.ret, abi.sp, *abi.callee_saved, *filter(None, [abi.link]))
 
 
-def arguments(p, s: smt.ExprRef) -> list[smt.ExprRef]:
+def arguments(program: Program, s: StateRef) -> list[smt.ExprRef]:
     """The argument registers in state ``s``, in order."""
-    return [p[r](s) for r in ABIS[p.langid].args]
+    return [program[r](s) for r in ABIS[program.langid].args]
 
 
-def result(p, s: smt.ExprRef) -> smt.ExprRef:
+def result(program: Program, s: StateRef) -> smt.ExprRef:
     """The return register in state ``s``."""
-    return p[ABIS[p.langid].ret](s)
+    return program[ABIS[program.langid].ret](s)
 
 
-def return_address(p, s0: smt.ExprRef) -> smt.ExprRef:
+def return_address(program: Program, s0: StateRef) -> smt.ExprRef:
     """Where the call returns to, as seen at entry."""
-    abi = ABIS[p.langid]
+    abi = ABIS[program.langid]
     if abi.link is not None:
-        return p[abi.link](s0)
-    return p.load(s0, p[abi.sp](s0), p.addr_bits // 8)
+        return program[abi.link](s0)
+    return program.load(s0, program[abi.sp](s0), program.addr_bits // 8)
 
 
 def contract(
-    p,
+    program: Program,
     entry: str | int,
-    requires: Callable[[smt.ExprRef], smt.BoolRef],
-    ensures: Callable[[smt.ExprRef, smt.ExprRef], smt.BoolRef],
-):
-    """``(requires, ensures, exit)`` of a call, for ``valid_nf`` and ``prove_valid_nf``.
+    requires: Requires,
+    ensures: Ensures,
+) -> tuple[Requires, Ensures, Exit]:
+    """``(requires, ensures, exit)`` of a call, for ``never_fails`` and ``prove_never_fails``.
 
     The call starts at ``entry``, returns to its caller with the stack
     pointer restored and the callee-saved registers unchanged.
     """
-    abi = ABIS[p.langid]
-    sp = p[abi.sp]
-    saved = [p[r] for r in abi.callee_saved if r in p.registers]
+    abi = ABIS[program.langid]
+    sp = program[abi.sp]
+    saved = [program[r] for r in abi.callee_saved if r in program.registers]
 
-    def called(s0):
-        aligned = [] if abi.link is None else [p[abi.link](s0) & 1 == 0]
-        return smt.And(p.pc(s0) == p.address(entry), *aligned, requires(s0))
+    def called(s0: StateRef) -> smt.BoolRef:
+        aligned = [] if abi.link is None else [program[abi.link](s0) & 1 == 0]
+        return smt.And(program.pc(s0) == program.address(entry), *aligned, requires(s0))
 
-    def returned(s0, t):
+    def returned(s0: StateRef, t: StateRef) -> smt.BoolRef:
         return smt.And(
             sp(t) == sp(s0) + abi.pop,
             *(r(t) == r(s0) for r in saved),
             ensures(s0, t),
         )
 
-    return called, returned, lambda s0: return_address(p, s0)
+    return called, returned, lambda s0: return_address(program, s0)
 
 
 def subroutine(
-    p,
+    program: Program,
     entry: str | int,
-    requires: Callable[[smt.ExprRef], smt.BoolRef],
-    ensures: Callable[[smt.ExprRef, smt.ExprRef], smt.BoolRef],
+    requires: Requires,
+    ensures: Ensures,
 ) -> smt.QuantifierRef:
     """A call to ``entry`` under ``requires(s0)`` returns, with ``ensures(s0, t)``.
 
     It returns to its caller with the stack pointer restored and the
-    callee-saved registers unchanged. It is ``valid_nf``: partial
+    callee-saved registers unchanged. It is ``never_fails``: partial
     correctness, and no fault on the way.
     """
-    return p.valid_nf(*contract(p, entry, requires, ensures))
+    return program.never_fails(*contract(program, entry, requires, ensures))

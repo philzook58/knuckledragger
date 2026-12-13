@@ -18,7 +18,7 @@ sequences, as `contrib.cbmc` does. Replacing it with `next` and `run(n, s)`,
 `next` iterated `n` times, made the code shorter and the proofs faster:
 - `run_invariant` is a plain induction on `n`, instead of an index
   induction plus an existential sequence witness;
-- `valid_nf` has no `∃ trace` inside;
+- `never_fails` has no `∃ trace` inside;
 - the one-cut `count64` went from 1.9 s to 1.3 s, and `umax64` from 0.4 s
   to 0.25 s.
 
@@ -61,7 +61,7 @@ symbolic executor's output is too gnarly to debug and manipulate by hand.
 
 | Source | Idea | In pcode2 |
 | --- | --- | --- |
-| `contrib.cbmc` (#190) | per-block definitions, `valid_nf`, opaque facts per PC, small local z3 calls | yes; but a functional `next` replaces its relational `step`/`trace`/`reach` |
+| `contrib.cbmc` (#190) | per-block definitions, `never_fails`, opaque facts per PC, small local z3 calls | yes; but a functional `next` replaces its relational `step`/`trace`/`reach` |
 | pcode-lean | whole registers as fields; one definition per instruction; native differential tests; the AF gap | yes |
 | isla-lean | cut-point (`walk`) proofs are the easier style | yes: facts at cuts only |
 | s2n-bignum (HOL Light) | `MAYCHANGE` frames, `nonoverlapping`, folded `bytes64` reads | `unchanged`, `disjoint`, `load64` |
@@ -107,7 +107,7 @@ The clean road is a `kdrag-isla` wheel, the same shape as `kdrag-cbmc`:
    download route.
 4. **A second front end.** sail_graham's replay already turns a trace into
    z3 terms. Give that result to the same `Instruction`/`Block`/`next`
-   construction, and `prove_valid_nf` works unchanged on Sail semantics.
+   construction, and `prove_never_fails` works unchanged on Sail semantics.
    The per-instruction SLEIGH-against-Sail check becomes one z3
    equivalence between two definitions, under a register-name map
    (`x10` ↔ `a0`).
