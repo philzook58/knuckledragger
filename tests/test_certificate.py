@@ -303,3 +303,82 @@ def test_relation_and_lambda_equality():
     source = cert.lean({"eta": kd.prove(p == r)})
     assert "↔" not in source
     check(source)
+
+
+def test_analysis_core(tmp_path):
+    from kdrag.contrib.analysis import cont
+
+    names = [
+        "has_lim_at_unique",
+        "has_lim_at_const",
+        "has_lim_at_id",
+        "cont_at_comp",
+        "exists_limit_radius",
+        "exists_cont_within_at_radius",
+        "cont_within_at_of_cont_at",
+    ]
+    root = cert.project(
+        tmp_path / "analysis",
+        {n: getattr(cont, n) for n in names},
+        mode="steps",
+        abstract_reals=True,
+    )
+    source = (root / "Solution.lean").read_text()
+    assert (
+        "Mathlib" not in source
+        and "mathlib" not in (root / "lakefile.toml").read_text()
+    )
+    assert "Lean.Grind.Field" in (root / "Challenge.lean").read_text()
+    result = check(source + "".join(f"#print axioms KDrag.{n}\n" for n in names))
+    assert result.count("depends on axioms") == len(names)
+    assert "sorryAx" not in result
+
+
+def test_real_division():
+    x, y = z.Reals("x y")
+    for divisor in [z.RealVal(0), y]:
+        with pytest.raises(NotImplementedError, match="operator"):
+            cert.lean({"bad": kd.prove(x / divisor == x / divisor)})
+    check(
+        cert.lean(
+            {
+                "half": kd.prove(x / 2 + x / 2 == x),
+                "square": kd.prove(z.Implies(x > 0, x * x > 0)),
+                "cast": kd.prove(z.ToReal(z.Int("i")) + x == x + z.ToReal(z.Int("i"))),
+            },
+            mode="steps",
+            abstract_reals=True,
+        )
+    )
+
+
+def test_solver_repairs(tmp_path):
+    x, y = z.Reals("x y")
+    f = z.Function("f", x.sort(), x.sort())
+    strict = kd.axiom(z.ForAll([x, y], z.Implies(x < y, f(x) < f(y))))
+    mono = kd.prove(z.ForAll([x, y], z.Implies(x <= y, f(x) <= f(y))), by=[strict])
+    options = dict(
+        theorems={"mono": mono},
+        assumptions={"strict": strict},
+        mode="steps",
+        abstract_reals=True,
+    )
+    repair = {"kdSolve_mono_0": "intro a b hab\nhave := h0 a b\ngrind"}
+    before = cert.project(tmp_path / "before", **options)
+    after = cert.project(tmp_path / "after", repairs=repair, **options)
+    assert (before / "Challenge.lean").read_bytes() == (
+        after / "Challenge.lean"
+    ).read_bytes()
+    check((after / "Solution.lean").read_text())
+    with pytest.raises(ValueError, match="Unknown solver repairs"):
+        cert.lean(**options, repairs={"typo": "grind"})
+
+
+def test_solver_step_cannot_use_unlisted_premise():
+    x = z.Int("x")
+    positive = kd.axiom(x > 0)
+    fake = kd.Proof(frozenset(), x > 0, ["prove"])
+    check(
+        cert.lean({"bad": fake}, assumptions={"positive": positive}, mode="steps"),
+        ok=False,
+    )

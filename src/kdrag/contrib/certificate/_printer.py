@@ -29,6 +29,7 @@ class Printer:
     def __init__(self, *, definitions=True):
         self.definitions = definitions
         self.params = []
+        self.arguments = []  # declarations in explicit parameter order
         self.lets = {}
         self.names = {}
         self.active = set()
@@ -40,7 +41,9 @@ class Printer:
         # A sort, a function and a binder can all have the same spelling.
         if decl not in self.names:
             stem = re.sub("[^A-Za-z0-9_]", "_", str(decl.name()))
-            self.names[decl] = f"k{len(self.names)}_{stem}"
+            self.names[decl] = f"k{len(self.names)}" + (
+                f"_{stem}" if self.definitions else ""
+            )
         return self.names[decl]
 
     def sort(self, s):
@@ -57,6 +60,7 @@ class Printer:
                 if self.local:
                     self.lets[name] = "Type := Unit"
                 else:
+                    self.arguments.append(s)
                     self.params.append(f"({name} : Type) [Nonempty {name}]")
             return self.name(s)
         if isinstance(s, z.ArraySortRef):
@@ -97,6 +101,7 @@ class Printer:
             # the statement or contribute a new hypothesis.
             value = "Classical.ofNonempty"
         else:
+            self.arguments.append(d)
             self.params.append(f"({name} : {typ})")
             self.active.remove(d)
             return name
@@ -161,6 +166,12 @@ class Printer:
             return f"(({args[0]} : Int) : ℝ)"
         if z.is_app_of(e, z.Z3_OP_ITE):
             return f"(if {args[0]} then {args[1]} else {args[2]})"
+        # SMT division by zero is underspecified. Only translate real
+        # division when the denominator itself certifies nonzeroness.
+        if d.kind() == z.Z3_OP_DIV and len(args) == 2:
+            divisor = e.arg(1)
+            if z.is_rational_value(divisor) and divisor.numerator_as_long() != 0:
+                return f"({args[0]} / {args[1]})"
         if z.is_distinct(e) and len(args) == 2:
             return f"({args[0]} ≠ {args[1]})"
         if op := _INFIX.get(d.kind()):

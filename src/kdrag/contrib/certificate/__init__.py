@@ -168,7 +168,46 @@ def _tactic(pr, p, rule, refs):
     return "grind"
 
 
-def _theorem(name, root, assumptions, mode):
+_ARITH = """local macro "kdArith" : tactic =>
+  `(tactic| first
+    | (intros; apply Lean.Grind.OrderedRing.mul_pos <;> assumption)
+    | grind
+    | (intros; apply Lean.Grind.OrderedRing.mul_pos_iff.mpr; grind))
+
+"""
+
+_FIELD = (
+    "(ℝ : Type) [Lean.Grind.Field ℝ] [LE ℝ] [LT ℝ] "
+    "[Std.IsLinearOrder ℝ] [Std.LawfulOrderLT ℝ] "
+    "[Lean.Grind.OrderedRing ℝ] [Nonempty ℝ]"
+)
+
+
+def _solver_lemma(name, p, pr, refs, abstract_reals, repairs):
+    """Prove a sequent with fresh parameters, outside the ambient context."""
+    sub = Printer(definitions=False)
+    deps = list(_dependencies(p.reason[1:]))
+    hyps = [f"(h{i} : {sub.expr(a.thm)})" for i, a in enumerate(deps)]
+    goal = sub.expr(p.thm)
+    params = [*sub.params, *hyps]
+    args = [
+        pr.sort(d) if isinstance(d, z.SortRef) else pr.decl(d) for d in sub.arguments
+    ]
+    if sub.real and abstract_reals:
+        params.insert(0, _FIELD)
+        args.insert(0, "ℝ")
+    args.extend(refs[id(a)] for a in deps)
+    tactic = _tactic(sub, p, "prove", refs)
+    if sub.real and tactic == "grind":
+        tactic = "kdArith"
+    body = repairs.pop(name, tactic)
+    lemma = f"private theorem {name} {' '.join(params)} : {goal} := by\n" + indent(
+        body, "  "
+    )
+    return lemma, apply(name, args), sub.real
+
+
+def _theorem(name, root, assumptions, mode, abstract_reals, repairs):
     pr = Printer()
     refs = {id(p): "h_" + key for key, p in assumptions.items()}
     steps = list(_steps(root, refs))
@@ -177,6 +216,8 @@ def _theorem(name, root, assumptions, mode):
     goal = pr.expr(root.thm)
     params = "".join(f"\n    {param}" for param in pr.params)
     lets = "".join(f"    let {k} : {v}\n" for k, v in pr.lets.items())
+    if abstract_reals and pr.real:
+        params = f"\n    {_FIELD}" + params
     statement = f"theorem «{name}»{params} :\n{lets}    " + " →\n    ".join(
         [*hyps, goal]
     )
@@ -186,10 +227,21 @@ def _theorem(name, root, assumptions, mode):
     pr.lets.clear()
     _witnesses(pr, steps)
     if mode == "direct" or not steps:
-        return statement, intro + "grind", pr.real
+        return statement, intro + "grind", pr.real, []
 
+    public_real = pr.real
+    lemmas = []
     lines = []
     for i, (p, rule) in enumerate(steps):
+        if mode == "steps" and rule == "prove":
+            lemma, term, sub_real = _solver_lemma(
+                f"kdSolve_{name}_{i}", p, pr, refs, abstract_reals, repairs
+            )
+            pr.real |= sub_real
+            lemmas.append(lemma)
+            lines.append(f"exact {term}" if p is root else f"have step{i} := {term}")
+            refs[id(p)] = f"step{i}"
+            continue
         expr = pr.expr(p.thm)
         tactic = _tactic(pr, p, rule, refs)
         refs[id(p)] = f"step{i}"
@@ -198,45 +250,73 @@ def _theorem(name, root, assumptions, mode):
         else:
             lines.append(f"have step{i} : {expr} := by {tactic}")
     local = [f"let {k} : {v}" for k, v in pr.lets.items()]
+    if abstract_reals and pr.real and not public_real:
+        # Proof-only symbols can be instantiated at any ordered field.
+        local.insert(0, "let ℝ := Rat")
     proof = "\n".join([*local, *lines])
     if mode == "auto" and (len(lines) > 1 or local):
         proof = "first\n| grind\n| " + indent(proof, "  ").lstrip()
-    return statement, intro + proof, pr.real
+    return statement, intro + proof, pr.real, lemmas
 
 
-def _render(theorems, assumptions, mode):
+def _render(theorems, assumptions, mode, abstract_reals, repairs):
     if smt.solver != smt.Z3SOLVER:
         raise NotImplementedError("Lean certificates require the Z3 AST backend")
     if mode not in ("direct", "steps", "auto") or not theorems:
         raise ValueError("Expected nonempty theorems and auto, direct or steps mode")
     for name, p in [*theorems.items(), *assumptions.items()]:
-        if not re.fullmatch("[A-Za-z][A-Za-z0-9_']*", name) or name == "kdHerb":
+        if (
+            not re.fullmatch("[A-Za-z][A-Za-z0-9_']*", name)
+            or name == "kdHerb"
+            or name.startswith("kdSolve_")
+        ):
             raise ValueError(f"Invalid certificate name: {name!r}")
         if not isinstance(p, kernel.Proof) or p.admit or p.fvs:
             raise ValueError(f"Expected a closed, non-admitted proof for {name}")
-    entries = [_theorem(n, p, assumptions, mode) for n, p in theorems.items()]
-    real = any(r for _, _, r in entries)
+    repairs = dict(repairs or {})
+    entries = [
+        _theorem(n, p, assumptions, mode, abstract_reals, repairs)
+        for n, p in theorems.items()
+    ]
+    if repairs:
+        raise ValueError(f"Unknown solver repairs: {list(repairs)}")
+    uses_real = any(r for _, _, r, _ in entries)
+    real = uses_real and not abstract_reals
     header = "import Mathlib.Basic.Real.Basic\n\n" if real else ""
     header += "open Classical\nset_option autoImplicit false\nset_option linter.unusedVariables false\n\n"
     header += "namespace KDrag\n\n"
-    helper = _HERB if any("apply kdHerb" in body for _, body, _ in entries) else ""
-    challenge = header + "\n\n".join(s + " := by sorry" for s, _, _ in entries) + "\n"
+    if uses_real and abstract_reals:
+        header += "attribute [local instance] Lean.Grind.Ring.intCast\n\n"
+    helper = _HERB if any("apply kdHerb" in body for _, body, _, _ in entries) else ""
+    if uses_real and mode == "steps":
+        helper += _ARITH
+    challenge = (
+        header + "\n\n".join(s + " := by sorry" for s, _, _, _ in entries) + "\n"
+    )
     solution = (
         header
         + helper
-        + "\n\n".join(s + " := by\n" + indent(body, "  ") for s, body, _ in entries)
+        + "".join(l + "\n\n" for _, _, _, ls in entries for l in ls)
+        + "\n\n".join(s + " := by\n" + indent(body, "  ") for s, body, _, _ in entries)
         + "\n"
     )
     return challenge + "\nend KDrag\n", solution + "\nend KDrag\n", real
 
 
 def lean(
-    theorems: Proofs, *, assumptions: Proofs | None = None, mode: Mode = "auto"
+    theorems: Proofs,
+    *,
+    assumptions: Proofs | None = None,
+    mode: Mode = "auto",
+    abstract_reals: bool = False,
+    repairs: Mapping[str, str] | None = None,
 ) -> str:
     """Return Lean source. 'direct' tries grind alone, 'steps' replays the DAG,
     and 'auto' tries grind first with the DAG as fallback. All are unchecked.
+    abstract_reals generalizes ℝ to an ordered field. In steps mode repairs
+    maps private solver lemma names to trusted Lean tactic source.
     """
-    return _render(theorems, assumptions or {}, mode)[1]
+    return _render(theorems, assumptions or {}, mode, abstract_reals, repairs)[1]
 
 
 def project(
@@ -245,9 +325,13 @@ def project(
     *,
     assumptions: Proofs | None = None,
     mode: Mode = "auto",
+    abstract_reals: bool = False,
+    repairs: Mapping[str, str] | None = None,
 ) -> Path:
     """Write a fresh Lake project. Freeze Challenge.lean before repairing Solution.lean."""
-    challenge, solution, real = _render(theorems, assumptions or {}, mode)
+    challenge, solution, real = _render(
+        theorems, assumptions or {}, mode, abstract_reals, repairs
+    )
     return _write_project(
         directory, ["KDrag." + n for n in theorems], challenge, solution, real
     )

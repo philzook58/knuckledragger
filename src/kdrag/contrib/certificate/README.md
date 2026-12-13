@@ -29,7 +29,7 @@ lake update
 lake comparator --paranoid
 ```
 
-The project pins Lean 4.35.0. Real arithmetic also needs Mathlib v4.35.0.
+The project pins Lean 4.35.0. Concrete real arithmetic uses Mathlib v4.35.0 by default.
 For a quick local check of your own core-only source, use `lean Solution.lean`.
 Only the comparator checks the solution against the separate challenge.
 [Lake's documentation](https://lean-lang.org/doc/reference/latest/Build-Tools-and-Distribution/Lake/)
@@ -61,7 +61,9 @@ exceptions. Failure of Lean automation leaves a Lean diagnostic to repair.
 - `mode="direct"` emits only a `grind` attempt after introducing definitions and hypotheses.
 - `mode="steps"` emits shared local lemmas in dependency order per theorem.
   It reconstructs logical steps and choice witnesses, and asks Lean to
-  reprove solver steps in the available context. It does not replay Z3 internals.
+  reprove each solver call in a private theorem with only its recorded premises.
+  Functions and witnesses are parameters there. The enclosing proof supplies
+  their actual definitions. This checks the implication independently of Z3.
 - `mode="auto"` tries the short proof first with the recorded steps as fallback.
   A direct success can bypass incorrect intermediate claims. Use steps mode
   to exercise the reconstruction.
@@ -70,8 +72,39 @@ The supported fragment includes propositions, equality, quantifiers, nonempty
 uninterpreted sorts, functions, integer and real arithmetic, conditionals,
 array reads (curried in Lean) and lambdas. Symbols get unique names and bound variables
 use de Bruijn indices. Nonrecursive definitions are local to the theorem
-statement. General division, array updates, datatypes, induction, bitvectors
+statement. Real division by a nonzero rational literal is supported. General
+division (including division by zero), array updates, datatypes, induction, bitvectors
 and set operations are outside this fragment.
+
+## Analysis with Lean core
+
+```python
+from kdrag.contrib import certificate
+from kdrag.contrib.analysis import cont
+
+certificate.project(
+    "limits",
+    {"unique": cont.has_lim_at_unique, "compose": cont.cont_at_comp},
+    mode="steps",
+    abstract_reals=True,
+)
+```
+
+With `abstract_reals=True`, the exported statement quantifies over a
+linearly ordered field using Lean core's `Lean.Grind` classes. Here ℝ is a
+bound type variable. This generalization keeps Mathlib out of the project.
+Completeness does not follow from these classes. Supply any required
+completeness premise explicitly via `assumptions`. Omit the flag to check the
+statement about Mathlib's concrete ℝ.
+
+In steps mode, real solver lemmas try product positivity rules and `grind`.
+To repair a failure, look up the private theorem name in `Solution.lean`.
+Pass a mapping such as `repairs={"kdSolve_mono_0": "intro a b hab\nhave := h0 a b\ngrind"}`
+to `lean` or `project`. This example derives weak monotonicity from strict
+monotonicity in `h0`. A repair supplies the tactic body only. Unknown keys
+raise an error. Step numbers can change when the proof graph changes.
+Treat repair strings as executable Lean code and compare the result against
+the original frozen challenge. For untrusted repairs use the sandbox above.
 
 ## Optional declaration export
 
