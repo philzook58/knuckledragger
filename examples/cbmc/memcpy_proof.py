@@ -43,33 +43,36 @@ def copy_lemmas(
 ) -> tuple[kd.Proof, kd.Proof, kd.Proof, kd.Proof]:
     """Facts about the model: copying zero bytes, one more byte, and the source."""
     heap = program.World.heap
-    w = Const("world", program.World)
+    world = Const("world", program.World)
     d, r, n, k, j = BitVecs("dst src size count offset", 64)
     zero = kd.prove(
-        ForAll([w, d, r], copied_world(w, d, r, 0) == w), unfold=[copied_world]
+        ForAll([world, d, r], copied_world(world, d, r, 0) == world),
+        unfold=[copied_world],
     )
 
     # One more byte: the copy of k + 1 bytes stores byte k into the copy of k.
-    def next_heap(w: WorldRef, d: ExprRef, r: ExprRef, k: ExprRef) -> ExprRef:
+    def next_heap(world: WorldRef, d: ExprRef, r: ExprRef, k: ExprRef) -> ExprRef:
         """The heap after copying k bytes, then byte k."""
-        return Store(heap(copied_world(w, d, r, k)), d + k, heap(w)[r + k])
+        return Store(heap(copied_world(world, d, r, k)), d + k, heap(world)[r + k])
 
-    after = copied_world(w, d, r, k + 1)
+    after = copied_world(world, d, r, k + 1)
     at = kd.prove(
         ForAll(
-            [w, d, r, k, j],
-            Implies(k != -1, heap(after)[d + j] == next_heap(w, d, r, k)[d + j]),
+            [world, d, r, k, j],
+            Implies(k != -1, heap(after)[d + j] == next_heap(world, d, r, k)[d + j]),
         ),
         by=[copied_world.defn],
         timeout=5000,
     )
     step = kd.Lemma(
         ForAll(
-            [w, d, r, k],
+            [world, d, r, k],
             Implies(
                 k != -1,
                 after
-                == copied_world(w, d, r, k).update_field(heap, next_heap(w, d, r, k)),
+                == copied_world(world, d, r, k).update_field(
+                    heap, next_heap(world, d, r, k)
+                ),
             ),
         )
     )
@@ -82,8 +85,8 @@ def copy_lemmas(
     # unsigned arithmetic.
     no_wrap = kd.prove(
         ForAll(
-            [w, d, n],
-            Implies(valid_byte_range(program, w, d, n), ULE(d, d + n)),
+            [world, d, n],
+            Implies(valid_byte_range(program, world, d, n), ULE(d, d + n)),
         ),
     )
     ranges = And(
@@ -109,8 +112,10 @@ def copy_lemmas(
     outside = outside.qed()
     apart = kd.Lemma(
         ForAll(
-            [w, d, r, n, k],
-            Implies(ranges, heap(copied_world(w, d, r, k))[r + k] == heap(w)[r + k]),
+            [world, d, r, n, k],
+            Implies(
+                ranges, heap(copied_world(world, d, r, k))[r + k] == heap(world)[r + k]
+            ),
         )
     )
     w1, d1, r1, n1, k1 = apart.fixes()
@@ -118,10 +123,10 @@ def copy_lemmas(
     apart = apart.qed()
     source = kd.Lemma(
         ForAll(
-            [w, d, r, n, k],
+            [world, d, r, n, k],
             Implies(
-                And(valid_copy(w, d, r, n), ULT(k, n)),
-                heap(copied_world(w, d, r, k))[r + k] == heap(w)[r + k],
+                And(valid_copy(world, d, r, n), ULT(k, n)),
+                heap(copied_world(world, d, r, k))[r + k] == heap(world)[r + k],
             ),
         )
     )
@@ -138,9 +143,9 @@ def copy_lemmas(
     # A copy changes only the heap.
     same = kd.prove(
         ForAll(
-            [w, d, r, k],
-            copied_world(w, d, r, k)
-            == w.update_field(heap, heap(copied_world(w, d, r, k))),
+            [world, d, r, k],
+            copied_world(world, d, r, k)
+            == world.update_field(heap, heap(copied_world(world, d, r, k))),
         ),
         unfold=[copied_world],
     )
@@ -164,50 +169,52 @@ def memcpy_facts(
     PCs of its declaration and loop body blocks, and its dst, src, size and
     i slots.
     """
-    f = program.functions["memcpy"]
+    memcpy = program.functions["memcpy"]
     dst, src, size, i, d, s = (
-        f.locals[f"memcpy::{n}"]
+        memcpy.locals[f"memcpy::{n}"]
         for n in ("dest", "src", "size", "1::i", "1::d", "1::s")
     )
-    blocks = sorted(f.blocks)
-    head = f.loop_heads[0]
-    leave, body = f.blocks[head].successors
-    (back,) = f.blocks[body].successors
-    frame, world = program.State.frame, program.State.world
+    blocks = sorted(memcpy.blocks)
+    head = memcpy.loop_heads[0]
+    leave, body = memcpy.blocks[head].successors
+    (back,) = memcpy.blocks[body].successors
+    frame_of, world_of = program.State.frame, program.State.world
 
     def facts(state: StateRef) -> dict[int, BoolRef]:
         """The facts at each PC of memcpy."""
-        fr, w = frame(state), world(state)
+        frame, world = frame_of(state), world_of(state)
         D, S, N, W = call(state)
-        common = And(dst(fr) == D, src(fr) == S, size(fr) == N, valid_copy(W, D, S, N))
-        before = And(common, w == W)
+        common = And(
+            dst(frame) == D, src(frame) == S, size(frame) == N, valid_copy(W, D, S, N)
+        )
+        before = And(common, world == W)
         # The loop only writes the heap, so the checks can read every other
         # field off the starting world.
         unchanged = [
-            field(w) == field(W)
+            field(world) == field(W)
             for field in (program.World.object_size, program.World.next_object)
-        ] + [g(w) == g(W) for g in program.globals.values()]
+        ] + [var(world) == var(W) for var in program.globals.values()]
         loop = And(
             common,
-            ULE(i(fr), N),
-            d(fr) == D,
-            s(fr) == S,
-            w == copied_world(W, D, S, i(fr)),
+            ULE(i(frame), N),
+            d(frame) == D,
+            s(frame) == S,
+            world == copied_world(W, D, S, i(frame)),
             *unchanged,
         )
-        done = And(common, w == copied_world(W, D, S, N))
+        done = And(common, world == copied_world(W, D, S, N))
         return {
-            f.entry_pc: before,
+            memcpy.entry_pc: before,
             blocks[1]: before,
             head: loop,
-            body: And(loop, ULT(i(fr), N)),
+            body: And(loop, ULT(i(frame), N)),
             back: loop,
             leave: done,
-            blocks[-1]: And(done, f.return_value(fr) == D),
-            RETURNED_PC: And(done, f.return_value(fr) == D),
+            blocks[-1]: And(done, memcpy.return_value(frame) == D),
+            RETURNED_PC: And(done, memcpy.return_value(frame) == D),
         }
 
-    return f, facts, (blocks[1], body), (dst, src, size, i)
+    return memcpy, facts, (blocks[1], body), (dst, src, size, i)
 
 
 def prove_memcpy(
@@ -253,7 +260,7 @@ def prove_entry(
 ) -> kd.Proof:
     """Prove one entry point's spec, with memcpy's facts for each call it makes."""
     copy_zero, copy_step, read_original, copy_same = lemmas
-    frame, world, stack = (
+    frame_of, world_of, stack = (
         program.State.frame,
         program.State.world,
         program.State.call_stack,
@@ -264,9 +271,9 @@ def prove_entry(
     entry = program.functions[name]
     params = [entry.locals[p] for p in entry.parameters]
 
-    def has_args(fr: ExprRef) -> BoolRef:
+    def has_args(frame: ExprRef) -> BoolRef:
         """The entry point's parameters hold its arguments."""
-        return And(*(slot(fr) == a for slot, a in zip(params, args, strict=True)))
+        return And(*(slot(frame) == a for slot, a in zip(params, args, strict=True)))
 
     # The copies each entry point makes: (dst, src, size, world before).
     copies: list[Copy]
@@ -298,7 +305,7 @@ def prove_entry(
         contexts[name] = lambda calls: Length(calls) == 0
     else:
         # The entry point's straight-line blocks, and the world at each.
-        calls = sorted(pc for pc, b in entry.blocks.items() if b.callee)
+        calls = sorted(pc for pc, block in entry.blocks.items() if block.callee)
         blocks = sorted(entry.blocks)
         tmp = entry.locals[f"{name}::$tmp::return_value_memcpy"]
 
@@ -326,15 +333,17 @@ def prove_entry(
             The world is the one after the calls completed so far; after the
             last call, the temporary and then the return value hold dst.
             """
-            fr, w = frame(state), world(state)
+            frame, world = frame_of(state), world_of(state)
             out = {}
             for pc in [*blocks, RETURNED_PC]:
                 done = sum(c < pc for c in calls) if pc != RETURNED_PC else len(calls)
                 now = initial_world if done == 0 else copied(copies[done - 1])
-                fact = And(has_args(fr), w == now)
+                fact = And(has_args(frame), world == now)
                 if done == len(calls):
-                    first = pc == min(b for b in blocks if b > calls[-1])
-                    value = tmp(fr) if first else entry.return_value(fr)
+                    first = pc == min(
+                        block_pc for block_pc in blocks if block_pc > calls[-1]
+                    )
+                    value = tmp(frame) if first else entry.return_value(frame)
                     fact = And(fact, value == dst)
                 out[pc] = fact
             return out
@@ -356,8 +365,8 @@ def prove_entry(
         fn: Function, block: Block, before: StateRef, event: ExprRef, after: StateRef
     ) -> list[kd.Proof]:
         """Lemma instances for each block's step."""
-        fr = frame(before)
-        D, S, N, i = dst_(fr), src_(fr), size_(fr), i_(fr)
+        frame = frame_of(before)
+        D, S, N, i = dst_(frame), src_(frame), size_(frame), i_(frame)
         W = call(before)[3]
         if fn is mc and block.pc in (decl, body):
             # Copying keeps every field but the heap.
@@ -394,8 +403,8 @@ def prove_entry(
         """Lemma instances for the loop body's pointer checks."""
         if fn is not mc or block.pc != body:
             return []
-        fr = frame(before)
-        D, S, N, i = dst_(fr), src_(fr), size_(fr), i_(fr)
+        frame = frame_of(before)
+        D, S, N, i = dst_(frame), src_(frame), size_(frame), i_(frame)
         W = call(before)[3]
         bound = indexed_byte_bound(program)
         return [valid_copy.defn(W, D, S, N), bound(W, D, N, i), bound(W, S, N, i)]

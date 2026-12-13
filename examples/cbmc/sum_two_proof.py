@@ -35,7 +35,7 @@ def prove_sum_two(
 ) -> kd.Proof:
     """Prove ``statement``, sum_two's spec, from facts at each PC of both functions."""
     caller, callee = program.functions["sum_two"], program.functions["sum_bytes"]
-    frame, world = program.State.frame, program.State.world
+    frame_of, world_of = program.State.frame, program.State.world
     p_, n_, q_, m_, first, tmp1, tmp2 = (
         caller.locals[f"sum_two::{n}"]
         for n in ("p", "n", "q", "m", "1::first", "$tmp::return_value_sum_bytes")
@@ -46,13 +46,17 @@ def prove_sum_two(
     )
 
     # byte_sum at zero, and one step further.
-    w, ptr, j = Const("world", program.World), BitVec("ptr", 64), BitVec("j", 32)
-    sum_zero = kd.prove(ForAll([w, ptr], byte_sum(w, ptr, 0) == 0), unfold=[byte_sum])
-    byte = ZeroExt(24, program.World.heap(w)[ptr + ZeroExt(32, j)])
+    world, ptr, j = Const("world", program.World), BitVec("ptr", 64), BitVec("j", 32)
+    sum_zero = kd.prove(
+        ForAll([world, ptr], byte_sum(world, ptr, 0) == 0), unfold=[byte_sum]
+    )
+    byte = ZeroExt(24, program.World.heap(world)[ptr + ZeroExt(32, j)])
     sum_next = kd.prove(
         ForAll(
-            [w, ptr, j],
-            Implies(j != -1, byte_sum(w, ptr, j + 1) == byte_sum(w, ptr, j) + byte),
+            [world, ptr, j],
+            Implies(
+                j != -1, byte_sum(world, ptr, j + 1) == byte_sum(world, ptr, j) + byte
+            ),
         ),
         by=[byte_sum.defn],
     )
@@ -68,42 +72,42 @@ def prove_sum_two(
 
     def caller_facts(state: StateRef) -> dict[int, BoolRef]:
         """The facts at each PC of sum_two."""
-        f = frame(state)
+        frame = frame_of(state)
         common = And(
-            world(state) == initial_world,
-            p_(f) == p,
-            n_(f) == n,
-            q_(f) == q,
-            m_(f) == m,
+            world_of(state) == initial_world,
+            p_(frame) == p,
+            n_(frame) == n,
+            q_(frame) == q,
+            m_(frame) == m,
         )
         return {
             caller.entry_pc: common,
             **{pc: common for pc in sorted(caller.blocks)[1:3]},
-            after1: And(common, tmp1(f) == sum1),
-            call2: And(common, first(f) == sum1),
-            after2: And(common, first(f) == sum1, tmp2(f) == sum2),
-            jump: And(common, caller.return_value(f) == total),
-            end: And(common, caller.return_value(f) == total),
-            RETURNED_PC: And(common, caller.return_value(f) == total),
+            after1: And(common, tmp1(frame) == sum1),
+            call2: And(common, first(frame) == sum1),
+            after2: And(common, first(frame) == sum1, tmp2(frame) == sum2),
+            jump: And(common, caller.return_value(frame) == total),
+            end: And(common, caller.return_value(frame) == total),
+            RETURNED_PC: And(common, caller.return_value(frame) == total),
         }
 
     def saved(stack: SeqRef) -> tuple[FrameRef, BoolRef, BoolRef]:
         """sum_two's frame, the only one on the stack, and its call site."""
-        f = stack[0]
-        at1 = And(caller.recognizer(f), caller.pc(f) == call1)
-        at2 = And(caller.recognizer(f), caller.pc(f) == call2)
-        return f, at1, at2
+        frame = stack[0]
+        at1 = And(caller.recognizer(frame), caller.pc(frame) == call1)
+        at2 = And(caller.recognizer(frame), caller.pc(frame) == call2)
+        return frame, at1, at2
 
     def calling(stack: SeqRef) -> BoolRef:
         """sum_two is suspended at one of its calls, with its arguments."""
-        f, at1, at2 = saved(stack)
+        frame, at1, at2 = saved(stack)
         return And(
             Length(stack) == 1,
-            Or(at1, And(at2, first(f) == sum1)),
-            p_(f) == p,
-            n_(f) == n,
-            q_(f) == q,
-            m_(f) == m,
+            Or(at1, And(at2, first(frame) == sum1)),
+            p_(frame) == p,
+            n_(frame) == n,
+            q_(frame) == q,
+            m_(frame) == m,
         )
 
     def arguments(state: StateRef) -> tuple[ExprRef, ExprRef]:
@@ -122,17 +126,17 @@ def prove_sum_two(
         The loop is stated over sum_bytes's own arguments, which are the
         current call's buffer and length.
         """
-        f = frame(state)
-        buf, length, i = ptr_(f), len_(f), i_(f)
+        frame = frame_of(state)
+        buf, length, i = ptr_(frame), len_(frame), i_(frame)
         which, count = arguments(state)
         common = And(
-            world(state) == initial_world,
+            world_of(state) == initial_world,
             buf == which,
             length == count,
             valid_bytes(initial_world, buf, length),
         )
         partial = And(
-            common, ULE(i, length), sum_(f) == byte_sum(initial_world, buf, i)
+            common, ULE(i, length), sum_(frame) == byte_sum(initial_world, buf, i)
         )
         done = byte_sum(initial_world, buf, length)
         return {
@@ -141,16 +145,16 @@ def prove_sum_two(
             head: partial,
             body: And(partial, ULT(i, length)),
             back: partial,
-            leave: And(common, sum_(f) == done),
-            sorted(callee.blocks)[-1]: And(common, callee.return_value(f) == done),
+            leave: And(common, sum_(frame) == done),
+            sorted(callee.blocks)[-1]: And(common, callee.return_value(frame) == done),
         }
 
     def hints(
         fn: Function, block: Block, before: StateRef, event: ExprRef, after: StateRef
     ) -> list[kd.Proof]:
         """The loop's lemmas, at the blocks that need them."""
-        f = frame(before)
-        buf, length, i = ptr_(f), len_(f), i_(f)
+        frame = frame_of(before)
+        buf, length, i = ptr_(frame), len_(frame), i_(frame)
         if fn is callee and block.pc == decl:
             return [sum_zero(initial_world, buf)]
         if fn is callee and block.pc == body:

@@ -27,7 +27,7 @@ def prove_bump(program: Program, statement: BoolRef) -> kd.Proof:
     """Prove ``statement``, bump's contract, from facts at each PC."""
     wrapper = program.functions["bump"]
     original = program.functions["__CPROVER_contracts_original_bump"]
-    frame, world = program.State.frame, program.State.world
+    frame_of, world_of = program.State.frame, program.State.world
     size, next_object = program.World.object_size, program.World.next_object
     dead, freed = (
         program.globals[n] for n in ("__CPROVER_dead_object", "__CPROVER_deallocated")
@@ -45,34 +45,36 @@ def prove_bump(program: Program, statement: BoolRef) -> kd.Proof:
     # p's object keeps its size and (until the write) its bytes, CBMC's
     # dead/freed trackers are unchanged, and p's object is older than every
     # object allocated so far.
-    def unchanged(w: WorldRef, value: ExprRef) -> BoolRef:
+    def unchanged(world: WorldRef, value: ExprRef) -> BoolRef:
         """``w`` agrees with the initial world on p's object, and *p is ``value``."""
         return And(
-            size(w)[obj] == size(initial_world)[obj],
-            dead(w) == dead(initial_world),
-            freed(w) == freed(initial_world),
-            Implies(UGE(next_object(w), 2), ULT(obj, next_object(w))),
-            load_bytes(program, w, p, 4) == value,
+            size(world)[obj] == size(initial_world)[obj],
+            dead(world) == dead(initial_world),
+            freed(world) == freed(initial_world),
+            Implies(UGE(next_object(world), 2), ULT(obj, next_object(world))),
+            load_bytes(program, world, p, 4) == value,
         )
 
     # What __CPROVER_rw_ok(p, 4) means after rewrite_rw_ok.
-    def rw_ok(w: WorldRef) -> BoolRef:
+    def rw_ok(world: WorldRef) -> BoolRef:
         """``__CPROVER_rw_ok(p, 4)`` in ``w``."""
         return And(
             obj != 0,
             obj != 1,
-            obj != program.pointer_object(dead(w)),
-            obj != program.pointer_object(freed(w)),
-            ULE(ZeroExt(9, program.pointer_offset(p)) + 4, ZeroExt(1, size(w)[obj])),
+            obj != program.pointer_object(dead(world)),
+            obj != program.pointer_object(freed(world)),
+            ULE(
+                ZeroExt(9, program.pointer_offset(p)) + 4, ZeroExt(1, size(world)[obj])
+            ),
         )
 
     # Each function's own copy of p, which CBMC took the address of.
-    def stored_p(w: WorldRef, f: FrameRef, fn: Function) -> BoolRef:
+    def stored_p(world: WorldRef, frame: FrameRef, fn: Function) -> BoolRef:
         """``fn``'s in-memory copy of p holds p, in an object other than p's."""
-        address = fn.addresses["bump::p"](f)
+        address = fn.addresses["bump::p"](frame)
         return And(
             program.pointer_object(address) != obj,
-            load_bytes(program, w, address, 8) == p,
+            load_bytes(program, world, address, 8) == p,
         )
 
     # The wrapper: assume rw_ok, save *p, call the original, check ensures.
@@ -84,19 +86,23 @@ def prove_bump(program: Program, statement: BoolRef) -> kd.Proof:
 
     def wrapper_facts(state: StateRef) -> dict[int, BoolRef]:
         """The facts at each PC of the wrapper."""
-        f, w = frame(state), world(state)
-        checked = And(unchanged(w, old), tmp(f) == p, rw_ok(w), no_overflow)
+        frame, world = frame_of(state), world_of(state)
+        checked = And(unchanged(world, old), tmp(frame) == p, rw_ok(world), no_overflow)
         returned = And(
-            unchanged(w, old + 1), tmp(f) == p, tmp_old(f) == old, rw_ok(w), no_overflow
+            unchanged(world, old + 1),
+            tmp(frame) == p,
+            tmp_old(frame) == old,
+            rw_ok(world),
+            no_overflow,
         )
         return {
             wrapper.entry_pc: And(
-                w == initial_world, wrapper.locals["bump::p"](f) == p
+                world == initial_world, wrapper.locals["bump::p"](frame) == p
             ),
-            pcs[0]: And(unchanged(w, old), stored_p(w, f, wrapper)),
-            assume: And(unchanged(w, old), tmp(f) == p),
+            pcs[0]: And(unchanged(world, old), stored_p(world, frame, wrapper)),
+            assume: And(unchanged(world, old), tmp(frame) == p),
             **{pc: checked for pc in pcs if assume < pc < call},
-            call: And(checked, tmp_old(f) == old),
+            call: And(checked, tmp_old(frame) == old),
             **{pc: returned for pc in pcs if pc > call},
         }
 
@@ -105,24 +111,27 @@ def prove_bump(program: Program, statement: BoolRef) -> kd.Proof:
 
     def original_facts(state: StateRef) -> dict[int, BoolRef]:
         """The facts at each PC of the original body."""
-        f, w = frame(state), world(state)
+        frame, world = frame_of(state), world_of(state)
         running = And(
-            unchanged(w, old), rw_ok(w), no_overflow, stored_p(w, f, original)
+            unchanged(world, old),
+            rw_ok(world),
+            no_overflow,
+            stored_p(world, frame, original),
         )
         return {
             original.entry_pc: And(
-                unchanged(w, old),
-                rw_ok(w),
+                unchanged(world, old),
+                rw_ok(world),
                 no_overflow,
-                original.locals["bump::p"](f) == p,
+                original.locals["bump::p"](frame) == p,
             ),
             **{pc: running for pc in body[:-1]},
-            body[-1]: And(unchanged(w, old + 1), rw_ok(w)),
+            body[-1]: And(unchanged(world, old + 1), rw_ok(world)),
         }
 
     def called(stack: SeqRef) -> BoolRef:
         """The suspended wrapper, waiting at its call block."""
-        top = program.State.mk(frame(program.entry("bump", p)), stack, initial_world)
+        top = program.State.mk(frame_of(program.entry("bump", p)), stack, initial_world)
         saved, suspended = saved_caller(program, wrapper, wrapper.blocks[call], top)
         return And(
             Length(stack) == 1,

@@ -206,14 +206,14 @@ class Program:
     ) -> smt.BoolRef:
         """The bytes lie in a live object, within its ``object_size``."""
         obj, offset = self.pointer_object(pointer), self.pointer_offset(pointer)
-        w = self.pointer_bits + 1
+        width = self.pointer_bits + 1
         return smt.And(
             smt.UGT(obj, 1),
             self.World.live(world)[obj],
             offset >= 0,
             smt.ULE(
-                _resize(offset, w) + _resize(size, w),
-                _resize(self.World.object_size(world)[obj], w),
+                _resize(offset, width) + _resize(size, width),
+                _resize(self.World.object_size(world)[obj], width),
             ),
         )
 
@@ -225,20 +225,20 @@ class Program:
         ``zero_world`` is the input to ``__CPROVER__start`` or
         ``__CPROVER_initialize``. Direct calls with a supplied world share it.
         """
-        f = self.functions[function]
-        if len(arguments) != len(f.parameters):
-            raise TypeError(f"{function} expects {len(f.parameters)} arguments")
+        fn = self.functions[function]
+        if len(arguments) != len(fn.parameters):
+            raise TypeError(f"{function} expects {len(fn.parameters)} arguments")
         if world is None:
             world = self.zero_world
         return self.State.mk(
-            f._entry_frame(arguments), smt.Empty(smt.SeqSort(self.Frame)), world
+            fn._entry_frame(arguments), smt.Empty(smt.SeqSort(self.Frame)), world
         )
 
     def returned(self, function: str, state: StateRef) -> smt.BoolRef:
         """The active frame of ``function`` has executed ``END_FUNCTION``."""
-        f = self.functions[function]
+        fn = self.functions[function]
         frame = self.State.frame(state)
-        return smt.And(f.recognizer(frame), f.pc(frame) == RETURNED_PC)
+        return smt.And(fn.recognizer(frame), fn.pc(frame) == RETURNED_PC)
 
     def never_fails(
         self,

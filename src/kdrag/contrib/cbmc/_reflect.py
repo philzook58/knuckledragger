@@ -126,7 +126,7 @@ class _Reflector:
         roots = (
             list(entries)
             if entries is not None
-            else [n for n, f in bodies.items() if f.body_available()]
+            else [n for n, goto_fn in bodies.items() if goto_fn.body_available()]
         )
         if "__CPROVER_initialize" in bodies and "__CPROVER_initialize" not in roots:
             roots.append("__CPROVER_initialize")
@@ -175,11 +175,11 @@ class _Reflector:
         """Split ``name`` into basic blocks and collect its callees, recursively."""
         if name in self.functions:
             return
-        f = bodies.get(name)
-        if f is None or not f.body_available():
+        goto_fn = bodies.get(name)
+        if goto_fn is None or not goto_fn.body_available():
             raise UnsupportedGoto(f"missing GOTO body for {name}")
-        params = tuple(f.parameter_identifiers)
-        instrs = f.body.instructions
+        params = tuple(goto_fn.parameter_identifiers)
+        instrs = goto_fn.body.instructions
         if not instrs:
             raise UnsupportedGoto(f"empty body for {name}")
         # A basic block ends at a jump target or around any instruction with
@@ -203,11 +203,11 @@ class _Reflector:
             name,
             params,
             instrs[0].location_number,
-            tuple(i.location_number for i in cp.natural_loops(f.body)),
+            tuple(i.location_number for i in cp.natural_loops(goto_fn.body)),
         )
         ret = cp.to_code_type(self.symbols[name].type).return_type()
         return_type = None if ret.id() == cp.ID_empty else ret
-        info = _FunctionInfo(fn, f.body, basic_blocks, variables, {}, return_type)
+        info = _FunctionInfo(fn, goto_fn.body, basic_blocks, variables, {}, return_type)
         try:
             for typ in variables.values():
                 self.low.sort(typ)
@@ -495,7 +495,7 @@ class _Reflector:
         edges: list[smt.BoolRef],
     ) -> smt.FuncDeclRef:
         """Define the step of the block at ``pc`` from its lowered state and edges."""
-        guards = [g for g, _ in symex.capacity_guards]
+        guards = [guard for guard, _ in symex.capacity_guards]
         body = edges[0] if len(edges) == 1 else smt.Or(*edges)
         if guards:
             body = smt.And(*guards, body)
@@ -510,11 +510,11 @@ class _Reflector:
                 *(
                     smt.And(
                         *guards[:j],
-                        smt.Not(g),
+                        smt.Not(guard),
                         event == _first_failure(checks, smt.IntVal(-1)),
                         after == stopped,
                     )
-                    for j, (g, checks) in enumerate(symex.capacity_guards)
+                    for j, (guard, checks) in enumerate(symex.capacity_guards)
                 ),
             )
         body = smt.Exists(symex.nondets, body) if symex.nondets else body
@@ -544,7 +544,7 @@ class _Reflector:
             line = instructions[0].line
             label += f"_l{line}" if line is not None else f"_goto{pc}"
         name = f"{_name(fn.name)}.{label}"
-        if any(b.name == name for b in fn.blocks.values()):
+        if any(other.name == name for other in fn.blocks.values()):
             name += f"_goto{pc}"
         frame = self.State.frame(before)
         step = self.define(
@@ -677,7 +677,7 @@ class _Reflector:
         edges = [symex.edge(after, event, RETURNED_PC, depth == 0)]
         saved = symex.call_stack[depth - 1]
         for caller, insn in self.call_sites.get(symex.info.fn.name, ()):
-            f = caller.fn
+            caller_fn = caller.fn
             call_pc = self.call_block_pc(caller, insn)
             resume = _SymexState(self, caller, symex.before, frame=saved)
             resume.world_base = symex.world_base
@@ -690,7 +690,9 @@ class _Reflector:
                 if symex.return_value is None:
                     raise UnsupportedGoto("void call with a result destination")
                 self.low.assign(resume, insn.call_lhs(), symex.return_value)
-            guard = smt.And(depth > 0, f.recognizer(saved), f.pc(saved) == call_pc)
+            guard = smt.And(
+                depth > 0, caller_fn.recognizer(saved), caller_fn.pc(saved) == call_pc
+            )
             edges.append(resume.edge(after, event, self.successor(caller, insn), guard))
         return edges
 

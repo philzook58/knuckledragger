@@ -74,11 +74,11 @@ def _step_at(
         by=[
             program.step.defn(before, event, after),
             *(
-                _block_guard(program.State.frame, f.recognizer, f.pc, b)(
+                _block_guard(program.State.frame, fn.recognizer, fn.pc, candidate)(
                     before, event, after
                 )
-                for f in program.functions.values()
-                for b in f.blocks.values()
+                for fn in program.functions.values()
+                for candidate in fn.blocks.values()
             ),
         ],
     )
@@ -192,7 +192,7 @@ def prove_invariant(
     requires: smt.BoolRef,
     facts: dict[str, Callable[[StateRef], dict[int, smt.BoolRef]]],
     contexts: dict[str, Callable[[smt.SeqRef], smt.BoolRef]],
-    hints: Hints = lambda f, b, before, event, after: [],
+    hints: Hints = lambda fn, block, before, event, after: [],
     timeout: int = 5000,
     safety_hints: Hints | None = None,
 ) -> PCInvariant:
@@ -229,33 +229,35 @@ def prove_invariant(
 
     def holds(name: str, state: StateRef) -> smt.BoolRef:
         """``name`` is the active function, at a PC whose facts hold."""
-        f = program.functions[name]
+        fn = program.functions[name]
         assertions: dict[int, smt.BoolRef | bool] = {
             RETURNED_PC: True,
             STOPPED_PC: True,
         }
-        assertions |= {pc: d(state) for (g, pc), d in at.items() if g == name}
+        assertions |= {
+            pc: d(state) for (fn_name, pc), d in at.items() if fn_name == name
+        }
         return smt.And(
-            context[name](stack(state)), _pc_assertions(program, f, state, assertions)
+            context[name](stack(state)), _pc_assertions(program, fn, state, assertions)
         )
 
     def invariant(state: StateRef) -> smt.BoolRef:
         """Under ``requires``, some function's facts hold."""
         return smt.Implies(requires, smt.Or(*(holds(name, state) for name in names)))
 
-    def targets(f: Function, block: Block) -> list[tuple[str, int]]:
+    def targets(fn: Function, block: Block) -> list[tuple[str, int]]:
         """Where the block can go: (function name, PC) pairs."""
         if block.callee is not None:
             return [(block.callee, program.functions[block.callee].entry_pc)]
-        out = [(f.name, pc) for pc in block.successors]
+        out = [(fn.name, pc) for pc in block.successors]
         if block.instructions and block.instructions[-1].type == "END_FUNCTION":
-            out.append((f.name, RETURNED_PC))
+            out.append((fn.name, RETURNED_PC))
             out += [
-                (g.name, pc)
-                for g in program.functions.values()
-                if g.name in facts
-                for call in g.blocks.values()
-                if call.callee == f.name
+                (caller.name, pc)
+                for caller in program.functions.values()
+                if caller.name in facts
+                for call in caller.blocks.values()
+                if call.callee == fn.name
                 for pc in call.successors
             ]
         return out
@@ -275,61 +277,72 @@ def prove_invariant(
     memory = memory_lemmas(program)
     cases = []
     for name in names:
-        f = program.functions[name]
+        fn = program.functions[name]
 
-        def here(b: Block, f: Function = f) -> smt.BoolRef:
-            """The facts and context at block ``b``, before its step."""
-            return smt.And(at[f.name, b.pc](before), context[f.name](stack(before)))
+        def here(block: Block, fn: Function = fn) -> smt.BoolRef:
+            """The facts and context at ``block``, before its step."""
+            return smt.And(
+                at[fn.name, block.pc](before), context[fn.name](stack(before))
+            )
 
-        def own(b: Block, f: Function = f, extra: Hints = hints) -> list[kd.Proof]:
+        def own(
+            block: Block, fn: Function = fn, extra: Hints = hints
+        ) -> list[kd.Proof]:
             """The block's step, its own facts unfolded, and the hints."""
             facts_here = [
-                at[f.name, b.pc].defn(before),
-                context[f.name].defn(stack(before)),
+                at[fn.name, block.pc].defn(before),
+                context[fn.name].defn(stack(before)),
             ]
             return [
-                b.step.defn(before, event, after),
+                block.step.defn(before, event, after),
                 *facts_here,
                 *memory,
-                *extra(f, b, before, event, after),
+                *extra(fn, block, before, event, after),
             ]
 
-        def own_safe(b: Block, f: Function = f) -> list[kd.Proof]:
+        def own_safe(block: Block, fn: Function = fn) -> list[kd.Proof]:
             """Like ``own``, with the safety hints."""
-            return own(b, f, hints if safety_hints is None else safety_hints)
+            return own(block, fn, hints if safety_hints is None else safety_hints)
 
-        def where(b: Block, f: Function = f) -> list[kd.Proof]:
+        def where(block: Block, fn: Function = fn) -> list[kd.Proof]:
             """Like ``own``, plus the facts at every place the block can go."""
             out = []
-            for g, pc in targets(f, b):
-                out.append(context[g].defn(stack(after)))
-                if (g, pc) in at:
-                    out.append(at[g, pc].defn(after))
-            return own(b) + out
+            for target, pc in targets(fn, block):
+                out.append(context[target].defn(stack(after)))
+                if (target, pc) in at:
+                    out.append(at[target, pc].defn(after))
+            return own(block) + out
 
-        def safe(b: Block, here: Callable[[Block], smt.BoolRef] = here) -> smt.BoolRef:
-            """A step from block ``b`` does not fail."""
+        def safe(
+            block: Block, here: Callable[[Block], smt.BoolRef] = here
+        ) -> smt.BoolRef:
+            """A step from ``block`` does not fail."""
             return smt.Implies(
-                smt.And(here(b), requires, program.step(before, event, after)),
+                smt.And(here(block), requires, program.step(before, event, after)),
                 smt.Not(event > 0),
             )
 
-        def keeps(b: Block, here: Callable[[Block], smt.BoolRef] = here) -> smt.BoolRef:
-            """A step from block ``b`` keeps the invariant."""
+        def keeps(
+            block: Block, here: Callable[[Block], smt.BoolRef] = here
+        ) -> smt.BoolRef:
+            """A step from ``block`` keeps the invariant."""
             return smt.Implies(
-                smt.And(here(b), program.step(before, event, after)), invariant(after)
+                smt.And(here(block), program.step(before, event, after)),
+                invariant(after),
             )
 
-        cases += _block_cases(program, f, safe, before, event, after, own_safe, timeout)
-        cases += _block_cases(program, f, keeps, before, event, after, where, timeout)
+        cases += _block_cases(
+            program, fn, safe, before, event, after, own_safe, timeout
+        )
+        cases += _block_cases(program, fn, keeps, before, event, after, where, timeout)
     preserve.auto(by=cases, timeout=timeout)
     step = preserve.qed()
     # The start state is some function's entry.
     (first,) = [
-        f
-        for f in program.functions.values()
-        if f.name in facts
-        if smt.simplify(frame(start)).decl() == f.constructor
+        fn
+        for fn in program.functions.values()
+        if fn.name in facts
+        if smt.simplify(frame(start)).decl() == fn.constructor
     ]
     initial = kd.prove(
         invariant(start),

@@ -48,16 +48,16 @@ def concrete_trace(program, function, *args, world=None):
     """Find a concrete sequence of steps using the generated block equations."""
     state = smt.simplify(program.entry(function, *args, world=world))
     out, event = smt.Const("next", program.State), smt.Int("event")
-    frames = {f.constructor: f for f in program.functions.values()}
+    frames = {fn.constructor: fn for fn in program.functions.values()}
     trace = [(None, state)]
     for _ in range(300):
         active = smt.simplify(program.State.frame(state))
-        f = frames[active.decl()]
-        pc = smt.simplify(f.pc(active)).as_long()
-        if pc not in f.blocks:  # returned, or stopped out of object IDs
+        fn = frames[active.decl()]
+        pc = smt.simplify(fn.pc(active)).as_long()
+        if pc not in fn.blocks:  # returned, or stopped out of object IDs
             return trace
         # Unfold the block and the memory operations it uses.
-        formula = f.blocks[pc].step(state, event, out)
+        formula = fn.blocks[pc].step(state, event, out)
         while kd.utils.defined_decls(formula):
             formula = kd.rewrite.unfold(formula)
         solver = smt.Solver()
@@ -68,7 +68,7 @@ def concrete_trace(program, function, *args, world=None):
         status = solver.check()
         if status == smt.unsat:
             return trace
-        assert status == smt.sat, (f.name, pc, solver.reason_unknown())
+        assert status == smt.sat, (fn.name, pc, solver.reason_unknown())
         m = solver.model()
         state = smt.simplify(m.eval(out, model_completion=True))
         trace.append((m.eval(event).as_long(), state))
@@ -89,10 +89,10 @@ def test_concrete_loop(program):
 
 
 def test_pretty_function_includes_every_block(program):
-    f = program.functions["count_up"]
-    display = f.pretty()
-    assert display.startswith(f"count_up (entry PC {f.entry_pc})")
-    for block in f.blocks.values():
+    fn = program.functions["count_up"]
+    display = fn.pretty()
+    assert display.startswith(f"count_up (entry PC {fn.entry_pc})")
+    for block in fn.blocks.values():
         assert f"PC {block.pc}  {block.name}" in display
         assert f"{block.name.rsplit('.', 1)[-1]}(before," in display
     assert "CFG successors:" in display
@@ -100,35 +100,35 @@ def test_pretty_function_includes_every_block(program):
     assert display.count("  unsigned i = 0;") == 1
     # macOS <assert.h> lowers assert() through __assert_rtn, so the exact
     # GOTO text differs by platform; check the raw instructions are shown.
-    raw = f.pretty(show_goto=True)
-    for block in f.blocks.values():
+    raw = fn.pretty(show_goto=True)
+    for block in fn.blocks.values():
         for i in block.instructions:
             assert i.text in raw
     assert "ASSERT" in raw and "ASSERT" not in display
-    overview = f.pretty(show_equations=False)
+    overview = fn.pretty(show_equations=False)
     assert "Check (failure event" in overview and "assertion i == n" in overview
     assert "(before," not in overview
-    (site,) = f.properties.values()
+    (site,) = fn.properties.values()
     # The assertion sits in the loop's exit block.
-    selected = f.pretty(pc=f.block_at(site.location_number).pc)
+    selected = fn.pretty(pc=fn.block_at(site.location_number).pc)
     assert "assert(i == n)" in selected and "loop_head" not in selected
     caller = program.functions["call_case"].pretty(show_equations=False)
     assert "Calls update" in caller and "Resumes at: PC" in caller
 
 
 def test_scalar_blocks_update_only_the_frame(program):
-    f = program.functions["count_up"]
-    (head,) = f.loop_heads
-    (site,) = f.properties.values()
-    for pc in (head, f.block_at(site.location_number).pc):
-        declarations = kd.utils.decls(f.blocks[pc].step.defn.thm)
+    fn = program.functions["count_up"]
+    (head,) = fn.loop_heads
+    (site,) = fn.properties.values()
+    for pc in (head, fn.block_at(site.location_number).pc):
+        declarations = kd.utils.decls(fn.blocks[pc].step.defn.thm)
         fields = {
             decl.params()[0]
             for decl in declarations
             if decl.kind() == Z3_OP_DT_UPDATE_FIELD
         }
         # Only the frame changes: never the world or the call stack.
-        assert fields <= {program.State.frame, f.pc, f.return_value}
+        assert fields <= {program.State.frame, fn.pc, fn.return_value}
         assert program.World.mk not in declarations
 
 
@@ -243,22 +243,22 @@ def test_handwritten_loop_invariant():
     from kdrag.contrib.cbmc.proof import prove_invariant
 
     p = load(("count_up",))
-    f = p.functions["count_up"]
-    (head,) = f.loop_heads
-    loop = f.blocks[head]
+    fn = p.functions["count_up"]
+    (head,) = fn.loop_heads
+    loop = fn.blocks[head]
     assert loop.name.startswith("count_up.loop_head_")
     assert str(loop.step.name()).endswith(loop.name)
     exit_, body = loop.successors
-    (back,) = f.blocks[body].successors
-    (assertion,) = f.properties.values()
-    assert f.block_at(assertion.location_number).pc == exit_
-    n_slot, i_slot = (f.locals[name] for name in ("count_up::n", "count_up::1::i"))
+    (back,) = fn.blocks[body].successors
+    (assertion,) = fn.properties.values()
+    assert fn.block_at(assertion.location_number).pc == exit_
+    n_slot, i_slot = (fn.locals[name] for name in ("count_up::n", "count_up::1::i"))
 
     def facts(state):
         frame = p.State.frame(state)
         n, i = n_slot(frame), i_slot(frame)
         # Every other PC (setup, return) has no facts.
-        return dict.fromkeys([*f.blocks, RETURNED_PC], smt.BoolVal(True)) | {
+        return dict.fromkeys([*fn.blocks, RETURNED_PC], smt.BoolVal(True)) | {
             head: smt.ULE(i, n),
             back: smt.ULE(i, n),
             body: smt.ULT(i, n),
@@ -266,14 +266,14 @@ def test_handwritten_loop_invariant():
         }
 
     n = smt.BitVec("n", 32)
-    safety = kd.Lemma(smt.ForAll([n], p.no_fail(p.entry(f.name, n))))
-    start = p.entry(f.name, safety.fix())
+    safety = kd.Lemma(smt.ForAll([n], p.no_fail(p.entry(fn.name, n))))
+    start = p.entry(fn.name, safety.fix())
     proof = prove_invariant(
         p,
         start,
         smt.BoolVal(True),
-        {f.name: facts},
-        {f.name: lambda calls: smt.Length(calls) == 0},
+        {fn.name: facts},
+        {fn.name: lambda calls: smt.Length(calls) == 0},
     )
     safety.unfold(p.no_fail)
     safety.intro()
@@ -294,12 +294,12 @@ def test_linked_heap_trace():
         p = reflect(model, entries=("heap_case",))
     finally:
         cp.config_set([])
-    world = p.State.world(concrete_trace(p, "__CPROVER_initialize")[-1][1])
-    trace = concrete_trace(p, "heap_case", 11, world=world)
+    initial_world = p.State.world(concrete_trace(p, "__CPROVER_initialize")[-1][1])
+    trace = concrete_trace(p, "heap_case", 11, world=initial_world)
     assert all(event == 0 for event, _ in trace[1:])
     last = trace[-1][1]
     worlds = [smt.simplify(p.State.world(state)) for _, state in trace]
-    assert any(smt.is_true(smt.simplify(p.World.live(w)[2])) for w in worlds)
+    assert any(smt.is_true(smt.simplify(p.World.live(world)[2])) for world in worlds)
     assert_result(p, "heap_case", last, 11)
     assert smt.is_false(smt.simplify(p.World.live(worlds[-1])[2]))
 
@@ -339,16 +339,16 @@ def test_enforced_c_contract(name, pointers, failures):
     model, p = enforce(name, with_model=True)
     W = p.World
     # Objects 2 and 3 are live four-byte objects; the int at object 2 is 41.
-    w = p.zero_world
-    assert isinstance(w, smt.DatatypeRef)
-    w = datatype_replace(
-        w,
-        live=smt.Store(smt.Store(W.live(w), 2, True), 3, True),
-        object_size=smt.Store(smt.Store(W.object_size(w), 2, 4), 3, 4),
-        heap=smt.Store(W.heap(w), 2 << 56, 41),
+    world = p.zero_world
+    assert isinstance(world, smt.DatatypeRef)
+    world = datatype_replace(
+        world,
+        live=smt.Store(smt.Store(W.live(world), 2, True), 3, True),
+        object_size=smt.Store(smt.Store(W.object_size(world), 2, 4), 3, 4),
+        heap=smt.Store(W.heap(world), 2 << 56, 41),
         next_object=smt.BitVecVal(4, 8),
     )
-    trace = concrete_trace(p, name, *[2 << 56, 3 << 56][:pointers], world=w)
+    trace = concrete_trace(p, name, *[2 << 56, 3 << 56][:pointers], world=world)
     assert [p.properties[e].comment for e, _ in trace[1:] if e] == failures
     final = trace[-1][1]
     assert smt.is_true(smt.simplify(p.returned(name, final)))

@@ -273,21 +273,21 @@ class Lowering:
         ctx = self.ctx
         if "alloc" not in ctx.memory_ops:
             fields = ctx.memory_fields
-            w = smt.Const("world", ctx.World)
+            world = smt.Const("world", ctx.World)
             size = smt.Const("size", ctx.ptr)
             dynamic = smt.Bool("dynamic")
             contents = smt.Const("contents", fields["heap"].range())
-            o = fields["next_object"](w)
-            body = w
+            o = fields["next_object"](world)
+            body = world
             for name, value in (
-                ("heap", self.memory_op("fresh")(fields["heap"](w), o, contents)),
-                ("object_size", smt.Store(fields["object_size"](w), o, size)),
-                ("live", smt.Store(fields["live"](w), o, True)),
-                ("dynamic", smt.Store(fields["dynamic"](w), o, dynamic)),
+                ("heap", self.memory_op("fresh")(fields["heap"](world), o, contents)),
+                ("object_size", smt.Store(fields["object_size"](world), o, size)),
+                ("live", smt.Store(fields["live"](world), o, True)),
+                ("dynamic", smt.Store(fields["dynamic"](world), o, dynamic)),
                 ("next_object", o + 1),
             ):
                 body = body.update_field(fields[name], value)
-            alloc = ctx.define("alloc", [w, size, dynamic, contents], body)
+            alloc = ctx.define("alloc", [world, size, dynamic, contents], body)
             ctx.memory_ops["alloc"] = alloc
         return ctx.memory_ops["alloc"]
 

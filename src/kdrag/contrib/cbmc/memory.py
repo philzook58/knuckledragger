@@ -40,8 +40,8 @@ def memory_lemmas(program: Program) -> list[kd.Proof]:
     heap = smt.Const("heap", program.World.heap.range())
     p, q = smt.Consts("p q", heap.sort().domain())
     obj = program.pointer_object
-    loads = {int(n[4:]): f for n, f in ops.items() if n.startswith("load")}
-    stores = {int(n[5:]): f for n, f in ops.items() if n.startswith("store")}
+    loads = {int(n[4:]): op for n, op in ops.items() if n.startswith("load")}
+    stores = {int(n[5:]): op for n, op in ops.items() if n.startswith("store")}
 
     def lemma(
         key: tuple, statement: smt.BoolRef, unfold: list[smt.FuncDeclRef]
@@ -122,7 +122,7 @@ def null_or_valid(
         for n in ("__CPROVER_dead_object", "__CPROVER_deallocated")
     )
     size = program.World.object_size(world)[obj]
-    w = program.pointer_bits + 1
+    width = program.pointer_bits + 1
     return smt.Or(
         smt.Eq(pointer, smt.BitVecVal(0, program.pointer_bits)),
         smt.And(
@@ -130,7 +130,7 @@ def null_or_valid(
             obj != 1,
             obj != program.pointer_object(dead),
             obj != program.pointer_object(freed),
-            smt.ULE(_resize(offset, w), _resize(size, w)),
+            smt.ULE(_resize(offset, width), _resize(size, width)),
         ),
     )
 
