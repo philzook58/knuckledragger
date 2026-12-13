@@ -89,8 +89,11 @@ class Instruction:
     length: int
     text: str
     pcode: tuple[str, ...]
-    exec: smt.FuncDeclRef  # State -> State
-    fault: smt.FuncDeclRef | None  # State -> Bool
+    exec: smt.FuncDeclRef
+    """``insn_<addr>(s: State) -> State``: the state after the instruction."""
+    fault: smt.FuncDeclRef | None
+    """``fault_<addr>(s: State) -> Bool``: p-code is undefined here (division
+    by zero, ``CALLOTHER``). ``None`` if it cannot fault."""
     targets: tuple[int, ...]
     """Constant branch and call targets."""
     falls_through: bool
@@ -109,12 +112,15 @@ class Instruction:
 
 @dataclass(frozen=True)
 class Block:
-    """A basic block. ``exec`` composes its instructions; ``fault`` is any of theirs."""
+    """A basic block of reflected instructions."""
 
     address: int
     instructions: tuple[Instruction, ...]
-    exec: smt.FuncDeclRef  # State -> State
-    fault: smt.FuncDeclRef | None  # State -> Bool
+    exec: smt.FuncDeclRef
+    """``block_<addr>(s: State) -> State``: the instructions' ``exec``, composed."""
+    fault: smt.FuncDeclRef | None
+    """``blockfault_<addr>(s: State) -> Bool``: some instruction faults, at the
+    state it starts from. ``None`` if none can."""
 
     @property
     def successors(self) -> tuple[int, ...]:
@@ -135,20 +141,25 @@ class Program:
     name: str
     langid: str
     State: smt.DatatypeSortRef
-    registers: dict[str, smt.FuncDeclRef]  # each State -> BitVec(8 * register bytes)
-    """Field accessors by SLEIGH register name, including the PC."""
-    pc: smt.FuncDeclRef  # State -> BitVec(addr_bits)
-    mem: smt.FuncDeclRef  # State -> Array(BitVec(addr_bits), BitVec(8))
+    registers: dict[str, smt.FuncDeclRef]
+    """``registers[name](s: State) -> BitVec``: field accessors by SLEIGH
+    register name, a whole register each, including the PC."""
+    pc: smt.FuncDeclRef
+    """``pc(s: State) -> BitVec(addr_bits)``: the program counter field."""
+    mem: smt.FuncDeclRef
+    """``mem(s: State) -> Array(BitVec(addr_bits), BitVec(8))``: byte memory."""
     addr_bits: int
     little_endian: bool
     instructions: dict[int, Instruction]
     blocks: dict[int, Block]
-    next: smt.FuncDeclRef  # State -> State
-    run: smt.FuncDeclRef  # Int, State -> State
-    """``run(n, s)``: ``next`` applied ``n`` times."""
-    halted: smt.FuncDeclRef  # State -> Bool
-    in_code: smt.FuncDeclRef  # BitVec(addr_bits) -> Bool
-    """``in_code(addr)``: ``addr`` is the address of a reflected block."""
+    next: smt.FuncDeclRef
+    """``next(s: State) -> State``: run the block at the PC; ``s`` if halted."""
+    run: smt.FuncDeclRef
+    """``run(n: Int, s: State) -> State``: ``next`` applied ``n`` times."""
+    halted: smt.FuncDeclRef
+    """``halted(s: State) -> Bool``: the PC is at no block, or its block faults."""
+    in_code: smt.FuncDeclRef
+    """``in_code(addr: BitVec(addr_bits)) -> Bool``: a reflected block starts at ``addr``."""
     symbols: dict[str, int] = field(default_factory=dict)
     """Labels from the binary, for ``address``."""
 
