@@ -17,7 +17,6 @@ if smt.solver != smt.VAMPIRESOLVER:
 
 import kdrag.contrib.junk_drawer.theories.seq as seq
 
-from kdrag import Calc
 import kdrag.utils as utils
 
 
@@ -110,11 +109,16 @@ def test_explosion():
         kd.utils.sanity_check_consistency([a])
 
 
-def test_calc():
+def test_eq_chain():
     x, y, z = smt.Ints("x y z")
     l1 = kd.axiom(x == y)
     l2 = kd.axiom(y == z)
-    Calc([], x).eq(y, by=[l1]).eq(z, by=[l2]).qed()
+
+    @kd.Theorem(x == z)
+    def x_eq_z(l):
+        l.symm()
+        l.eq(y, by=[l1])
+        l.eq(z, by=[l2])
 
 
 def test_skolem():

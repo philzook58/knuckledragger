@@ -1,5 +1,5 @@
 import kdrag as kd
-from kdrag import Calc, Theorem, axiom, define_const, prove
+from kdrag import Theorem, axiom, define_const, prove
 import kdrag.smt as smt
 from kdrag.smt import (
     Const,
@@ -116,21 +116,28 @@ id_unique1 = ForAll(x, ForAll([y], y * x == y), e == x).fun(
     lambda x, goal: goal.by(id_left(x))
 )
 
-c = Calc([x], x * inv(x))
-c.eq(e * (x * inv(x)), by=[id_left])
-c.eq((inv(inv(x)) * inv(x)) * (x * inv(x)), by=[inv_left])
-c.eq(inv(inv(x)) * ((inv(x) * x) * inv(x)), by=[mul_assoc])
-c.eq(inv(inv(x)) * (e * inv(x)), by=[inv_left])
-c.eq(inv(inv(x)) * inv(x), by=[id_left])
-c.eq(e, by=[inv_left])
-inv_right = c.qed()
 
-c = Calc([x], x * e)
-c.eq(x * (inv(x) * x), by=[inv_left])
-c.eq((x * inv(x)) * x, by=[mul_assoc])
-c.eq(e * x, by=[inv_right])
-c.eq(x, by=[id_left])
-id_right = c.qed()
+@Theorem(ForAll([x], x * inv(x) == e))
+def inv_right(l):
+    x = l.fix()
+    l.symm()
+    l.eq(e * (x * inv(x)), by=[id_left])
+    l.eq((inv(inv(x)) * inv(x)) * (x * inv(x)), by=[inv_left])
+    l.eq(inv(inv(x)) * ((inv(x) * x) * inv(x)), by=[mul_assoc])
+    l.eq(inv(inv(x)) * (e * inv(x)), by=[inv_left])
+    l.eq(inv(inv(x)) * inv(x), by=[id_left])
+    l.eq(e, by=[inv_left])
+
+
+@Theorem(ForAll([x], x * e == x))
+def id_right(l):
+    x = l.fix()
+    l.symm()
+    l.eq(x * (inv(x) * x), by=[inv_left])
+    l.eq((x * inv(x)) * x, by=[mul_assoc])
+    l.eq(e * x, by=[inv_right])
+    l.eq(x, by=[id_left])
+
 
 Monoid.register(
     G,
@@ -147,10 +154,6 @@ Group.register(
 )
 
 
-# c = kd.Calc([x], e, assume=[smt.ForAll([y], x * y == y)])
-# c.eq(x * e)
-# c.eq(x, by=[id_right])
-# id_unique2 = c.qed()
 @Theorem(ForAll([x], ForAll([y], x * y == y), x == e))
 def id_unique2(l):
     x = l.fix()
@@ -159,13 +162,16 @@ def id_unique2(l):
     l.eq(x, by=[id_right(x)])
 
 
-c = Calc([x, y], y, assume=[y * x == e])
-c.eq(y * e, by=[id_right])
-c.eq(y * (x * inv(x)), by=[inv_right])
-c.eq((y * x) * inv(x), by=[mul_assoc])
-c.eq(e * inv(x), by=[inv_right])
-c.eq(inv(x), by=[id_left])
-inv_unique1 = c.qed()
+@Theorem(ForAll([x, y], y * x == e, y == inv(x)))
+def inv_unique1(l):
+    x, y = l.fixes()
+    l.intro()
+    l.symm()
+    l.eq(y * e, by=[id_right])
+    l.eq(y * (x * inv(x)), by=[inv_right])
+    l.eq((y * x) * inv(x), by=[mul_assoc])
+    l.eq(e * inv(x), by=[inv_right])
+    l.eq(inv(x), by=[id_left])
 
 
 abelian = define_const("abelian", ForAll([x, y], x * y == y * x))

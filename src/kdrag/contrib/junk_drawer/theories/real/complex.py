@@ -1,5 +1,5 @@
 import kdrag as kd
-from kdrag import ComplexSort, Inductive, QForAll, define, prove
+from kdrag import ComplexSort, Inductive, QForAll, Theorem, define, prove
 from kdrag.smt import Consts, ForAll, Reals
 import kdrag.real as real
 from kdrag.contrib.junk_drawer.theories.real import axioms as real_axioms
@@ -28,7 +28,6 @@ mul_assoc = prove(ForAll([z, w, u], (z * (w * u)) == ((z * w) * u)), by=[mul.def
 
 # unstable perfoamnce.
 # mul_div = kd.prove(ForAll([z,w], Implies(w != C0, z == z * w / w)), by=[div.defn, mul.defn], timeout=1000)
-##mul_div = Calc()
 # div_one = kd.prove(smt.ForAll([z], z / C1 == z), by=[div.defn])
 # div_inv = kd.prove(
 #    smt.ForAll([z], smt.Implies(z != C0, z / z == C1)), by=[div.defn], admit=True
@@ -48,21 +47,37 @@ expi = define("expi", [t], C.C(real.cos(t), real.sin(t)))
 #    by=[expi.defn, mul.defn, real_axioms.sin_add, real_axioms.cos_add],
 # )
 
-c = kd.tactics.Calc([t, s], expi(t) * expi(s))
-c.eq(C.C(real.cos(t), real.sin(t)) * C.C(real.cos(s), real.sin(s)), by=[expi.defn])
-c.eq(
-    C.C(
-        real.cos(t) * real.cos(s) - real.sin(t) * real.sin(s),
-        real.cos(t) * real.sin(s) + real.sin(t) * real.cos(s),
-    ),
-    by=[mul.defn],
+
+@Theorem(
+    ForAll(
+        [t, s],
+        expi(t) * expi(s)
+        == C.C(
+            real.cos(t) * real.cos(s) - real.sin(t) * real.sin(s),
+            real.cos(t) * real.sin(s) + real.sin(t) * real.cos(s),
+        ),
+    )
 )
-_1 = c.qed()
-# c.eq(C.C(real.cos(t + s), real.sin(t + s)), by=[real_axioms.cos_add, real_axioms.sin_add])
-c = kd.tactics.Calc([t, s], C.C(real.cos(t + s), real.sin(t + s)))
-c.eq(expi(t + s), by=[expi.defn])
-expi_mul = c.qed()
-_2 = c.qed()
+def _1(l):
+    t, s = l.fixes()
+    l.symm()
+    l.eq(C.C(real.cos(t), real.sin(t)) * C.C(real.cos(s), real.sin(s)), by=[expi.defn])
+    l.eq(
+        C.C(
+            real.cos(t) * real.cos(s) - real.sin(t) * real.sin(s),
+            real.cos(t) * real.sin(s) + real.sin(t) * real.cos(s),
+        ),
+        by=[mul.defn],
+    )
+    # l.eq(C.C(real.cos(t + s), real.sin(t + s)), by=[real_axioms.cos_add, real_axioms.sin_add])
+
+
+@Theorem(ForAll([t, s], C.C(real.cos(t + s), real.sin(t + s)) == expi(t + s)))
+def _2(l):
+    t, s = l.fixes()
+    l.symm()
+    l.eq(expi(t + s), by=[expi.defn])
+
 
 _3 = prove(
     QForAll(
