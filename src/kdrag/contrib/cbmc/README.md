@@ -6,6 +6,10 @@ transition system built from them. It needs the nanobind
 [cbmcpy](https://github.com/philzook58/cbmcpy) bindings, distribution
 `kdrag-cbmc` on PyPI, which the `solvers` extra installs.
 
+Start with `help(kdrag.contrib.cbmc)`: its docstring walks through the
+whole workflow (instrument, check with CBMC, reflect, state, prove) on a
+small function, and runs as a doctest. This file is the reference.
+
 ```python
 import cbmcpy as cp
 from kdrag.contrib.cbmc import reflect
@@ -89,7 +93,7 @@ the original asserts that it is assignable. `replace_calls` and
 contracts. These need a cbmcpy with `code_contractst`.
 
 Before proving, ask CBMC about the same model:
-`kdrag.contrib.cbmc.check.cbmc_properties(model, "bump")` writes the
+`kdrag.contrib.cbmc.cbmc_properties(model, "bump")` writes the
 instrumented model, runs the `cbmc` bundled with cbmcpy on it (with
 `--no-standard-checks`, so only the model's own assertions count), and
 returns each property's status. A wrong contract shows up in

@@ -21,7 +21,7 @@ CONTRACTS = SOURCE.with_name("cbmc_contract.c")
 
 
 def cbmc_verdicts(model, function):
-    from kdrag.contrib.cbmc.check import cbmc_properties
+    from kdrag.contrib.cbmc import cbmc_properties
 
     try:
         return cbmc_properties(model, function)

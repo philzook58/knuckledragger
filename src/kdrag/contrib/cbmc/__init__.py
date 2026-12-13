@@ -1,20 +1,87 @@
-"""Reflect typed CBMC GOTO into ordinary Knuckledragger definitions.
+"""Prove C programs correct by reflecting CBMC's GOTO into Knuckledragger.
 
-Install the optional ``cbmcpy`` bindings (distribution ``kdrag-cbmc``).
-Prepare and instrument the model with CBMC before calling :func:`reflect`.
+Needs the ``cbmcpy`` bindings (``kdrag-cbmc`` on PyPI, in the ``solvers``
+extra). The workflow:
+
+1. Build a GOTO model with cbmcpy and instrument it. ``goto_check_c`` adds
+   pointer and bounds assertions; ``code_contractst`` turns C contracts
+   (``__CPROVER_requires``, ``__CPROVER_ensures``, ...) into assumptions
+   and assertions.
+2. Ask CBMC first: :func:`cbmc_properties` runs the bundled ``cbmc`` on the
+   same model. A wrong spec fails in milliseconds.
+3. :func:`reflect` the model. Every basic block becomes a definition
+   ``step(before, event, after)``; ``Function.pretty`` lists them.
+4. State the theorem with :meth:`Program.valid_no_fail`: no assertion
+   fails, and every return satisfies ``ensures``.
+5. Prove it with :func:`kdrag.contrib.cbmc.proof.prove_invariant` from
+   facts at each PC. :mod:`kdrag.contrib.cbmc.memory` has facts about
+   memory.
+
+``inc`` fails its assertion for one input, which CBMC finds, but never
+when ``x < 100``:
+
+>>> import tempfile, pathlib
+>>> import cbmcpy as cp
+>>> import kdrag as kd
+>>> from kdrag import smt
+>>> from kdrag.contrib.cbmc.proof import discharge_call_safety, prove_invariant
+>>> c = pathlib.Path(tempfile.mkdtemp()) / "inc.c"
+>>> _ = c.write_text('unsigned inc(unsigned x) { __CPROVER_assert(x + 1 != 0, "no wrap"); return x + 1; }')
+>>> model = cp.initialize_goto_model([str(c)], {"function": "inc"})
+>>> [(r["description"], r["status"]) for r in cbmc_properties(model, "inc")]
+[('no wrap', 'FAILURE')]
+>>> program = reflect(model, entries=("inc",))
+>>> f = program.functions["inc"]
+>>> print(f.pretty(show_equations=False))
+inc (entry PC -3)
+<BLANKLINE>
+PC -3  inc.entry_setup
+CFG successors: PC 16 inc.assert_l1
+<BLANKLINE>
+PC 16  inc.assert_l1
+CFG successors: PC 18 inc.goto_l1
+inc.c:1  unsigned inc(unsigned x) { ... }
+Check (failure event 1): no wrap
+<BLANKLINE>
+PC 18  inc.goto_l1
+CFG successors: PC 19 inc.return_l1
+inc.c:1  unsigned inc(unsigned x) { ... }
+<BLANKLINE>
+PC 19  inc.return_l1
+inc.c:1  unsigned inc(unsigned x) { ... }
+>>> x = smt.BitVec("x", 32)
+>>> spec = smt.ForAll([x], program.valid_no_fail(
+...     "inc", x, requires=smt.ULT(x, 100), ensures=lambda r, world: r == x + 1))
+>>> theorem = kd.Lemma(spec)
+>>> x0 = theorem.fix()
+>>> requires = theorem.intro()
+>>> def facts(state):  # what holds at each PC; block 16 sets the return value
+...     frame = program.State.frame(state)
+...     arg = f.locals["inc::x"](frame) == x0
+...     done = smt.And(arg, f.return_value(frame) == x0 + 1)
+...     return {-3: arg, 16: arg, 18: done, 19: done, RETURNED_PC: done}
+>>> proof = prove_invariant(program, program.entry("inc", x0), requires,
+...     {"inc": facts}, {"inc": lambda call_stack: smt.Length(call_stack) == 0})
+>>> discharge_call_safety(program, theorem, proof.reachable, proof.step)
+>>> final = theorem.fix()
+>>> _ = theorem.auto(by=[proof.reachable(final), proof.at["inc", RETURNED_PC].defn(final)])
+>>> theorem.qed().thm.eq(spec)
+True
+
+More: ``README.md`` next to this file, and the proofs in ``examples/cbmc``.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from itertools import count
-import os
-import re
-from types import ModuleType
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
 from typing import TYPE_CHECKING
 
-import kdrag as kd
 from kdrag import smt
 
 if TYPE_CHECKING:
@@ -231,20 +298,6 @@ class Program:
         )
 
 
-def _first_failure(
-    checks: Sequence[tuple[smt.BoolRef, int]], otherwise: smt.ArithRef
-) -> smt.ArithRef:
-    """The event of the first failing check, or ``otherwise`` if all hold.
-
-    ``checks`` lists ``(guard, event)`` in execution order. The result is a
-    linear ``If`` chain, so its size grows with the number of checks.
-    """
-    event = otherwise
-    for guard, label in reversed(checks):
-        event = smt.If(guard, event, label)
-    return event
-
-
 def _zero(sort: smt.SortRef) -> smt.ExprRef:
     """The zero (or false) value of ``sort``, as CBMC zero-initializes."""
     if sort == smt.BoolSort():
@@ -269,26 +322,6 @@ def _resize(value: smt.ExprRef, width: int, signed: bool = False) -> smt.ExprRef
     return value
 
 
-def _name(text: str) -> str:
-    """``text`` with every character not allowed in an identifier replaced by ``_``."""
-    return re.sub(r"[^a-zA-Z0-9_]", "_", text)
-
-
-def _update_fields(
-    original: smt.ExprRef, fields: Iterable[tuple[smt.FuncDeclRef, smt.ExprRef]]
-) -> smt.ExprRef:
-    """``original`` with each field that differs from it updated."""
-    assert isinstance(original, smt.DatatypeRef)
-    result = original
-    for accessor, value in fields:
-        if not value.eq(accessor(original)):
-            result = result.update_field(accessor, value)
-    return result
-
-
-_namespaces = count()
-
-
 def reflect(
     model: cp.goto_modelt,
     *,
@@ -304,742 +337,44 @@ def reflect(
     """
     import cbmcpy as cp
 
-    if not hasattr(cp, "rewrite_rw_ok"):
-        raise ImportError("kdrag.contrib.cbmc needs a newer cbmcpy (rewrite_rw_ok)")
+    from ._reflect import build
+
     # As cbmc does before symex: give r_ok/w_ok CBMC's meaning.
     cp.rewrite_rw_ok(model)
     model.goto_functions.compute_location_numbers()
-    return _Reflector(
-        cp, model, entries, f"{namespace}.{next(_namespaces)}", object_bits
-    ).build()
+    return build(model, entries, namespace, object_bits)
 
 
-@dataclass
-class _FunctionInfo:
-    """Reflection bookkeeping for one function, next to its public ``Function``."""
+def cbmc_properties(
+    model: cp.goto_modelt, function: str, *options: str, timeout: float | None = 60
+) -> list[dict]:
+    """CBMC's verdict for each property of this exact GOTO model.
 
-    fn: Function
-    body: cp.goto_programt
-    basic_blocks: list[list[cp.instructiont]]
-    variables: dict[str, cp.typet]
-    # Address-taken locals: the frame slot holding each one's address.
-    address_taken: dict[str, smt.FuncDeclRef]
-    return_type: cp.typet | None
-
-
-class _Reflector:
-    """Collects a model's functions, then defines their sorts and block steps."""
-
-    def __init__(
-        self,
-        cp: ModuleType,
-        model: cp.goto_modelt,
-        entries: tuple[str, ...] | None,
-        prefix: str,
-        object_bits: int,
-    ) -> None:
-        from ._lower import Lowering
-
-        self.cp, self.prefix = cp, prefix
-        self.symbols = model.symbol_table
-        self.ns = cp.namespacet(self.symbols)
-        self.low = Lowering(self)
-        self.functions: dict[str, _FunctionInfo] = {}
-        self.properties: dict[int, Instruction] = {}
-        self.call_sites: dict[str, list[tuple[_FunctionInfo, cp.instructiont]]] = {}
-        self.address_taken: set[str] = set()
-        self.global_types: dict[str, cp.typet] = {}
-        self.memory_ops: dict[str, smt.FuncDeclRef] = {}
-        self.pointer_bits = self.arch("pointer_width")
-        if self.arch("endianness") != 1:
-            raise UnsupportedGoto("expected a little-endian CBMC target")
-        if not 2 <= object_bits < self.pointer_bits:
-            raise ValueError(
-                "object_bits must leave room for an offset and two reserved IDs"
-            )
-        self.object_bits = object_bits
-        self.offset_bits = self.pointer_bits - object_bits
-        self.ptr = smt.BitVecSort(self.pointer_bits)
-        self.obj = smt.BitVecSort(object_bits)
-        bodies = model.goto_functions.function_map
-        roots = (
-            list(entries)
-            if entries is not None
-            else [n for n, f in bodies.items() if f.body_available()]
-        )
-        if "__CPROVER_initialize" in bodies and "__CPROVER_initialize" not in roots:
-            roots.append("__CPROVER_initialize")
-        for name in roots:
-            self.collect(name, bodies)
-
-    def arch(self, field: str) -> int:
-        """The model's constant ``__CPROVER_architecture_<field>``."""
-        symbol = self.symbols.lookup(f"__CPROVER_architecture_{field}")
-        if symbol is None:
-            raise UnsupportedGoto(f"GOTO model lacks architecture field {field}")
-        expression = symbol.value
-        while expression.id() == self.cp.ID_typecast:
-            expression = expression.operands()[0]
-        result = self.cp.numeric_cast(expression)
-        if result is None:
-            raise UnsupportedGoto(f"nonconstant architecture field {field}")
-        return result
-
-    def instruction(self, ins: cp.instructiont) -> Instruction:
-        """The reflected record of a GOTO instruction, with its source location."""
-        s = ins.source_location()
-        line = s.get_line()
-        file = s.get_file()
-        if file and not file.startswith("<"):
-            file = os.path.join(s.get(self.cp.ID_working_directory), file)
-        return Instruction(
-            ins.location_number,
-            ins.to_string(),
-            str(ins).strip(),
-            file,
-            int(line) if line.isdecimal() else None,
-            s.get_comment(),
-        )
-
-    def error(
-        self, function: str, ins: cp.instructiont, error: Exception | str
-    ) -> UnsupportedGoto:
-        """``error``, located at an instruction of ``function``."""
-        i = self.instruction(ins)
-        return UnsupportedGoto(
-            f"{function}, GOTO {i.location_number} ({i.file}:{i.line}): {error}"
-        )
-
-    def collect(self, name: str, bodies: dict[str, cp.goto_functiont]) -> None:
-        """Split ``name`` into basic blocks and collect its callees, recursively."""
-        if name in self.functions:
-            return
-        cp = self.cp
-        f = bodies.get(name)
-        if f is None or not f.body_available():
-            raise UnsupportedGoto(f"missing GOTO body for {name}")
-        params = tuple(f.parameter_identifiers)
-        instrs = f.body.instructions
-        if not instrs:
-            raise UnsupportedGoto(f"empty body for {name}")
-        # A basic block ends at a jump target or around any instruction with
-        # its own edges (branch, call, assumption, return). Assertions stay
-        # inside a block; its event is the first one that fails.
-        terminators = {cp.ASSUME, cp.GOTO, cp.FUNCTION_CALL, cp.END_FUNCTION}
-        basic_blocks = []
-        previous = None
-        for ins in instrs:
-            if (
-                previous is None
-                or ins.is_target()
-                or ins.type() in terminators
-                or previous.type() in terminators
-            ):
-                basic_blocks.append([])
-            basic_blocks[-1].append(ins)
-            previous = ins
-        variables = {p: self.symbols[p].type for p in params}
-        fn = Function(
-            name,
-            params,
-            instrs[0].location_number,
-            tuple(i.location_number for i in cp.natural_loops(f.body)),
-        )
-        ret = cp.to_code_type(self.symbols[name].type).return_type()
-        return_type = None if ret.id() == cp.ID_empty else ret
-        info = _FunctionInfo(fn, f.body, basic_blocks, variables, {}, return_type)
-        try:
-            for typ in variables.values():
-                self.low.sort(typ)
-            if info.return_type is not None:
-                self.low.sort(info.return_type)
-        except UnsupportedGoto as exc:
-            raise self.error(name, instrs[0], exc) from exc
-        self.functions[name] = info
-        for ins in instrs:
-            try:
-                self.collect_expr(ins.code(), variables)
-                if ins.has_condition():
-                    self.collect_expr(ins.condition(), variables)
-                if ins.is_function_call():
-                    expr = ins.call_function()
-                    if expr.id() != cp.ID_symbol:
-                        raise UnsupportedGoto("indirect call")
-                    callee = cp.to_symbol_expr(expr).identifier()
-                    if callee != "__CPROVER_deallocate":
-                        self.collect(callee, bodies)
-                        self.call_sites.setdefault(callee, []).append((info, ins))
-            except UnsupportedGoto as exc:
-                raise self.error(name, ins, exc) from exc
-
-    def collect_expr(self, expr: cp.exprt, variables: dict[str, cp.typet]) -> None:
-        """Record the locals, globals and address-taken symbols in ``expr``."""
-        cp = self.cp
-        op = expr.id()
-        # INPUT/OUTPUT and their format arguments are trace annotations.
-        if op == cp.ID_code and expr.get(cp.ID_statement) in (
-            cp.ID_input,
-            cp.ID_output,
-        ):
-            return
-        if op == cp.ID_symbol and expr.type().id() != cp.ID_code:
-            name = cp.to_symbol_expr(expr).identifier()
-            self.low.sort(expr.type())
-            symbol = self.symbols.lookup(name)
-            if symbol is not None and symbol.is_static_lifetime:
-                if (
-                    symbol.is_extern
-                    and symbol.value.is_nil()
-                    and not name.startswith("__CPROVER_")
-                ):
-                    raise UnsupportedGoto(f"unresolved external object {name}")
-                self.global_types[name] = expr.type()
-            else:
-                variables[name] = expr.type()
-        if op == cp.ID_address_of:
-            root = expr.operands()[0]
-            while root.id() in (cp.ID_index, cp.ID_member):
-                root = root.operands()[0]
-            if root.id() == cp.ID_symbol and root.type().id() != cp.ID_code:
-                self.address_taken.add(cp.to_symbol_expr(root).identifier())
-        for sub in expr.operands():
-            self.collect_expr(sub, variables)
-
-    def define(
-        self, name: str, args: list[smt.ExprRef], body: smt.ExprRef
-    ) -> smt.FuncDeclRef:
-        """A definition named within this program's namespace."""
-        return kd.kernel.define_simple(f"{self.prefix}.{name}", args, body)
-
-    def setup_sorts(self) -> None:
-        """Declare Frame (one constructor per function), World, and State."""
-        low = self.low
-        frame = smt.Datatype(f"{self.prefix}.Frame")
-        for idx, info in enumerate(self.functions.values()):
-            fn = info.fn
-            tag = f"{self.prefix}.f{idx}.{_name(fn.name)}"
-            fields = [(f"{tag}.pc", smt.IntSort())]
-            # An address-taken local lives in memory; its slot holds the address.
-            # An address-taken parameter keeps its value slot and gets an extra
-            # address slot, filled by the entry-setup block.
-            for n, typ in info.variables.items():
-                sort = (
-                    self.ptr
-                    if n in self.address_taken and n not in fn.parameters
-                    else low.sort(typ)
-                )
-                local = _name(n.rsplit("::", 1)[-1])
-                fields.append((f"{tag}.v{len(fields)}.{local}", sort))
-            for n in fn.parameters:
-                if n in self.address_taken:
-                    fields.append((f"{tag}.v{len(fields)}.address", self.ptr))
-            if info.return_type is not None:
-                fields.append((f"{tag}.return_value", low.sort(info.return_type)))
-            frame.declare(tag, *fields)
-        self.Frame = frame.create()
-        for idx, info in enumerate(self.functions.values()):
-            fn = info.fn
-            fn.constructor = self.Frame.constructor(idx)
-            fn.recognizer = self.Frame.recognizer(idx)
-            fn.pc = self.Frame.accessor(idx, 0)
-            for j, n in enumerate(info.variables, 1):
-                fn.locals[n] = self.Frame.accessor(idx, j)
-            j = 1 + len(info.variables)
-            for n in info.variables:
-                if n not in self.address_taken:
-                    continue
-                if n in fn.parameters:
-                    info.address_taken[n] = self.Frame.accessor(idx, j)
-                    j += 1
-                else:
-                    info.address_taken[n] = fn.locals[n]
-            fn.addresses.update(info.address_taken)
-            if info.return_type is not None:
-                fn.return_value = self.Frame.accessor(idx, j)
-            if fn.return_value is not None or any(
-                n in info.address_taken for n in fn.parameters
-            ):
-                # A synthetic entry-setup block runs before the first instruction.
-                fn.entry_pc = -3 - idx
-        # Address-taken globals get fixed objects, from ID 2.
-        self.static: dict[str, smt.ExprRef] = {}
-        for n in sorted(self.address_taken & self.global_types.keys()):
-            obj = len(self.static) + 2
-            if obj >= 1 << self.object_bits:
-                raise UnsupportedGoto("static objects exceed object ID capacity")
-            self.static[n] = smt.BitVecVal(obj << self.offset_bits, self.pointer_bits)
-        fields = [
-            ("heap", smt.ArraySort(self.ptr, smt.BitVecSort(8))),
-            ("object_size", smt.ArraySort(self.obj, self.ptr)),
-            ("live", smt.ArraySort(self.obj, smt.BoolSort())),
-            ("dynamic", smt.ArraySort(self.obj, smt.BoolSort())),
-            ("next_object", self.obj),
-        ]
-        global_names = [n for n in self.global_types if n not in self.static]
-        fields.extend(
-            (
-                f"{self.prefix}.g{i}.{_name(n.rsplit('::', 1)[-1])}",
-                low.sort(self.global_types[n]),
-            )
-            for i, n in enumerate(global_names)
-        )
-        self.World = kd.Struct(f"{self.prefix}.World", *fields)
-        self.memory_fields = {
-            k: self.World.accessor(0, i) for i, (k, _) in enumerate(fields[:5])
-        }
-        self.global_fields = {
-            n: self.World.accessor(0, i + 5) for i, n in enumerate(global_names)
-        }
-        values = {n: _zero(acc.range()) for n, acc in self.memory_fields.items()}
-        values["next_object"] = smt.BitVecVal(len(self.static) + 2, self.object_bits)
-        for n, p in self.static.items():
-            obj = low.pointer_object(p)
-            values["live"] = smt.Store(values["live"], obj, True)
-            values["object_size"] = smt.Store(
-                values["object_size"], obj, low.nbytes(self.global_types[n])
-            )
-        self.zero_world = self.World.mk(
-            *values.values(), *(_zero(a.range()) for a in self.global_fields.values())
-        )
-        self.State = kd.Struct(
-            f"{self.prefix}.State",
-            ("frame", self.Frame),
-            ("call_stack", smt.SeqSort(self.Frame)),
-            ("world", self.World),
-        )
-
-    def build(self) -> Program:
-        """Define every block's step and the transition system over them."""
-        self.setup_sorts()
-        s, t = smt.Consts("before after", self.State)
-        e = smt.Int("event")
-        steps = []
-        for info in self.functions.values():
-            fn = info.fn
-            body_pc = info.basic_blocks[0][0].location_number
-            if body_pc != fn.entry_pc:
-                st = _SymexState(self, info, s)
-                for n in fn.parameters:
-                    if n in info.address_taken:
-                        st.decl(n, st.values[n])
-                if fn.return_value is not None:
-                    st.return_value = st.nondet(
-                        fn.return_value.range(), "initial_return_value"
-                    )
-                steps.append(
-                    self.block(
-                        info, fn.entry_pc, (), s, e, t, st, [st.edge(t, e, body_pc)]
-                    )
-                )
-            for bb in info.basic_blocks:
-                st = _SymexState(self, info, s)
-                for ins in bb:
-                    try:
-                        edges = self.lower_instruction(st, ins, e, t)
-                    except UnsupportedGoto as exc:
-                        raise self.error(fn.name, ins, exc) from exc
-                if edges is None:
-                    edges = [st.edge(t, e, self.successor(info, bb[-1]))]
-                steps.append(
-                    self.block(info, bb[0].location_number, bb, s, e, t, st, edges)
-                )
-        step = self.define("step", [s, e, t], smt.Or(*(r(s, e, t) for r in steps)))
-        tr, i = smt.Const("states", smt.SeqSort(self.State)), smt.Int("i")
-        length = smt.Length(tr)
-        trace = self.define(
-            "trace",
-            [tr],
-            smt.And(
-                length > 0,
-                smt.ForAll(
-                    [i],
-                    smt.Implies(
-                        smt.And(i >= 0, i + 1 < length),
-                        smt.Exists([e], step(tr[i], e, tr[i + 1])),
-                    ),
-                ),
-            ),
-        )
-        reach = self.define(
-            "reach",
-            [s, t],
-            smt.Exists([tr], smt.And(trace(tr), tr[0] == s, tr[length - 1] == t)),
-        )
-        u = smt.Const("successor", self.State)
-        no_fail = self.define(
-            "no_fail",
-            [s],
-            smt.Not(smt.Exists([t, e, u], smt.And(reach(s, t), e > 0, step(t, e, u)))),
-        )
-        functions = {n: info.fn for n, info in self.functions.items()}
-        return Program(
-            functions,
-            self.properties,
-            self.State,
-            self.Frame,
-            self.World,
-            self.zero_world,
-            self.global_fields,
-            self.pointer_bits,
-            self.object_bits,
-            step,
-            trace,
-            reach,
-            no_fail,
-            self.memory_ops,
-        )
-
-    def block(
-        self,
-        info: _FunctionInfo,
-        pc: int,
-        bb: Sequence[cp.instructiont],
-        s: StateRef,
-        e: smt.ArithRef,
-        t: StateRef,
-        st: _SymexState,
-        edges: list[smt.BoolRef],
-    ) -> smt.FuncDeclRef:
-        """Define the step of the block at ``pc`` from its lowered state and edges."""
-        guards = [g for g, _ in st.capacity_guards]
-        body = edges[0] if len(edges) == 1 else smt.Or(*edges)
-        if guards:
-            body = smt.And(*guards, body)
-        if guards:
-            # Out of object IDs at the j-th allocation: stop at a terminal PC
-            # with event -1, unless an assertion before it already failed.
-            stopped = st.state_term(st.frame_at(STOPPED_PC), world=self.State.world(s))
-            body = smt.Or(
-                body,
-                *(
-                    smt.And(
-                        *guards[:j],
-                        smt.Not(g),
-                        e == _first_failure(checks, smt.IntVal(-1)),
-                        t == stopped,
-                    )
-                    for j, (g, checks) in enumerate(st.capacity_guards)
-                ),
-            )
-        body = smt.Exists(st.nondets, body) if st.nondets else body
-        fn = info.fn
-        instructions = tuple(self.instruction(ins) for ins in bb)
-        successors = (info.basic_blocks[0][0].location_number,)
-        label = "entry_setup"
-        callee = None
-        if bb:
-            first, last = bb[0], bb[-1]
-            successors = tuple(
-                ins.location_number for ins in info.body.get_successors(last)
-            )
-            if last.is_function_call():
-                callee = self.cp.to_symbol_expr(last.call_function()).identifier()
-            source_labels = [n for n in first.labels if not n.startswith("__CPROVER")]
-            if source_labels:
-                label = _name(source_labels[0])
-            elif pc in fn.loop_heads:
-                label = "loop_head"
-            elif first.is_goto() and first.is_backwards_goto():
-                label = "loop_back"
-            elif first.is_end_function():
-                label = "return"
-            else:
-                label = instructions[0].type.lower()
-            line = instructions[0].line
-            label += f"_l{line}" if line is not None else f"_goto{pc}"
-        name = f"{_name(fn.name)}.{label}"
-        if any(b.name == name for b in fn.blocks.values()):
-            name += f"_goto{pc}"
-        frame = self.State.frame(s)
-        step = self.define(
-            name, [s, e, t], smt.And(fn.recognizer(frame), fn.pc(frame) == pc, body)
-        )
-        fn.blocks[pc] = Block(pc, name, instructions, step, successors, callee)
-        return step
-
-    def successor(self, info: _FunctionInfo, ins: cp.instructiont) -> int:
-        """The PC after ``ins``, which must have exactly one successor."""
-        successors = info.body.get_successors(ins)
-        if len(successors) != 1:
-            raise UnsupportedGoto(
-                f"expected one successor at GOTO {ins.location_number}"
-            )
-        return successors[0].location_number
-
-    def lower_instruction(
-        self,
-        st: _SymexState,
-        ins: cp.instructiont,
-        event: smt.ArithRef,
-        after: StateRef,
-    ) -> list[smt.BoolRef] | None:
-        """Add one instruction's effect to ``st``; return edges if it ends the block."""
-        cp, low, info = self.cp, self.low, st.info
-        match ins.type():
-            case cp.SKIP | cp.LOCATION:
-                pass
-            case cp.OTHER:
-                other = ins.get_other()
-                statement = other.get(cp.ID_statement)
-                if statement == cp.ID_expression:
-                    (expression,) = other.operands()
-                    if (
-                        expression.id() == cp.ID_typecast
-                        and expression.type().id() == cp.ID_empty
-                    ):
-                        (expression,) = expression.operands()
-                    low.convert(st, expression)
-                elif statement not in (cp.ID_input, cp.ID_output):
-                    raise UnsupportedGoto(f"OTHER {statement}")
-            case cp.DECL:
-                st.decl(ins.decl_symbol().identifier())
-            case cp.DEAD:
-                st.dead(ins.dead_symbol().identifier())
-            case cp.ASSIGN:
-                rhs = low.convert_rhs(st, ins.assign_rhs())
-                low.assign(st, ins.assign_lhs(), rhs)
-            case cp.SET_RETURN_VALUE:
-                st.return_value = low.convert(st, ins.return_value())
-            case cp.ASSERT:
-                event_id = len(self.properties) + 1
-                property = self.instruction(ins)
-                self.properties[event_id] = info.fn.properties[event_id] = property
-                guard = low.convert(st, ins.condition())
-                st.checks.append((smt.simplify(guard), event_id))
-            case cp.ASSUME:
-                guard = low.convert(st, ins.condition())
-                return [
-                    st.edge(after, event, succ.location_number, guard)
-                    for succ in info.body.get_successors(ins)
-                ]
-            case cp.GOTO:
-                guard = low.convert(st, ins.condition())
-                if len(ins.targets) != 1:
-                    raise UnsupportedGoto("GOTO must have one taken target")
-                taken = st.edge(after, event, ins.targets[0].location_number, guard)
-                return [
-                    taken,
-                    *(
-                        st.edge(after, event, succ.location_number, smt.Not(guard))
-                        for succ in info.body.get_successors(ins)[1:]
-                    ),
-                ]
-            case cp.FUNCTION_CALL:
-                return self.call(st, ins, event, after)
-            case cp.END_FUNCTION:
-                return self.end_function(st, event, after)
-            case _:
-                raise UnsupportedGoto(f"instruction {ins.type()}")
-        return None
-
-    def call(
-        self,
-        st: _SymexState,
-        ins: cp.instructiont,
-        event: smt.ArithRef,
-        after: StateRef,
-    ) -> list[smt.BoolRef]:
-        """Push the caller and enter the callee; ``__CPROVER_deallocate`` frees."""
-        low = self.low
-        name = self.cp.to_symbol_expr(ins.call_function()).identifier()
-        args = [low.convert(st, arg) for arg in ins.call_arguments()]
-        if name == "__CPROVER_deallocate":
-            # As in goto-symex: mark the object dead and nondeterministically
-            # record it in __CPROVER_deallocated for goto_check_c's checks.
-            obj = low.pointer_object(args[0])
-            st.memory["live"] = smt.Store(st.memory["live"], obj, False)
-            n = "__CPROVER_deallocated"
-            if n in st.globals:
-                st.globals[n] = smt.If(
-                    st.nondet(smt.BoolSort(), "record_free"), args[0], st.globals[n]
-                )
-            return [st.edge(after, event, self.successor(st.info, ins))]
-        callee = self.functions[name].fn
-        if len(args) != len(callee.parameters):
-            raise UnsupportedGoto("variadic or mismatched call arguments")
-        # The caller is saved at the call block's PC; END_FUNCTION resumes it.
-        saved = st.frame_at(self.call_block_pc(st.info, ins))
-        stack = smt.Concat(st.call_stack, smt.Unit(saved))
-        return [
-            smt.And(
-                event == st.event(),
-                after == st.state_term(callee._entry_frame(args), call_stack=stack),
-            )
-        ]
-
-    def end_function(
-        self, st: _SymexState, event: smt.ArithRef, after: StateRef
-    ) -> list[smt.BoolRef]:
-        """Return to the top-level caller, or pop and resume a saved call site."""
-        for n in st.info.address_taken:
-            st.dead(n)
-        depth = smt.Length(st.call_stack)
-        edges = [st.edge(after, event, RETURNED_PC, depth == 0)]
-        saved = st.call_stack[depth - 1]
-        for caller, ins in self.call_sites.get(st.info.fn.name, ()):
-            f = caller.fn
-            call_pc = self.call_block_pc(caller, ins)
-            resume = _SymexState(self, caller, st.before, frame=saved)
-            resume.world_base = st.world_base
-            resume.memory = st.memory.copy()
-            resume.globals = st.globals.copy()
-            resume.call_stack = smt.SubSeq(st.call_stack, 0, depth - 1)
-            resume.nondets = st.nondets
-            resume.checks = st.checks
-            if ins.call_lhs().is_not_nil():
-                if st.return_value is None:
-                    raise UnsupportedGoto("void call with a result destination")
-                self.low.assign(resume, ins.call_lhs(), st.return_value)
-            guard = smt.And(depth > 0, f.recognizer(saved), f.pc(saved) == call_pc)
-            edges.append(resume.edge(after, event, self.successor(caller, ins), guard))
-        return edges
-
-    @staticmethod
-    def call_block_pc(info: _FunctionInfo, ins: cp.instructiont) -> int:
-        """The PC of the block that ends with the call ``ins``."""
-        n = ins.location_number
-        return next(
-            bb[0].location_number
-            for bb in info.basic_blocks
-            if bb[-1].location_number == n
-        )
-
-
-class _SymexState:
-    """Symbolic state while lowering one basic block (cf. ``goto_symex_statet``).
-
-    ``values`` holds register locals, ``addresses`` the memory addresses of
-    address-taken locals, ``memory`` and ``globals`` the world fields.
-    ``nondets`` are existentially bound in the block definition.
+    Writes the model (after any instrumentation, such as ``goto_check_c`` or
+    ``code_contractst``) and runs ``cbmc`` on it with ``--no-standard-checks``,
+    so CBMC checks the same assertions a reflected proof is about. Uses the
+    ``cbmc`` bundled with cbmcpy, else the one on ``PATH``. ``options`` are
+    extra CBMC arguments, e.g. ``"--unwind", "5"`` for code with loops.
+    Returns CBMC's result for each property: a dict with ``property`` (the
+    ID CBMC assigns), ``description`` and ``status`` (``SUCCESS``,
+    ``FAILURE``, ...). In-process instrumentation leaves reflected
+    properties without IDs, so match them by description.
     """
+    import cbmcpy as cp
 
-    def __init__(
-        self,
-        ctx: _Reflector,
-        info: _FunctionInfo,
-        before: StateRef,
-        *,
-        frame: FrameRef | None = None,
-    ) -> None:
-        self.ctx, self.info, self.before = ctx, info, before
-        self.original = ctx.State.frame(before) if frame is None else frame
-        self.call_stack = ctx.State.call_stack(before)
-        fn = info.fn
-        self.values = {n: acc(self.original) for n, acc in fn.locals.items()}
-        self.addresses = {
-            n: acc(self.original) for n, acc in info.address_taken.items()
-        }
-        self.return_value = (
-            fn.return_value(self.original) if fn.return_value is not None else None
+    bundled = getattr(cp, "cbmc_path", None)
+    cbmc = bundled if bundled and Path(bundled).exists() else shutil.which("cbmc")
+    if cbmc is None:
+        raise FileNotFoundError("no cbmc: install cbmcpy with the bundled binary")
+    with tempfile.TemporaryDirectory() as tmp:
+        binary = str(Path(tmp) / "model.gb")
+        cp.write_goto_binary(binary, model)
+        run = subprocess.run(
+            [cbmc, binary, "--function", function, "--no-standard-checks"]
+            + ["--json-ui", *options],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
         )
-        self.rebase(ctx.State.world(before))
-        self.nondets: list[smt.ExprRef] = []
-        # (guard, assertions so far) for each allocation
-        self.capacity_guards: list[
-            tuple[smt.BoolRef, list[tuple[smt.BoolRef, int]]]
-        ] = []
-        self.checks: list[tuple[smt.BoolRef, int]] = []  # (guard, event) per assertion
-
-    def event(self) -> smt.ArithRef:
-        """0, or the event of the first assertion so far that fails."""
-        return _first_failure(self.checks, smt.IntVal(0))
-
-    def nondet(self, sort: smt.SortRef, name: str) -> smt.ExprRef:
-        """A fresh value, existentially bound in the block definition."""
-        v = smt.FreshConst(sort, prefix=name)
-        self.nondets.append(v)
-        return v
-
-    def decl(self, n: str, value: smt.ExprRef | None = None) -> None:
-        """Start local ``n``: allocate it if address-taken, else bind ``value`` or a nondet."""
-        low, typ = self.ctx.low, self.info.variables[n]
-        if n in self.addresses:
-            self.addresses[n] = low.allocate(self, low.nbytes(typ), dynamic=False)
-            if value is not None:
-                low.store(self, self.addresses[n], value, typ)
-        else:
-            self.values[n] = (
-                self.nondet(low.sort(typ), _name(n)) if value is None else value
-            )
-
-    def dead(self, n: str) -> None:
-        """End local ``n``'s lifetime, killing its object if it has one."""
-        if n in self.addresses:
-            p = self.addresses[n]
-            obj = self.ctx.low.pointer_object(p)
-            live = self.memory["live"]
-            self.memory["live"] = smt.If(p == 0, live, smt.Store(live, obj, False))
-            self.addresses[n] = smt.BitVecVal(0, self.ctx.pointer_bits)
-
-    def frame_at(self, pc: int) -> FrameRef:
-        """The current frame, at ``pc``."""
-        fn = self.info.fn
-        fields = [(fn.pc, smt.IntVal(pc))]
-        fields.extend(
-            (
-                accessor,
-                self.addresses[n]
-                if n in self.addresses and n not in fn.parameters
-                else self.values[n],
-            )
-            for n, accessor in fn.locals.items()
-        )
-        fields.extend(
-            (fn.addresses[n], self.addresses[n])
-            for n in fn.parameters
-            if n in self.addresses
-        )
-        if fn.return_value is not None:
-            assert self.return_value is not None
-            fields.append((fn.return_value, self.return_value))
-        # The block or return edge guards the original frame's constructor.
-        return _update_fields(self.original, fields)
-
-    def rebase(self, world: WorldRef) -> None:
-        """Continue from ``world``, with no field changed yet."""
-        ctx = self.ctx
-        self.world_base = world
-        self.memory = {n: acc(world) for n, acc in ctx.memory_fields.items()}
-        self.globals = {n: acc(world) for n, acc in ctx.global_fields.items()}
-
-    def world(self) -> WorldRef:
-        """The current world: the base with the changed fields updated."""
-        ctx = self.ctx
-        return _update_fields(
-            self.world_base,
-            (
-                *((acc, self.memory[n]) for n, acc in ctx.memory_fields.items()),
-                *((acc, self.globals[n]) for n, acc in ctx.global_fields.items()),
-            ),
-        )
-
-    def state_term(
-        self,
-        frame: FrameRef,
-        *,
-        call_stack: smt.SeqRef | None = None,
-        world: WorldRef | None = None,
-    ) -> StateRef:
-        """The state with ``frame``, and the current call stack and world by default."""
-        state = self.ctx.State
-        if world is None:
-            world = self.world()
-        fields = [
-            (state.frame, frame),
-            (state.call_stack, self.call_stack if call_stack is None else call_stack),
-            (state.world, world),
-        ]
-        return _update_fields(self.before, fields)
-
-    def edge(
-        self,
-        after: StateRef,
-        event: smt.ArithRef,
-        pc: int,
-        guard: smt.ExprRef | bool = True,
-    ) -> smt.BoolRef:
-        """Under ``guard``, step to ``pc`` with the current event and state."""
-        moves = [event == self.event(), after == self.state_term(self.frame_at(pc))]
-        if guard is True or smt.is_true(guard):
-            return smt.And(*moves)
-        return smt.And(guard, *moves)
+    messages = json.loads(run.stdout)
+    return [p for message in messages for p in message.get("result", [])]

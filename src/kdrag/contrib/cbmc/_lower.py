@@ -9,12 +9,13 @@ from typing import TYPE_CHECKING
 import kdrag as kd
 from kdrag import smt
 
-from . import UnsupportedGoto, _name, _resize, _zero
+import cbmcpy as cp
+
+from . import UnsupportedGoto, _resize, _zero
+from ._reflect import _name
 
 if TYPE_CHECKING:
-    import cbmcpy as cp
-
-    from . import _Reflector, _SymexState
+    from ._reflect import _Reflector, _SymexState
 
 # Heap operations shared by every program with the same (pointer, object) bits.
 _memory_ops: dict[tuple[int, int], dict[str, smt.FuncDeclRef]] = {}
@@ -24,8 +25,7 @@ class Lowering:
     """Converts one program's GOTO types, expressions and memory accesses to SMT."""
 
     def __init__(self, ctx: _Reflector) -> None:
-        self.ctx, self.cp = ctx, ctx.cp
-        cp = ctx.cp
+        self.ctx = ctx
         self.scalars = {
             cp.ID_signedbv,
             cp.ID_unsignedbv,
@@ -42,7 +42,6 @@ class Lowering:
 
     def follow(self, t: cp.typet) -> cp.typet:
         """``t`` with struct, union and enum tags resolved to their definitions."""
-        cp = self.cp
         if t.id() in self.tags:
             t = self.ctx.ns.follow_tag(self.tags[t.id()](t))
         if t.id() == cp.ID_c_enum:
@@ -51,9 +50,9 @@ class Lowering:
 
     def bits(self, t: cp.typet) -> int:
         """The width of ``t`` in bits, as CBMC lays it out."""
-        if t.id() == self.cp.ID_empty:
+        if t.id() == cp.ID_empty:
             return 8  # CBMC's byte-sized void pointer arithmetic
-        width = self.cp.pointer_offset_bits(t, self.ctx.ns)
+        width = cp.pointer_offset_bits(t, self.ctx.ns)
         if not width:
             raise UnsupportedGoto(f"no fixed nonempty layout for {t}")
         return width
@@ -67,7 +66,6 @@ class Lowering:
 
     def sort(self, t: cp.typet) -> smt.SortRef:
         """The sort of ``t``'s values: bitvectors for scalars and packed aggregates."""
-        cp = self.cp
         t = self.follow(t)
         ident = t.id()
         if ident == cp.ID_bool:
@@ -90,7 +88,7 @@ class Lowering:
 
     def signed(self, t: cp.typet) -> bool:
         """``t`` is a signed bitvector type."""
-        return self.follow(t).id() == self.cp.ID_signedbv
+        return self.follow(t).id() == cp.ID_signedbv
 
     def array(
         self, t: cp.typet, *, infinite: bool = False
@@ -100,10 +98,10 @@ class Lowering:
         Infinite arrays (such as CBMC's contract bookkeeping maps) are SMT
         arrays; they cannot be laid out in memory.
         """
-        array = self.cp.to_array_type(t)
-        if infinite and array.size().id() == self.cp.ID_infinity:
+        array = cp.to_array_type(t)
+        if infinite and array.size().id() == cp.ID_infinity:
             return array, None
-        size = self.cp.numeric_cast(array.size())
+        size = cp.numeric_cast(array.size())
         if size is None or size <= 0:
             raise UnsupportedGoto(f"array without a positive constant size: {t}")
         return array, size
@@ -128,7 +126,6 @@ class Lowering:
 
     def member(self, t: cp.typet, name: str) -> tuple[int, cp.typet]:
         """The bit offset and type of member ``name`` of a struct or union."""
-        cp = self.cp
         t = self.follow(t)
         for c in cp.to_struct_union_type(t).components():
             if c.get_name() == name:
@@ -144,7 +141,6 @@ class Lowering:
 
     def to_bits(self, value: smt.ExprRef, t: cp.typet) -> smt.ExprRef:
         """The little-endian bit image of a value of type ``t``."""
-        cp = self.cp
         t = self.follow(t)
         if t.id() == cp.ID_bool:
             return smt.If(value, smt.BitVecVal(1, 1), smt.BitVecVal(0, 1))
@@ -162,7 +158,6 @@ class Lowering:
 
     def from_bits(self, value: smt.ExprRef, t: cp.typet) -> smt.ExprRef:
         """The value of type ``t`` whose bit image is ``value``."""
-        cp = self.cp
         t = self.follow(t)
         if t.id() == cp.ID_bool:
             return smt.Distinct(value, 0)
@@ -203,7 +198,7 @@ class Lowering:
         if target == smt.BoolSort():
             return value if smt.is_bool(value) else smt.Distinct(value, 0)
         if isinstance(target, smt.BitVecSortRef):
-            if smt.is_bool(value) or self.follow(dst).id() == self.cp.ID_c_bool:
+            if smt.is_bool(value) or self.follow(dst).id() == cp.ID_c_bool:
                 flag = value if smt.is_bool(value) else value != 0
                 return smt.If(flag, target.cast(1), target.cast(0))
             if isinstance(value, smt.ExprRef):
@@ -371,7 +366,6 @@ class Lowering:
 
     def in_memory(self, st: _SymexState, expr: cp.exprt) -> bool:
         """``expr`` is an lvalue in memory: address-taken, static, or dereferenced."""
-        cp = self.cp
         op = expr.id()
         if op == cp.ID_symbol:
             name = cp.to_symbol_expr(expr).identifier()
@@ -382,7 +376,6 @@ class Lowering:
 
     def address(self, st: _SymexState, expr: cp.exprt) -> smt.ExprRef:
         """The address of the in-memory lvalue ``expr``."""
-        cp = self.cp
         op, args = expr.id(), expr.operands()
         if op == cp.ID_symbol:
             name = cp.to_symbol_expr(expr).identifier()
@@ -413,7 +406,6 @@ class Lowering:
 
     def convert_rhs(self, st: _SymexState, expr: cp.exprt) -> smt.ExprRef:
         """Convert an assignment's right side, which may be an allocation."""
-        cp = self.cp
         if (
             expr.id() == cp.ID_side_effect
             and cp.to_side_effect_expr(expr).get_statement() == cp.ID_allocate
@@ -426,7 +418,7 @@ class Lowering:
 
     def convert(self, st: _SymexState, expr: cp.exprt) -> smt.ExprRef:
         """The value of ``expr`` in symbolic state ``st``."""
-        cp, ctx = self.cp, self.ctx
+        ctx = self.ctx
         op, typ, args = expr.id(), expr.type(), expr.operands()
         if self.in_memory(st, expr):
             return self.load(st, self.address(st, expr), typ)
@@ -684,7 +676,7 @@ class Lowering:
         self, st: _SymexState, expr: cp.exprt, values: list[smt.ExprRef]
     ) -> smt.ExprRef:
         """A pointer plus or minus integers, or the difference of two pointers."""
-        cp, ctx = self.cp, self.ctx
+        ctx = self.ctx
         args = expr.operands()
         indexes = [i for i, arg in enumerate(args) if arg.type().id() == cp.ID_pointer]
         if len(indexes) == 2 and expr.id() == cp.ID_minus:
@@ -711,7 +703,6 @@ class Lowering:
 
     def array_value(self, expr: cp.exprt, values: list[smt.ExprRef]) -> smt.ExprRef:
         """An array literal, ``array_of``, or string constant."""
-        cp = self.cp
         arr, size = self.array(expr.type(), infinite=expr.id() == cp.ID_array_of)
         if expr.id() == cp.ID_array_of:
             return smt.K(self.sort(arr.index_type()), values[0])
@@ -740,7 +731,6 @@ class Lowering:
 
     def assign(self, st: _SymexState, lhs: cp.exprt, value: smt.ExprRef) -> None:
         """Assign ``value`` to the lvalue ``lhs``."""
-        cp = self.cp
         if self.in_memory(st, lhs):
             self.store(st, self.address(st, lhs), value, lhs.type())
         elif lhs.id() == cp.ID_symbol:
