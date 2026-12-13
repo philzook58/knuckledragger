@@ -84,12 +84,11 @@ class UnsupportedPcode(NotImplementedError):
 
 @dataclass(frozen=True)
 class Instruction:
-    """One machine instruction, its raw p-code, and its definitions."""
+    """One machine instruction and its definitions."""
 
     address: int
     length: int
     text: str
-    pcode: tuple[str, ...]
     exec: smt.FuncDeclRef
     """``insn_<addr>(s: State) -> State``: the state after the instruction."""
     fault: smt.FuncDeclRef | None
@@ -101,8 +100,6 @@ class Instruction:
     indirect: bool
     """May jump to a computed address (``RETURN``, ``BRANCHIND``, ``CALLIND``)."""
     call: bool
-    userops: tuple[str, ...]
-    """``CALLOTHER`` ops. They have no p-code semantics, so they fault."""
     writes: frozenset[str]
     """The fields it may change, including ``mem``."""
 
@@ -150,7 +147,6 @@ class Program:
     mem: smt.FuncDeclRef
     """``mem(s: State) -> Array(BitVec(addr_bits), BitVec(8))``: byte memory."""
     addr_bits: int
-    little_endian: bool
     instructions: dict[int, Instruction]
     blocks: dict[int, Block]
     next: smt.FuncDeclRef
@@ -180,8 +176,8 @@ class Program:
         return smt.Or(*(addr == a for a in self.blocks))
 
     def load(self, state: StateRef, addr: smt.BitVecRef, nbytes: int) -> smt.ExprRef:
-        """Read ``nbytes`` of memory in ``state``, in the program's byte order."""
-        return memory.read(self.mem(state), addr, nbytes, self.little_endian)
+        """Read ``nbytes`` of memory in ``state``, little-endian."""
+        return memory.read(self.mem(state), addr, nbytes)
 
     def unchanged(
         self, before: StateRef, after: StateRef, may_change: Iterable[str] = ()
@@ -224,23 +220,24 @@ class Program:
             ),
         )
 
-    def state(self, **fields) -> smt.ExprRef:
-        """A state with the given field values. Other fields default to zero."""
-        values = []
-        for i in range(self.State.constructor(0).arity()):
-            acc = self.State.accessor(0, i)
-            v = fields.pop(acc.name(), None)
-            sort = acc.range()
-            if v is None:
-                v = _zero(sort)
-            elif isinstance(v, int):
-                v = smt.BitVecVal(v, sort.size())
-            elif isinstance(v, (bytes, dict)):
-                v = _memory(v, sort)
-            values.append(v)
-        if fields:
-            raise KeyError(f"not a field of {self.State}: {sorted(fields)}")
-        return self.State.constructor(0)(*values)
+    def state(self, mem: Mapping[int, bytes] = {}, **registers: int) -> StateRef:
+        """A concrete state: ``mem`` holds the given bytes at their start addresses.
+
+        Registers and memory not given are zero.
+        """
+        unknown = set(registers) - set(self.registers)
+        if unknown:
+            raise KeyError(f"not a field of {self.State}: {sorted(unknown)}")
+        values = [
+            smt.BitVecVal(registers.get(n, 0), f.range().size())
+            for n, f in self.registers.items()
+        ]
+        memory = smt.K(smt.BitVecSort(self.addr_bits), smt.BitVecVal(0, 8))
+        for base, data in mem.items():
+            for i, byte in enumerate(data):
+                addr = smt.BitVecVal(base + i, self.addr_bits)
+                memory = smt.Store(memory, addr, smt.BitVecVal(byte, 8))
+        return self.State.constructor(0)(*values, memory)
 
     def execute(self, state: StateRef, fuel: int = 1000) -> StateRef:
         """Run a concrete state by unfolding definitions until it halts.
@@ -282,25 +279,6 @@ def _eval(e: smt.ExprRef) -> smt.ExprRef:
         if e1.eq(e):
             return e
         e = e1
-
-
-def _zero(sort):
-    if isinstance(sort, smt.BitVecSortRef):
-        return smt.BitVecVal(0, sort.size())
-    if isinstance(sort, smt.ArraySortRef):
-        return smt.K(sort.domain(), _zero(sort.range()))
-    raise ValueError(f"no zero for {sort}")
-
-
-def _memory(contents, sort):
-    if isinstance(contents, bytes):
-        contents = {0: contents}
-    mem = _zero(sort)
-    w = sort.domain().size()
-    for base, data in contents.items():
-        for i, byte in enumerate(data):
-            mem = smt.Store(mem, smt.BitVecVal(base + i, w), smt.BitVecVal(byte, 8))
-    return mem
 
 
 def reflect(

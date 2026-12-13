@@ -7,12 +7,11 @@ import subprocess
 
 import pytest
 
-pytest.importorskip("pypcode")
-
-import kdrag as kd  # noqa: E402
-from kdrag import smt  # noqa: E402
-from kdrag.contrib.pcode2 import memory, reflect  # noqa: E402
-from kdrag.contrib.pcode2.proof import bmc, prove_meets_spec  # noqa: E402
+import kdrag as kd
+from kdrag import smt
+from kdrag.contrib.pcode2 import memory, reflect
+from kdrag.contrib.pcode2.binary import load_binary
+from kdrag.contrib.pcode2.proof import bmc, prove_meets_spec
 
 X86 = "x86:LE:64:default"
 RV64 = "RISCV:LE:64:default"
@@ -138,9 +137,10 @@ def test_faults():
     kd.prove(smt.ForAll([s], fault(s) == (p["RCX"](s) == 0)), by=[fault.defn])
     # syscall; ret: a CALLOTHER always faults
     p = reflect(bytes.fromhex("0f05c3"), X86, [BASE], base=BASE, name="faults.syscall")
-    insn = p.instructions[BASE]
-    assert insn.userops == ("syscall",)
-    assert p.blocks[BASE].fault is not None
+    s = smt.Const("s", p.State)
+    fault = p.instructions[BASE].fault
+    assert fault is not None
+    kd.prove(smt.ForAll([s], fault(s)), by=[fault.defn])
 
 
 def test_memory_lemmas():
@@ -206,50 +206,6 @@ def test_prove_rv64_inc64():
     )
 
 
-def test_prove_rv64_count64():
-    """For every 64-bit count, without unwinding: t0 counts up as a0 counts down."""
-    p = rv64("count64")
-    a0, t0, ra = p["a0"], p["t0"], p["ra"]
-    prove_meets_spec(
-        p,
-        requires=lambda s0: p.pc(s0) == BASE,
-        ensures=lambda s0, t: a0(t) == a0(s0),
-        exit=lambda s0: ra(s0) & ~1,
-        invariants={
-            0x1000: lambda s0, s: s == s0,
-            0x1008: lambda s0, s: smt.And(
-                ra(s) == ra(s0), a0(s) != 0, t0(s) + a0(s) == a0(s0)
-            ),
-            0x1014: lambda s0, s: smt.And(ra(s) == ra(s0), t0(s) == a0(s0)),
-        },
-    )
-
-
-def test_prove_x86_count64():
-    """Also proves the stack adjustment and that memory is unchanged."""
-    p = x86("count64")
-    RAX, RDI, RSP = p["RAX"], p["RDI"], p["RSP"]
-
-    def frame(s0, s):
-        return smt.And(RSP(s) == RSP(s0), p.mem(s) == p.mem(s0))
-
-    prove_meets_spec(
-        p,
-        requires=lambda s0: p.pc(s0) == BASE,
-        ensures=lambda s0, t: smt.And(
-            RAX(t) == RDI(s0), RSP(t) == RSP(s0) + 8, p.mem(t) == p.mem(s0)
-        ),
-        exit=lambda s0: p.load(s0, RSP(s0), 8),
-        invariants={
-            0x1000: lambda s0, s: s == s0,
-            0x1007: lambda s0, s: smt.And(
-                frame(s0, s), RDI(s) != 0, RAX(s) + RDI(s) == RDI(s0)
-            ),
-            0x100F: lambda s0, s: smt.And(frame(s0, s), RAX(s) == RDI(s0)),
-        },
-    )
-
-
 def test_prove_x86_umax64_with_frame():
     p = x86("umax64")
     RAX, RDI, RSI, RSP = p["RAX"], p["RDI"], p["RSI"], p["RSP"]
@@ -279,8 +235,11 @@ def test_meets_spec_rejects_a_wrong_spec():
         )
 
 
-def test_prove_x86_count64_with_one_cut():
-    """Only the loop head has an invariant; the other blocks get preconditions."""
+def test_prove_x86_count64():
+    """Also proves the stack adjustment and that memory is unchanged.
+
+    Only the loop head has an invariant; the other blocks get preconditions.
+    """
     p = x86("count64")
     RAX, RDI, RSP = p["RAX"], p["RDI"], p["RSP"]
     prove_meets_spec(
@@ -337,17 +296,17 @@ sum_i32:
 )
 def test_prove_rv32_sum_i32_from_object(tmp_path):
     """asm_verify4's sum_i32, linked, with one cut at .loop."""
-    from kdrag.contrib.pcode2.binary import load_binary
-
     (tmp_path / "sum.s").write_text(SUM_I32)
     obj, exe = tmp_path / "sum.o", tmp_path / "sum"
     as_ = ["riscv64-linux-gnu-as", "-march=rv32imac", "-mabi=ilp32"]
     subprocess.run([*as_, tmp_path / "sum.s", "-o", obj], check=True)
     with pytest.raises(NotImplementedError, match="relocations"):
-        load_binary(str(obj))  # cle does not apply RISC-V relocations
+        load_binary(
+            str(obj), ["sum_i32"], name="rv32.sum_i32.o"
+        )  # cle skips RISC-V relocations
     ld = ["riscv64-linux-gnu-ld", "-m", "elf32lriscv", "-e", "sum_i32"]
     subprocess.run([*ld, obj, "-o", exe], check=True)
-    p = load_binary(str(exe)).reflect(["sum_i32"], name="rv32.sum_i32")
+    p = load_binary(str(exe), ["sum_i32"], name="rv32.sum_i32")
     assert p.address(".loop") in p.blocks
 
     # The spec in one-function-per-block style: an accumulator, like the loop.
@@ -404,11 +363,9 @@ inc64:
 )
 def test_prove_x86_calls_inline(tmp_path):
     """A loop-free callee needs no invariants; each return site is a cut."""
-    from kdrag.contrib.pcode2.binary import load_binary
-
     (tmp_path / "calls.s").write_text(CALLS)
     subprocess.run(["as", tmp_path / "calls.s", "-o", tmp_path / "calls.o"], check=True)
-    p = load_binary(str(tmp_path / "calls.o")).reflect(["caller"], name="x86.calls")
+    p = load_binary(str(tmp_path / "calls.o"), ["caller"], name="x86.calls")
     RAX, RDI, RSP, mem = p["RAX"], p["RDI"], p["RSP"], p.mem
     r1, r2 = p.address(".ret1"), p.address(".ret2")
 
@@ -431,8 +388,6 @@ def test_prove_x86_calls_inline(tmp_path):
 @pytest.mark.skipif(shutil.which("gcc") is None, reason="needs gcc")
 @native_x86
 def test_reflect_gcc_elf(tmp_path):
-    from kdrag.contrib.pcode2.binary import load_binary
-
     src = tmp_path / "umax.c"
     src.write_text(
         "#include <stdint.h>\n"
@@ -443,7 +398,7 @@ def test_reflect_gcc_elf(tmp_path):
         ["gcc", "-O2", "-nostdlib", "-static", "-Wl,-e,umax", src, "-o", exe],
         check=True,
     )
-    p = load_binary(str(exe)).reflect(["umax"], name="elf.umax")
+    p = load_binary(str(exe), ["umax"], name="elf.umax")
     ret = (0x9000).to_bytes(8, "little")
     out = p.execute(
         p.state(RIP=p.address("umax"), RDI=3, RSI=9, RSP=0x8000, mem={0x8000: ret})

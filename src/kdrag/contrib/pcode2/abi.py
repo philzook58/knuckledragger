@@ -31,20 +31,20 @@ class ABI:
 
 
 SYSV_X86_64 = ABI(
-    ("RDI", "RSI", "RDX", "RCX", "R8", "R9"),
-    "RAX",
-    "RSP",
-    ("RBX", "RBP", "R12", "R13", "R14", "R15"),
-    None,
-    8,
+    args=("RDI", "RSI", "RDX", "RCX", "R8", "R9"),
+    ret="RAX",
+    sp="RSP",
+    callee_saved=("RBX", "RBP", "R12", "R13", "R14", "R15"),
+    link=None,
+    pop=8,
 )
 RISCV = ABI(
-    tuple(f"a{i}" for i in range(8)),
-    "a0",
-    "sp",
-    tuple(f"s{i}" for i in range(12)),
-    "ra",
-    0,
+    args=tuple(f"a{i}" for i in range(8)),
+    ret="a0",
+    sp="sp",
+    callee_saved=tuple(f"s{i}" for i in range(12)),
+    link="ra",
+    pop=0,
 )
 ABIS = {
     "x86:LE:64:default": SYSV_X86_64,
@@ -64,19 +64,6 @@ def registers(langid: str) -> tuple[str, ...]:
 def arguments(program: Program, s: StateRef) -> list[smt.ExprRef]:
     """The argument registers in state ``s``, in order."""
     return [program[r](s) for r in ABIS[program.langid].args]
-
-
-def result(program: Program, s: StateRef) -> smt.ExprRef:
-    """The return register in state ``s``."""
-    return program[ABIS[program.langid].ret](s)
-
-
-def return_address(program: Program, s0: StateRef) -> smt.ExprRef:
-    """Where the call returns to, as seen at entry."""
-    abi = ABIS[program.langid]
-    if abi.link is not None:
-        return program[abi.link](s0)
-    return program.load(s0, program[abi.sp](s0), program.addr_bits // 8)
 
 
 def contract(
@@ -105,7 +92,12 @@ def contract(
             ensures(s0, t),
         )
 
-    return called, returned, lambda s0: return_address(program, s0)
+    def return_address(s0: StateRef) -> smt.ExprRef:
+        if abi.link is not None:
+            return program[abi.link](s0)
+        return program.load(s0, sp(s0), program.addr_bits // 8)
+
+    return called, returned, return_address
 
 
 def subroutine(

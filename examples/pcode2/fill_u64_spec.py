@@ -32,7 +32,7 @@ subprocess.run(
     ],
     check=True,
 )
-p = load_binary(str(exe)).reflect(["fill_u64"], name="fill_u64")
+p = load_binary(str(exe), ["fill_u64"], name="fill_u64")
 mem, RSP = p.mem, p["RSP"]
 i = BitVec("i", 64)
 

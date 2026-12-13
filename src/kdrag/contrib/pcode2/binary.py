@@ -1,7 +1,6 @@
-"""Load an executable or object file with cle, for ``reflect``."""
+"""Load an executable or object file with cle, and ``reflect`` it."""
 
 from collections.abc import Iterable
-from dataclasses import dataclass
 
 import cle
 from elftools.elf.elffile import ELFFile
@@ -16,34 +15,20 @@ _LANGIDS = {
 }
 
 
-@dataclass(frozen=True)
-class Binary:
-    """Loaded bytes by address, labels, and the SLEIGH language."""
+def load_binary(
+    path: str,
+    entries: Iterable[int | str],
+    *,
+    name: str,
+    langid: str | None = None,
+    registers: Iterable[str] = (),
+) -> Program:
+    """``reflect`` the code of ``path`` reachable from ``entries``, which may be labels.
 
-    image: dict[int, bytes]
-    symbols: dict[str, int]
-    langid: str
-
-    def reflect(
-        self, entries: Iterable[int | str], name: str, registers: Iterable[str] = ()
-    ) -> Program:
-        """``reflect`` the code reachable from ``entries``, which may be labels."""
-        return reflect(
-            self.image,
-            self.langid,
-            entries,
-            name=name,
-            registers=registers,
-            symbols=self.symbols,
-        )
-
-
-def load_binary(path: str, langid: str | None = None) -> Binary:
-    """Load ``path`` with cle, which also relocates x86-64 ``.o`` files.
-
-    Labels include local ones such as ``.loop``, but not assembler-local
-    ``.L`` labels, which do not reach the symbol table. The language is
-    guessed from the ELF machine unless ``langid`` is given.
+    cle loads the file, and relocates x86-64 ``.o`` files. Labels include
+    local ones such as ``.loop``, but not assembler-local ``.L`` labels,
+    which do not reach the symbol table. The language is guessed from the
+    ELF machine unless ``langid`` is given.
     """
     loader = cle.Loader(path, auto_load_libs=False)
     obj = loader.main_object
@@ -56,14 +41,14 @@ def load_binary(path: str, langid: str | None = None) -> Binary:
     # The bytes would then not be the code that gets linked, so refuse.
     if getattr(obj, "is_relocatable", False):
         with open(path, "rb") as f:
-            entries = sum(
+            relocations = sum(
                 sec.num_relocations()
                 for sec in ELFFile(f).iter_sections()
                 if isinstance(sec, RelocationSection)
             )
-        if entries > len(obj.relocs):
+        if relocations > len(obj.relocs):
             raise NotImplementedError(
-                f"{path}: cle applied {len(obj.relocs)} of {entries} relocations; "
+                f"{path}: cle applied {len(obj.relocs)} of {relocations} relocations; "
                 "link it into an executable first"
             )
     image = {start: bytes(data) for start, data in loader.memory.backers()}
@@ -73,4 +58,6 @@ def load_binary(path: str, langid: str | None = None) -> Binary:
         # "$x"-style names are mapping symbols (RISC-V, ARM), not labels
         if sym.name and not sym.name.startswith("$") and not sym.is_import
     }
-    return Binary(image, symbols, langid)
+    return reflect(
+        image, langid, entries, name=name, registers=registers, symbols=symbols
+    )

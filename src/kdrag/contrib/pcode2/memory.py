@@ -13,33 +13,27 @@ import kdrag as kd
 from kdrag import smt
 
 
-def _bytes(nbytes: int, le: bool) -> range:
-    return range(nbytes) if le else range(nbytes - 1, -1, -1)
-
-
 @cache
-def load(addr_bits: int, nbytes: int, le: bool = True) -> smt.FuncDeclRef:
-    """``load<8n>(mem, a)``: the ``nbytes`` bytes at ``a``, as one bit vector."""
+def load(addr_bits: int, nbytes: int) -> smt.FuncDeclRef:
+    """``load<8n>(mem, a)``: the ``nbytes`` bytes at ``a``, little-endian, as one bit vector."""
     mem = smt.Array("mem", smt.BitVecSort(addr_bits), smt.BitVecSort(8))
     a = smt.BitVec("a", addr_bits)
-    parts = [mem[a + i if i else a] for i in _bytes(nbytes, le)]
-    name = f"load{8 * nbytes}" + ("" if le else "be")
-    f = kd.define(name, [mem, a], smt.Concat(*reversed(parts)))
+    parts = [mem[a + i if i else a] for i in range(nbytes)]
+    f = kd.define(f"load{8 * nbytes}", [mem, a], smt.Concat(*reversed(parts)))
     _defs[f.get_id()] = ("load", nbytes, f)
     return f
 
 
 @cache
-def store(addr_bits: int, nbytes: int, le: bool = True) -> smt.FuncDeclRef:
-    """``store<8n>(mem, a, v)``: ``mem`` with ``v`` written at ``a``."""
+def store(addr_bits: int, nbytes: int) -> smt.FuncDeclRef:
+    """``store<8n>(mem, a, v)``: ``mem`` with ``v`` written at ``a``, little-endian."""
     mem = smt.Array("mem", smt.BitVecSort(addr_bits), smt.BitVecSort(8))
     a = smt.BitVec("a", addr_bits)
     v = smt.BitVec("v", 8 * nbytes)
     body = mem
-    for k, i in enumerate(_bytes(nbytes, le)):
-        body = smt.Store(body, a + i if i else a, smt.Extract(8 * k + 7, 8 * k, v))
-    name = f"store{8 * nbytes}" + ("" if le else "be")
-    f = kd.define(name, [mem, a, v], body)
+    for i in range(nbytes):
+        body = smt.Store(body, a + i if i else a, smt.Extract(8 * i + 7, 8 * i, v))
+    f = kd.define(f"store{8 * nbytes}", [mem, a, v], body)
     _defs[f.get_id()] = ("store", nbytes, f)
     return f
 
@@ -54,7 +48,7 @@ def lemmas(*exprs: smt.ExprRef) -> list[kd.Proof]:
     ``mem(s) = store64(...)`` from an invariant, which a syntactic rewrite misses.
     """
     widths: dict[str, set[int]] = {"load": set(), "store": set()}
-    w, le = None, True
+    w = None
     for e in exprs:
         for t in kd.utils.subterms(e):
             if smt.is_select(t) or smt.is_store(t):
@@ -66,14 +60,14 @@ def lemmas(*exprs: smt.ExprRef) -> list[kd.Proof]:
             elif smt.is_app(t) and t.decl().get_id() in _defs:
                 kind, nbytes, f = _defs[t.decl().get_id()]
                 widths[kind].add(nbytes)
-                w, le = f.domain(1).size(), not f.name().endswith("be")
+                w = f.domain(1).size()
     if w is None or not widths["store"]:
         return []
     return [
-        *(load_store(w, n, le) for n in widths["store"] if n > 1),
-        *(store_store(w, n, le) for n in widths["store"] if n > 1),
+        *(load_store(w, n) for n in widths["store"] if n > 1),
+        *(store_store(w, n) for n in widths["store"] if n > 1),
         *(
-            load_store_disjoint(w, n, m, le)
+            load_store_disjoint(w, n, m)
             for n in widths["load"]
             for m in widths["store"]
             if n > 1 or m > 1
@@ -81,19 +75,19 @@ def lemmas(*exprs: smt.ExprRef) -> list[kd.Proof]:
     ]
 
 
-def read(mem: smt.ExprRef, addr: smt.BitVecRef, nbytes: int, le: bool = True):
+def read(mem: smt.ExprRef, addr: smt.BitVecRef, nbytes: int) -> smt.ExprRef:
     """Load ``nbytes`` bytes. A single byte is a plain ``select``."""
     if nbytes == 1:
         return smt.Select(mem, addr)
-    return load(addr.size(), nbytes, le)(mem, addr)
+    return load(addr.size(), nbytes)(mem, addr)
 
 
-def write(mem: smt.ExprRef, addr: smt.BitVecRef, value: smt.BitVecRef, le: bool = True):
+def write(mem: smt.ExprRef, addr: smt.BitVecRef, value: smt.BitVecRef) -> smt.ExprRef:
     """Store ``value``, whose width is a whole number of bytes."""
     nbytes = value.size() // 8
     if nbytes == 1:
         return smt.Store(mem, addr, value)
-    return store(addr.size(), nbytes, le)(mem, addr, value)
+    return store(addr.size(), nbytes)(mem, addr, value)
 
 
 def disjoint(a: smt.BitVecRef, n, b: smt.BitVecRef, m) -> smt.BoolRef:
@@ -119,23 +113,23 @@ def only_changed(
 
 
 @cache
-def load_store(addr_bits: int, nbytes: int, le: bool = True) -> kd.Proof:
+def load_store(addr_bits: int, nbytes: int) -> kd.Proof:
     """Reading back a store at the same address gives the stored value."""
     mem = smt.Array("mem", smt.BitVecSort(addr_bits), smt.BitVecSort(8))
     a, v = smt.BitVec("a", addr_bits), smt.BitVec("v", 8 * nbytes)
-    ld, st = load(addr_bits, nbytes, le), store(addr_bits, nbytes, le)
+    ld, st = load(addr_bits, nbytes), store(addr_bits, nbytes)
     return kd.prove(
         smt.ForAll([mem, a, v], ld(st(mem, a, v), a) == v), by=[ld.defn, st.defn]
     )
 
 
 @cache
-def store_store(addr_bits: int, nbytes: int, le: bool = True) -> kd.Proof:
+def store_store(addr_bits: int, nbytes: int) -> kd.Proof:
     """A store at the same address overwrites an earlier one, as a second push does."""
     mem = smt.Array("mem", smt.BitVecSort(addr_bits), smt.BitVecSort(8))
     a = smt.BitVec("a", addr_bits)
     v, w = smt.BitVecs("v w", 8 * nbytes)
-    st = store(addr_bits, nbytes, le)
+    st = store(addr_bits, nbytes)
     return kd.prove(
         smt.ForAll([mem, a, v, w], st(st(mem, a, v), a, w) == st(mem, a, w)),
         by=[st.defn],
@@ -161,7 +155,7 @@ def read_past(addr_bits: int, m: int) -> kd.Proof:
 
 
 @cache
-def load_store_disjoint(addr_bits: int, n: int, m: int, le: bool = True) -> kd.Proof:
+def load_store_disjoint(addr_bits: int, n: int, m: int) -> kd.Proof:
     """A store of ``m`` bytes at ``b`` does not change a load of ``n`` bytes at ``a``
     when ``disjoint(a, n, b, m)``.
 
@@ -174,18 +168,18 @@ def load_store_disjoint(addr_bits: int, n: int, m: int, le: bool = True) -> kd.P
     mem = smt.Array("mem", smt.BitVecSort(addr_bits), smt.BitVecSort(8))
     a, b = smt.BitVecs("a b", addr_bits)
     v = smt.BitVec("v", 8 * m)
-    by_offset = _load_store_offset(addr_bits, n, m, le)
+    by_offset = _load_store_offset(addr_bits, n, m)
     return smt.ForAll(
         [mem, a, b, v],
         smt.Implies(
             disjoint(a, n, b, m),
-            read(write(mem, b, v, le), a, n, le) == read(mem, a, n, le),
+            read(write(mem, b, v), a, n) == read(mem, a, n),
         ),
     ).fun(lambda mem, a, b, v, goal: goal.by(by_offset(mem, a, b - a, v)))
 
 
 @cache
-def _load_store_offset(addr_bits: int, n: int, m: int, le: bool = True) -> kd.Proof:
+def _load_store_offset(addr_bits: int, n: int, m: int) -> kd.Proof:
     """``load_store_disjoint`` with the store at ``a + d``, where ``d`` clears both ranges."""
     mem = smt.Array("mem", smt.BitVecSort(addr_bits), smt.BitVecSort(8))
     a, d = smt.BitVecs("a d", addr_bits)
@@ -206,21 +200,16 @@ def _load_store_offset(addr_bits: int, n: int, m: int, le: bool = True) -> kd.Pr
         ).by()
         # the definition's store chain, in its order
         byte = [smt.Extract(8 * k + 7, 8 * k, v) for k in range(m)]
-        stores = [at(a + d, i) for i in _bytes(m, le)]
+        stores = [at(a + d, i) for i in range(m)]
         misses = [
             read_past(addr_bits, m)(mem, at(a, i), *stores, *byte) for i in range(n)
         ]
-        defs = [store(addr_bits, m, le).defn(mem, a + d, v)] if m > 1 else []
+        defs = [store(addr_bits, m).defn(mem, a + d, v)] if m > 1 else []
         if n > 1:
-            defs += [
-                load(addr_bits, n, le).defn(x, a)
-                for x in (write(mem, a + d, v, le), mem)
-            ]
+            defs += [load(addr_bits, n).defn(x, a) for x in (write(mem, a + d, v), mem)]
         return goal.by(apart, *misses, *defs)
 
     return smt.ForAll(
         [mem, a, d, v],
-        smt.Implies(
-            clear(d), read(write(mem, a + d, v, le), a, n, le) == read(mem, a, n, le)
-        ),
+        smt.Implies(clear(d), read(write(mem, a + d, v), a, n) == read(mem, a, n)),
     ).fun(bytewise)

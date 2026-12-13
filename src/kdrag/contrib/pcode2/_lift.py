@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import dataclass
 from functools import cache
 from typing import Any, NamedTuple, cast
 
@@ -38,12 +39,6 @@ def as_bool(x: Any) -> smt.BoolRef:
 def conjoin(*xs):
     xs = [x for x in xs if not smt.is_true(x)]
     return smt.BoolVal(True) if not xs else xs[0] if len(xs) == 1 else smt.And(*xs)
-
-
-def shift(op, x, amount, arith=False):
-    """``x << amount`` etc. at the width of ``x``; ``amount`` may be wider."""
-    w = max(x.size(), amount.size())
-    return smt.Extract(x.size() - 1, 0, op(resize(x, w, arith), resize(amount, w)))
 
 
 def overflows(op, x, y):
@@ -114,20 +109,28 @@ _COMPARE = {
     OpCode.INT_SCARRY: lambda x, y: overflows(lambda a, b: a + b, x, y),
     OpCode.INT_SBORROW: lambda x, y: overflows(lambda a, b: a - b, x, y),
 }
+_SHIFT = {
+    OpCode.INT_LEFT: lambda x, y: x << y,
+    OpCode.INT_RIGHT: smt.LShR,
+    OpCode.INT_SRIGHT: lambda x, y: x >> y,
+}
+_BOOL = {OpCode.BOOL_AND: smt.And, OpCode.BOOL_OR: smt.Or, OpCode.BOOL_XOR: smt.Xor}
 _BRANCHES = {OpCode.BRANCH, OpCode.CBRANCH, OpCode.CALL}
 _INDIRECT = {OpCode.BRANCHIND, OpCode.CALLIND, OpCode.RETURN}
 
 
+def relative(target) -> int:
+    """A p-code-relative branch: the signed number of ops to skip."""
+    return target.offset - 2**64 if target.offset >= 2**63 else target.offset
+
+
+@dataclass
 class PathValues:
     """The values of one p-code path: register fields, temporaries, memory."""
 
-    def __init__(
-        self,
-        regs: dict[str, smt.ExprRef],
-        unique: dict[int, tuple[int, smt.ExprRef]],
-        mem: smt.ExprRef,
-    ) -> None:
-        self.regs, self.unique, self.mem = regs, unique, mem
+    regs: dict[str, smt.ExprRef]
+    unique: dict[int, tuple[int, smt.ExprRef]]
+    mem: smt.ExprRef
 
     def copy(self) -> PathValues:
         return PathValues(dict(self.regs), dict(self.unique), self.mem)
@@ -141,7 +144,6 @@ class Flow(NamedTuple):
     indirect: bool
     call: bool
     registers: set[str]
-    userops: tuple[str, ...]
 
 
 def merge_paths(
@@ -178,12 +180,10 @@ def merge_paths(
 
 class Lifter:
     def __init__(self, langid: str, image: Mapping[int, bytes]):
-        self.langid = langid
         self.ctx = pypcode.Context(langid)
         attrib = self.ctx.language.ldef.attrib
         if attrib["endian"] != "little":
             raise UnsupportedPcode(f"{langid}: big-endian languages")
-        self.little_endian = True
         self.addr_bits = int(attrib["size"])
         pspec = self.ctx.language.pspec
         pc = None if pspec is None else pspec.find(".//programcounter")
@@ -229,7 +229,7 @@ class Lifter:
 
     def scan(self, addr: int, ops: list[pypcode.PcodeOp]) -> Flow:
         """Static successors of one instruction, and the registers it uses."""
-        targets, indirect, call, regs, userops = [], False, False, set(), []
+        targets, indirect, call, regs = [], False, False, set()
         reaches_end = {0}  # op indices reachable within the instruction
         for i, op in enumerate(ops):
             for v in [*op.inputs, op.output]:
@@ -241,14 +241,9 @@ class Lifter:
             if code in _BRANCHES:
                 target = op.inputs[0]
                 if target.space.name == "const":
-                    rel = (
-                        target.offset
-                        if target.offset < 2**63
-                        else target.offset - 2**64
-                    )
-                    if rel <= 0:
+                    if relative(target) <= 0:
                         raise UnsupportedPcode(f"{addr:#x}: backward p-code branch")
-                    reaches_end.add(i + rel)
+                    reaches_end.add(i + relative(target))
                 else:
                     targets.append(target.offset)
                 call |= code == OpCode.CALL
@@ -257,18 +252,9 @@ class Lifter:
             elif code in _INDIRECT:
                 indirect = True
                 call |= code == OpCode.CALLIND
-            elif code == OpCode.CALLOTHER:
-                userops.append(op.inputs[0].getUserDefinedOpName())
-            else:
+            elif code != OpCode.CALLOTHER:  # a CALLOTHER faults: no successor
                 reaches_end.add(i + 1)
-        return Flow(
-            tuple(targets),
-            len(ops) in reaches_end,
-            indirect,
-            call,
-            regs,
-            tuple(userops),
-        )
+        return Flow(tuple(targets), len(ops) in reaches_end, indirect, call, regs)
 
     def read(self, env: PathValues, v) -> smt.ExprRef:
         space, bits = v.space.name, 8 * v.size
@@ -292,7 +278,7 @@ class Lifter:
             return extract(lo + bits - 1, lo, value)
         if space == "ram":
             addr = smt.BitVecVal(v.offset, self.addr_bits)
-            return memory.read(env.mem, addr, v.size, self.little_endian)
+            return memory.read(env.mem, addr, v.size)
         raise UnsupportedPcode(f"varnode in space {space}")
 
     def write(self, env: PathValues, v, value: smt.ExprRef) -> None:
@@ -315,16 +301,9 @@ class Lifter:
             env.regs[name] = smt.Concat(*parts) if len(parts) > 1 else parts[0]
         elif space == "ram":
             addr = smt.BitVecVal(v.offset, self.addr_bits)
-            env.mem = memory.write(
-                env.mem, addr, as_bv(value, bits), self.little_endian
-            )
+            env.mem = memory.write(env.mem, addr, as_bv(value, bits))
         else:
             raise UnsupportedPcode(f"write to space {space}")
-
-    def ram_space(self, op):
-        space = op.inputs[0].getSpaceFromConst()
-        if space.name != "ram":
-            raise UnsupportedPcode(f"{pretty_op(op)}: memory space {space.name}")
 
     def execute(self, addr, length, ops, env0):
         """Run one instruction's p-code on ``env0``.
@@ -356,12 +335,7 @@ class Lifter:
                 )
                 taken = conjoin(path, cond)
                 if target.space.name == "const":
-                    rel = (
-                        target.offset
-                        if target.offset < 2**63
-                        else target.offset - 2**64
-                    )
-                    pending.setdefault(i + rel, []).append((taken, env))
+                    pending.setdefault(i + relative(target), []).append((taken, env))
                 else:
                     pc = smt.BitVecVal(target.offset, self.addr_bits)
                     exits.append((taken, env, pc))
@@ -371,17 +345,18 @@ class Lifter:
             elif code in _INDIRECT:
                 exits.append((path, env, resize(as_bv(inputs[0], 8), self.addr_bits)))
                 continue
-            elif code == OpCode.LOAD:
-                self.ram_space(op)
+            elif code in (OpCode.LOAD, OpCode.STORE):
+                space = op.inputs[0].getSpaceFromConst()
+                if space.name != "ram":
+                    raise UnsupportedPcode(
+                        f"{pretty_op(op)}: memory space {space.name}"
+                    )
                 a = resize(self.read(env, op.inputs[1]), self.addr_bits)
-                self.write(
-                    env, out, memory.read(env.mem, a, out.size, self.little_endian)
-                )
-            elif code == OpCode.STORE:
-                self.ram_space(op)
-                a = resize(self.read(env, op.inputs[1]), self.addr_bits)
-                v = as_bv(self.read(env, op.inputs[2]), 8 * op.inputs[2].size)
-                env.mem = memory.write(env.mem, a, v, self.little_endian)
+                if code == OpCode.LOAD:
+                    self.write(env, out, memory.read(env.mem, a, out.size))
+                else:
+                    v = as_bv(self.read(env, op.inputs[2]), 8 * op.inputs[2].size)
+                    env.mem = memory.write(env.mem, a, v)
             elif code == OpCode.COPY:
                 self.write(env, out, inputs[0])
             elif code in _BINARY:
@@ -396,23 +371,21 @@ class Lifter:
                     n = 8 * op.inputs[0].size
                     x, y = as_bv(x, n), as_bv(y, n)
                 self.write(env, out, _COMPARE[code](x, y))
-            elif code in (OpCode.INT_LEFT, OpCode.INT_RIGHT, OpCode.INT_SRIGHT):
+            elif code in _SHIFT:
+                # at the width of the output; the shift amount may be wider
                 x = as_bv(inputs[0], 8 * out.size)
                 y = as_bv(inputs[1], 8 * op.inputs[1].size)
-                f = {
-                    OpCode.INT_LEFT: lambda a, b: a << b,
-                    OpCode.INT_RIGHT: smt.LShR,
-                    OpCode.INT_SRIGHT: lambda a, b: a >> b,
-                }[code]
-                self.write(env, out, shift(f, x, y, code == OpCode.INT_SRIGHT))
+                w = max(x.size(), y.size())
+                wide = _SHIFT[code](
+                    resize(x, w, code == OpCode.INT_SRIGHT), resize(y, w)
+                )
+                self.write(env, out, smt.Extract(x.size() - 1, 0, wide))
             elif code == OpCode.BOOL_NEGATE:
                 self.write(env, out, smt.Not(as_bool(inputs[0])))
-            elif code == OpCode.BOOL_AND:
-                self.write(env, out, smt.And(as_bool(inputs[0]), as_bool(inputs[1])))
-            elif code == OpCode.BOOL_OR:
-                self.write(env, out, smt.Or(as_bool(inputs[0]), as_bool(inputs[1])))
-            elif code == OpCode.BOOL_XOR:
-                self.write(env, out, smt.Xor(as_bool(inputs[0]), as_bool(inputs[1])))
+            elif code in _BOOL:
+                self.write(
+                    env, out, _BOOL[code](as_bool(inputs[0]), as_bool(inputs[1]))
+                )
             elif code == OpCode.INT_NEGATE:
                 self.write(env, out, ~as_bv(inputs[0], 8 * out.size))
             elif code == OpCode.INT_2COMP:
@@ -432,14 +405,10 @@ class Lifter:
                 else:
                     hi = min(lo + 8 * out.size, 8 * op.inputs[0].size) - 1
                     self.write(env, out, resize(extract(hi, lo, x), 8 * out.size))
-            elif code == OpCode.POPCOUNT:
-                x = as_bv(inputs[0], 8 * op.inputs[0].size)
+            elif code in (OpCode.POPCOUNT, OpCode.LZCOUNT):
                 n = 8 * op.inputs[0].size
-                self.write(env, out, count_bits("popcount", n, 8 * out.size)(x))
-            elif code == OpCode.LZCOUNT:
-                x = as_bv(inputs[0], 8 * op.inputs[0].size)
-                n = 8 * op.inputs[0].size
-                self.write(env, out, count_bits("lzcount", n, 8 * out.size)(x))
+                f = count_bits(code.name.lower(), n, 8 * out.size)
+                self.write(env, out, f(as_bv(inputs[0], n)))
             elif code == OpCode.CALLOTHER:
                 # A user-defined op has no p-code semantics: fault, so that a
                 # proof must show this path is not taken.
