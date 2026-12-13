@@ -23,13 +23,16 @@ jobs:
       - run: uv run --no-sync python -m pytest -n 2 tests src/kdrag/int.py src/kdrag/real src/kdrag/zf src/kdrag/contrib/junk_drawer/theories --ignore=tests/test_solver.py --ignore=tests/test_zf_contrib.py --ignore=tests/test_real_cont.py
       - run: uv run --no-sync python -m pytest tests/test_zf_contrib.py tests/test_real_cont.py
 
-  # `pip install knuckledragger` (no extras) must import. The test suite itself
-  # assumes everything is installed (`uv sync` installs all extras via the dev group).
+  # `pip install knuckledragger` (no extras) must import, on Linux and Windows.
+  # Importing kdrag.int, kdrag.real and kdrag.zf checks their proofs with z3.
+  # The test suite itself assumes everything is installed (`uv sync` installs
+  # all extras via the dev group).
   core:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-latest, windows-latest]
         python-version: ["3.12", "3.14"]
     steps:
       - uses: actions/checkout@v4
@@ -38,6 +41,7 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - run: uv sync --locked --no-dev
       - run: uv run --no-sync python -c "import kdrag, kdrag.all, kdrag.solvers, kdrag.tactics"
+      - run: uv run --no-sync python -c "import kdrag.int, kdrag.real, kdrag.zf"
 
   # Seed sweeps re-check whole proof modules in subprocesses and assert each
   # solver check is under 0.5s, so they get their own job.
