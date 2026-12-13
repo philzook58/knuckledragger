@@ -15,7 +15,6 @@ def build(
     code: bytes | Mapping[int, bytes],
     langid: str,
     entries: Iterable[int | str],
-    *,
     base: int,
     name: str,
     registers: Iterable[str],

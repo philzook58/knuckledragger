@@ -302,12 +302,4 @@ def reflect(
     """
     from ._reflect import build
 
-    return build(
-        code,
-        langid,
-        entries,
-        base=base,
-        name=name,
-        registers=registers,
-        symbols=symbols,
-    )
+    return build(code, langid, entries, base, name, registers, symbols)
