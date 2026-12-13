@@ -2,17 +2,15 @@
 
 from pathlib import Path
 
-import cbmcpy
 import kdrag as kd
-from kdrag.contrib.cbmc import reflect
+from kdrag.contrib.cbmc import goto_model, reflect
 from kdrag.smt import And, BitVecs, BoolRef, Const, ForAll, Implies, ULT
 
 from examples.cbmc.memcpy_model import copy_definitions, int_at
 from examples.cbmc.memcpy_proof import prove_memcpy
 
 source = Path(__file__).with_name("memcpy.c")
-goto = cbmcpy.initialize_goto_model([str(source)], {"function": "memcpy_int"})
-cbmcpy.goto_check_c({"pointer-check": True, "bounds-check": True}, goto)
+goto = goto_model(source, function="memcpy_int")
 program = reflect(goto, entries=("memcpy_int", "memcpy_seq"))
 
 dst, src, scratch, size, i = BitVecs("dst src scratch size i", 64)

@@ -3,10 +3,10 @@
 Needs the ``cbmcpy`` bindings (``kdrag-cbmc`` on PyPI, in the ``solvers``
 extra). The workflow:
 
-1. Build a GOTO model with cbmcpy and instrument it. ``goto_check_c`` adds
-   pointer and bounds assertions; ``code_contractst`` turns C contracts
-   (``__CPROVER_requires``, ``__CPROVER_ensures``, ...) into assumptions
-   and assertions.
+1. Build an instrumented GOTO model with :func:`goto_model`. It adds
+   CBMC's pointer and bounds assertions, and with ``enforce=`` turns C
+   contracts (``__CPROVER_requires``, ``__CPROVER_ensures``, ...) into
+   assumptions and assertions.
 2. Ask CBMC first: :func:`cbmc_properties` runs the bundled ``cbmc`` on the
    same model. A wrong spec fails in milliseconds.
 3. :func:`reflect` the model. Every basic block becomes a definition
@@ -21,13 +21,12 @@ extra). The workflow:
 when ``x < 100``:
 
 >>> import tempfile, pathlib
->>> import cbmcpy as cp
 >>> import kdrag as kd
 >>> from kdrag import smt
 >>> from kdrag.contrib.cbmc.proof import discharge_call_safety, prove_invariant
 >>> c = pathlib.Path(tempfile.mkdtemp()) / "inc.c"
 >>> _ = c.write_text('unsigned inc(unsigned x) { __CPROVER_assert(x + 1 != 0, "no wrap"); return x + 1; }')
->>> model = cp.initialize_goto_model([str(c)], {"function": "inc"})
+>>> model = goto_model(c, function="inc")
 >>> [(r["description"], r["status"]) for r in cbmc_properties(model, "inc")]
 [('no wrap', 'FAILURE')]
 >>> program = reflect(model, entries=("inc",))
@@ -73,9 +72,10 @@ More: ``README.md`` next to this file, and the proofs in ``examples/cbmc``.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -320,6 +320,31 @@ def _resize(value: smt.ExprRef, width: int, signed: bool = False) -> smt.ExprRef
     if extra:
         return (smt.SignExt if signed else smt.ZeroExt)(extra, value)
     return value
+
+
+def goto_model(
+    *sources: str | os.PathLike[str],
+    function: str,
+    enforce: Iterable[str] = (),
+    checks: Iterable[str] = ("pointer-check", "bounds-check"),
+) -> cp.goto_modelt:
+    """Compile C ``sources`` to GOTO with entry ``function``, ready for :func:`reflect`.
+
+    Each function in ``enforce`` is wrapped to check its C contract
+    (``__CPROVER_requires``/``ensures``/``assigns``), as
+    ``goto-instrument --enforce-contract`` does. Then ``goto_check_c`` adds
+    an assertion for each of ``checks``, as ``cbmc --pointer-check`` etc. do.
+    """
+    import cbmcpy as cp
+
+    model = cp.initialize_goto_model([str(s) for s in sources], {"function": function})
+    enforce = set(enforce)
+    if enforce:
+        cp.remove_function_pointers(model)
+        cp.ensure_one_backedge_per_target(model)
+        cp.code_contractst(model, cp.loop_contract_configt()).enforce_contracts(enforce)
+    cp.goto_check_c(dict.fromkeys(checks, True), model)
+    return model
 
 
 def reflect(

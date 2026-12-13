@@ -11,7 +11,7 @@ from z3 import Z3_OP_DT_UPDATE_FIELD
 import kdrag as kd
 from kdrag import smt
 from kdrag.datatype import datatype_replace
-from kdrag.contrib.cbmc import RETURNED_PC, UnsupportedGoto, reflect
+from kdrag.contrib.cbmc import RETURNED_PC, UnsupportedGoto, goto_model, reflect
 
 cp = pytest.importorskip("cbmcpy")
 if not hasattr(cp, "code_contractst"):
@@ -30,9 +30,7 @@ def cbmc_verdicts(model, function):
 
 
 def load(entries, **kwargs):
-    model = cp.initialize_goto_model([str(SOURCE)], {"function": entries[0]})
-    cp.goto_check_c({"pointer-check": True, "bounds-check": True}, model)
-    return reflect(model, entries=entries, **kwargs)
+    return reflect(goto_model(SOURCE, function=entries[0]), entries=entries, **kwargs)
 
 
 @pytest.fixture(scope="module")
@@ -218,8 +216,7 @@ def test_native_trace(program, tmp_path, compiler, optimization):
 
 def test_cbmc_assertion_outcomes():
     # CBMC checks the same instrumented model that is reflected.
-    model = cp.initialize_goto_model([str(SOURCE)], {"function": "fails_before_assume"})
-    cp.goto_check_c({"pointer-check": True, "bounds-check": True}, model)
+    model = goto_model(SOURCE, function="fails_before_assume")
     p = reflect(model, entries=("fails_before_assume",))
     results = cbmc_verdicts(model, "fails_before_assume")
     trace = concrete_trace(p, "fails_before_assume")
@@ -319,11 +316,9 @@ def test_stack_and_aggregate_cases(name, argument, expected):
 
 def enforce(name, *, with_model=False):
     """Instrument ``name`` with its C contract, as goto-instrument does."""
-    model = cp.initialize_goto_model([str(CONTRACTS)], {"function": name})
-    cp.remove_function_pointers(model)
-    cp.ensure_one_backedge_per_target(model)
-    cp.code_contractst(model, cp.loop_contract_configt()).enforce_contracts({name})
-    cp.goto_check_c({"pointer-check": True}, model)
+    model = goto_model(
+        CONTRACTS, function=name, enforce=[name], checks=["pointer-check"]
+    )
     program = reflect(model, entries=(name,))
     return (model, program) if with_model else program
 

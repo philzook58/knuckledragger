@@ -2,17 +2,15 @@
 
 from pathlib import Path
 
-import cbmcpy
 import kdrag as kd
-from kdrag.contrib.cbmc import reflect
+from kdrag.contrib.cbmc import goto_model, reflect
 from kdrag.smt import BitVecs, BoolRef, Const, ForAll
 
 from examples.cbmc.sum_two_model import sum_definitions
 from examples.cbmc.sum_two_proof import prove_sum_two
 
 source = Path(__file__).with_name("sum_bytes.c")
-goto = cbmcpy.initialize_goto_model([str(source)], {"function": "example"})
-cbmcpy.goto_check_c({"pointer-check": True, "bounds-check": True}, goto)
+goto = goto_model(source, function="example")
 program = reflect(goto, entries=("sum_two",))
 
 p, q = BitVecs("p q", 64)

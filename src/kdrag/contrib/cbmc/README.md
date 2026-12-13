@@ -11,11 +11,9 @@ whole workflow (instrument, check with CBMC, reflect, state, prove) on a
 small function, and runs as a doctest. This file is the reference.
 
 ```python
-import cbmcpy as cp
-from kdrag.contrib.cbmc import reflect
+from kdrag.contrib.cbmc import goto_model, reflect
 
-model = cp.initialize_goto_model(["example.c"], {"function": "count_up"})
-cp.goto_check_c({"pointer-check": True, "bounds-check": True}, model)
+model = goto_model("example.c", function="count_up")  # with pointer and bounds checks
 program = reflect(model, entries=("count_up",))
 f = program.functions["count_up"]
 print(f.pretty())                       # each block, its C source, and its equation
@@ -25,8 +23,10 @@ print(f.blocks[head].step.defn.thm)
 ```
 
 Prepare the model first. `reflect` itself only runs CBMC's
-`rewrite_rw_ok`, as `cbmc` does, and renumbers locations. For example, `cp.goto_check_c` adds pointer and bounds properties, and
-`cp.link_to_library` supplies the bodies of `malloc` and `free`. `entries`
+`rewrite_rw_ok`, as `cbmc` does, and renumbers locations. `goto_model`
+covers the usual preparation: compiling, enforcing contracts, and
+`goto_check_c`. Other cbmcpy passes can run on its result; for example,
+`cbmcpy.link_to_library` supplies the bodies of `malloc` and `free`. `entries`
 selects functions, their callees, and `__CPROVER_initialize`. Without it,
 every available body is reflected.
 
@@ -77,11 +77,7 @@ dynamic frames) turns `__CPROVER_requires`, `__CPROVER_ensures`,
 contract is just `valid_no_fail` of the wrapped function:
 
 ```python
-model = cp.initialize_goto_model(["bump.c"], {"function": "bump"})
-cp.remove_function_pointers(model)
-cp.ensure_one_backedge_per_target(model)
-cp.code_contractst(model, cp.loop_contract_configt()).enforce_contracts({"bump"})
-cp.goto_check_c({"pointer-check": True}, model)
+model = goto_model("bump.c", function="bump", enforce=["bump"], checks=["pointer-check"])
 program = reflect(model, entries=("bump",))
 spec = ForAll([p, world], program.valid_no_fail("bump", p, world=world))
 ```
