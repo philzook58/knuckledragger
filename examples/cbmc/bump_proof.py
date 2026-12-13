@@ -4,7 +4,8 @@ import kdrag as kd
 from kdrag.contrib.cbmc import FrameRef, Function, Program, StateRef, WorldRef
 from kdrag.contrib.cbmc.memory import load_bytes
 from kdrag.contrib.cbmc.proof import (
-    discharge_call_safety,
+    PCInvariant,
+    discharge_no_fail,
     prove_invariant,
     saved_caller,
 )
@@ -141,13 +142,13 @@ def prove_bump(program: Program, statement: BoolRef) -> kd.Proof:
             no_overflow,
         )
 
-    proof = prove_invariant(
+    invariant: PCInvariant = prove_invariant(
         program,
         program.entry("bump", p, world=initial_world),
         requires,
         {wrapper.name: wrapper_facts, original.name: original_facts},
         {wrapper.name: lambda stack: Length(stack) == 0, original.name: called},
     )
-    discharge_call_safety(program, theorem, proof.reachable, proof.step)
+    discharge_no_fail(program, theorem, invariant)
     theorem.auto()
     return theorem.qed()

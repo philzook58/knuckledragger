@@ -27,7 +27,7 @@ when ``x < 100``:
 >>> import tempfile, pathlib
 >>> import kdrag as kd
 >>> from kdrag import smt
->>> from kdrag.contrib.cbmc.proof import discharge_call_safety, prove_invariant
+>>> from kdrag.contrib.cbmc.proof import PCInvariant, discharge_no_fail, prove_invariant
 >>> c = pathlib.Path(tempfile.mkdtemp()) / "inc.c"
 >>> _ = c.write_text('unsigned inc(unsigned x) { __CPROVER_assert(x + 1 != 0, "no wrap"); return x + 1; }')
 >>> model = goto_model(c, function="inc")
@@ -48,13 +48,13 @@ when ``x < 100``:
 ...         return {-3: arg, 16: arg, 18: done, 19: done, RETURNED_PC: done}
 ...     # The facts hold in every reachable state, and no step fails. The
 ...     # call stack is empty while inc runs, since it is called directly.
-...     proof = prove_invariant(program, program.entry("inc", x), requires,
+...     invariant: PCInvariant = prove_invariant(program, program.entry("inc", x), requires,
 ...         {"inc": facts}, {"inc": lambda call_stack: smt.Length(call_stack) == 0})
 ...     # The goal's first half, no failing step, follows from that.
-...     discharge_call_safety(program, l, proof.reachable, proof.step)
+...     discharge_no_fail(program, l, invariant)
 ...     # Its second half: a final returned state has the facts at RETURNED_PC.
 ...     final = l.fix()
-...     l.auto(by=[proof.reachable(final), proof.at["inc", RETURNED_PC].defn(final)])
+...     l.auto(by=[invariant.reachable(final), invariant.at["inc", RETURNED_PC].defn(final)])
 
 More: ``README.md`` next to this file, and the proofs in ``examples/cbmc``.
 """

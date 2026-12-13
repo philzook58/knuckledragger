@@ -4,7 +4,8 @@ import kdrag as kd
 from kdrag.contrib.cbmc import RETURNED_PC, Block, FrameRef, Function, Program, StateRef
 from kdrag.contrib.cbmc.memory import indexed_byte_access
 from kdrag.contrib.cbmc.proof import (
-    discharge_call_safety,
+    PCInvariant,
+    discharge_no_fail,
     prove_invariant,
     saved_caller,
 )
@@ -168,7 +169,7 @@ def prove_sum_two(
         return []
 
     start = program.entry("sum_two", p, n, q, m, world=initial_world)
-    proof = prove_invariant(
+    invariant: PCInvariant = prove_invariant(
         program,
         start,
         requires,
@@ -176,9 +177,12 @@ def prove_sum_two(
         {caller.name: lambda stack: Length(stack) == 0, callee.name: calling},
         hints,
     )
-    discharge_call_safety(program, theorem, proof.reachable, proof.step)
+    discharge_no_fail(program, theorem, invariant)
     final = theorem.fix()
     theorem.auto(
-        by=[proof.reachable(final), proof.at[caller.name, RETURNED_PC].defn(final)]
+        by=[
+            invariant.reachable(final),
+            invariant.at[caller.name, RETURNED_PC].defn(final),
+        ]
     )
     return theorem.qed()

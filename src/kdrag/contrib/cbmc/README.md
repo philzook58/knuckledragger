@@ -145,20 +145,20 @@ The usual proof states facts at each PC and lets
 `kdrag.contrib.cbmc.proof.prove_invariant` check them:
 
 ```python
-proof = prove_invariant(
+invariant: PCInvariant = prove_invariant(
     program, start, requires,
-    facts={"f": lambda s: {pc: fact, ...}, "g": ...},  # per active function
+    facts={"f": lambda state: {pc: fact, ...}, "g": ...},  # per active function
     contexts={"f": lambda stack: Length(stack) == 0, "g": ...},
-    hints=lambda fn, block, s, e, t: [...],  # lemma instances, per block
+    hints=lambda fn, block, before, event, after: [...],  # lemma instances, per block
 )
-discharge_call_safety(program, theorem, proof.reachable, proof.step)
+discharge_no_fail(program, theorem, invariant)
 ```
 
 Each fact and context becomes an opaque definition. Every block gets two
 small z3 calls, "does not fail" and "keeps the invariant", that assume
 only the facts at its own PC. Small contexts are what keep these proofs
 fast. The examples in [`examples/cbmc`](../../../../examples/cbmc/README.md)
-are written this way, with `saved_caller` and `discharge_call_safety`.
+are written this way, with `saved_caller` and `discharge_no_fail`.
 
 `kdrag.contrib.cbmc.memory` holds the memory facts:
 - `memory_lemmas` gives facts about the defined `load<n>`, `store<n>` and

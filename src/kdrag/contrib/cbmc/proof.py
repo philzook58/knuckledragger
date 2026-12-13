@@ -30,23 +30,6 @@ def saved_caller(
     )
 
 
-def discharge_call_safety(
-    program: Program, goal: ProofState, reachable: kd.Proof, preserves: kd.Proof
-) -> None:
-    """Discharge the ``no_fail`` clause of a ``never_fails`` goal.
-
-    Open the input quantifiers and introduce the precondition first.
-    ``preserves`` must exclude nonzero events under that precondition and
-    the invariant proved by ``reachable``. Leaves the return goal open.
-    """
-    goal.split()
-    goal.unfold(program.no_fail)
-    goal.intro()
-    witnesses, _ = goal.obtain(-1)
-    before, event, after = cast(list[smt.ExprRef], witnesses)
-    goal.auto(by=[reachable(before), preserves(before, event, after)])
-
-
 def _step_at(
     program: Program, function: Function, block: Block | None, pc: int = RETURNED_PC
 ) -> kd.Proof:
@@ -176,14 +159,31 @@ class PCInvariant:
 
     ``reachable`` proves ``forall s, reach(start, s) -> invariant(s)``;
     ``step`` proves ``forall s e t, invariant(s) /\\ step(s, e, t) ->
-    (requires -> not e > 0) /\\ invariant(t)``, the shape
-    ``discharge_call_safety`` takes. ``at[name, pc]`` is the opaque
+    (requires -> not e > 0) /\\ invariant(t)``; :func:`discharge_no_fail`
+    uses both. ``at[name, pc]`` is the opaque
     definition of the facts at that PC.
     """
 
     reachable: kd.Proof
     step: kd.Proof
     at: dict[tuple[str, int], smt.FuncDeclRef]
+
+
+def discharge_no_fail(
+    program: Program, goal: ProofState, invariant: PCInvariant
+) -> None:
+    """Prove the ``no_fail`` half of a ``never_fails`` goal from ``invariant``.
+
+    Open the input quantifiers and introduce the precondition first. Every
+    reachable state satisfies the invariant, and a step from such a state
+    has no failing event. Leaves the ``ensures`` half open.
+    """
+    goal.split()
+    goal.unfold(program.no_fail)
+    goal.intro()
+    witnesses, _ = goal.obtain(-1)
+    before, event, after = cast(list[smt.ExprRef], witnesses)
+    goal.auto(by=[invariant.reachable(before), invariant.step(before, event, after)])
 
 
 def prove_invariant(

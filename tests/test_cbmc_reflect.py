@@ -242,7 +242,7 @@ def test_unsupported_call_has_location(tmp_path):
 
 
 def test_handwritten_loop_invariant():
-    from kdrag.contrib.cbmc.proof import prove_invariant
+    from kdrag.contrib.cbmc.proof import PCInvariant, prove_invariant
 
     program = load(("count_up",))
     fn = program.functions["count_up"]
@@ -270,7 +270,7 @@ def test_handwritten_loop_invariant():
     n = smt.BitVec("n", 32)
     safety = kd.Lemma(smt.ForAll([n], program.no_fail(program.entry(fn.name, n))))
     start = program.entry(fn.name, safety.fix())
-    proof = prove_invariant(
+    invariant: PCInvariant = prove_invariant(
         program,
         start,
         smt.BoolVal(True),
@@ -281,7 +281,7 @@ def test_handwritten_loop_invariant():
     safety.intro()
     failure, _ = safety.obtain(0)
     before, event, after = cast(list[smt.ExprRef], failure)
-    safety.auto(by=[proof.reachable(before), proof.step(before, event, after)])
+    safety.auto(by=[invariant.reachable(before), invariant.step(before, event, after)])
     theorem = safety.qed()
     assert smt.is_quantifier(theorem.thm)
 

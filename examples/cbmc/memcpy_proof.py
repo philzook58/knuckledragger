@@ -9,7 +9,7 @@ from kdrag.contrib.cbmc.memory import (
     indexed_byte_bound,
     valid_byte_range,
 )
-from kdrag.contrib.cbmc.proof import discharge_call_safety, prove_invariant
+from kdrag.contrib.cbmc.proof import PCInvariant, discharge_no_fail, prove_invariant
 from kdrag.datatype import datatype_replace
 from kdrag.smt import (
     And,
@@ -450,7 +450,7 @@ def prove_entry(
             bound(copy_start, copy_src, copy_size, i),
         ]
 
-    proof = prove_invariant(
+    invariant: PCInvariant = prove_invariant(
         program,
         program.entry(name, *args, world=initial_world),
         requires,
@@ -459,9 +459,9 @@ def prove_entry(
         hints,
         safety_hints=safety_hints,
     )
-    discharge_call_safety(program, theorem, proof.reachable, proof.step)
+    discharge_no_fail(program, theorem, invariant)
     final = theorem.fix()
-    by = [proof.reachable(final), proof.at[name, RETURNED_PC].defn(final)]
+    by = [invariant.reachable(final), invariant.at[name, RETURNED_PC].defn(final)]
     by += [copied_world.defn(c[3], *c[:3]) for c in copies]
     theorem.auto(by=by, timeout=5000)
     return theorem.qed()
