@@ -70,7 +70,8 @@ def sin_terms_succ(l):
         real.pownat(x, odd + 2) == x * x * real.pownat(x, odd),
         by=[real.pownat_succ(x, odd + 1), real.pownat_succ(x, odd)],
     )
-    l.auto(by=[sin_terms.defn(x), real.pownat_succ(RealVal(-1), n), fact_ge_1(odd)])
+    l.unfold(sin_terms)
+    l.auto(by=[real.pownat_succ(RealVal(-1), n), fact_ge_1(odd)])
 
 
 @Theorem(

@@ -225,10 +225,13 @@ def sqrt_square(l):
 sqr_sqrt = prove(ForAll([x], x >= 0, sqr(sqrt(x)) == x), by=[sqrt_square, sqr.defn])
 
 
-sqrt_mul = prove(
-    ForAll([x, y], x >= 0, y >= 0, sqrt(x * y) == sqrt(x) * sqrt(y)),
-    by=[sqrt.defn],
-)
+@Theorem(ForAll([x, y], x >= 0, y >= 0, sqrt(x * y) == sqrt(x) * sqrt(y)))
+def sqrt_mul(l):
+    l.fixes()
+    l.unfold(sqrt)
+    l.auto()
+
+
 sqrt_mono = prove(
     ForAll([x, y], x >= 0, y >= 0, x <= y, sqrt(x) <= sqrt(y)),
     by=[sqrt.defn],

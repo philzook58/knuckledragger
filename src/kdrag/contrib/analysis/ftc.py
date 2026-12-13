@@ -1,6 +1,6 @@
 """Fundamental theorem of calculus and its integral-evaluation example."""
 
-from kdrag import Theorem
+from kdrag import Theorem, prove
 from kdrag.smt import And, Consts, Exists, ForAll, Implies, Ints, Lambda, Reals, RealVal
 from kdrag.real import RFun, RSeq, abs, abs_neg
 from kdrag.real.rseq import diff, finsum, finsum_smul, smul, sub
@@ -128,11 +128,11 @@ def has_integral_sub_of_has_deriv_at(l):
     nonnegative, below = l.intros()
     l.specialize(cell_bound, j, nonnegative, below)
     width = eta * (xs[j + 1] - xs[j])
-    err_eq = l.have(
+    err_eq = prove(
         err[j] == -remainder(j),
         by=[sub.defn(terms, diff(Fxs)), diff.defn(Fxs)],
     )
-    bound_eq = l.have(bound[j] == width, by=[smul.defn(eta, diff(xs)), diff.defn(xs)])
+    bound_eq = prove(bound[j] == width, by=[smul.defn(eta, diff(xs)), diff.defn(xs)])
     l.rw(err_eq)
     l.rw(bound_eq)
     l.rw(abs_neg(remainder(j)))

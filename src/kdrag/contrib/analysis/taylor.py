@@ -44,6 +44,7 @@ from .power_series_derivative import (
     power_series_iterated_derivatives,
 )
 from .powerseries import power_series_at, power_series_sum
+from .rseq import lim_eq_of_has_lim
 
 n, k, j = Ints("n k j")
 x, y, c, R, v = Reals("x y c R v")
@@ -64,9 +65,11 @@ factorial_zero = _factorial_recurrence(IntVal(0))
 
 @Theorem(ForAll(n, n >= 0, factorial[n + 1] == ToReal(n + 1) * factorial[n]))
 def factorial_succ(l):
-    l.fix()
+    j = l.fix()
     l.intro()
-    l.auto(by=[factorial.defn, _factorial_facts])
+    # Only the successor conjunct at j is needed.
+    step = prove(_factorial_facts.thm.arg(1), by=[_factorial_facts])
+    l.auto(by=[factorial.defn, step(j)])
 
 
 @Theorem(ForAll(n, n >= 0, factorial[n] > 0))
@@ -120,14 +123,7 @@ def power_series_sum_zero(l):
         j = l.fix()
         l.intro()
         l.auto(by=[_power_series_partial_sum_at_zero(a, j - 1), real.abs.defn(0)])
-    l.have(rseq.is_conv(sums), by=[rseq.is_conv.defn(sums)])
-    l.auto(
-        by=[
-            power_series_sum.defn(a),
-            rseq.lim_defn(sums),
-            rseq.lim_unique(sums, rseq.lim(sums), a[0]),
-        ]
-    )
+    l.auto(by=[power_series_sum.defn(a), lim_eq_of_has_lim(sums, a[0])])
 
 
 def derivative_coefficients_recursion(C):

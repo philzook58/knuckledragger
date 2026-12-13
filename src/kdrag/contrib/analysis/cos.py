@@ -64,7 +64,8 @@ def cos_terms_succ(l):
         real.pownat(x, even + 2) == x * x * real.pownat(x, even),
         by=[real.pownat_succ(x, even + 1), real.pownat_succ(x, even)],
     )
-    l.auto(by=[cos_terms.defn(x), real.pownat_succ(RealVal(-1), n), fact_ge_1(even)])
+    l.unfold(cos_terms)
+    l.auto(by=[real.pownat_succ(RealVal(-1), n), fact_ge_1(even)])
 
 
 @Theorem(
