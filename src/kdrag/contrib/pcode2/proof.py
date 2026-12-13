@@ -32,7 +32,7 @@ def _by(goal: smt.BoolRef, *pfs: kd.Proof, timeout: int) -> kd.Proof:
     but they slow down queries that do not.
     """
     try:  # the kernel's prove: no diagnostics on this expected failure
-        return kd.kernel.prove(goal, by=list(pfs), timeout=min(timeout, 300))
+        return kd.kernel.prove(goal, by=list(pfs), timeout=min(timeout, 1000))
     except Exception:  # a countermodel or a timeout: retry with the lemmas
         extra = memory.lemmas(goal, *(pf.thm for pf in pfs))
         if not extra:

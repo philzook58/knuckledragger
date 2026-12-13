@@ -180,6 +180,7 @@ def prove_fill_u64(p, requires, ensures) -> kd.Proof:
     RAX, RDI, RDX, RSP = p["RAX"], p["RDI"], p["RDX"], p["RSP"]
     mem = p.mem
     loop = next(b for b in p.blocks if b in p.blocks[b].successors)  # the unrolled body
+    ret = next(b for b in p.blocks[loop].successors if b != loop)  # the RET after it
 
     def done(s0, s):  # words filled so far
         return LShR(RDI(s) - arguments(p, s0)[0], 3)
@@ -195,6 +196,10 @@ def prove_fill_u64(p, requires, ensures) -> kd.Proof:
             (RAX(s) - RDI(s)) & 15 == 0,  # an even number of words left
             mem(s) == filled(mem(s0), a, done(s0, s), v),
         )
+
+    def at_ret(s0, s):  # the whole buffer is filled
+        a, n, v = arguments(p, s0)[:3]
+        return And(RSP(s) == RSP(s0), mem(s) == filled(mem(s0), a, n, v))
 
     def hints(block, s0, s):
         a, n, v = arguments(p, s0)[:3]
@@ -217,11 +222,10 @@ def prove_fill_u64(p, requires, ensures) -> kd.Proof:
             two_words(a, n, RDI(s)),
             filled_store(m0, a, k, v),
             filled_store(m0, a, k + 1, v),
-            filled_meets_spec(m0, a, n, v),
             *outside(k + 2),
         ]
 
     called, returned, exit = contract(p, "fill_u64", requires, ensures)
     return prove_never_fails(
-        p, called, returned, exit, invariants={loop: at_loop}, hints=hints
+        p, called, returned, exit, invariants={loop: at_loop, ret: at_ret}, hints=hints
     )
