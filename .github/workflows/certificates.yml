@@ -1,0 +1,64 @@
+name: Lean certificates
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: certificates-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - run: uv sync --locked --no-dev
+      - run: uv run --no-sync python tools/ci_certificates.py build/analysis-cert
+      - name: Check statement and project drift
+        run: |
+          for file in Challenge.lean comparator.json lean-toolchain lakefile.toml; do
+            diff -u "certificates/analysis/$file" "build/analysis-cert/$file"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: analysis-proofs
+          path: build/analysis-cert/Solution.lean
+          if-no-files-found: error
+
+  verify:
+    needs: export
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: certificates/analysis
+      - run: sudo apt-get update && sudo apt-get install -y bubblewrap
+      - name: Install the pinned Lean toolchain
+        working-directory: certificates/analysis
+        run: |
+          curl -fsSL https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none
+          "$HOME/.elan/bin/elan" toolchain install "$(cat lean-toolchain)"
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v4
+        with:
+          name: analysis-proofs
+          path: incoming
+      - name: Compare proofs with the checked-in challenge
+        working-directory: certificates/analysis
+        run: |
+          cp ../../incoming/Solution.lean Solution.lean
+          lake comparator --paranoid

@@ -446,3 +446,24 @@ omega""",
     )
     assert "noSqrt" in source and "noFloor" in source
     check(source)
+
+
+def test_ci_targets():
+    from tools.ci_certificates import REFERENCE, proofs
+
+    config = json.loads((REFERENCE / "comparator.json").read_text())
+    challenge = (REFERENCE / "Challenge.lean").read_text()
+    targets = config["theorem_names"]
+    assert targets and len(targets) == len(set(targets))
+    assert challenge.count("theorem «") == len(targets)
+    for name in targets:
+        assert f"theorem «{name.removeprefix('KDrag.')}»" in challenge
+    assert config["permitted_axioms"] == ["propext", "Quot.sound", "Classical.choice"]
+    with pytest.raises(ValueError, match="Empty"):
+        proofs([])
+    with pytest.raises(ValueError, match="Invalid"):
+        proofs(["KDrag.unqualified"])
+    with pytest.raises(ValueError, match="duplicate"):
+        proofs(["KDrag.cont__has_lim_at_id"] * 2)
+    with pytest.raises(AttributeError):
+        proofs(["KDrag.cont__missing_proof"])

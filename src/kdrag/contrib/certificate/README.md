@@ -204,3 +204,8 @@ The script rechecks successful Lean declarations together in `Obligations.lean`
 and writes unresolved ones to `Failed.lean`. The comment on each line gives
 the first public root through which the step was found. These isolated checks
 do not establish the premises or combine them into whole-library proofs.
+
+## Continuous integration
+
+The [CI export guide](../../../certificates/README.md) explains how to add
+proofs to the required analysis suite and check the downloadable Lean artifact.
