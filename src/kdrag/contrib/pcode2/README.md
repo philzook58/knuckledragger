@@ -8,7 +8,9 @@ for CBMC GOTO: one definition per instruction and per basic block, and a
 transition system built from them. Proofs use those definitions directly.
 There is no p-code interpreter inside the logic.
 
-`contrib.pcode` remains the older symbolic executor and assembly checker.
+Start with `help(kdrag.contrib.pcode2)`: its doctest reflects a small RV64
+loop, states a specification, and proves it. `contrib.pcode` remains the
+older symbolic executor and assembly checker.
 
 ```python
 from kdrag.contrib.pcode2 import reflect
@@ -173,7 +175,6 @@ so stack pushes and pops need no hints.
 
 Framing follows s2n-bignum. `p.unchanged(s0, t, may_change=[...])` states
 that every other register is preserved (`MAYCHANGE`).
-`memory.disjoint(a, n, b, m)` is `nonoverlapping`.
 
 ## Validation
 
