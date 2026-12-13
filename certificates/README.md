@@ -45,3 +45,20 @@ a fresh project, review the challenge diff and copy the reviewed
 `Challenge.lean` into `certificates/analysis`. Run the check again. Keep the
 generated solution and build products out of Git. The broader inventory in
 `tools/analysis_certificates.py` is a diagnostic and never updates CI coverage.
+
+## Replay solver calls separately
+
+Run `uv run --no-sync python tools/ci_certificates.py --smt build/analysis-smt`
+after the sync above, with cvc5 on PATH. The separate SMT job uses the same
+targets and writes one standalone SMT-LIB file for each distinct recorded
+solver step. It runs the Z3 executable on every file and cvc5 on the files
+in `both/`. The `z3/` group covers array lambdas, array maps, Z3 set
+operators and real division with a nonliteral denominator. These involve
+solver-specific syntax or potentially expensive nonlinear reasoning.
+The selection happens before execution. Each required solver must return
+exactly `unsat` within 15 seconds per file.
+
+Download the `analysis-smt` artifact to inspect or replay individual calls.
+Each asks whether the listed premises and the negated conclusion are
+inconsistent. This can catch serialization or solver disagreements, but
+does not establish the premises or check the intervening proof rules.

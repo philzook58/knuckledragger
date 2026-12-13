@@ -467,3 +467,34 @@ def test_ci_targets():
         proofs(["KDrag.cont__has_lim_at_id"] * 2)
     with pytest.raises(AttributeError):
         proofs(["KDrag.cont__missing_proof"])
+
+
+def test_smt_roundtrip_comparison():
+    from kdrag.contrib.certificate.replay import _same_formula
+
+    x, y = z.Ints("x y")
+    a, b, c = z.Bools("a b c")
+    assert _same_formula(z.And(z.And(a, b), c), z.And(a, b, c))
+    assert _same_formula(-z.IntVal(2), z.IntVal(-2))
+    assert _same_formula(z.ForAll(x, x > 0), z.ForAll(y, y > 0))
+    assert not _same_formula(z.ForAll(x, x > 0), z.Exists(y, y > 0))
+    assert not _same_formula(z.ForAll(x, x > 0), z.ForAll(y, x > 0))
+    assert not _same_formula(z.And(a, b), z.And(a, b, c))
+    assert not _same_formula(-z.IntVal(2), z.IntVal(2))
+
+
+def test_ci_solver_replay(tmp_path):
+    from tools.ci_certificates import check_queries, export_queries
+
+    x, y = z.Reals("x y")
+    first = kd.prove(x + 1 > x)
+    second = kd.prove(z.Implies(y != 0, x / y == x / y), by=[first])
+    dest = tmp_path / "smt"
+    export_queries(dest, {"first": first, "second": second})
+    assert len(list((dest / "both").glob("*.smt2"))) == 1
+    assert len(list((dest / "z3").glob("*.smt2"))) == 1
+    if shutil.which("z3") and shutil.which("cvc5"):
+        check_queries(dest)
+        (dest / "both" / "false.smt2").write_text("(assert true)\n(check-sat)\n")
+        with pytest.raises(RuntimeError, match="false.smt2"):
+            check_queries(dest)

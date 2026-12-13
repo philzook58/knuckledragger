@@ -160,9 +160,10 @@ replay.cvc5(step)  # requires the cvc5 executable on PATH
 ```
 
 This checks one call under its recorded premises. The diagnostic rejects
-unparseable or structurally changed Z3 output before running cvc5, including
+unparseable or changed Z3 output before running cvc5, including
 ambiguous names from [Z3 issue 12017](https://github.com/Z3Prover/z3/issues/12017).
-A conservative rejection can occur for equivalent serializations. Replay
+The structural comparison ignores binder names and triggers, conjunction grouping
+and equivalent negative literals. Other equivalent serializations may be rejected. Replay
 still depends on Z3's parser and cvc5's interpretation of the query.
 
 For a directory of trusted single-query SMT files, run

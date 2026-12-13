@@ -1,4 +1,4 @@
-name: Lean certificates
+name: Proof certificates
 
 on:
   push:
@@ -14,6 +14,26 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  smt:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - run: uv sync --locked --no-dev
+      - run: sudo apt-get update && sudo apt-get install -y cvc5
+      - name: Replay individual solver calls
+        run: uv run --no-sync python tools/ci_certificates.py --smt build/analysis-smt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: analysis-smt
+          path: build/analysis-smt
+
   export:
     runs-on: ubuntu-latest
     timeout-minutes: 10
