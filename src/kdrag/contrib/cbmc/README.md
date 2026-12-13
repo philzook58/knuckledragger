@@ -55,7 +55,7 @@ every available body is reflected.
   failing assertion still advances, so a later `assume` cannot hide it.
 
 `trace`, `reach`, and `no_fail` are definitions over
-`step`. `program.never_fails` states AutoCorres-style `validNF` (partial
+`step`. `program.meets_spec` states AutoCorres-style `validNF` (partial
 correctness without failure) for a direct call. Under `requires`, the call has no failure, and every top-level
 return satisfies `ensures(return_value, final_world)`. Running out of
 object IDs stops execution without failing, as it is a tool limit in CBMC.
@@ -65,7 +65,7 @@ Quantify symbolic inputs yourself:
 from kdrag.smt import BitVec, ForAll
 
 n = BitVec("n", 32)
-spec = ForAll([n], program.never_fails("count_up", n, ensures=lambda r, w: r == n))
+spec = ForAll([n], program.meets_spec("count_up", n, ensures=lambda r, w: r == n))
 ```
 
 ### C contracts
@@ -73,13 +73,13 @@ spec = ForAll([n], program.never_fails("count_up", n, ensures=lambda r, w: r == 
 CBMC's contract instrumentation (the `goto-instrument` mode without
 dynamic frames) turns `__CPROVER_requires`, `__CPROVER_ensures`,
 `__CPROVER_assigns` and `__CPROVER_old` into ordinary GOTO. Then the
-contract is just `never_fails` of the wrapped function:
+contract is just `meets_spec` of the wrapped function:
 
 ```python
 model = goto_model("bump.c", function="bump", enforce=["bump"])
 program = reflect(model, entries=("bump",))
 ok = And(allocated(program, world, p), null_or_valid(program, world, p))
-spec = ForAll([p, world], program.never_fails("bump", p, world=world, requires=ok))
+spec = ForAll([p, world], program.meets_spec("bump", p, world=world, requires=ok))
 ```
 
 `goto_model` adds CBMC's standard checks by default (`STANDARD_CHECKS`).
@@ -108,7 +108,7 @@ To get initialized globals, run `__CPROVER_initialize` from
 
 ## What a proof means
 
-A proof of `program.never_fails(f, *args, requires=P, ensures=Q)` means:
+A proof of `program.meets_spec(f, *args, requires=P, ensures=Q)` means:
 for every input and world satisfying `P`, no assertion in the reflected
 model fails on any run of `f`, and every run that returns satisfies `Q`.
 That rests on:
@@ -140,24 +140,25 @@ That rests on:
 
 ## Proofs
 
-The usual proof states facts at each PC and lets
+The usual proof states an invariant at each PC and lets
 `kdrag.contrib.cbmc.proof.prove_invariant` check them:
 
 ```python
 invariant: PCInvariant = prove_invariant(
     program, start, requires,
-    facts={"f": lambda state: {pc: fact, ...}, "g": ...},  # per active function
+    invariants={"f": lambda state: {pc: inv, ...}, "g": ...},  # per active function
     call_stacks={"f": lambda stack: Length(stack) == 0, "g": ...},
     hints=lambda fn, block, before, event, after: [...],  # lemma instances, per block
 )
-finish_never_fails(program, theorem, invariant, "f")
+finish_meets_spec(program, theorem, invariant, "f")
 ```
 
-Each fact and context becomes an opaque definition. Every block gets two
-small z3 calls, "does not fail" and "keeps the invariant", that assume
-only the facts at its own PC. Small call-stack facts are what keep these proofs
+Each invariant and call-stack description becomes an opaque definition.
+Every block gets two small z3 calls, "does not fail" and "keeps the
+invariant", that assume only the invariant at its own PC. Small call-stack
+descriptions are what keep these proofs
 fast. The examples in [`examples/cbmc`](../../../../examples/cbmc/README.md)
-are written this way, with `saved_caller` and `finish_never_fails`.
+are written this way, with `saved_caller` and `finish_meets_spec`.
 
 `kdrag.contrib.cbmc.memory` holds the memory facts:
 - `memory_lemmas` gives facts about the defined `load<n>`, `store<n>` and
@@ -173,7 +174,7 @@ are written this way, with `saved_caller` and `finish_never_fails`.
 Fixed-width integers, fixed arrays, packed structs and unions, globals,
 direct calls, and little-endian object memory. Pass `object_bits` to
 `reflect` when CBMC's differs from 8. Object IDs are assigned
-monotonically. Running out raises event `-1` and stops, so `never_fails` says
+monotonically. Running out raises event `-1` and stops, so `meets_spec` says
 nothing about what happens after that. Pointer encodings,
 allocation identity, and the effects of invalid accesses are
 model-dependent. The checked properties are the ones present in the GOTO

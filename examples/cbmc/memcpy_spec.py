@@ -21,7 +21,7 @@ valid_copy, copied_world = copy_definitions(program)
 
 memcpy_spec: BoolRef = ForAll(
     [dst, src, size, world],
-    program.never_fails(
+    program.meets_spec(
         "memcpy",
         dst,
         src,
@@ -35,7 +35,7 @@ memcpy_spec: BoolRef = ForAll(
 
 memcpy_int_spec: BoolRef = ForAll(
     [dst, src, world],
-    program.never_fails(
+    program.meets_spec(
         "memcpy_int",
         dst,
         src,
@@ -50,7 +50,7 @@ memcpy_int_spec: BoolRef = ForAll(
 staged = copied_world(world, scratch, src, size)
 memcpy_seq_spec: BoolRef = ForAll(
     [dst, scratch, src, size, world],
-    program.never_fails(
+    program.meets_spec(
         "memcpy_seq",
         dst,
         scratch,

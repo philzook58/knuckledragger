@@ -3,7 +3,7 @@
 The statement files load their sibling C sources with `cbmcpy`, enable
 pointer and bounds checks, and reflect the model. The inputs are symbolic
 declarations and each `*_spec` value is a quantified formula. Each proof
-states facts at every PC of the functions that can be active and checks
+states an invariant at every PC of the functions that can be active and checks
 them with `prove_invariant`.
 
 - [Sum two byte ranges](sum_two_spec.py), with [proof](sum_two_proof.py)

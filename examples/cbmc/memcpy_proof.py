@@ -9,7 +9,7 @@ from kdrag.contrib.cbmc.memory import (
     indexed_byte_bound,
     valid_byte_range,
 )
-from kdrag.contrib.cbmc.proof import PCInvariant, finish_never_fails, prove_invariant
+from kdrag.contrib.cbmc.proof import PCInvariant, finish_meets_spec, prove_invariant
 from kdrag.datatype import datatype_replace
 from kdrag.smt import (
     And,
@@ -173,7 +173,7 @@ def copy_lemmas(
     return zero, step.qed(), source, same
 
 
-def memcpy_facts(
+def memcpy_invariants(
     program: Program,
     valid_copy: FuncDeclRef,
     copied_world: FuncDeclRef,
@@ -186,7 +186,7 @@ def memcpy_facts(
 ]:
     """memcpy's loop invariant, for the call ``call(state)`` describes.
 
-    ``call(state)`` gives the expected copy. Returns memcpy, its facts, the
+    ``call(state)`` gives the expected copy. Returns memcpy, its invariants, the
     PCs of its declaration and loop body blocks, and its dst, src, size and
     i slots.
     """
@@ -201,8 +201,8 @@ def memcpy_facts(
     (back,) = memcpy.blocks[body].successors
     frame_of, world_of = program.State.frame, program.State.world
 
-    def facts(state: StateRef) -> dict[int, BoolRef]:
-        """The facts at each PC of memcpy."""
+    def at_pc(state: StateRef) -> dict[int, BoolRef]:
+        """The invariant at each PC of memcpy."""
         frame, world = frame_of(state), world_of(state)
         dst, src, size, start = call(state)
         common = And(
@@ -238,7 +238,7 @@ def memcpy_facts(
             RETURNED_PC: And(done, memcpy.return_value(frame) == dst),
         }
 
-    return memcpy, facts, (blocks[1], body), (dst_slot, src_slot, size_slot, i_slot)
+    return memcpy, at_pc, (blocks[1], body), (dst_slot, src_slot, size_slot, i_slot)
 
 
 def prove_memcpy(
@@ -282,7 +282,7 @@ def prove_entry(
     copied_world: FuncDeclRef,
     lemmas: tuple[kd.Proof, kd.Proof, kd.Proof, kd.Proof],
 ) -> kd.Proof:
-    """Prove one entry point's spec, with memcpy's facts for each call it makes."""
+    """Prove one entry point's spec, with memcpy's invariants for each call it makes."""
     copy_zero, copy_step, read_original, copy_same = lemmas
     frame_of, world_of, stack = (
         program.State.frame,
@@ -318,7 +318,7 @@ def prove_entry(
         dst_c, src_c, size_c, before = c
         return copied_world(before, dst_c, src_c, size_c)
 
-    facts: dict[str, Callable[[StateRef], dict[int, BoolRef]]] = {}
+    invariants: dict[str, Callable[[StateRef], dict[int, BoolRef]]] = {}
     call_stacks: dict[str, Callable[[SeqRef], BoolRef]] = {}
     if name == "memcpy":
 
@@ -351,8 +351,8 @@ def prove_entry(
                 If(at[0], w0, w1),
             )
 
-        def entry_facts(state: StateRef) -> dict[int, BoolRef]:
-            """The facts at each PC of the entry point.
+        def entry_invariants(state: StateRef) -> dict[int, BoolRef]:
+            """The invariant at each PC of the entry point.
 
             The world is the one after the calls completed so far; after the
             last call, the temporary and then the return value hold dst.
@@ -362,26 +362,26 @@ def prove_entry(
             for pc in [*blocks, RETURNED_PC]:
                 done = sum(c < pc for c in calls) if pc != RETURNED_PC else len(calls)
                 now = initial_world if done == 0 else copied(copies[done - 1])
-                fact = And(has_args(frame), world == now)
+                inv = And(has_args(frame), world == now)
                 if done == len(calls):
                     first = pc == min(
                         block_pc for block_pc in blocks if block_pc > calls[-1]
                     )
                     value = tmp(frame) if first else entry.return_value(frame)
-                    fact = And(fact, value == dst)
-                out[pc] = fact
+                    inv = And(inv, value == dst)
+                out[pc] = inv
             return out
 
-        facts[name] = entry_facts
+        invariants[name] = entry_invariants
         call_stacks[name] = lambda calls_: Length(calls_) == 0
         call_stacks["memcpy"] = lambda calls_: And(
             Length(calls_) == 1, has_args(calls_[0]), Or(*site(calls_))
         )
 
     memcpy, memcpy_invariant, (decl, body), (dst_slot, src_slot, size_slot, i_slot) = (
-        memcpy_facts(program, valid_copy, copied_world, call)
+        memcpy_invariants(program, valid_copy, copied_world, call)
     )
-    facts["memcpy"] = memcpy_invariant
+    invariants["memcpy"] = memcpy_invariant
     if name == "memcpy":
         call_stacks["memcpy"] = lambda calls_: Length(calls_) == 0
 
@@ -454,12 +454,12 @@ def prove_entry(
         program,
         program.entry(name, *args, world=initial_world),
         requires,
-        facts=facts,
+        invariants=invariants,
         call_stacks=call_stacks,
         hints=hints,
         safety_hints=safety_hints,
     )
     # The final world is the last copy's.
     by = [copied_world.defn(c[3], *c[:3]) for c in copies]
-    finish_never_fails(program, theorem, invariant, name, by=by, timeout=5000)
+    finish_meets_spec(program, theorem, invariant, name, by=by, timeout=5000)
     return theorem.qed()
