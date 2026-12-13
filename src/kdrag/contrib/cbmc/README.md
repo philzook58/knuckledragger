@@ -77,10 +77,17 @@ dynamic frames) turns `__CPROVER_requires`, `__CPROVER_ensures`,
 contract is just `valid_no_fail` of the wrapped function:
 
 ```python
-model = goto_model("bump.c", function="bump", enforce=["bump"], checks=["pointer-check"])
+model = goto_model("bump.c", function="bump", enforce=["bump"])
 program = reflect(model, entries=("bump",))
-spec = ForAll([p, world], program.valid_no_fail("bump", p, world=world))
+ok = And(allocated(program, world, p), null_or_valid(program, world, p))
+spec = ForAll([p, world], program.valid_no_fail("bump", p, world=world, requires=ok))
 ```
+
+`goto_model` adds CBMC's standard checks by default (`STANDARD_CHECKS`).
+They found that `bump` overflows at `INT_MAX`, so the contract requires
+`*p < INT_MAX`. Under `pointer-primitive-check`, even evaluating
+`__CPROVER_rw_ok(p, ...)` asserts that `p` is NULL or valid, hence
+`memory.null_or_valid` in the theorem's own precondition.
 
 The wrapper `bump` assumes `requires`, saves `__CPROVER_old` values, calls
 `__CPROVER_contracts_original_bump`, and asserts `ensures`. Each write in
@@ -90,10 +97,11 @@ contracts. These need a cbmcpy with `code_contractst`.
 
 Before proving, ask CBMC about the same model:
 `kdrag.contrib.cbmc.cbmc_properties(model, "bump")` writes the
-instrumented model, runs the `cbmc` bundled with cbmcpy on it (with
-`--no-standard-checks`, so only the model's own assertions count), and
-returns each property's status. A wrong contract shows up in
-milliseconds. Pass `"--unwind", "N"` for code with loops.
+instrumented model, runs the `cbmc` bundled with cbmcpy on it
+(CBMC does not instrument a GOTO binary again), and returns each
+property's status. A wrong contract shows up in
+milliseconds. Pass `"--unwind", "N"` for code with loops; CBMC's
+unwinding assertion fails if `N` does not cover them.
 
 `program.entry(name, *args, world=w)` is a direct call with a shared world.
 To get initialized globals, run `__CPROVER_initialize` from

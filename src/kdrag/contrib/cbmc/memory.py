@@ -3,7 +3,7 @@
 import kdrag as kd
 from kdrag import smt
 
-from . import Program, WorldRef
+from . import Program, WorldRef, _resize
 
 
 def load_bytes(
@@ -105,6 +105,34 @@ def allocated(program: Program, world: WorldRef, pointer: smt.ExprRef) -> smt.Bo
     A pointer argument cannot name a future object in CBMC; state that here.
     """
     return smt.ULT(program.pointer_object(pointer), program.World.next_object(world))
+
+
+def null_or_valid(
+    program: Program, world: WorldRef, pointer: smt.ExprRef
+) -> smt.BoolRef:
+    """NULL, or a pointer into an object that is not dead or freed.
+
+    What ``pointer-primitive-check`` asserts of a pointer passed to a
+    primitive such as ``__CPROVER_rw_ok``: not invalid, dead or freed, its
+    offset at most the object's size, and no integer address.
+    """
+    obj, offset = program.pointer_object(pointer), program.pointer_offset(pointer)
+    dead, freed = (
+        program.globals[n](world)
+        for n in ("__CPROVER_dead_object", "__CPROVER_deallocated")
+    )
+    size = program.World.object_size(world)[obj]
+    w = program.pointer_bits + 1
+    return smt.Or(
+        smt.Eq(pointer, smt.BitVecVal(0, program.pointer_bits)),
+        smt.And(
+            obj != 0,
+            obj != 1,
+            obj != program.pointer_object(dead),
+            obj != program.pointer_object(freed),
+            smt.ULE(_resize(offset, w), _resize(size, w)),
+        ),
+    )
 
 
 def valid_byte_range(

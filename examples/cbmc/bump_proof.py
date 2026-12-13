@@ -13,6 +13,7 @@ from kdrag.smt import (
     ULE,
     ULT,
     And,
+    BitVecVal,
     BoolRef,
     ExprRef,
     Implies,
@@ -38,6 +39,8 @@ def prove_bump(program: Program, statement: BoolRef) -> kd.Proof:
     requires = theorem.intro()
     obj = program.pointer_object(p)
     old = load_bytes(program, initial_world, p, 4)
+    # The contract's *p < INT_MAX, which the wrapper assumes.
+    no_overflow = old < BitVecVal(2**31 - 1, 32)
 
     # p's object keeps its size and (until the write) its bytes, CBMC's
     # dead/freed trackers are unchanged, and p's object is older than every
@@ -82,8 +85,10 @@ def prove_bump(program: Program, statement: BoolRef) -> kd.Proof:
     def wrapper_facts(s: StateRef) -> dict[int, BoolRef]:
         """The facts at each PC of the wrapper."""
         f, w = frame(s), world(s)
-        checked = And(unchanged(w, old), tmp(f) == p, rw_ok(w))
-        returned = And(unchanged(w, old + 1), tmp(f) == p, tmp_old(f) == old, rw_ok(w))
+        checked = And(unchanged(w, old), tmp(f) == p, rw_ok(w), no_overflow)
+        returned = And(
+            unchanged(w, old + 1), tmp(f) == p, tmp_old(f) == old, rw_ok(w), no_overflow
+        )
         return {
             wrapper.entry_pc: And(
                 w == initial_world, wrapper.locals["bump::p"](f) == p
@@ -101,10 +106,15 @@ def prove_bump(program: Program, statement: BoolRef) -> kd.Proof:
     def original_facts(s: StateRef) -> dict[int, BoolRef]:
         """The facts at each PC of the original body."""
         f, w = frame(s), world(s)
-        running = And(unchanged(w, old), rw_ok(w), stored_p(w, f, original))
+        running = And(
+            unchanged(w, old), rw_ok(w), no_overflow, stored_p(w, f, original)
+        )
         return {
             original.entry_pc: And(
-                unchanged(w, old), rw_ok(w), original.locals["bump::p"](f) == p
+                unchanged(w, old),
+                rw_ok(w),
+                no_overflow,
+                original.locals["bump::p"](f) == p,
             ),
             **{pc: running for pc in body[:-1]},
             body[-1]: And(unchanged(w, old + 1), rw_ok(w)),
@@ -115,7 +125,11 @@ def prove_bump(program: Program, statement: BoolRef) -> kd.Proof:
         top = program.State.mk(frame(program.entry("bump", p)), stack, initial_world)
         saved, suspended = saved_caller(program, wrapper, wrapper.blocks[call], top)
         return And(
-            Length(stack) == 1, suspended, tmp(saved) == p, tmp_old(saved) == old
+            Length(stack) == 1,
+            suspended,
+            tmp(saved) == p,
+            tmp_old(saved) == old,
+            no_overflow,
         )
 
     proof = prove_invariant(

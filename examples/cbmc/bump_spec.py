@@ -10,13 +10,13 @@ from pathlib import Path
 
 import kdrag as kd
 from kdrag.contrib.cbmc import goto_model, reflect
-from kdrag.contrib.cbmc.memory import allocated
-from kdrag.smt import BitVec, BoolRef, Const, ForAll
+from kdrag.contrib.cbmc.memory import allocated, null_or_valid
+from kdrag.smt import And, BitVec, BoolRef, Const, ForAll
 
 from examples.cbmc.bump_proof import prove_bump
 
 source = Path(__file__).with_name("bump.c")
-goto = goto_model(source, function="bump", enforce=["bump"], checks=["pointer-check"])
+goto = goto_model(source, function="bump", enforce=["bump"])
 program = reflect(goto, entries=("bump",))
 
 p = BitVec("p", 64)
@@ -25,7 +25,11 @@ world = Const("world", program.World)
 bump_spec: BoolRef = ForAll(
     [p, world],
     program.valid_no_fail(
-        "bump", p, world=world, requires=allocated(program, world, p)
+        "bump",
+        p,
+        world=world,
+        # Passing p to __CPROVER_rw_ok in the contract is itself checked.
+        requires=And(allocated(program, world, p), null_or_valid(program, world, p)),
     ),
 )
 

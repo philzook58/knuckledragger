@@ -11,7 +11,13 @@ from z3 import Z3_OP_DT_UPDATE_FIELD
 import kdrag as kd
 from kdrag import smt
 from kdrag.datatype import datatype_replace
-from kdrag.contrib.cbmc import RETURNED_PC, UnsupportedGoto, goto_model, reflect
+from kdrag.contrib.cbmc import (
+    RETURNED_PC,
+    STANDARD_CHECKS,
+    UnsupportedGoto,
+    goto_model,
+    reflect,
+)
 
 cp = pytest.importorskip("cbmcpy")
 if not hasattr(cp, "code_contractst"):
@@ -284,7 +290,7 @@ def test_linked_heap_trace():
     try:
         model = cp.initialize_goto_model([str(source)], {"function": "heap_case"})
         cp.link_to_library(model)
-        cp.goto_check_c({"pointer-check": True, "bounds-check": True}, model)
+        cp.goto_check_c(dict.fromkeys(STANDARD_CHECKS, True), model)
         p = reflect(model, entries=("heap_case",))
     finally:
         cp.config_set([])
@@ -317,7 +323,7 @@ def test_stack_and_aggregate_cases(name, argument, expected):
 def enforce(name, *, with_model=False):
     """Instrument ``name`` with its C contract, as goto-instrument does."""
     model = goto_model(
-        CONTRACTS, function=name, enforce=[name], checks=["pointer-check"]
+        CONTRACTS, function=name, enforce=[name]
     )
     program = reflect(model, entries=(name,))
     return (model, program) if with_model else program
