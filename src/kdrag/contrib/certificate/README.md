@@ -68,7 +68,7 @@ exceptions. Failure of Lean automation leaves a Lean diagnostic to repair.
 
 The supported fragment includes propositions, equality, quantifiers, nonempty
 uninterpreted sorts, functions, integer and real arithmetic, conditionals,
-unary array reads and lambdas. Symbols get unique names and bound variables
+array reads (curried in Lean) and lambdas. Symbols get unique names and bound variables
 use de Bruijn indices. Nonrecursive definitions are local to the theorem
 statement. General division, array updates, datatypes, induction, bitvectors
 and set operations are outside this fragment.
@@ -111,3 +111,38 @@ For a directory of trusted single-query SMT files, run
 `python tools/bench_certificate.py DIR` with the pinned Mathlib environment
 on `LEAN_PATH`. This measures translation and reproof of the saved assertions
 only. Run from a source checkout with `PYTHONPATH=src` or install the package.
+
+## Checking contrib.zf
+
+From the repository root, generate a standalone Lean 4.35 project in a fresh
+directory. Run with the local package on Python's import path.
+
+```sh
+PYTHONPATH=src python tools/zf_certificate.py build/zf-cert
+cd build/zf-cert
+lake update
+lake comparator --paranoid
+```
+
+The generator reads the theorem statements and definitions from Knuckledragger.
+It supplies separate Lean proofs, with shared lemmas inside two conjunctions.
+The two theorem statements in `Challenge.lean` are the review boundary.
+No Mathlib is needed.
+
+- `zfNat` covers 24 results in `nat`, including induction and injectivity of
+  successor. It takes extensionality, empty set, pairing, separation, union
+  and infinity as hypotheses. The inductive set used to define ω is selected
+  by Lean's classical epsilon from the predicate in the infinity axiom.
+- `zfFunctions` covers 16 results in `fun`, the disjoint union lemma from
+  `dsum` and the choice function theorem from `choice`. It uses power set
+  in place of infinity. Only the last conjunct assumes the ZF choice axiom.
+
+To probe solver calls across the entire library, separately run
+`PYTHONPATH=src python tools/zf_obligations.py build/zf-steps`.
+This walks proof dependencies from public module bindings and translates
+each solver call once with its immediate premises. Definitions are treated
+as arbitrary symbols unless a premise supplies the defining equation.
+The script rechecks successful Lean declarations together in `Obligations.lean`
+and writes unresolved ones to `Failed.lean`. The comment on each line gives
+the first public root through which the step was found. These isolated checks
+do not establish the premises or combine them into whole-library proofs.

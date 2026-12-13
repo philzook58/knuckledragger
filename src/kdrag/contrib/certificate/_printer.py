@@ -26,7 +26,8 @@ _INFIX = {
 
 
 class Printer:
-    def __init__(self):
+    def __init__(self, *, definitions=True):
+        self.definitions = definitions
         self.params = []
         self.lets = {}
         self.names = {}
@@ -58,8 +59,9 @@ class Printer:
                 else:
                     self.params.append(f"({name} : Type) [Nonempty {name}]")
             return self.name(s)
-        if isinstance(s, z.ArraySortRef) and len(smt.domains(s)) == 1:
-            return f"({self.sort(s.domain())} → {self.sort(s.range())})"
+        if isinstance(s, z.ArraySortRef):
+            parts = [*smt.domains(s), s.range()]
+            return "(" + " → ".join(map(self.sort, parts)) + ")"
         raise NotImplementedError(f"Unsupported Lean sort: {s}")
 
     def decl(self, d):
@@ -74,7 +76,7 @@ class Printer:
         vs = tuple(f"v{i}" for i in range(d.arity()))
         if d in self.choices:
             value = self.choice(*self.choices[d], vs)
-        elif d in kernel.defns:
+        elif self.definitions and d in kernel.defns:
             ax = kernel.defns[d].ax
             if ax.admit or ax.reason != "definition":
                 raise ValueError(f"Unverified definition: {name}")
@@ -148,7 +150,7 @@ class Printer:
         args = [self.expr(a, vs) for a in e.children()]
         if d.kind() == z.Z3_OP_UNINTERPRETED:
             return apply(self.decl(d), args)
-        if z.is_select(e) and len(args) == 2:
+        if z.is_select(e):
             return apply(args[0], args[1:])
         if z.is_not(e):
             return f"(¬ {args[0]})"
@@ -164,7 +166,7 @@ class Printer:
         if op := _INFIX.get(d.kind()):
             if not args:
                 return "True" if z.is_and(e) else "False"
-            if z.is_eq(e) and z.is_bool(e.arg(0)):
+            if z.is_eq(e) and e.arg(0).sort().kind() == z.Z3_BOOL_SORT:
                 op = "↔"
             return "(" + f" {op} ".join(args) + ")"
         raise NotImplementedError(f"Unsupported Lean operator: {d.name()}")

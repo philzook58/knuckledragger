@@ -248,6 +248,12 @@ def project(
 ) -> Path:
     """Write a fresh Lake project. Freeze Challenge.lean before repairing Solution.lean."""
     challenge, solution, real = _render(theorems, assumptions or {}, mode)
+    return _write_project(
+        directory, ["KDrag." + n for n in theorems], challenge, solution, real
+    )
+
+
+def _write_project(directory, names, challenge, solution, real=False):
     dest = Path(directory)
     dest.mkdir(parents=True, exist_ok=False)
     lake = """name = "certificate"
@@ -264,7 +270,7 @@ name = "Solution"
     config = dict(
         challenge_module="Challenge",
         solution_module="Solution",
-        theorem_names=["KDrag." + n for n in theorems],
+        theorem_names=names,
         permitted_axioms=["propext", "Quot.sound", "Classical.choice"],
     )
     for file, text in {

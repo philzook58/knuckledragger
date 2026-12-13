@@ -279,3 +279,27 @@ def test_frozen_challenge(tmp_path):
         output = result.stdout + result.stderr
         expected = "Illegal axiom" if "cheat" in changed else "statement do not match"
         assert result.returncode == 1 and expected in output, output
+
+
+def test_zf_developments(tmp_path):
+    from tools import zf_certificate
+
+    root = zf_certificate.project(tmp_path / "zf")
+    solution = (root / "Solution.lean").read_text()
+    assert len(zf_certificate.proofs) == 42
+    for name in zf_certificate.proofs:
+        assert f"have {name} :" in solution
+    assert "axiom " not in solution
+    result = check(solution + "#print axioms zfNat\n#print axioms zfFunctions\n")
+    assert result.count("depends on axioms") == 2
+    assert "sorryAx" not in result
+
+
+def test_relation_and_lambda_equality():
+    u = z.DeclareSort("Sets")
+    x, y = z.Consts("x y", u)
+    r = z.Array("R", u, u, z.BoolSort())
+    p = z.Lambda([x, y], z.Select(r, x, y))
+    source = cert.lean({"eta": kd.prove(p == r)})
+    assert "↔" not in source
+    check(source)
