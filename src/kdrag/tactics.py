@@ -1642,18 +1642,28 @@ class ProofState:
         else:
             raise ValueError("Symm tactic failed. Not an equality", ctxgoal.goal)
 
-    def eq(self, rhs: smt.ExprRef, **kwargs):
-        """replace rhs in equational goal"""
+    def eq(self, t: smt.ExprRef, **kwargs):
+        """
+        Step the left side of an equational goal `lhs == rhs` to `t`.
+
+        Proves `lhs == t` from the context, leaving the goal `t == rhs`.
+        A chain of `eq` steps ending at `rhs` reads like a calc proof; the
+        final `rhs == rhs` goal closes at `qed`.
+
+        >>> x, y = smt.Ints("x y")
+        >>> Lemma(x + 0 == y * 1).eq(x)
+        [] ?|= x == y*1
+        """
         # TODO: consider allow `by` keyword to reference context`
         ctxgoal = self.top_goal()
         if smt.is_eq(ctxgoal.goal):
             self.add_lemma(
                 kd.kernel.prove(
-                    smt.Implies(smt.And(ctxgoal.ctx), ctxgoal.goal.arg(1) == rhs),
+                    smt.Implies(smt.And(ctxgoal.ctx), ctxgoal.goal.arg(0) == t),
                     **kwargs,
                 )
             )
-            self.replace_goal(ctxgoal._replace(goal=smt.Eq(ctxgoal.goal.arg(0), rhs)))
+            self.replace_goal(ctxgoal._replace(goal=smt.Eq(t, ctxgoal.goal.arg(1))))
             return self.top_goal()
         else:
             raise ValueError("Eq tactic failed. Not an equality", ctxgoal.goal)

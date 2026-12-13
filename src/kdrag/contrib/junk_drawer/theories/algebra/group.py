@@ -120,7 +120,6 @@ id_unique1 = ForAll(x, ForAll([y], y * x == y), e == x).fun(
 @Theorem(ForAll([x], x * inv(x) == e))
 def inv_right(l):
     x = l.fix()
-    l.symm()
     l.eq(e * (x * inv(x)), by=[id_left])
     l.eq((inv(inv(x)) * inv(x)) * (x * inv(x)), by=[inv_left])
     l.eq(inv(inv(x)) * ((inv(x) * x) * inv(x)), by=[mul_assoc])
@@ -132,7 +131,6 @@ def inv_right(l):
 @Theorem(ForAll([x], x * e == x))
 def id_right(l):
     x = l.fix()
-    l.symm()
     l.eq(x * (inv(x) * x), by=[inv_left])
     l.eq((x * inv(x)) * x, by=[mul_assoc])
     l.eq(e * x, by=[inv_right])
@@ -158,15 +156,14 @@ Group.register(
 def id_unique2(l):
     x = l.fix()
     l.intro()
-    l.eq(x * e)
-    l.eq(x, by=[id_right(x)])
+    l.eq(x * e, by=[id_right(x)])
+    l.eq(e)
 
 
 @Theorem(ForAll([x, y], y * x == e, y == inv(x)))
 def inv_unique1(l):
     x, y = l.fixes()
     l.intro()
-    l.symm()
     l.eq(y * e, by=[id_right])
     l.eq(y * (x * inv(x)), by=[inv_right])
     l.eq((y * x) * inv(x), by=[mul_assoc])

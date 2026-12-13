@@ -112,7 +112,6 @@ inv_left = axiom(ForAll(x, inv(x) * x == e))
 @Theorem(ForAll([x], x * inv(x) == e))
 def inv_right(l):
     x = l.fix()
-    l.symm()
     l.eq(e * (x * inv(x)), by=[id_left])
     l.eq((inv(inv(x)) * inv(x)) * (x * inv(x)), by=[inv_left])
     l.eq(inv(inv(x)) * ((inv(x) * x) * inv(x)), by=[mul_assoc])

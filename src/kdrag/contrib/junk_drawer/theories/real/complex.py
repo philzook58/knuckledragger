@@ -60,7 +60,6 @@ expi = define("expi", [t], C.C(real.cos(t), real.sin(t)))
 )
 def _1(l):
     t, s = l.fixes()
-    l.symm()
     l.eq(C.C(real.cos(t), real.sin(t)) * C.C(real.cos(s), real.sin(s)), by=[expi.defn])
     l.eq(
         C.C(
@@ -75,7 +74,6 @@ def _1(l):
 @Theorem(ForAll([t, s], C.C(real.cos(t + s), real.sin(t + s)) == expi(t + s)))
 def _2(l):
     t, s = l.fixes()
-    l.symm()
     l.eq(expi(t + s), by=[expi.defn])
 
 

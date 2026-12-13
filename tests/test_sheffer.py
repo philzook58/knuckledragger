@@ -22,7 +22,6 @@ def test_sheffer():
     @kd.Theorem(smt.ForAll([a, b], a | b == b | a))
     def commut(l):
         a, b = l.fixes()
-        l.symm()
         l.eq(~(~(a | b)), by=[sh1])
         l.eq(~(~(a | (~(~b)))), by=sh1)
         l.eq(~~(~~b | a), by=[sh3, invert.defn])
@@ -32,7 +31,6 @@ def test_sheffer():
     @kd.Theorem(smt.ForAll([a, b], a | ~a == b | ~b))
     def all_bot(l):
         a, b = l.fixes()
-        l.symm()
         l.eq(~~(a | ~a), by=sh1)
         l.eq(~((a | ~a) | (b | ~b)), by=sh2)
         l.eq(~((b | ~b) | (a | ~a)), by=commut)
@@ -81,7 +79,6 @@ def test_sheffer():
     @kd.Theorem(smt.ForAll([a], sup(a, top) == top))
     def bound1(l):
         a = l.fix()
-        l.symm()
         l.eq(inf(sup(a, top), top), by=ident2)
         l.eq(inf(top, sup(a, top)), by=inf_comm)
         l.eq(inf(sup(a, ~a), sup(a, top)), by=compl1)
@@ -94,7 +91,6 @@ def test_sheffer():
     @kd.Theorem(smt.ForAll([a], inf(a, bot) == bot))
     def bound2(l):
         a = l.fix()
-        l.symm()
         l.eq(sup(inf(a, bot), bot), by=ident1)
         l.eq(sup(bot, inf(a, bot)), by=sup_comm)
         l.eq(sup(inf(a, ~a), inf(a, bot)), by=compl2)
@@ -105,7 +101,6 @@ def test_sheffer():
     @kd.Theorem(smt.ForAll([a, b], sup(a, inf(a, b)) == a))
     def absorb1(l):
         a, b = l.fixes()
-        l.symm()
         l.eq(sup(inf(a, top), inf(a, b)), by=ident2)
         l.eq(inf(a, sup(top, b)), by=distrib2)
         l.eq(inf(a, sup(b, top)), by=sup_comm)
@@ -115,7 +110,6 @@ def test_sheffer():
     @kd.Theorem(smt.ForAll([a, b], inf(a, sup(a, b)) == a))
     def absorb2(l):
         a, b = l.fixes()
-        l.symm()
         l.eq(inf(sup(a, bot), sup(a, b)), by=ident1)
         l.eq(sup(a, inf(bot, b)), by=distrib1)
         l.eq(sup(a, inf(b, bot)), by=inf_comm)
@@ -125,7 +119,6 @@ def test_sheffer():
     @kd.Theorem(smt.ForAll([a], a == inf(a, a)))
     def idemp2(l):
         a = l.fix()
-        l.symm()
         l.eq(
             inf(a, sup(a, bot)), by=absorb2
         )  # Rewrite using absorb2: a ⊓ (a ⊔ bot) = a
@@ -136,7 +129,6 @@ def test_sheffer():
     l = kd.Lemma(kd.QForAll([a, b], sup(a, b) == top, inf(a, b) == bot, b == ~a))
     _a, _b = l.fixes()
     l.intros()
-    l.symm()
     l.eq(inf(_b, top), by=[ident2])
     l.eq(inf(_b, sup(_a, ~_a)), by=[compl1])
     l.eq(sup(inf(_b, _a), inf(_b, ~_a)), by=[distrib2])
@@ -176,7 +168,6 @@ def test_sheffer():
     @kd.Theorem(smt.ForAll([a, b], sup(a, sup(~a, b)) == top))
     def A1(l):
         a, b = l.fixes()
-        l.symm()
         l.eq(
             inf(sup(a, sup(~a, b)), top), by=ident2
         )  # Rewrite: a ⊔ (¬a ⊔ b) = (a ⊔ (¬a ⊔ b)) ⊓ u
@@ -191,7 +182,6 @@ def test_sheffer():
     @kd.Theorem(smt.ForAll([a, b], inf(a, inf(~a, b)) == bot))
     def A2(l):
         a, b = l.fixes()
-        l.symm()
         l.eq(
             sup(inf(a, inf(~a, b)), bot), by=ident1
         )  # Rewrite: a ⊓ (¬a ⊓ b) = (a ⊓ (¬a ⊓ b)) ⊔ z
@@ -254,7 +244,6 @@ def test_sheffer():
     @kd.Theorem(smt.ForAll([a, b, d], sup(sup(a, sup(b, d)), ~b) == top))
     def F1(l):
         a, b, d = l.fixes()
-        l.symm()
         l.eq(
             sup(~b, sup(a, sup(b, d))), by=sup_comm
         )  # Commute: (a ⊔ (b ⊔ c)) ⊔ bᶜ -> bᶜ ⊔ (a ⊔ (b ⊔ c))
@@ -274,7 +263,6 @@ def test_sheffer():
     @kd.Theorem(smt.ForAll([a, b, d], sup(sup(a, sup(b, d)), ~d) == top))
     def G1(l):
         a, b, d = l.fixes()
-        l.symm()
         l.eq(
             sup(sup(a, sup(d, b)), ~d), by=sup_comm
         )  # Apply commutativity to reorder (b ⊔ c) -> (c ⊔ b)
@@ -286,7 +274,6 @@ def test_sheffer():
     @kd.Theorem(smt.ForAll([a, b, c], inf(~sup(sup(a, b), c), a) == bot))
     def H1(l):
         a, b, c = l.fixes()
-        l.symm()
         l.eq(inf(a, inf(inf(~a, ~b), ~c)), by=simp + [inf_comm])
         l.eq(
             sup(inf(a, inf(inf(~a, ~b), ~c)), bot), by=ident1
@@ -309,7 +296,6 @@ def test_sheffer():
     @kd.Theorem(smt.ForAll([a, b, c], inf(~sup(sup(a, b), c), b) == bot))
     def I1(l):
         a, b, c = l.fixes()
-        l.symm()
         l.eq(
             inf(~sup(sup(b, a), c), b), by=sup_comm
         )  # Reorder: (a ⊔ b ⊔ c) -> (b ⊔ a ⊔ c)

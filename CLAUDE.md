@@ -161,8 +161,7 @@ List = List.create()
 @kd.Theorem(smt.ForAll([x], lhs == rhs))
 def result(l):
     x = l.fix()
-    l.symm()  # goal rhs == lhs; each eq rewrites the right side
-    l.eq(t1, by=[lemma1])  # proves lhs == t1
+    l.eq(t1, by=[lemma1])  # proves lhs == t1; goal is now t1 == rhs
     l.eq(rhs, by=[lemma2])  # proves t1 == rhs; rhs == rhs closes at qed
 ```
 

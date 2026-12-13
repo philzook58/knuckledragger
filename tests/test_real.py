@@ -54,7 +54,6 @@ def test_deriv():
     x = smt.Real("x")
     @kd.Theorem(deriv(X * X) == const(1) * X + X * const(1))
     def deriv_sq(l):
-        l.symm()
         l.eq(deriv(X) * X + X * deriv(X), by=[axioms.deriv_mul(X, X)])
         l.eq(const(1) * X + X * const(1), by=[axioms.deriv_ident])
 

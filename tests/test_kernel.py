@@ -116,7 +116,6 @@ def test_eq_chain():
 
     @kd.Theorem(x == z)
     def x_eq_z(l):
-        l.symm()
         l.eq(y, by=[l1])
         l.eq(z, by=[l2])
 

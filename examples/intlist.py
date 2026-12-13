@@ -673,7 +673,6 @@ def main():
     )
     def length_append_assoc_calc(l):
         l_fresh, m_fresh, n_fresh = l.fixes()
-        l.symm()
         l.eq(length(append(append(l_fresh, m_fresh), n_fresh)), by=[append_assoc])
         l.eq(length(append(l_fresh, m_fresh)) + length(n_fresh), by=[length_append])
         l.eq(length(l_fresh) + length(m_fresh) + length(n_fresh), by=[length_append])
