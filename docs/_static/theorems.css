@@ -1,12 +1,19 @@
 .rst-content table.theorem-table {
   width: 100%;
   table-layout: fixed;
+  border: 0;
+}
+
+.rst-content table.theorem-table td,
+.rst-content table.theorem-table th {
+  border-left: 0;
+  border-right: 0;
 }
 
 .rst-content table.theorem-table td,
 .rst-content table.theorem-table th {
   padding: 0.2rem 0.4rem;
-  vertical-align: middle;
+  vertical-align: top;
 }
 
 .rst-content .theorem-table th:first-child {
@@ -40,15 +47,4 @@
 
 #theorem-search-controls p {
   margin-bottom: 0.5rem;
-}
-
-.rst-content .theorem-table td:nth-child(3),
-.rst-content .theorem-table th:nth-child(3) {
-  width: 2em;
-  text-align: center;
-}
-
-.rst-content .theorem-try img {
-  height: 1.2em;
-  vertical-align: middle;
 }

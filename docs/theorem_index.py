@@ -8,7 +8,7 @@ from pathlib import Path
 from docutils import nodes
 from sphinx.util.docutils import SphinxDirective
 
-from lite.cells import Definitions, repl_url, skipped, theorem_modules
+from lite.cells import Definitions, theorem_modules
 
 _SOURCE = "https://github.com/philzook58/knuckledragger/blob/main"
 _ROOT = Path(__file__).resolve().parents[1]
@@ -44,9 +44,9 @@ class TheoremIndex(SphinxDirective):
         if not rows:
             return []
         table = nodes.table(classes=["theorem-table"])
-        labels = ["Theorem", "Statement"] + ([""] if self.config.theorem_lite_url else [])
+        labels = ["Theorem", "Statement"]
         group = nodes.tgroup(cols=len(labels))
-        for width in (24, 74, 2)[: len(labels)]:
+        for width in (24, 76):
             group += nodes.colspec(colwidth=width)
         header = nodes.row()
         for label in labels:
@@ -66,7 +66,6 @@ class TheoremIndex(SphinxDirective):
         self.env.note_dependency(str(source))
         source_url = f"{_SOURCE}/{source.relative_to(_ROOT).as_posix()}"
         lines = defs.lines
-        skip = skipped()
         entries = []
         for name, proof in _proofs(module):
             if name not in lines and proof.thm.get_id() in defined:
@@ -104,18 +103,6 @@ class TheoremIndex(SphinxDirective):
                 ),
                 metadata,
             )
-            if lite := self.config.theorem_lite_url:
-                link = nodes.raw("", "", format="html")
-                if not {qualified_name, module_name} & skip:
-                    href = escape(repl_url(lite, defs.cell(name)), quote=True)
-                    link = nodes.raw(
-                        "",
-                        f'<a class="theorem-try" href="{href}" target="_blank"'
-                        ' title="Edit and rerun in the browser">'
-                        f'<img src="{lite}/icon-120x120.png" alt="try"></a>',
-                        format="html",
-                    )
-                entry += nodes.entry("", link)
             self.state.document.note_explicit_target(entry)
             entries.append(entry)
         return entries

@@ -18,7 +18,6 @@
    .. rubric:: {{ _('Functions') }}
 
    .. autosummary::
-      :toctree:
    {% for item in functions %}
       {{ item }}
    {%- endfor %}
@@ -63,6 +62,3 @@
 {%- endfor %}
 {% endif %}
 {% endblock %}
-
-.. literalinclude:: ../../src/{{ fullname | replace(".","/") }}{{ "/__init__" if modules else "" }}.py
-   :language: python

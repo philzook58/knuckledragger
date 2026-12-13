@@ -1,6 +1,10 @@
 # Theorem links into JupyterLite
 
-With `KDRAG_LITE_URL` set, the theorem index (`docs/theorem_index.py`) gives each theorem a JupyterLite icon.
+**Disabled.** The published site's links did not work, so the theorem index no longer shows them and CI no
+longer builds the site. `cells.py` still supplies the theorem index's module list and line numbers. Reviving the
+links means restoring the `theorem_lite_url` column in `docs/theorem_index.py` and the CI steps from git history.
+
+When enabled, the theorem index (`docs/theorem_index.py`) gives each theorem a JupyterLite icon.
 It opens a browser Python REPL (Pyodide) with the theorem's proof in an editable prompt. The code travels in
 the URL, so no per-theorem files are generated. `@Theorem` proofs come as `@PTheorem` with an early `return`
 before the first tactic. Shift+Enter shows the starting goal, and moving the `return` down (Alt+Down) steps

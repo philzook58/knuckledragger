@@ -349,35 +349,34 @@ natpair_to_tuple = define(
     ),
 )
 
-"""
-@kd.PTheorem(
-    ForAll(
-        [n, m],
-        n >= 0,
-        m >= 0,
-        And(
-            natpair_to_tuple(natpair(n, m))[0] == n,
-            natpair_to_tuple(natpair(n, m))[1] == m,
-        ),
-    )
-)
-def unpair_natpair(l):
-    n, m = l.fixes()
-    l.generalize(n)  # TODO: should remove from context
-    m = l.induct(m)
-    # n = l.fix()
-    # _n = l.induct(n)
-    # l.auto()
-    # l.auto(by=[natpair.defn, natpair_to_tuple.defn])
-
-    # n = l.induct(n)
-    # l.auto(by=[natpair.defn, natpair_to_tuple.defn])
-    # l.auto(by=[natpair.defn, natpair_to_tuple.defn])
-
-    # l.auto(by=[natpair.defn, natpair_to_tuple.defn])
-
-    # l.auto(by=[natpair.defn, natpair_to_tuple.defn])
-"""
+# Unfinished proof of the inverse direction:
+# @kd.PTheorem(
+#     ForAll(
+#         [n, m],
+#         n >= 0,
+#         m >= 0,
+#         And(
+#             natpair_to_tuple(natpair(n, m))[0] == n,
+#             natpair_to_tuple(natpair(n, m))[1] == m,
+#         ),
+#     )
+# )
+# def unpair_natpair(l):
+#     n, m = l.fixes()
+#     l.generalize(n)  # TODO: should remove from context
+#     m = l.induct(m)
+#     # n = l.fix()
+#     # _n = l.induct(n)
+#     # l.auto()
+#     # l.auto(by=[natpair.defn, natpair_to_tuple.defn])
+#
+#     # n = l.induct(n)
+#     # l.auto(by=[natpair.defn, natpair_to_tuple.defn])
+#     # l.auto(by=[natpair.defn, natpair_to_tuple.defn])
+#
+#     # l.auto(by=[natpair.defn, natpair_to_tuple.defn])
+#
+#     # l.auto(by=[natpair.defn, natpair_to_tuple.defn])
 
 
 @Theorem(
