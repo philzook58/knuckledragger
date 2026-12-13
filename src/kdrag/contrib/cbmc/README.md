@@ -161,8 +161,9 @@ fast. The examples in [`examples/cbmc`](../../../../examples/cbmc/README.md)
 are written this way, with `saved_caller` and `discharge_call_safety`.
 
 `kdrag.contrib.cbmc.memory` holds the memory facts:
-- `memory_lemmas` covers the defined `load<n>`, `store<n>`, `fresh` and
-  `alloc` operations.
+- `memory_lemmas` gives facts about the defined `load<n>`, `store<n>` and
+  `fresh` operations, by width: `load_store[n]`, `load_store_of_ne[m, n]`
+  and `load_fresh_of_ne[m]`. Iterate it to pass them all in `by=`.
 - `valid_byte_range` is the precondition under which `goto_check_c`'s
   pointer checks pass.
 - `indexed_byte_access` says byte `i` of a valid range is at `p + i`.

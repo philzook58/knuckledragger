@@ -1,5 +1,8 @@
 """Byte-range facts for the reflected object and offset encoding."""
 
+from collections.abc import Iterator
+from dataclasses import dataclass
+
 import kdrag as kd
 from kdrag import smt
 
@@ -27,14 +30,32 @@ def load_bytes(
 _lemmas: dict[tuple, kd.Proof] = {}
 
 
-def memory_lemmas(program: Program) -> list[kd.Proof]:
-    """Facts about the program's defined heap operations.
+@dataclass(frozen=True)
+class MemoryLemmas:
+    """Facts about a program's heap operations, keyed by access width in bytes.
 
-    For each ``load<m>`` and ``store<n>``: a load reads back what the same
-    store wrote, and a load from another object ignores a store or a fresh
-    allocation. Also the program's ``alloc`` definition. Pass them in ``by=``; they keep memory steps small. Programs
-    with the same pointer layout share the operations, so each lemma is
-    proved once.
+    Iterate it to pass every lemma in ``by=``.
+    """
+
+    load_store: dict[int, kd.Proof]
+    """``n``: a ``load<n>`` reads back what ``store<n>`` wrote at the same pointer."""
+    load_store_of_ne: dict[tuple[int, int], kd.Proof]
+    """``(m, n)``: a ``store<n>`` to another object leaves a ``load<m>`` unchanged."""
+    load_fresh_of_ne: dict[int, kd.Proof]
+    """``m``: allocating another object leaves a ``load<m>`` unchanged."""
+
+    def __iter__(self) -> Iterator[kd.Proof]:
+        """Every lemma."""
+        yield from self.load_store.values()
+        yield from self.load_store_of_ne.values()
+        yield from self.load_fresh_of_ne.values()
+
+
+def memory_lemmas(program: Program) -> MemoryLemmas:
+    """Facts about the program's defined ``load<n>``, ``store<n>`` and ``fresh``.
+
+    They keep memory steps small. Programs with the same pointer layout
+    share the operations, so each lemma is proved once.
     """
     ops = program.memory_ops
     heap = smt.Const("heap", program.World.heap.range())
@@ -51,51 +72,43 @@ def memory_lemmas(program: Program) -> list[kd.Proof]:
             _lemmas[key] = kd.prove(statement, unfold=unfold)
         return _lemmas[key]
 
-    lemmas = []
+    lemmas = MemoryLemmas({}, {}, {})
     for n, store in stores.items():
         v = smt.BitVec("v", 8 * n)
         if n in loads:
-            lemmas.append(
-                lemma(
-                    ("same", store),
-                    smt.ForAll([heap, p, v], loads[n](store(heap, p, v), p) == v),
-                    [loads[n], store],
-                )
+            lemmas.load_store[n] = lemma(
+                ("same", store),
+                smt.ForAll([heap, p, v], loads[n](store(heap, p, v), p) == v),
+                [loads[n], store],
             )
-        for load in loads.values():
-            lemmas.append(
-                lemma(
-                    ("other", load, store),
-                    smt.ForAll(
-                        [heap, p, q, v],
-                        smt.Implies(
-                            obj(p) != obj(q),
-                            load(store(heap, q, v), p) == load(heap, p),
-                        ),
+        for m, load in loads.items():
+            lemmas.load_store_of_ne[m, n] = lemma(
+                ("other", load, store),
+                smt.ForAll(
+                    [heap, p, q, v],
+                    smt.Implies(
+                        obj(p) != obj(q),
+                        load(store(heap, q, v), p) == load(heap, p),
                     ),
-                    [load, store],
-                )
+                ),
+                [load, store],
             )
     if "fresh" in ops:
         fresh = ops["fresh"]
         o = smt.Const("obj", program.World.next_object.range())
         contents = smt.Const("contents", heap.sort())
-        for load in loads.values():
-            lemmas.append(
-                lemma(
-                    ("fresh", load, fresh),
-                    smt.ForAll(
-                        [heap, o, contents, p],
-                        smt.Implies(
-                            obj(p) != o,
-                            load(fresh(heap, o, contents), p) == load(heap, p),
-                        ),
+        for m, load in loads.items():
+            lemmas.load_fresh_of_ne[m] = lemma(
+                ("fresh", load, fresh),
+                smt.ForAll(
+                    [heap, o, contents, p],
+                    smt.Implies(
+                        obj(p) != o,
+                        load(fresh(heap, o, contents), p) == load(heap, p),
                     ),
-                    [load, fresh],
-                )
+                ),
+                [load, fresh],
             )
-    if "alloc" in program.memory_ops:
-        lemmas.append(program.memory_ops["alloc"].defn)
     return lemmas
 
 

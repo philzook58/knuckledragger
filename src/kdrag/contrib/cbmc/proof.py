@@ -274,7 +274,9 @@ def prove_invariant(
         )
     )
     before, event, after = preserve.fixes()
-    memory = memory_lemmas(program)
+    memory = list(memory_lemmas(program))
+    if "alloc" in program.memory_ops:
+        memory.append(program.memory_ops["alloc"].defn)
     cases = []
     for name in names:
         fn = program.functions[name]
