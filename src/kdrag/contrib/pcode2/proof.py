@@ -47,11 +47,9 @@ def _at_block(program: Program, addr: smt.ExprRef) -> smt.BoolRef:
 
 def _unfolding(block: Block, state: StateRef) -> list[kd.Proof]:
     """Instances of the definitions that ``block.exec(s)`` and ``block.fault(s)`` unfold to."""
-    pfs, current = [], state
-    if len(block.instructions) > 1:
-        pfs.append(block.exec.defn(state))
-        if block.fault is not None:
-            pfs.append(block.fault.defn(state))
+    pfs, current = [block.exec.defn(state)], state
+    if block.fault is not None:
+        pfs.append(block.fault.defn(state))
     for insn in block.instructions:
         pfs.append(insn.exec.defn(current))
         if insn.fault is not None:

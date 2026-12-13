@@ -195,9 +195,7 @@ def _basic_blocks(
 
 
 def _block(name: str, s: smt.ExprRef, insns: list[Instruction]) -> Block:
-    """A block's definitions; a one-instruction block reuses the instruction's."""
-    if len(insns) == 1:
-        return Block(insns[0].address, tuple(insns), insns[0].exec, insns[0].fault)
+    """A block's definitions: its instructions, composed."""
     state, faults = s, []
     for insn in insns:
         if insn.fault is not None:
