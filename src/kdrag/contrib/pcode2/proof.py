@@ -181,7 +181,6 @@ def prove_meets_spec(
         raise KeyError(f"no block at {sorted(map(hex, unknown))}")
     name = f"{program.name}.spec{next(_specs)}"
     pc = program.pc
-    calls = any(i.call for i in program.instructions.values())
     initial, state = smt.Consts("s0 s", program.State)
 
     def next_heads(block: Block) -> list[int]:
@@ -286,13 +285,6 @@ def prove_meets_spec(
         after, eq = _after_state(block, state)
         parts.append(eq)
         pfs = pfs + [eq]
-        if block.indirect and not calls:  # a return: prove where it goes once
-            returns = smt.Implies(smt.And(*runs), pc(after) == exit(initial))
-            lemmas = memory.lemmas(returns, *(pf.thm for pf in pfs))
-            try:
-                pfs.append(kd.kernel.prove(returns, by=pfs + lemmas, timeout=1000))
-            except Exception:
-                pass  # a computed jump inside the code; check each target
         heads = next_heads(block)
         for head in heads:
             parts.append(
