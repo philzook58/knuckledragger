@@ -216,22 +216,6 @@ class Program:
         """``__CPROVER_POINTER_OFFSET``: the remaining low bits of a pointer."""
         return smt.Extract(self.pointer_bits - self.object_bits - 1, 0, pointer)
 
-    def in_bounds(
-        self, world: WorldRef, pointer: smt.ExprRef, size: smt.ExprRef
-    ) -> smt.BoolRef:
-        """The bytes lie in a live object, within its ``object_size``."""
-        obj, offset = self.pointer_object(pointer), self.pointer_offset(pointer)
-        width = self.pointer_bits + 1
-        return smt.And(
-            smt.UGT(obj, 1),
-            self.World.live(world)[obj],
-            offset >= 0,
-            smt.ULE(
-                _resize(offset, width) + _resize(size, width),
-                _resize(self.World.object_size(world)[obj], width),
-            ),
-        )
-
     def entry(
         self, function: str, *arguments: smt.ExprRef, world: WorldRef | None = None
     ) -> StateRef:
@@ -270,9 +254,9 @@ class Program:
         Under ``requires``, no reachable step fails a check, and every
         top-level return satisfies ``ensures(return_value, final_world)``
         (``None`` for void). Like AutoCorres ``validNF``, this is partial
-        correctness: it says nothing about calls that never return. Running out of object IDs stops execution
-        without failing, as in CBMC, where it is a tool limit. Quantify
-        symbolic inputs outside this call.
+        correctness: it says nothing about calls that never return. Running
+        out of object IDs stops execution without failing, as in CBMC, where
+        it is a tool limit. Quantify symbolic inputs outside this call.
 
         For a function checked with CBMC's ``code_contractst`` the C
         contract is already in the program as assumptions and assertions,

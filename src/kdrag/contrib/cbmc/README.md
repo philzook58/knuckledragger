@@ -48,8 +48,7 @@ every available body is reflected.
   Address-taken locals and globals live in the heap. As in CBMC, loads and
   stores do not depend on validity; `goto_check_c`'s assertions check it,
   and `__CPROVER_r_ok` is lowered by CBMC itself. `program.pointer_object`
-  and `pointer_offset` match the builtins. `program.in_bounds` says a
-  range lies in a live object.
+  and `pointer_offset` match the builtins.
 - **Events.** `step(before, event, after)` uses event 0 for ordinary
   execution. Event `k > 0` is a failed assertion `program.properties[k]`.
   Event `-1` means object IDs ran out. A

@@ -130,10 +130,6 @@ def null_or_valid(
     offset at most the object's size, and no integer address.
     """
     obj, offset = program.pointer_object(pointer), program.pointer_offset(pointer)
-    dead, freed = (
-        program.globals[n](world)
-        for n in ("__CPROVER_dead_object", "__CPROVER_deallocated")
-    )
     size = program.World.object_size(world)[obj]
     width = program.pointer_bits + 1
     return smt.Or(
@@ -141,9 +137,30 @@ def null_or_valid(
         smt.And(
             obj != 0,
             obj != 1,
-            obj != program.pointer_object(dead),
-            obj != program.pointer_object(freed),
+            # CBMC's records of the last dead and freed objects, where used.
+            *(
+                obj != program.pointer_object(program.globals[name](world))
+                for name in ("__CPROVER_dead_object", "__CPROVER_deallocated")
+                if name in program.globals
+            ),
             smt.ULE(_resize(offset, width), _resize(size, width)),
+        ),
+    )
+
+
+def _in_bounds(
+    program: Program, world: WorldRef, pointer: smt.ExprRef, size: smt.ExprRef
+) -> smt.BoolRef:
+    """The bytes lie in a live object, within its ``object_size``."""
+    obj, offset = program.pointer_object(pointer), program.pointer_offset(pointer)
+    width = program.pointer_bits + 1
+    return smt.And(
+        smt.UGT(obj, 1),
+        program.World.live(world)[obj],
+        offset >= 0,
+        smt.ULE(
+            _resize(offset, width) + _resize(size, width),
+            _resize(program.World.object_size(world)[obj], width),
         ),
     )
 
@@ -156,7 +173,7 @@ def valid_byte_range(
 ) -> smt.BoolRef:
     """A range that passes ``goto_check_c``'s pointer checks (cf. ACSL ``\\valid``).
 
-    ``program.in_bounds`` holds, the offset arithmetic cannot overflow, the object
+    The bytes lie in a live object, the offset arithmetic cannot overflow, the object
     is known (``object_size`` is defined), and it is neither CBMC's recorded
     dead nor deallocated object.
     """
@@ -168,7 +185,7 @@ def valid_byte_range(
         # The no-overflow bound comes first: after in_bounds, read_original in
         # examples/cbmc/memcpy_proof.py took 3.3s instead of 1.0s.
         smt.ULE(count, limit - offset),
-        program.in_bounds(world, pointer, count),
+        _in_bounds(program, world, pointer, count),
         smt.ULT(obj, program.World.next_object(world)),
         *(
             program.pointer_object(program.globals[name](world)) != obj

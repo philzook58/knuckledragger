@@ -18,9 +18,8 @@ from kdrag import smt
 
 from . import (
     OK_EVENT,
-    STOPPED_EVENT,
-    failed,
     RETURNED_PC,
+    STOPPED_EVENT,
     STOPPED_PC,
     Block,
     FrameRef,
@@ -30,6 +29,8 @@ from . import (
     StateRef,
     UnsupportedGoto,
     WorldRef,
+    failed,
+    _resize,
     _zero,
 )
 
@@ -111,7 +112,7 @@ class _Reflector:
         self.prefix = prefix
         self.symbols = model.symbol_table
         self.ns = cp.namespacet(self.symbols)
-        self.low = Lowering(self)
+        self.lowering = Lowering(self)
         self.functions: dict[str, _FunctionInfo] = {}
         self.properties: dict[int, Instruction] = {}
         self.call_sites: dict[str, list[tuple[_FunctionInfo, cp.instructiont]]] = {}
@@ -221,9 +222,9 @@ class _Reflector:
         )
         try:
             for typ in variables.values():
-                self.low.sort(typ)
+                self.lowering.sort(typ)
             if info.return_type is not None:
-                self.low.sort(info.return_type)
+                self.lowering.sort(info.return_type)
         except UnsupportedGoto as exc:
             raise self.error(name, instrs[0], exc) from exc
         self.functions[name] = info
@@ -254,7 +255,7 @@ class _Reflector:
             return
         if op == cp.ID_symbol and expr.type().id() != cp.ID_code:
             name = cp.to_symbol_expr(expr).identifier()
-            self.low.sort(expr.type())
+            self.lowering.sort(expr.type())
             symbol = self.symbols.lookup(name)
             if symbol is not None and symbol.is_static_lifetime:
                 if (
@@ -283,7 +284,7 @@ class _Reflector:
 
     def setup_sorts(self) -> None:
         """Declare Frame (one constructor per function), World, and State."""
-        low = self.low
+        lowering = self.lowering
         frame = smt.Datatype(f"{self.prefix}.Frame")
         for idx, info in enumerate(self.functions.values()):
             tag = f"{self.prefix}.f{idx}.{_name(info.name)}"
@@ -295,7 +296,7 @@ class _Reflector:
                 sort = (
                     self.ptr
                     if n in self.address_taken and n not in info.parameters
-                    else low.sort(typ)
+                    else lowering.sort(typ)
                 )
                 local = _name(n.rsplit("::", 1)[-1])
                 fields.append((f"{tag}.v{len(fields)}.{local}", sort))
@@ -303,7 +304,7 @@ class _Reflector:
                 if n in self.address_taken:
                     fields.append((f"{tag}.v{len(fields)}.address", self.ptr))
             if info.return_type is not None:
-                fields.append((f"{tag}.return_value", low.sort(info.return_type)))
+                fields.append((f"{tag}.return_value", lowering.sort(info.return_type)))
             frame.declare(tag, *fields)
         self.Frame = frame.create()
         for idx, info in enumerate(self.functions.values()):
@@ -357,7 +358,7 @@ class _Reflector:
         fields.extend(
             (
                 f"{self.prefix}.g{i}.{_name(n.rsplit('::', 1)[-1])}",
-                low.sort(self.global_types[n]),
+                lowering.sort(self.global_types[n]),
             )
             for i, n in enumerate(global_names)
         )
@@ -371,10 +372,10 @@ class _Reflector:
         values = {n: _zero(acc.range()) for n, acc in self.memory_fields.items()}
         values["next_object"] = smt.BitVecVal(len(self.static) + 2, self.object_bits)
         for n, p in self.static.items():
-            obj = low.pointer_object(p)
+            obj = lowering.pointer_object(p)
             values["live"] = smt.Store(values["live"], obj, True)
             values["object_size"] = smt.Store(
-                values["object_size"], obj, low.nbytes(self.global_types[n])
+                values["object_size"], obj, lowering.nbytes(self.global_types[n])
             )
         self.zero_world = self.World.mk(
             *values.values(), *(_zero(a.range()) for a in self.global_fields.values())
@@ -593,7 +594,7 @@ class _Reflector:
         after: StateRef,
     ) -> list[smt.BoolRef] | None:
         """Add one instruction's effect to ``st``; return edges if it ends the block."""
-        low, info = self.low, symex.info
+        lowering, info = self.lowering, symex.info
         match insn.type():
             case cp.SKIP | cp.LOCATION:
                 pass
@@ -607,7 +608,7 @@ class _Reflector:
                         and expression.type().id() == cp.ID_empty
                     ):
                         (expression,) = expression.operands()
-                    low.convert(symex, expression)
+                    lowering.convert(symex, expression)
                 elif statement not in (cp.ID_input, cp.ID_output):
                     raise UnsupportedGoto(f"OTHER {statement}")
             case cp.DECL:
@@ -615,24 +616,35 @@ class _Reflector:
             case cp.DEAD:
                 symex.dead(insn.dead_symbol().identifier())
             case cp.ASSIGN:
-                rhs = low.convert_rhs(symex, insn.assign_rhs())
-                low.assign(symex, insn.assign_lhs(), rhs)
+                rhs = insn.assign_rhs()
+                if (
+                    rhs.id() == cp.ID_side_effect
+                    and cp.to_side_effect_expr(rhs).get_statement() == cp.ID_allocate
+                ):
+                    size, zero = (
+                        lowering.convert(symex, arg) for arg in rhs.operands()
+                    )
+                    size = _resize(size, self.pointer_bits)
+                    value = lowering.allocate(symex, size, dynamic=True, zero=zero)
+                else:
+                    value = lowering.convert(symex, rhs)
+                lowering.assign(symex, insn.assign_lhs(), value)
             case cp.SET_RETURN_VALUE:
-                symex.return_value = low.convert(symex, insn.return_value())
+                symex.return_value = lowering.convert(symex, insn.return_value())
             case cp.ASSERT:
                 event_id = len(self.properties) + 1
                 property = self.instruction(insn)
                 self.properties[event_id] = info.fn.properties[event_id] = property
-                guard = low.convert(symex, insn.condition())
+                guard = lowering.convert(symex, insn.condition())
                 symex.checks.append((smt.simplify(guard), event_id))
             case cp.ASSUME:
-                guard = low.convert(symex, insn.condition())
+                guard = lowering.convert(symex, insn.condition())
                 return [
                     symex.edge(after, event, succ.location_number, guard)
                     for succ in info.body.get_successors(insn)
                 ]
             case cp.GOTO:
-                guard = low.convert(symex, insn.condition())
+                guard = lowering.convert(symex, insn.condition())
                 if len(insn.targets) != 1:
                     raise UnsupportedGoto("GOTO must have one taken target")
                 taken = symex.edge(after, event, insn.targets[0].location_number, guard)
@@ -659,13 +671,13 @@ class _Reflector:
         after: StateRef,
     ) -> list[smt.BoolRef]:
         """Push the caller and enter the callee; ``__CPROVER_deallocate`` frees."""
-        low = self.low
+        lowering = self.lowering
         name = cp.to_symbol_expr(insn.call_function()).identifier()
-        args = [low.convert(symex, arg) for arg in insn.call_arguments()]
+        args = [lowering.convert(symex, arg) for arg in insn.call_arguments()]
         if name == "__CPROVER_deallocate":
             # As in goto-symex: mark the object dead and nondeterministically
             # record it in __CPROVER_deallocated for goto_check_c's checks.
-            obj = low.pointer_object(args[0])
+            obj = lowering.pointer_object(args[0])
             symex.memory["live"] = smt.Store(symex.memory["live"], obj, False)
             n = "__CPROVER_deallocated"
             if n in symex.globals:
@@ -710,7 +722,7 @@ class _Reflector:
             if insn.call_lhs().is_not_nil():
                 if symex.return_value is None:
                     raise UnsupportedGoto("void call with a result destination")
-                self.low.assign(resume, insn.call_lhs(), symex.return_value)
+                self.lowering.assign(resume, insn.call_lhs(), symex.return_value)
             guard = smt.And(
                 depth > 0, caller_fn.recognizer(saved), caller_fn.pc(saved) == call_pc
             )
@@ -738,15 +750,15 @@ class _SymexState:
 
     def __init__(
         self,
-        ctx: _Reflector,
+        reflector: _Reflector,
         info: _FunctionInfo,
         before: StateRef,
         *,
         frame: FrameRef | None = None,
     ) -> None:
-        self.ctx, self.info, self.before = ctx, info, before
-        self.original = ctx.State.frame(before) if frame is None else frame
-        self.call_stack = ctx.State.call_stack(before)
+        self.reflector, self.info, self.before = reflector, info, before
+        self.original = reflector.State.frame(before) if frame is None else frame
+        self.call_stack = reflector.State.call_stack(before)
         fn = info.fn
         self.values = {n: acc(self.original) for n, acc in fn.locals.items()}
         self.addresses = {
@@ -755,7 +767,7 @@ class _SymexState:
         self.return_value = (
             fn.return_value(self.original) if fn.return_value is not None else None
         )
-        self.rebase(ctx.State.world(before))
+        self.rebase(reflector.State.world(before))
         self.nondets: list[smt.ExprRef] = []
         # (guard, assertions so far) for each allocation
         self.capacity_guards: list[
@@ -775,24 +787,26 @@ class _SymexState:
 
     def decl(self, n: str, value: smt.ExprRef | None = None) -> None:
         """Start local ``n``: allocate it if address-taken, else bind ``value`` or a nondet."""
-        low, typ = self.ctx.low, self.info.variables[n]
+        lowering, typ = self.reflector.lowering, self.info.variables[n]
         if n in self.addresses:
-            self.addresses[n] = low.allocate(self, low.nbytes(typ), dynamic=False)
+            self.addresses[n] = lowering.allocate(
+                self, lowering.nbytes(typ), dynamic=False
+            )
             if value is not None:
-                low.store(self, self.addresses[n], value, typ)
+                lowering.store(self, self.addresses[n], value, typ)
         else:
             self.values[n] = (
-                self.nondet(low.sort(typ), _name(n)) if value is None else value
+                self.nondet(lowering.sort(typ), _name(n)) if value is None else value
             )
 
     def dead(self, n: str) -> None:
         """End local ``n``'s lifetime, killing its object if it has one."""
         if n in self.addresses:
             p = self.addresses[n]
-            obj = self.ctx.low.pointer_object(p)
+            obj = self.reflector.lowering.pointer_object(p)
             live = self.memory["live"]
             self.memory["live"] = smt.If(p == 0, live, smt.Store(live, obj, False))
-            self.addresses[n] = smt.BitVecVal(0, self.ctx.pointer_bits)
+            self.addresses[n] = smt.BitVecVal(0, self.reflector.pointer_bits)
 
     def frame_at(self, pc: int) -> FrameRef:
         """The current frame, at ``pc``."""
@@ -820,19 +834,19 @@ class _SymexState:
 
     def rebase(self, world: WorldRef) -> None:
         """Continue from ``world``, with no field changed yet."""
-        ctx = self.ctx
+        reflector = self.reflector
         self.world_base = world
-        self.memory = {n: acc(world) for n, acc in ctx.memory_fields.items()}
-        self.globals = {n: acc(world) for n, acc in ctx.global_fields.items()}
+        self.memory = {n: acc(world) for n, acc in reflector.memory_fields.items()}
+        self.globals = {n: acc(world) for n, acc in reflector.global_fields.items()}
 
     def world(self) -> WorldRef:
         """The current world: the base with the changed fields updated."""
-        ctx = self.ctx
+        reflector = self.reflector
         return _update_fields(
             self.world_base,
             (
-                *((acc, self.memory[n]) for n, acc in ctx.memory_fields.items()),
-                *((acc, self.globals[n]) for n, acc in ctx.global_fields.items()),
+                *((acc, self.memory[n]) for n, acc in reflector.memory_fields.items()),
+                *((acc, self.globals[n]) for n, acc in reflector.global_fields.items()),
             ),
         )
 
@@ -844,7 +858,7 @@ class _SymexState:
         world: WorldRef | None = None,
     ) -> StateRef:
         """The state with ``frame``, and the current call stack and world by default."""
-        state = self.ctx.State
+        state = self.reflector.State
         if world is None:
             world = self.world()
         fields = [

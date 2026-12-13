@@ -24,8 +24,8 @@ _memory_ops: dict[tuple[int, int], dict[str, smt.FuncDeclRef]] = {}
 class Lowering:
     """Converts one program's GOTO types, expressions and memory accesses to SMT."""
 
-    def __init__(self, ctx: _Reflector) -> None:
-        self.ctx = ctx
+    def __init__(self, reflector: _Reflector) -> None:
+        self.reflector = reflector
         self.scalars = {
             cp.ID_signedbv,
             cp.ID_unsignedbv,
@@ -43,7 +43,7 @@ class Lowering:
     def follow(self, typ: cp.typet) -> cp.typet:
         """``t`` with struct, union and enum tags resolved to their definitions."""
         if typ.id() in self.tags:
-            typ = self.ctx.ns.follow_tag(self.tags[typ.id()](typ))
+            typ = self.reflector.ns.follow_tag(self.tags[typ.id()](typ))
         if typ.id() == cp.ID_c_enum:
             typ = cp.to_c_enum_type(typ).underlying_type()
         return typ
@@ -52,7 +52,7 @@ class Lowering:
         """The width of ``t`` in bits, as CBMC lays it out."""
         if typ.id() == cp.ID_empty:
             return 8  # CBMC's byte-sized void pointer arithmetic
-        width = cp.pointer_offset_bits(typ, self.ctx.ns)
+        width = cp.pointer_offset_bits(typ, self.reflector.ns)
         if not width:
             raise UnsupportedGoto(f"no fixed nonempty layout for {typ}")
         return width
@@ -72,7 +72,7 @@ class Lowering:
             return smt.BoolSort()
         if ident in self.scalars:
             width = typ.get_size_t(cp.ID_width)
-            if ident == cp.ID_pointer and width != self.ctx.pointer_bits:
+            if ident == cp.ID_pointer and width != self.reflector.pointer_bits:
                 raise UnsupportedGoto(f"mixed-width pointer {typ}")
             return smt.BitVecSort(width)
         if ident in self.aggregate:
@@ -133,7 +133,7 @@ class Lowering:
                     0
                     if typ.id() == cp.ID_union
                     else cp.member_offset_bits(
-                        cp.to_struct_type(typ), name, self.ctx.ns
+                        cp.to_struct_type(typ), name, self.reflector.ns
                     )
                 )
                 if offset is None:
@@ -215,18 +215,18 @@ class Lowering:
 
     def pointer_object(self, pointer: smt.ExprRef) -> smt.ExprRef:
         """The object ID: the high ``object_bits`` of ``pointer``."""
-        width = self.ctx.pointer_bits
-        return smt.Extract(width - 1, width - self.ctx.object_bits, pointer)
+        width = self.reflector.pointer_bits
+        return smt.Extract(width - 1, width - self.reflector.object_bits, pointer)
 
     def pointer_offset(self, pointer: smt.ExprRef) -> smt.ExprRef:
         """The byte offset: the low bits of ``pointer``."""
-        return smt.Extract(self.ctx.offset_bits - 1, 0, pointer)
+        return smt.Extract(self.reflector.offset_bits - 1, 0, pointer)
 
     def pointer_plus(
         self, pointer: smt.ExprRef, amount: int | smt.ExprRef
     ) -> smt.ExprRef:
         """``pointer`` moved by ``amount`` bytes within its object."""
-        width = self.ctx.offset_bits
+        width = self.reflector.offset_bits
         off = (
             smt.BitVecVal(amount, width)
             if isinstance(amount, int)
@@ -245,7 +245,7 @@ class Lowering:
         zero: smt.ExprRef | bool = False,
     ) -> smt.ExprRef:
         """Allocate a fresh object of ``size`` bytes in ``st``; return its address."""
-        ctx = self.ctx
+        reflector = self.reflector
         obj = symex.memory["next_object"]
         # IDs 0 and 1 are NULL and invalid; wrapping around to them means the
         # IDs ran out.
@@ -258,10 +258,10 @@ class Lowering:
         heap = symex.memory["heap"]
         contents = symex.nondet(heap.sort(), "object_bytes")
         if zero is not False and not smt.is_false(zero):
-            contents = smt.If(zero, smt.K(ctx.ptr, smt.BitVecVal(0, 8)), contents)
-        size = size if isinstance(size, smt.ExprRef) else ctx.ptr.cast(size)
+            contents = smt.If(zero, smt.K(reflector.ptr, smt.BitVecVal(0, 8)), contents)
+        size = size if isinstance(size, smt.ExprRef) else reflector.ptr.cast(size)
         symex.rebase(self.alloc()(symex.world(), size, smt.BoolVal(dynamic), contents))
-        address = smt.Concat(obj, smt.BitVecVal(0, ctx.offset_bits))
+        address = smt.Concat(obj, smt.BitVecVal(0, reflector.offset_bits))
         return address
 
     def alloc(self) -> smt.FuncDeclRef:
@@ -270,11 +270,11 @@ class Lowering:
         The object takes the next ID with the given size and bytes; every
         other object and global is unchanged.
         """
-        ctx = self.ctx
-        if "alloc" not in ctx.memory_ops:
-            fields = ctx.memory_fields
-            world = smt.Const("world", ctx.World)
-            size = smt.Const("size", ctx.ptr)
+        reflector = self.reflector
+        if "alloc" not in reflector.memory_ops:
+            fields = reflector.memory_fields
+            world = smt.Const("world", reflector.World)
+            size = smt.Const("size", reflector.ptr)
             dynamic = smt.Bool("dynamic")
             contents = smt.Const("contents", fields["heap"].range())
             o = fields["next_object"](world)
@@ -287,9 +287,9 @@ class Lowering:
                 ("next_object", o + 1),
             ):
                 body = body.update_field(fields[name], value)
-            alloc = ctx.define("alloc", [world, size, dynamic, contents], body)
-            ctx.memory_ops["alloc"] = alloc
-        return ctx.memory_ops["alloc"]
+            alloc = reflector.define("alloc", [world, size, dynamic, contents], body)
+            reflector.memory_ops["alloc"] = alloc
+        return reflector.memory_ops["alloc"]
 
     def memory_op(self, name: str) -> smt.FuncDeclRef:
         """The defined heap operation ``load<n>``, ``store<n>`` or ``fresh``.
@@ -299,25 +299,25 @@ class Lowering:
         They depend only on the pointer layout, so programs with the same
         layout share them, and their lemmas.
         """
-        ctx = self.ctx
-        layout = (ctx.pointer_bits, ctx.object_bits)
+        reflector = self.reflector
+        layout = (reflector.pointer_bits, reflector.object_bits)
         shared = _memory_ops.setdefault(layout, {})
         if name not in shared:
             shared[name] = self._define_memory_op(name, "cbmc.memory%d_%d" % layout)
-        ctx.memory_ops[name] = shared[name]
+        reflector.memory_ops[name] = shared[name]
         return shared[name]
 
     def _define_memory_op(self, name: str, prefix: str) -> smt.FuncDeclRef:
         """Define the heap operation ``name`` (see ``memory_op``) under ``prefix``."""
-        ctx = self.ctx
-        heap = smt.Const("heap", smt.ArraySort(ctx.ptr, smt.BitVecSort(8)))
-        p = smt.Const("p", ctx.ptr)
+        reflector = self.reflector
+        heap = smt.Const("heap", smt.ArraySort(reflector.ptr, smt.BitVecSort(8)))
+        p = smt.Const("p", reflector.ptr)
         if name == "fresh":
             obj, contents = (
-                smt.Const("obj", ctx.obj),
+                smt.Const("obj", reflector.obj),
                 smt.Const("contents", heap.sort()),
             )
-            a = smt.Const("a", ctx.ptr)
+            a = smt.Const("a", reflector.ptr)
             body = smt.Lambda(
                 [a], smt.If(self.pointer_object(a) == obj, contents[a], heap[a])
             )
@@ -376,7 +376,7 @@ class Lowering:
         op = expr.id()
         if op == cp.ID_symbol:
             name = cp.to_symbol_expr(expr).identifier()
-            return name in symex.addresses or name in self.ctx.static
+            return name in symex.addresses or name in self.reflector.static
         if op in (cp.ID_index, cp.ID_member):
             return self.in_memory(symex, expr.operands()[0])
         return op == cp.ID_dereference
@@ -388,13 +388,13 @@ class Lowering:
             name = cp.to_symbol_expr(expr).identifier()
             if name in symex.addresses:
                 return symex.addresses[name]
-            if name in self.ctx.static:
-                return self.ctx.static[name]
+            if name in self.reflector.static:
+                return self.reflector.static[name]
         if op == cp.ID_dereference:
             return self.convert(symex, args[0])
         if op == cp.ID_index:
             index = self.convert(symex, args[1])
-            width = self.ctx.offset_bits
+            width = self.reflector.offset_bits
             index = (
                 smt.Int2BV(index, width)
                 if smt.is_int(index)
@@ -411,21 +411,9 @@ class Lowering:
             return self.pointer_plus(self.address(symex, args[0]), bit // 8)
         raise UnsupportedGoto(f"address of {expr}")
 
-    def convert_rhs(self, symex: _SymexState, expr: cp.exprt) -> smt.ExprRef:
-        """Convert an assignment's right side, which may be an allocation."""
-        if (
-            expr.id() == cp.ID_side_effect
-            and cp.to_side_effect_expr(expr).get_statement() == cp.ID_allocate
-        ):
-            size, zero = (self.convert(symex, arg) for arg in expr.operands())
-            return self.allocate(
-                symex, _resize(size, self.ctx.pointer_bits), dynamic=True, zero=zero
-            )
-        return self.convert(symex, expr)
-
     def convert(self, symex: _SymexState, expr: cp.exprt) -> smt.ExprRef:
         """The value of ``expr`` in symbolic state ``st``."""
-        ctx = self.ctx
+        reflector = self.reflector
         op, typ, args = expr.id(), expr.type(), expr.operands()
         if self.in_memory(symex, expr):
             return self.load(symex, self.address(symex, expr), typ)
@@ -443,7 +431,7 @@ class Lowering:
                 if sort == smt.BoolSort():
                     return smt.BoolVal(value == cp.ID_true)
                 if typ.id() == cp.ID_pointer and value == cp.ID_NULL:
-                    return ctx.ptr.cast(0)
+                    return reflector.ptr.cast(0)
                 number = cp.numeric_cast(expr)
                 if number is None and isinstance(sort, smt.BitVecSortRef):
                     number = cp.bvrep2integer(value, sort.size(), self.signed(typ))
@@ -472,7 +460,7 @@ class Lowering:
             case cp.ID_prophecy_r_ok | cp.ID_prophecy_w_ok | cp.ID_prophecy_rw_ok:
                 # CBMC's own meaning: not null, invalid, dead or deallocated,
                 # and within the object's bounds.
-                lowered = cp.to_prophecy_r_or_w_ok_expr(expr).lower(ctx.ns)
+                lowered = cp.to_prophecy_r_or_w_ok_expr(expr).lower(reflector.ns)
                 return self.convert(symex, lowered)
             case cp.ID_forall | cp.ID_exists:
                 bound, body = args
@@ -659,7 +647,8 @@ class Lowering:
                 )
             case cp.ID_is_invalid_pointer:
                 return smt.Eq(
-                    self.pointer_object(values[0]), smt.BitVecVal(1, ctx.object_bits)
+                    self.pointer_object(values[0]),
+                    smt.BitVecVal(1, reflector.object_bits),
                 )
             case cp.ID_is_dynamic_object:
                 return symex.memory["dynamic"][self.pointer_object(values[0])]
@@ -685,7 +674,7 @@ class Lowering:
         self, symex: _SymexState, expr: cp.exprt, values: list[smt.ExprRef]
     ) -> smt.ExprRef:
         """A pointer plus or minus integers, or the difference of two pointers."""
-        ctx = self.ctx
+        reflector = self.reflector
         args = expr.operands()
         indexes = [i for i, arg in enumerate(args) if arg.type().id() == cp.ID_pointer]
         if len(indexes) == 2 and expr.id() == cp.ID_minus:
@@ -702,7 +691,7 @@ class Lowering:
         p = indexes[0]
         scale = self.nbytes(cp.to_pointer_type(args[p].type()).base_type())
         delta = sum(
-            _resize(v, ctx.offset_bits, self.signed(arg.type())) * scale
+            _resize(v, reflector.offset_bits, self.signed(arg.type())) * scale
             for i, (arg, v) in enumerate(zip(args, values))
             if i != p
         )
