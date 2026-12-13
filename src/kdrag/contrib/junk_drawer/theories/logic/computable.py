@@ -22,20 +22,16 @@ mu_iter = Function("mu_iter", IntSet, IntSort(), IntSort())
 mu_iter = define("mu_iter", [A, n], If(A[n], n, mu_iter(A, n + 1)))
 mu = define("mu", [A], mu_iter(A, 0))
 
-"""
-# https://isabelle.in.tum.de/library/HOL/HOL-Library/Countable_Set.html
-f = smt.Function("f", smt.IntSort(), A)
-countable = kd.define(
-    "countable", [A], smt.Exists([f], smt.ForAll([x], smt.Exists[m])
-)"
-
-
-SKI combinators
-
-Krivine Machine
-
-
-"""
+# # https://isabelle.in.tum.de/library/HOL/HOL-Library/Countable_Set.html
+# f = smt.Function("f", smt.IntSort(), A)
+# countable = kd.define(
+#     "countable", [A], smt.Exists([f], smt.ForAll([x], smt.Exists[m])
+# )"
+#
+#
+# SKI combinators
+#
+# Krivine Machine
 
 
 # https://en.wikipedia.org/wiki/Computably_enumerable_set

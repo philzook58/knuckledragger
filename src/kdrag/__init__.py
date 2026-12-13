@@ -213,6 +213,7 @@ NatP = smt.Lambda([_i], _i >= 0)
 def FinP(n: smt.ExprRef | int) -> smt.QuantifierRef:
     """
     Predicate for finite index less than n
+
     >>> FinP(3)
     Lambda(i, And(i >= 0, i < 3))
     >>> x = smt.Const("x", FinP(3)) # Predicate defined constants have predicate auto inserted in quantifiers
@@ -250,6 +251,7 @@ def ListSort(Elt: smt.SortRef) -> smt.DatatypeSortRef:
 def list(*args: smt.ExprRef) -> smt.DatatypeRef:
     """
     Helper to construct List values
+
     >>> list(1, 2, 3)
     Cons(1, Cons(2, Cons(3, Nil)))
     """
@@ -266,6 +268,7 @@ def list(*args: smt.ExprRef) -> smt.DatatypeRef:
 def OptionSort(T: smt.SortRef) -> smt.DatatypeSortRef:
     """
     Define an Option type for a given type T
+
     >>> OInt = OptionSort(smt.IntSort())
     >>> OInt.Some(1)
     Some(1)
@@ -284,6 +287,7 @@ def OptionSort(T: smt.SortRef) -> smt.DatatypeSortRef:
 def Some(x: smt.ExprRef) -> smt.DatatypeRef:
     """
     Helper to create Option values
+
     >>> Some(42)
     Some(42)
     >>> Some(42).sort()
@@ -297,6 +301,7 @@ def Some(x: smt.ExprRef) -> smt.DatatypeRef:
 def TupleSort(*elts: smt.SortRef) -> smt.DatatypeSortRef:
     """
     Define a Tuple type for given element types
+
     >>> T = TupleSort(smt.IntSort(), smt.BoolSort())
     >>> t = T(42, True)
     >>> t
@@ -315,6 +320,7 @@ def TupleSort(*elts: smt.SortRef) -> smt.DatatypeSortRef:
 def tuple_(*args: smt.ExprRef) -> smt.DatatypeRef:
     """
     Helper to create Tuple values
+
     >>> t = tuple_(42, True)
     >>> t
     Tuple_Int_Bool(42, True)

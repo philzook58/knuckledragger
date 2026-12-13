@@ -126,134 +126,119 @@ round_down_neg = axiom(ForAll([x], round(RTN(), -x) == -round(RTP(), x)))
 round_up_neg = axiom(ForAll([x], round(RTP(), -x) == -round(RTN(), x)))
 
 
-"""
-round_idem_finite = kd.prove(
-    kd.QForAll(
-        [x, m1, m2],
-        NoOverflow(m2, x, F32),
-        round(m1, round(m2, x)) == round(m2, x),
-    ),
-    by=round_def,
-)
-"""
+# round_idem_finite = kd.prove(
+#     kd.QForAll(
+#         [x, m1, m2],
+#         NoOverflow(m2, x, F32),
+#         round(m1, round(m2, x)) == round(m2, x),
+#     ),
+#     by=round_def,
+# )
 
 
 max64 = RealVal(sys.float_info.max)
 z = Const("z", F64)
 max_real_thm = prove(QForAll([z], IsFinite(z), z <= fpRealToFP(RNE(), max64, F64)))
 min_float64 = prove(QForAll([z], IsFinite(z), z >= fpRealToFP(RNE(), -max64, F64)))
-"""
->>> assert True
-"""
 
 
-"""
-Single
-  lemma round_bound_ne :
-    forall x:real [round RNE x].
-      no_overflow RNE x ->
-        x - 0x1p-24 * Abs.abs(x) - 0x1p-150 <= round RNE x <= x + 0x1p-24 * Abs.abs(x) + 0x1p-150
-
-  lemma round_bound :
-    forall m:mode, x:real [round m x].
-      no_overflow m x ->
-      x - 0x1p-23 * Abs.abs(x) - 0x1p-149 <= round m x <= x + 0x1p-23 * Abs.abs(x) + 0x1p-149
-
-Double
-  lemma round_bound_ne :
-    forall x:real [round RNE x].
-      no_overflow RNE x ->
-        x - 0x1p-53 * Abs.abs(x) - 0x1p-1075 <= round RNE x <= x + 0x1p-53 * Abs.abs(x) + 0x1p-1075
-
-  lemma round_bound :
-    forall m:mode, x:real [round m x].
-      no_overflow m x ->
-      x - 0x1p-52 * Abs.abs(x) - 0x1p-1074 <= round m x <= x + 0x1p-52 * Abs.abs(x) + 0x1p-1074
-"""
+# Single
+#   lemma round_bound_ne :
+#     forall x:real [round RNE x].
+#       no_overflow RNE x ->
+#         x - 0x1p-24 * Abs.abs(x) - 0x1p-150 <= round RNE x <= x + 0x1p-24 * Abs.abs(x) + 0x1p-150
+#
+#   lemma round_bound :
+#     forall m:mode, x:real [round m x].
+#       no_overflow m x ->
+#       x - 0x1p-23 * Abs.abs(x) - 0x1p-149 <= round m x <= x + 0x1p-23 * Abs.abs(x) + 0x1p-149
+#
+# Double
+#   lemma round_bound_ne :
+#     forall x:real [round RNE x].
+#       no_overflow RNE x ->
+#         x - 0x1p-53 * Abs.abs(x) - 0x1p-1075 <= round RNE x <= x + 0x1p-53 * Abs.abs(x) + 0x1p-1075
+#
+#   lemma round_bound :
+#     forall m:mode, x:real [round m x].
+#       no_overflow m x ->
+#       x - 0x1p-52 * Abs.abs(x) - 0x1p-1074 <= round m x <= x + 0x1p-52 * Abs.abs(x) + 0x1p-1074
 
 
-"""
-
-
-"""
-
-
-"""
-get_default_rounding_mode (ctx=None)
-set_default_rounding_mode (rm, ctx=None)
-get_default_fp_sort (ctx=None)
-set_default_fp_sort (ebits, sbits, ctx=None)
-Float16 (ctx=None)
-FloatHalf (ctx=None)
-Float32 (ctx=None)
-FloatSingle (ctx=None)
-Float64 (ctx=None)
-FloatDouble (ctx=None)
-Float128 (ctx=None)
-FloatQuadruple (ctx=None)
-is_fp_sort (s)
-is_fprm_sort (s)
-RoundNearestTiesToEven (ctx=None)
-RNE (ctx=None)
-RoundNearestTiesToAway (ctx=None)
-RNA (ctx=None)
-RoundTowardPositive (ctx=None)
-RTP (ctx=None)
-RoundTowardNegative (ctx=None)
-RTN (ctx=None)
-RoundTowardZero (ctx=None)
-RTZ (ctx=None)
-is_fprm (a)
-is_fprm_value (a)
-is_fp (a)
-is_fp_value (a)
-FPSort (ebits, sbits, ctx=None)
-fpNaN (s)
-fpPlusInfinity (s)
-fpMinusInfinity (s)
-fpInfinity (s, negative)
-fpPlusZero (s)
-fpMinusZero (s)
-fpZero (s, negative)
-FPVal (sig, exp=None, fps=None, ctx=None)
-FP (name, fpsort, ctx=None)
-FPs (names, fpsort, ctx=None)
-fpAbs (a, ctx=None)
-fpNeg (a, ctx=None)
-fpAdd (rm, a, b, ctx=None)
-fpSub (rm, a, b, ctx=None)
-fpMul (rm, a, b, ctx=None)
-fpDiv (rm, a, b, ctx=None)
-fpRem (a, b, ctx=None)
-fpMin (a, b, ctx=None)
-fpMax (a, b, ctx=None)
-fpFMA (rm, a, b, c, ctx=None)
-fpSqrt (rm, a, ctx=None)
-fpRoundToIntegral (rm, a, ctx=None)
-fpIsNaN (a, ctx=None)
-fpIsInf (a, ctx=None)
-fpIsZero (a, ctx=None)
-fpIsNormal (a, ctx=None)
-fpIsSubnormal (a, ctx=None)
-fpIsNegative (a, ctx=None)
-fpIsPositive (a, ctx=None)
-fpLT (a, b, ctx=None)
-fpLEQ (a, b, ctx=None)
-fpGT (a, b, ctx=None)
-fpGEQ (a, b, ctx=None)
-fpEQ (a, b, ctx=None)
-fpNEQ (a, b, ctx=None)
-fpFP (sgn, exp, sig, ctx=None)
-fpToFP (a1, a2=None, a3=None, ctx=None)
-fpBVToFP (v, sort, ctx=None)
-fpFPToFP (rm, v, sort, ctx=None)
-fpRealToFP (rm, v, sort, ctx=None)
- 
-fpSignedToFP (rm, v, sort, ctx=None)
-fpUnsignedToFP (rm, v, sort, ctx=None)
-fpToFPUnsigned (rm, x, s, ctx=None)
-fpToSBV (rm, x, s, ctx=None)
-fpToUBV (rm, x, s, ctx=None)
-fpToReal (x, ctx=None)
-fpToIEEEBV (x, ctx=None)
-"""
+# get_default_rounding_mode (ctx=None)
+# set_default_rounding_mode (rm, ctx=None)
+# get_default_fp_sort (ctx=None)
+# set_default_fp_sort (ebits, sbits, ctx=None)
+# Float16 (ctx=None)
+# FloatHalf (ctx=None)
+# Float32 (ctx=None)
+# FloatSingle (ctx=None)
+# Float64 (ctx=None)
+# FloatDouble (ctx=None)
+# Float128 (ctx=None)
+# FloatQuadruple (ctx=None)
+# is_fp_sort (s)
+# is_fprm_sort (s)
+# RoundNearestTiesToEven (ctx=None)
+# RNE (ctx=None)
+# RoundNearestTiesToAway (ctx=None)
+# RNA (ctx=None)
+# RoundTowardPositive (ctx=None)
+# RTP (ctx=None)
+# RoundTowardNegative (ctx=None)
+# RTN (ctx=None)
+# RoundTowardZero (ctx=None)
+# RTZ (ctx=None)
+# is_fprm (a)
+# is_fprm_value (a)
+# is_fp (a)
+# is_fp_value (a)
+# FPSort (ebits, sbits, ctx=None)
+# fpNaN (s)
+# fpPlusInfinity (s)
+# fpMinusInfinity (s)
+# fpInfinity (s, negative)
+# fpPlusZero (s)
+# fpMinusZero (s)
+# fpZero (s, negative)
+# FPVal (sig, exp=None, fps=None, ctx=None)
+# FP (name, fpsort, ctx=None)
+# FPs (names, fpsort, ctx=None)
+# fpAbs (a, ctx=None)
+# fpNeg (a, ctx=None)
+# fpAdd (rm, a, b, ctx=None)
+# fpSub (rm, a, b, ctx=None)
+# fpMul (rm, a, b, ctx=None)
+# fpDiv (rm, a, b, ctx=None)
+# fpRem (a, b, ctx=None)
+# fpMin (a, b, ctx=None)
+# fpMax (a, b, ctx=None)
+# fpFMA (rm, a, b, c, ctx=None)
+# fpSqrt (rm, a, ctx=None)
+# fpRoundToIntegral (rm, a, ctx=None)
+# fpIsNaN (a, ctx=None)
+# fpIsInf (a, ctx=None)
+# fpIsZero (a, ctx=None)
+# fpIsNormal (a, ctx=None)
+# fpIsSubnormal (a, ctx=None)
+# fpIsNegative (a, ctx=None)
+# fpIsPositive (a, ctx=None)
+# fpLT (a, b, ctx=None)
+# fpLEQ (a, b, ctx=None)
+# fpGT (a, b, ctx=None)
+# fpGEQ (a, b, ctx=None)
+# fpEQ (a, b, ctx=None)
+# fpNEQ (a, b, ctx=None)
+# fpFP (sgn, exp, sig, ctx=None)
+# fpToFP (a1, a2=None, a3=None, ctx=None)
+# fpBVToFP (v, sort, ctx=None)
+# fpFPToFP (rm, v, sort, ctx=None)
+# fpRealToFP (rm, v, sort, ctx=None)
+#
+# fpSignedToFP (rm, v, sort, ctx=None)
+# fpUnsignedToFP (rm, v, sort, ctx=None)
+# fpToFPUnsigned (rm, x, s, ctx=None)
+# fpToSBV (rm, x, s, ctx=None)
+# fpToUBV (rm, x, s, ctx=None)
+# fpToReal (x, ctx=None)
+# fpToIEEEBV (x, ctx=None)

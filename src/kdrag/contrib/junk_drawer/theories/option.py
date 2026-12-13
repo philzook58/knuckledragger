@@ -14,6 +14,7 @@ OptionSort = kd.OptionSort
 def is_option(x: smt.DatatypeRef) -> bool:
     """
     Check if a value is an Option
+
     >>> is_option(kd.Some(42))
     True
     >>> is_option(42)
@@ -26,6 +27,7 @@ def is_option(x: smt.DatatypeRef) -> bool:
 def get(x: smt.DatatypeRef, default: smt.ExprRef) -> smt.ExprRef:
     """
     Get the value of an Option, or a default value if it is None_
+
     >>> get(kd.Some(42), 0)
     If(is(Some, Some(42)), val(Some(42)), 0)
     """
@@ -42,6 +44,7 @@ def get(x: smt.DatatypeRef, default: smt.ExprRef) -> smt.ExprRef:
 def None_(T: smt.SortRef) -> smt.DatatypeRef:
     """
     Helper to create Option None_ values
+
     >>> None_(IntSort())
     None_
     """

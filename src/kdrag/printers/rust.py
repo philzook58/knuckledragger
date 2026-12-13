@@ -11,6 +11,7 @@ import shutil
 def mangle_name(name: str) -> str:
     """
     Mangle a name to be a valid Rust identifier
+
     >>> mangle_name("my-fun")
     'my_KDHYPH_fun'
     >>> mangle_name("my.fun")

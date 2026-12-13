@@ -11,6 +11,7 @@ import kdrag.smt as smt
 def Cons(x: smt.ExprRef, xs: smt.DatatypeRef) -> smt.DatatypeRef:
     """
     Helper to construct Cons values
+
     >>> Cons(1, Nil(smt.IntSort()))
     Cons(1, Nil)
     """
@@ -21,6 +22,7 @@ def Cons(x: smt.ExprRef, xs: smt.DatatypeRef) -> smt.DatatypeRef:
 def Nil(sort: smt.SortRef) -> smt.DatatypeRef:
     """
     Helper to construct Nil values
+
     >>> Nil(smt.IntSort())
     Nil
     """
@@ -30,6 +32,7 @@ def Nil(sort: smt.SortRef) -> smt.DatatypeRef:
 def Unit(x: smt.ExprRef) -> smt.DatatypeRef:
     """
     Helper to create Unit values
+
     >>> Unit(42)
     Cons(42, Nil)
     >>> Unit(42).sort()

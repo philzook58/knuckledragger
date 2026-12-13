@@ -86,19 +86,17 @@ MemStateSort = {
     for bits, MemSort in MemSorts.items()
 }
 
-"""
-class StateExpr(NamedTuple):
-    ctx: BinaryContext
-    expr: smt.ExprRef
-
-    def to_lambda(self) -> smt.QuantifierRef:
-        mem = smt.Const("mem", MemStateSort[self.ctx.bits])
-        memstate = MemState.Const("mem", bits=self.ctx.bits)
-        return smt.Lambda([mem], self(memstate))
-
-    def __call__(self, memstate: MemState) -> smt.ExprRef:
-        return self.ctx.substitute(memstate, self.expr)
-"""
+# class StateExpr(NamedTuple):
+#     ctx: BinaryContext
+#     expr: smt.ExprRef
+#
+#     def to_lambda(self) -> smt.QuantifierRef:
+#         mem = smt.Const("mem", MemStateSort[self.ctx.bits])
+#         memstate = MemState.Const("mem", bits=self.ctx.bits)
+#         return smt.Lambda([mem], self(memstate))
+#
+#     def __call__(self, memstate: MemState) -> smt.ExprRef:
+#         return self.ctx.substitute(memstate, self.expr)
 
 type StateExpr = smt.ExprRef  # NewType("StateExpr", smt.ExprRef)
 type StateProp = smt.BoolRef  # NewType("StateProp", smt.BoolRef)

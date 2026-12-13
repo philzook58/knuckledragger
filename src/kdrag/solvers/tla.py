@@ -242,26 +242,24 @@ consts: dict[object, smt.ExprRef] = {
     "FALSE": smt.BoolVal(False),
 }
 
-"""
-But really this should be module
-defined = (
-    {
-        "$IfThenElse",
-        "$BoundedForall",
-        "$BoundedExists",
-        "$SetOfRcds",
-        "$FcnConstructor",
-        "$FcnApply",
-        "$SetEnumerate",
-        "$RcdConstructor",
-    }.union(consts.keys())
-    .union(binops.keys())
-    .union(unops.keys())
-    .union(comp.keys())
-)
-def is_defined(f: App) -> bool:
-    if 
-"""
+# But really this should be module
+# defined = (
+#     {
+#         "$IfThenElse",
+#         "$BoundedForall",
+#         "$BoundedExists",
+#         "$SetOfRcds",
+#         "$FcnConstructor",
+#         "$FcnApply",
+#         "$SetEnumerate",
+#         "$RcdConstructor",
+#     }.union(consts.keys())
+#     .union(binops.keys())
+#     .union(unops.keys())
+#     .union(comp.keys())
+# )
+# def is_defined(f: App) -> bool:
+#     if
 
 
 def prime(e: smt.ExprRef) -> smt.ExprRef:

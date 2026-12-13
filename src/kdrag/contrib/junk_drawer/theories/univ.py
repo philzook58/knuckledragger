@@ -79,10 +79,8 @@ Int = Lambda([_x], _x.is_Int)
 Real = Lambda([_x], _x.is_Real)
 Bool = Lambda([_x], _x.is_Bool)
 
-"""
-S = smt.Const("S", smt.SetSort(Type))
-mul = smt.Const("mul", smt.ArraySort(Type, Type, Type))
-semigroup = kd.define(
-    "semigroup", [S, mul], smt.And(kd.Closed(S, mul), kd.Assoc(mul, T=S))
-)
-"""
+# S = smt.Const("S", smt.SetSort(Type))
+# mul = smt.Const("mul", smt.ArraySort(Type, Type, Type))
+# semigroup = kd.define(
+#     "semigroup", [S, mul], smt.And(kd.Closed(S, mul), kd.Assoc(mul, T=S))
+# )

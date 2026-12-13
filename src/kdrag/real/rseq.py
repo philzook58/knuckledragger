@@ -546,19 +546,17 @@ cauchy_mod = define(
         QForAll([m, k], m > mod[eps], k > mod[eps], real.abs(a[m] - a[k]) < eps),
     ),
 )
-"""
-is_convergent = kd.define(
-    "is_convergent",
-    [a],
-    kd.QForAll(
-        [eps],
-        eps > 0,
-        smt.Exists(
-            [N], kd.QForAll([m], m > N, smt.Exists([x], real.abs(a[m] - x) < eps))
-        ),
-    ),
-)
-"""
+# is_convergent = kd.define(
+#     "is_convergent",
+#     [a],
+#     kd.QForAll(
+#         [eps],
+#         eps > 0,
+#         smt.Exists(
+#             [N], kd.QForAll([m], m > N, smt.Exists([x], real.abs(a[m] - x) < eps))
+#         ),
+#     ),
+# )
 # limit of sequence as n -> infinity
 has_lim = define(
     "has_lim",

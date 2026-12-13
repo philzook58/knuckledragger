@@ -23,15 +23,13 @@ from enum import Enum
 BV16 = BitVecSort(16)
 
 
-"""
-@struct
-class Nand2State:
-    pc: BV16
-    rom: ArraySort(BV16, BV16)  # Or in decoded form?
-    ram: ArraySort(BV16, BV16)
-    D: BV16
-    A: BV16
-"""
+# @struct
+# class Nand2State:
+#     pc: BV16
+#     rom: ArraySort(BV16, BV16)  # Or in decoded form?
+#     ram: ArraySort(BV16, BV16)
+#     D: BV16
+#     A: BV16
 
 
 Nand2State = Struct(

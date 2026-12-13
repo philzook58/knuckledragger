@@ -216,6 +216,8 @@ def of_defn(f: smt.FuncDeclRef):
 
 def compile_c(c_code, opts=[]):
     """
+    Compile C code to a shared library with gcc and return its path.
+
     #>>> x,y = smt.BitVecs("x y", 32)
     #>>> compile_c(cstring("foo", [x,y], smt.If(smt.UGT(x + x*y + 1, x), x , y)))
     """
