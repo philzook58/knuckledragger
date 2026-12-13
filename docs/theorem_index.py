@@ -1,5 +1,6 @@
 """Render theorem statements and attach symbol search data."""
 
+import ast
 import json
 from html import escape
 from importlib import import_module
@@ -8,10 +9,44 @@ from pathlib import Path
 from docutils import nodes
 from sphinx.util.docutils import SphinxDirective
 
-from lite.cells import Definitions, theorem_modules
-
 _SOURCE = "https://github.com/philzook58/knuckledragger/blob/main"
 _ROOT = Path(__file__).resolve().parents[1]
+# Packages whose public modules the theorem search lists, after kdrag.int.
+_PACKAGES = [
+    "kdrag.real",
+    "kdrag.zf",
+    "kdrag.contrib.junk_drawer.theories",
+    "kdrag.contrib.analysis",
+]
+
+
+def theorem_modules() -> list[str]:
+    """Integer theory and the public modules of `_PACKAGES`."""
+    modules = ["kdrag.int"]
+    for package in _PACKAGES:
+        root = Path(import_module(package).__file__).parent
+        for path in sorted(root.rglob("*.py")):
+            parts = path.relative_to(root).with_suffix("").parts
+            if path.name == "__init__.py" or not path.name.startswith("_"):
+                modules.append(".".join((package, *parts)).removesuffix(".__init__"))
+    return modules
+
+
+def _lines(module) -> dict[str, int]:
+    """Line of each top-level function or assignment in `module`'s source."""
+    lines = {}
+    for stmt in ast.parse(Path(module.__file__).read_text()).body:
+        if isinstance(stmt, ast.FunctionDef):
+            names = [stmt.name]
+        elif isinstance(stmt, ast.Assign):
+            names = [t.id for t in stmt.targets if isinstance(t, ast.Name)]
+        elif isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
+            names = [stmt.target.id]
+        else:
+            continue
+        for name in names:
+            lines[name] = stmt.lineno
+    return lines
 
 
 def _proofs(module):
@@ -30,17 +65,21 @@ class TheoremIndex(SphinxDirective):
 
     def run(self):
         modules = [
-            Definitions(import_module(name))
-            for name in self.arguments or theorem_modules()
+            (module, _lines(module))
+            for module in map(import_module, self.arguments or theorem_modules())
         ]
         # An imported proof is listed only where it is defined, if that module is listed.
         defined = {
             proof.thm.get_id()
-            for defs in modules
-            for name, proof in _proofs(defs.module)
-            if name in defs.lines
+            for module, lines in modules
+            for name, proof in _proofs(module)
+            if name in lines
         }
-        rows = [row for defs in modules for row in self.statements(defs, defined)]
+        rows = [
+            row
+            for module, lines in modules
+            for row in self.statements(module, lines, defined)
+        ]
         if not rows:
             return []
         table = nodes.table(classes=["theorem-table"])
@@ -56,16 +95,14 @@ class TheoremIndex(SphinxDirective):
         table += group
         return [table]
 
-    def statements(self, defs, defined):
+    def statements(self, module, lines, defined):
         from kdrag import pretty_expr
         from kdrag.utils import decls
 
-        module = defs.module
         module_name = module.__name__
         source = Path(module.__file__)
         self.env.note_dependency(str(source))
         source_url = f"{_SOURCE}/{source.relative_to(_ROOT).as_posix()}"
-        lines = defs.lines
         entries = []
         for name, proof in _proofs(module):
             if name not in lines and proof.thm.get_id() in defined:
