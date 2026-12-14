@@ -55,7 +55,7 @@ def test_custom_conversion_is_shared_by_direct_cast_and_concatenation(monkeypatc
     sort = SeqSort(IntSort())
     xs = Const("xs", sort)
     replacement = seq(42)
-    monkeypatch.setitem(cast_table, (sort, list), lambda _: replacement)
+    monkeypatch.setitem(cast_table, (list, sort), lambda _: replacement)
     assert cast(sort, [1]).eq(replacement)
     assert ([1] + xs).eq(Concat(replacement, xs))
     assert (xs + []).eq(Concat(xs, replacement))
@@ -65,7 +65,7 @@ def test_custom_conversion_is_shared_by_direct_cast_and_concatenation(monkeypatc
 def test_custom_element_cast_is_used_inside_sequence_cast(monkeypatch):
     element = DeclareSort("CastTestElement")
     value = Const("value", element)
-    monkeypatch.setitem(cast_table, (element, int), lambda _: value)
+    monkeypatch.setitem(cast_table, (int, element), lambda _: value)
     assert cast(SeqSort(element), [1]).eq(Unit(value))
 
 

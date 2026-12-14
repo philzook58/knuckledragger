@@ -6,6 +6,7 @@ Python literals (numbers, lists, tuples, dicts, callables) are the introduction 
 An ``ExprRef`` already has a sort, so checking it only inserts a coercion.
 """
 
+from collections import UserDict
 from functools import singledispatch
 from typing import Callable, Optional
 import kdrag.smt as smt
@@ -13,14 +14,17 @@ import kdrag as kd
 
 type Coercion = Callable[[smt.ExprRef], smt.ExprRef]
 
-cast_table: dict[tuple[smt.SortRef, smt.SortRef | type], Callable] = {
-    (smt.RealSort(), smt.IntSort()): smt.ToReal,
-}
+# A UserDict, not a dict: Sphinx sorts dict keys to print them, and `<` on sorts is not a comparison.
+cast_table: UserDict[tuple[smt.SortRef | type, smt.SortRef], Callable] = UserDict(
+    {(smt.IntSort(), smt.RealSort()): smt.ToReal}
+)
 """
-Registered conversions keyed by ``(target, source)``.
+Registered conversions keyed by ``(source, target)``.
 A source sort is a coercion between sorts, lifted through arrays, sequences and anonymous tuples by `coercion`.
 A source Python type converts Python values of that type.
 The table is not closed under composition: register each path that should be implicit.
+
+:meta hide-value:
 """
 
 
@@ -59,7 +63,7 @@ def coercion(src: smt.SortRef, dst: smt.SortRef) -> Optional[Coercion]:
     """
     if src == dst:
         return lambda e: e
-    c = cast_table.get((dst, src))
+    c = cast_table.get((src, dst))
     if c is not None:
         return c
     if isinstance(src, smt.ArraySortRef) and isinstance(dst, smt.ArraySortRef):
@@ -156,7 +160,7 @@ def cast(s: smt.SortRef, e: object) -> smt.ExprRef:
         if c is None:
             raise TypeError(f"No coercion from {e.sort()} to {s} for {e}")
         return c(e)
-    c = cast_table.get((s, type(e)))
+    c = cast_table.get((type(e), s))
     if c is not None:
         return c(e)
     if isinstance(s, smt.ArraySortRef):
