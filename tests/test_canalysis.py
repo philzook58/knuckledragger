@@ -1,0 +1,89 @@
+from fractions import Fraction
+from itertools import islice
+import pytest
+from kdrag import prove
+from kdrag.smt import Lambda, Real, RealVal
+import kdrag.real as R
+from kdrag.contrib.analysis.sine import sin_series
+from kdrag.contrib.canalysis.bounds import refine, sine_bounds, sqrt_bounds
+from kdrag.contrib.canalysis.modulus import (
+    inverse_residual,
+    lower_slope_on,
+    lipschitz_modulus,
+    has_lipschitz_on,
+    forget_modulus,
+    sqrt_modulus,
+)
+
+
+@pytest.mark.parametrize(
+    "stream,fun,qs",
+    [
+        (sine_bounds, sin_series, ["-1", "-1/2", "0", "1/2", "1"]),
+        (sqrt_bounds, R.sqrt, ["0", "1/4", "2", "9"]),
+    ],
+)
+def test_bounds(stream, fun, qs):
+    for q in qs:
+        pf = refine(islice(stream(q), 12), Fraction(1, 10**8))
+        lo, hi = pf.thm.arg(0).children()
+        assert pf.thm.eq(R.icc(lo, hi)[fun(RealVal(q))])
+        assert 0 <= hi.as_fraction() - lo.as_fraction() <= Fraction(1, 10**8)
+
+
+def test_invalid():
+    with pytest.raises(ValueError):
+        next(sine_bounds(2))
+    with pytest.raises(ValueError):
+        next(sqrt_bounds(-1))
+    with pytest.raises(TypeError):
+        next(sine_bounds(0.1))
+    with pytest.raises(ValueError):
+        refine(sqrt_bounds(2), 0)
+
+
+def test_inverse_square():
+    x = Real("x")
+    f = Lambda(x, x * x)
+    A = R.icc(1, 2)
+    slope = prove(
+        lower_slope_on(f, A, 2), by=[lower_slope_on.defn(f, A, 2), R.icc.defn(1, 2)]
+    )
+    # (7/5)^2 misses 2 by 1/25. The lower slope halves that error.
+    u, v = RealVal("7/5"), R.sqrt(2)
+    e = RealVal("1/25")
+    prove(
+        R.icc(RealVal("69/50"), RealVal("71/50"))[v],
+        by=[
+            inverse_residual(f, A, 2, u, v, 2, e),
+            slope,
+            R.sqrt_pos(2),
+            R.sqr_sqrt(2),
+            R.sqr.defn(v),
+            R.icc.defn(1, 2),
+            R.abs.defn(u * u - 2),
+        ],
+    )
+
+
+def test_continuity():
+    x = Real("x")
+    f = Lambda(x, x * x)
+    A = R.icc(1, 2)
+    lip = prove(
+        has_lipschitz_on(f, A, 4),
+        by=[has_lipschitz_on.defn(f, A, 4), R.icc.defn(1, 2), R.abs.defn],
+    )
+    from kdrag.contrib.analysis.cont import uniform_cont_on
+
+    prove(
+        uniform_cont_on(f, A),
+        by=[lip, lipschitz_modulus(f, A, 4), forget_modulus(f, A, Lambda(x, x / 4))],
+    )
+    prove(
+        uniform_cont_on(Lambda(x, R.sqrt(x)), Lambda(x, x >= 0)),
+        by=[
+            sqrt_modulus,
+            forget_modulus(Lambda(x, R.sqrt(x)), Lambda(x, x >= 0), Lambda(x, x * x)),
+        ],
+    )
