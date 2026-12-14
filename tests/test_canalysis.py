@@ -151,3 +151,27 @@ def test_bridger_inverse(target, expected):
                 [y], A[y], f[y] == b, R.icc(RealVal(str(lo)), RealVal(str(hi)))[y]
             ).body()
         )
+
+
+def test_exp_enclosures():
+    from kdrag.contrib.canalysis.exponential import exp, exp_bounds
+    from kdrag.contrib.canalysis.interval import endpoints
+
+    for q in ("0", "1/2", "1"):
+        pf = refine(islice(exp_bounds(q), 20), "1/1000000")
+        lo, hi = endpoints(pf)
+        assert 0 <= hi - lo <= Fraction(1, 1000000)
+        assert pf.thm.arg(1).eq(exp(RealVal(q)))
+    with pytest.raises(ValueError):
+        next(exp_bounds("3/2"))
+
+
+def test_log2_from_exp_enclosures():
+    from kdrag.contrib.canalysis.exponential import log2, log2_bounds
+    from kdrag.contrib.canalysis.interval import endpoints
+
+    pf = refine(islice(log2_bounds(), 21), "1/1000000")
+    lo, hi = endpoints(pf)
+    assert hi - lo == Fraction(1, 2**20)
+    assert Fraction("0.693146") < lo < hi < Fraction("0.693148")
+    assert pf.thm.arg(1).eq(log2)
