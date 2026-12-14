@@ -279,5 +279,13 @@ Totals: 338 solver calls, about 0.3 s, slowest 22 ms, over seeds 0–14.
   - Each branch's final arithmetic is a lemma over plain reals (`_naive_arith`, `_accurate_arith`). Done in one `auto` with all the products of u in context, it took 1.2 s or failed on 3 of 5 seeds; now it is 37 calls, at most 0.12 s.
   - Still open: the 2-ulp bound (needs `ulp`, Lemma 6.15, the cases next to a power of two) and §6.7.2 (the floating-point test disagrees with the real one).
 
+- `summation.py` (Higham §4.2), stated for any rounding that satisfies the standard model:
+  - `rsum_error` (4.3): left to right, the error is at most ((1+u)^(n-1) - 1) sum |x_i|;
+  - `pownat_mul_le_one` (Lemma 3.1): (1+u)^k (1 - ku) <= 1;
+  - `rsum_error_gamma` (4.4): the same bound with gamma_{n-1};
+  - `rsum_error_flx`: the FLX corollary.
+
+  43 solver calls, about 0.07 s, max 21 ms over 8 seeds. That took three rounds of making the induction step's last moves syntactic: use the goal's own index terms (`k + 1 + 1`, not `k + 2`), and pass the next power to the arithmetic lemma. Each round changed the worst step from 1 s to 0.8 s to 0.02 s.
+
 Not yet:
 - `ulp`; §5.2 Veltkamp/Dekker; overflow (FLT is unbounded above, as in Flocq, so these theorems assume no overflow).

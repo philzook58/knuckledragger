@@ -22,6 +22,7 @@ import kdrag.contrib.float.flt as flt
 import kdrag.contrib.float.eft
 import kdrag.contrib.float.cosine
 import kdrag.contrib.float.discriminant
+import kdrag.contrib.float.summation
 import kdrag.contrib.float.fixed as fixed
 for fmt in [flt.binary16, flt.binary32, flt.binary64]:
     flt.rnd_n_pt_error(fmt)
