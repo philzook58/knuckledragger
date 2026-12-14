@@ -333,6 +333,9 @@ def has_deriv_at_cos(l):
     l.auto(by=[])
 
 
+_sq_add_sq_eq_zero = prove(ForAll([x, y], x * x + y * y == 0, And(x == 0, y == 0)))
+
+
 @Theorem(
     ForAll(
         [f, g, x, y],
@@ -482,7 +485,7 @@ def sin_cos_add(l):
     l.clear(dc)
     l.have(sf[0] == 0, by=[sin_zero, cos_zero])
     l.have(cf[0] == 0, by=[sin_zero, cos_zero])
-    l.have(And(sf[x] == 0, cf[x] == 0), by=[])
+    l.have(And(sf[x] == 0, cf[x] == 0), by=[_sq_add_sq_eq_zero(sf[x], cf[x])])
     l.auto(by=[])
 
 
