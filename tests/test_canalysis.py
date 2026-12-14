@@ -264,3 +264,52 @@ def test_midpoint_exp():
             darboux_integral_eq_sub_of_has_deriv_at(f, f, 0, 1, value),
         ],
     )
+
+
+def test_exp_series_integral():
+    from math import factorial
+
+    from kdrag import kernel
+    from kdrag.contrib.analysis.cont import cont_on
+    from kdrag.contrib.analysis.darboux_ftc import (
+        darboux_integral_eq_sub_of_has_deriv_at,
+    )
+    from kdrag.contrib.analysis.deriv import cont_on_of_has_deriv_at
+    from kdrag.contrib.analysis.exp import exp, exp_zero, has_deriv_at_exp
+    from kdrag.contrib.canalysis.series_integral import exp_integral
+
+    pf = exp_integral("1/1000000")
+    lo, hi = pf.thm.body().arg(1).arg(0).children()
+    assert hi.as_fraction() - lo.as_fraction() == Fraction(4, factorial(11))
+    x = Real("x")
+    f = Lambda(x, exp(x))
+    continuous = prove(
+        cont_on(f, R.icc(0, 1)),
+        by=[cont_on_of_has_deriv_at(f, f, 0, 1), has_deriv_at_exp],
+    )
+    (value,), choice = kernel.obtain(pf.thm)
+    prove(
+        R.icc(lo, hi)[exp(1) - 1],
+        by=[
+            pf,
+            choice,
+            continuous,
+            has_deriv_at_exp,
+            exp_zero,
+            darboux_integral_eq_sub_of_has_deriv_at(f, f, 0, 1, value),
+        ],
+    )
+
+
+def test_sinc_series_integral():
+    from math import factorial
+
+    from kdrag.contrib.canalysis.series_integral import sinc, sinc_integral
+
+    pf = sinc_integral("1/1000000")
+    lo, hi = (t.as_fraction() for t in pf.thm.body().arg(1).arg(0).children())
+    assert hi - lo == Fraction(12, 5 * factorial(11))
+    assert Fraction("0.9460830") < lo < hi < Fraction("0.9460832")
+    prove(sinc(0) == 1, by=[sinc.defn(0)])
+    with pytest.raises(ValueError):
+        sinc_integral(0)
