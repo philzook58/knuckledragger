@@ -175,3 +175,92 @@ def test_log2_from_exp_enclosures():
     assert hi - lo == Fraction(1, 2**20)
     assert Fraction("0.693146") < lo < hi < Fraction("0.693148")
     assert pf.thm.arg(1).eq(log2)
+
+
+def test_midpoint_square():
+    from kdrag.contrib.canalysis.quadrature import midpoint_integral
+    from kdrag.smt import simplify
+
+    x = Real("x")
+    f = Lambda(x, x * x)
+    domain = R.icc(0, 1)
+    lip = prove(
+        has_lipschitz_on(f, domain, 2),
+        by=[has_lipschitz_on.defn(f, domain, 2), R.icc.defn(0, 1), R.abs.defn],
+    )
+
+    def evaluate(q, width):
+        v = simplify(q * q)
+        return prove(R.icc(v, v)[f[q]], by=[R.icc.defn(v, v)])
+
+    enclosure = midpoint_integral(f, 0, 1, 2, "1/8", by=[lip], evaluate=evaluate)
+    lo, hi = (t.as_fraction() for t in enclosure.thm.body().arg(1).arg(0).children())
+    assert lo < Fraction(1, 3) < hi
+    assert hi - lo == Fraction(1, 8)
+
+
+def test_midpoint_exp():
+    from kdrag import Theorem, kernel, smt
+    from kdrag.contrib.analysis.darboux_ftc import (
+        darboux_integral_eq_sub_of_has_deriv_at,
+    )
+    from kdrag.contrib.analysis.deriv import cont_on_of_has_deriv_at
+    from kdrag.contrib.analysis.exp import exp_mono, exp_pos, exp_zero, has_deriv_at_exp
+    from kdrag.contrib.analysis.cont import cont_on
+    from kdrag.contrib.analysis.mvt import abs_increment_le_of_abs_deriv_le
+    from kdrag.contrib.canalysis.exponential import exp, exp_bounds
+    from kdrag.contrib.canalysis.quadrature import midpoint_integral
+
+    x = Real("x")
+    f = Lambda(x, exp(x))
+    domain = R.icc(0, 1)
+    exp_at_one = refine(exp_bounds(1), "1/4")
+    a, b = exp_at_one.thm.arg(0).children()
+    below_three = prove(exp(1) < 3, by=[exp_at_one, R.icc.defn(a, b)])
+    continuous = prove(
+        cont_on(f, domain),
+        by=[cont_on_of_has_deriv_at(f, f, 0, 1), has_deriv_at_exp],
+    )
+    zero = RealVal(0)
+
+    @Theorem(smt.ForAll(x, zero < x, x < 1, R.abs(exp(x)) <= 3))
+    def derivative_bound(l):
+        t = l.fix()
+        l.intros()
+        l.auto(by=[exp_mono(t, 1), exp_pos(t), below_three, R.abs.defn(exp(t))])
+
+    @Theorem(has_lipschitz_on(f, domain, 3))
+    def lip(l):
+        l.unfold(has_lipschitz_on)
+        l.split()
+        l.auto()
+        u, v = l.fixes()
+        l.intros()
+        l.auto(
+            by=[
+                R.icc.defn(0, 1),
+                continuous,
+                has_deriv_at_exp,
+                derivative_bound,
+                abs_increment_le_of_abs_deriv_le(f, f, 0, 1, 3, v, u),
+            ]
+        )
+
+    enclosure = midpoint_integral(
+        f, 0, 1, 3, "1/8", by=[lip], evaluate=lambda q, w: refine(exp_bounds(q), w)
+    )
+    lo, hi = enclosure.thm.body().arg(1).arg(0).children()
+    assert hi.as_fraction() - lo.as_fraction() == Fraction(1, 8)
+    assert Fraction("1.64") < lo.as_fraction() < hi.as_fraction() < Fraction("1.78")
+    (value,), choice = kernel.obtain(enclosure.thm)
+    prove(
+        R.icc(lo, hi)[exp(1) - 1],
+        by=[
+            enclosure,
+            choice,
+            continuous,
+            has_deriv_at_exp,
+            exp_zero,
+            darboux_integral_eq_sub_of_has_deriv_at(f, f, 0, 1, value),
+        ],
+    )
