@@ -535,7 +535,7 @@ def inj_lemmas(dt: smt.DatatypeSortRef) -> list[kd.kernel.Proof]:
     >>> import kdrag.contrib.junk_drawer.theories.nat as nat
     >>> inj_lemmas(nat.Nat)[0]
     |= ForAll([x!..., y!...],
-           (S(x!...) == S(y!...)) == And(x!... == y!...))
+           (S(x!...) == S(y!...)) == (x!... == y!...))
     """
     pfs = []
     for i in range(dt.num_constructors()):
