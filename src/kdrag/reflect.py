@@ -1205,10 +1205,10 @@ def reflect(f, globals=None, by=[]) -> smt.FuncDeclRef:
     ...     return x + 1
     >>> test_set_notation.contract
     |= ForAll(x,
-        Implies(And(x > 0),
-                Implies(And,
-                        And(And(And(test_set_notation(x) > x,
-                                test_set_notation(x) > 0))))))
+           Implies(x > 0,
+                   Implies(True,
+                           And(test_set_notation(x) > x,
+                               test_set_notation(x) > 0))))
     >>> myconst = kd.define_const("myconst12345", smt.IntVal(42))
     >>> @reflect
     ... def test_proof_call() -> "{y for y in int if y == myconst}":
@@ -1219,7 +1219,7 @@ def reflect(f, globals=None, by=[]) -> smt.FuncDeclRef:
     ...     else:
     ...         return 42
     >>> test_proof_call.contract
-    |= Implies(And, And(And(test_proof_call == myconst12345)))
+    |= Implies(True, test_proof_call == myconst12345)
     >>> @reflect
     ... def test_tuple(x : tuple[int, tuple[bool, int]]) -> bool:
     ...     (_, (b, y)) = x

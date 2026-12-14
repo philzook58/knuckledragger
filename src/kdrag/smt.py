@@ -266,6 +266,47 @@ NEq = ExprRef.__ne__
 # TODO: Overload them?
 RawForAll = ForAll
 RawExists = Exists
+RawAnd = And
+RawOr = Or
+
+
+def _nary(raw, unit: bool, args: tuple):
+    # A single list or generator holds the arguments
+    if len(args) == 1 and (isinstance(args[0], (list, tuple)) or hasattr(args[0], "__next__")):
+        args = tuple(args[0])
+    # Probes and an explicit Context keep the solver's own handling
+    if any(not isinstance(a, (ExprRef, bool)) for a in args):
+        return raw(*args)
+    if len(args) == 0:
+        return BoolVal(unit)
+    if len(args) == 1:
+        return BoolVal(args[0]) if isinstance(args[0], bool) else args[0]
+    return raw(*args)
+
+
+def And(*args) -> BoolRef:
+    """
+    Conjunction. `And()` is `True` and `And(p)` is `p`: SMT-LIB's `and`
+    takes at least two arguments, and some solvers reject the others.
+    `RawAnd` builds the term as given.
+
+    >>> p, q = Bools("p q")
+    >>> And(), And(p), And([p, q]), And(p, q, True)
+    (True, p, And(p, q), And(p, q, True))
+    """
+    return _nary(RawAnd, True, args)
+
+
+def Or(*args) -> BoolRef:
+    """
+    Disjunction. `Or()` is `False` and `Or(p)` is `p`. `RawOr` builds the term
+    as given.
+
+    >>> p, q = Bools("p q")
+    >>> Or(), Or(p), Or(x for x in [p, q])
+    (False, p, Or(p, q))
+    """
+    return _nary(RawOr, False, args)
 
 
 def ForAll(vs: list[ExprRef] | ExprRef, *hyp_conc, **kwargs) -> QuantifierRef:
