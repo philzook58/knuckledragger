@@ -10,6 +10,7 @@ from kdrag.smt import (
     Exists,
     ForAll,
     Lambda,
+    Real,
     RealVal,
     Reals,
     Store,
@@ -17,6 +18,9 @@ from kdrag.smt import (
 from kdrag.real import (
     RFun,
     abs,
+    abs_add,
+    abs_mul,
+    abs_pos,
     cont_at,
     has_lim_at,
     is_cont,
@@ -85,8 +89,15 @@ def cont_at_mul(l):
     eps = l.fix()
     l.intro()
     # Keep both errors below one and control the product error.
-    eta = min(1, eps / (2 * (abs(f[p]) + abs(g[p]) + 1)))
-    l.have(eta > 0, by=[abs.defn, min.defn])
+    # Name the bound so its division stays out of later goals.
+    e = Real("e")
+    bound = l.have(
+        Exists(e, e > 0, e <= 1, 2 * e * (abs(f[p]) + abs(g[p]) + 1) <= eps)
+    )
+    with l:
+        l.exists(min(1, eps / (2 * (abs(f[p]) + abs(g[p]) + 1))))
+        l.auto(by=[abs.defn, min.defn])
+    eta, _ = l.obtain(bound)
     hf = l.specialize(hf, eta)
     hg = l.specialize(hg, eta)
     d, y = Reals("delta y")
@@ -108,11 +119,16 @@ def cont_at_mul(l):
     l.have(And(abs(p - y) < d1, abs(p - y) < d2), by=[min.defn])
     l.have(abs(f[p] - f[y]) < eta, by=[])
     l.have(abs(g[p] - g[y]) < eta, by=[])
+    # Split the error as f(p)(g(p) - g(y)) + g(y)(f(p) - f(y)) and bound each term.
+    a, b = f[p] * (g[p] - g[y]), g[y] * (f[p] - f[y])
+    l.have(f[p] * g[p] - f[y] * g[y] == a + b, by=[])
+    l.have(abs(a) <= abs(f[p]) * eta, by=[abs_mul(f[p], g[p] - g[y]), abs_pos(f[p])])
+    l.have(abs(g[y]) <= abs(g[p]) + eta, by=[abs.defn])
     l.have(
-        And(eta <= 1, 2 * eta * (abs(f[p]) + abs(g[p]) + 1) <= eps),
-        by=[abs.defn, min.defn],
+        abs(b) <= (abs(g[p]) + eta) * eta,
+        by=[abs_mul(g[y], f[p] - f[y]), abs_pos(g[y]), abs_pos(f[p] - f[y])],
     )
-    l.auto(by=[abs.defn])
+    l.auto(by=[abs_add(a, b), abs_pos(f[p]), abs_pos(g[p])])
 
 
 @Theorem(ForAll([f, g], is_cont(f), is_cont(g), is_cont(f + g)))
