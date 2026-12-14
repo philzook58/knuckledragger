@@ -1,3 +1,4 @@
+import shutil
 import subprocess
 import sys
 
@@ -19,6 +20,7 @@ smt.set_param("smt.random_seed", int(sys.argv[1]))
 config.timing = True
 import kdrag.contrib.float.flt as flt
 import kdrag.contrib.float.eft
+import kdrag.contrib.float.cosine
 import kdrag.contrib.float.fixed as fixed
 for fmt in [flt.binary16, flt.binary32, flt.binary64]:
     flt.rnd_n_pt_error(fmt)
@@ -140,3 +142,20 @@ def test_bitwuzla_twosum_binary16():
         solver="bitwuzla",
         timeout=120_000,
     )
+
+
+@pytest.mark.skipif(
+    shutil.which("gappa") is None, reason="Gappa binary is not installed"
+)
+def test_gappa_cosine_rounding():
+    """Gappa bounds the rounding error of the binary32 cosine program by 1025 * 2^-35."""
+    from fractions import Fraction
+
+    import kdrag.smt as smt
+    import kdrag.solvers.gappa as gappa
+    from kdrag.contrib.float.cosine import half, program, x
+
+    s = gappa.GappaSolver()
+    s.add(smt.And(x >= smt.RealVal("-1/32"), x <= smt.RealVal("1/32")))
+    lo, hi = s.bound(program - (1 - x * x * half))
+    assert hi <= Fraction(1025, 2**35) and lo >= -Fraction(1025, 2**35)

@@ -265,5 +265,11 @@ Totals: 338 solver calls, about 0.3 s, slowest 22 ms, over seeds 0–14.
 - `twosum` (Theorem 5.7). Only t = RN(rh - x) may be inexact. `_twosum_mid` shows rh - t and y - t are representable: Fast2Sum when |x| >= |y|, otherwise a sign/size case split that uses only Sterbenz and small-sum exactness (`_twosum_core`). The book gives no proof.
 - The bit-level 2Sum twin (binary16, bitwuzla, about 20 s) is a `slow` test. bitwuzla's PyPI build rejects non-standard formats, and z3 takes 23 s even on a 7-bit format.
 
+2026-12-13, M4 started:
+- `prog.py`: rounding markers `rn(fmt)` and `relational(e)`, which turns a marked float expression into fresh reals plus `rnd_n_pt` hypotheses. Markers print as Gappa `float<p,emin,ne>`.
+- `cosine.py`: Toccata `my_cosine`. For binary32 x with |x| <= 2^-5, the float program is within 2^-23 of cos x (27 solver calls, about 22 ms). The proof uses the method error `contrib.analysis.cos.cos_bound` (Mathlib `Real.cos_bound`, new) plus the standard model per operation.
+- Gappa: the printer now handles unary minus and puts constants on the right of comparisons (`x >= c`, which Gappa can use). It bounds the cosine rounding error by 1025 * 2^-35.
+- The standard model is `flt.rnd_n_pt_error(fmt)` itself; no separate relation was needed.
+
 Not yet:
 - `ulp`; §5.2 Veltkamp/Dekker; overflow (FLT is unbounded above, as in Flocq, so these theorems assume no overflow).

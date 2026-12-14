@@ -36,8 +36,14 @@ def gappa_of_bool(e: smt.BoolRef):
         decl = e.decl()
         dname = decl.name()
         children = map(gappa_of_real, e.children())
-        if dname == "<=" or dname == "<" or dname == ">=" or dname == ">":
+        if dname in ("<=", "<", ">=", ">"):
+            # Gappa wants the constant on the right: c <= e becomes e >= c
             lhs, rhs = children
+            if isinstance(e.arg(0), smt.RatNumRef) and not isinstance(
+                e.arg(1), smt.RatNumRef
+            ):
+                flip = {"<=": ">=", "<": ">", ">=": "<=", ">": "<"}[dname]
+                return f"({rhs} {flip} {lhs})"
             # rhs of gappa ineq has to be a constant.
             # We get stronger inferences if we use that form
             if isinstance(e.arg(1), smt.RatNumRef):
@@ -55,6 +61,10 @@ def gappa_of_bool(e: smt.BoolRef):
         raise ValueError("Unsupported expression for Gappa: " + str(e))
 
 
+rounding_ops: dict[str, str] = {}
+"""Names of uninterpreted real functions to print as Gappa rounding operators, e.g. `float<24,-149,ne>`."""
+
+
 def gappa_of_real(e: smt.ArithRef):
     assert smt.is_real(e)
     if isinstance(e, smt.RatNumRef):
@@ -69,9 +79,12 @@ def gappa_of_real(e: smt.ArithRef):
         children = list(map(gappa_of_real, e.children()))
         if dname == "+":  # could refactor + and * into same case.
             return "(" + " + ".join(children) + ")"
-        elif dname == "-" and e.decl().num_:  # is_sub
-            x, y = children
-            return f"({x} - {y})"
+        elif dname in rounding_ops:
+            return f"{rounding_ops[dname]}({children[0]})"
+        elif dname == "-" and nargs == 1:
+            return f"(-{children[0]})"
+        elif dname == "-":
+            return "(" + " - ".join(children) + ")"
         elif dname == "*":
             return "(" + " * ".join(children) + ")"
         elif dname == "/":
