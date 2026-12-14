@@ -19,7 +19,7 @@ Two layers plus bridges. The real-side layer is the theory; the bit-level layer 
  reals (z3 RealSort)                       bits (z3 FPSort / BitVec)
  ───────────────────                       ─────────────────────────
  bpow, binades (mag)                       z3 fp.add/mul/... on FPSort(e, s)
- formats: FIX(e), FLX(p), FLT(p, emin)     theories.fixed BV fixed point
+ formats: FIX(e), FLX(p), FLT(p, emin)     contrib.float.fixed BV fixed point
  rounding *relations* is_rnd_dn/up/n       exhaustive / bit-blasted facts
  standard model |f - x| <= u|x| + eta      (Sterbenz, Fast2Sum, FP8 tables)
           ▲                                          │
@@ -51,7 +51,7 @@ A functional `round` comes later via `kd.tactics.choose_fun` on the existence th
 There are two strengths of relation:
 
 - exact: `is_rnd_n` / `is_rnd_dn`. Needed for exactness theorems (Sterbenz, error-free transformations).
-- approximate, Higham's "standard model": `|f - x| <= u * |x| + eta`. It is linear in f when u and eta are numerals, so it is z3-friendly. Use it for error analysis of larger programs. The bridge theorem `is_rnd_n(FLT(p, emin), x, f) → |f - x| <= 2^-p |x| + 2^(emin-1)` is why3's `round_bound_ne` (already quoted in `theories/float.py`).
+- approximate, Higham's "standard model": `|f - x| <= u * |x| + eta`. It is linear in f when u and eta are numerals, so it is z3-friendly. Use it for error analysis of larger programs. The bridge theorem `is_rnd_n(FLT(p, emin), x, f) → |f - x| <= 2^-p |x| + 2^(emin-1)` is why3's `round_bound_ne` (already quoted in `contrib/junk_drawer/theories/float.py`).
 
 ### D3. Formats as concrete existential predicates first
 
@@ -92,7 +92,7 @@ Recommendation: B by default; A as an opt-in `contrib.float.ieee` module only af
 
 ### D6. Fixed point unifies
 
-`FIX(e)` is a Flocq format, and Gappa has `fixed<e, mode>`. contrib.float does **not** use `kdrag.theories` (deprecated as of 2026-12-09), so the BV fixed-point type is our own: a BitVec with `to_real = BV2Int(x) * 2^e`.
+`FIX(e)` is a Flocq format, and Gappa has `fixed<e, mode>`. contrib.float does **not** use the old theory modules (now `contrib.junk_drawer.theories`), so the BV fixed-point type is our own: a BitVec with `to_real = BV2Int(x) * 2^e`.
 For fixed point the bridge *is provable*: `FIX_format(e)[to_real x]` is linear, and add/truncating-mul over BV are small enough to prove `rnd_dn_pt(FIX_format(e), exact, result)` without overflow.
 The SMT fixed-point theory (Baranowski, He, Lechner, Nguyen, Rakamarić, IJCAR 2020; already cited in `fixed.py`) gives the op set: add/sub/mul/div × {truncate, round-nearest} × {wrap, saturate}.
 
@@ -154,7 +154,7 @@ The binade lemma needed `x` fixed before inducting on `n`, so the IH is ground i
 **M0 — scaffolding.** README with book-section ↔ kdrag ↔ Flocq ↔ Isabelle/Lean name map (like contrib/hyperreal). Gappa printer fix (could be its own small PR).
 
 **M1 — fixed-point vertical slice.** `bpow` lemmas (spiked); `is_fix`; `is_rnd_dn/up/n/ne` relations; existence of FIX rounding via `ToInt`; `|rnd(x) - x| < 2^e` and `<= 2^(e-1)` for nearest.
-Bridge to `theories.fixed` BV ops, *proved*: add exact, truncating mul is `is_rnd_dn`, saturation.
+Bridge to our own BV ops (`contrib.float.fixed`), *proved*: add exact, truncating mul is `is_rnd_dn`, saturation.
 Challenge: Q15 multiply and saturating accumulate.
 
 **M2 — FLX/FLT.** Binade lemma (spiked) → reduce to M1. Existence of RN/RD/RU in FLX and FLT. `relative_error_N` (`<= 2^-p |x|` in FLX), why3's `round_bound_ne` for FLT, monotonicity, idempotence (`round_generic`), Sterbenz parametric in p, emin.
@@ -170,7 +170,7 @@ Challenges (below, tier 1).
 
 **M6 — runtime meaning (later, per your "not yet").**
 - numpy: elementwise `+ - * / sqrt` are correctly rounded. `exp`/`sin` are not: they need a k-ulp relation with k unknown or platform-specific. `np.sum` (pairwise, blocked) and `np.dot`/BLAS (unspecified order, maybe FMA) need *order-independent* bounds: Higham's γ_n bound holds for any summation tree.
-- arb: a ball `[m ± r]` denotes `{x : |x − m| <= r}`; arb's inclusion principle is a relation, "∀ inputs in balls, output in ball". For `+ − ×` on dyadics z3 can re-check it, so arb acts as an untrusted oracle. Transcendentals need trust, i.e. the existing `theories.real.arb` axiom generator.
+- arb: a ball `[m ± r]` denotes `{x : |x − m| <= r}`; arb's inclusion principle is a relation, "∀ inputs in balls, output in ball". For `+ − ×` on dyadics z3 can re-check it, so arb acts as an untrusted oracle. Transcendentals need trust, i.e. the existing `contrib.junk_drawer.theories.real.arb` axiom generator.
 - `kdrag.reflect` of Python float code into M4 constraints.
 
 ## Challenge problems
@@ -205,7 +205,7 @@ Spine (recommend following one book, as with Goldblatt/Halmos):
 
 Other systems:
 - Rocq: Flocq; Gappa tactic; CoqInterval; VCFloat2 (Appel & Kellison, CPP 2024, automated round-off analysis: closest to M4); LAProof (Kellison, Appel, Tekriwal, Bindel, ARITH 2023: BLAS-level bounds, closest to M6).
-- Why3: `ieee_float.mlw` (abstract `t`, `t'real`, `round` axioms, cloned per format; our `theories/float.py` follows it); `mach.fxp` fixed point; Toccata gallery (17 FP examples; the host didn't resolve from here, so the list above is from search snippets plus memory).
+- Why3: `ieee_float.mlw` (abstract `t`, `t'real`, `round` axioms, cloned per format; `contrib/junk_drawer/theories/float.py` follows it); `mach.fxp` fixed point; Toccata gallery (17 FP examples; the host didn't resolve from here, so the list above is from search snippets plus memory).
 - Isabelle: AFP `IEEE_Floating_Point` (Lei Yu 2013; Hellauer, Immler, Weber; HOL4-style `('e,'f) float`, single-NaN SMT-LIB model 2023, used by CakeML); `HOL-Library.Float` (dyadics for `approximation`). HOL4 `binary_ieee` (Fox).
 - Lean: core `Float`/`Float32` are opaque, and the docs say they are not meant as a library basis. MinusGix/flean is Handbook-based, sorry-free, ~47k lines, and largely written with Claude Code (author's own caveat). Others: josephmckinsey/flean; FloatSpec (a Flocq port); FLoPS (P3109 in Lean, arXiv 2602.15965).
 - Tools: Gappa, FPTaylor, Daisy, PRECiSA (PVS), Herbie, Rival; FPBench / FPCore benchmarks (site moved to fptalks.org).
@@ -225,7 +225,7 @@ Python format libraries. None is installed in the kdrag venvs (numpy isn't eithe
 ## Decisions (2026-12-09)
 
 - Spine: Boldo–Melquiond.
-- Do not import anything from `kdrag.theories` (deprecated). Own `bpow`, own fixed-point BV type.
+- Do not import the old theory modules (`contrib.junk_drawer.theories`). Own `bpow`, own fixed-point BV type.
 - Bitwuzla is in: `kd.prove(..., solver="bitwuzla")` via the PyPI bindings (`solvers.BitwuzlaSolver`).
 - PyPI packages go in the `solvers` extra, never the minimal dependencies: added `bitwuzla`, `numpy`, `gmpy2`, `gfloat`, `ml_dtypes`.
 - Fixed point first (my default; not objected to).

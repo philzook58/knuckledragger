@@ -40,7 +40,6 @@ for thm, elapsed in solves:
 
 
 def test_bitwuzla_sterbenz_binary64():
-    pytest.importorskip("bitwuzla")
     import kdrag as kd
     import kdrag.smt as smt
     from kdrag.smt import And, Implies, Or, RNE, RTN, RTP
@@ -73,7 +72,6 @@ def test_bitwuzla_sterbenz_binary64():
 
 def test_bitwuzla_fast2sum_binary16():
     """Bit-level twin of `eft.fast2sum`: both later operations of Fast2Sum are exact."""
-    pytest.importorskip("bitwuzla")
     import kdrag as kd
     import kdrag.smt as smt
     from kdrag.smt import And, Implies, Or, RNE, RTN, RTP
@@ -108,7 +106,6 @@ def test_bitwuzla_fast2sum_binary16():
 @pytest.mark.slow
 def test_bitwuzla_twosum_binary16():
     """Bit-level twin of `eft.twosum`: every step after t = RN(rh - x) is exact (about 20 s)."""
-    pytest.importorskip("bitwuzla")
     import kdrag as kd
     import kdrag.smt as smt
     from kdrag.smt import And, Implies, Or, RNE, RTN, RTP
