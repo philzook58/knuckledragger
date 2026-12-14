@@ -28,6 +28,7 @@ from kdrag.contrib.float.bpow import (
     bpow_add,
     bpow_ge_succ,
     bpow_le,
+    bpow_neg,
     bpow_pos,
     bpow_succ,
     exists_mag,
@@ -44,6 +45,11 @@ from kdrag.contrib.float.fix import (
 )
 from kdrag.contrib.float.flt import (
     FLT_format,
+    FLX_format,
+    flx_of_flt,
+    rnd_dn_pt_flx,
+    rnd_n_pt_flx_error,
+    rnd_up_pt_flx,
     cexp,
     flt_mem,
     flt_neg,
@@ -523,3 +529,147 @@ def twosum(l):
     # dx + dy = x + y - rh is the rounding error of rh
     l.have(F[x + y - rh], by=[plus_error(p, emin, x, y, rh)])
     l.auto(by=[rnd_n_pt_idempotent(F, dx + dy, re)])
+
+
+# Multiplication, in FLX (no underflow).
+
+
+def _flx_witness(p, x):
+    return Exists([m, e], And(x == ToReal(m) * bpow(e), Abs(ToReal(m)) < bpow(p)))
+
+
+@Theorem(
+    ForAll(
+        [p, x, y],
+        p >= 1,
+        FLX_format(p)[x],
+        FLX_format(p)[y],
+        y / 2 <= x,
+        x <= 2 * y,
+        FLX_format(p)[x - y],
+    )
+)
+def sterbenz_flx(l):
+    """Sterbenz in FLX: both inputs lie in FLT for the smaller of their exponents."""
+    p, x, y = l.fixes()
+    l.intros()
+    (mx, ex), _ = l.obtain(_flx_witness(p, x), by=[FLX_format.defn(p)])
+    (my, ey), _ = l.obtain(_flx_witness(p, y), by=[FLX_format.defn(p)])
+    lo = If(ex <= ey, ex, ey)
+    l.have(FLT_format(p, lo)[x], by=[flt_mem(p, lo, mx, ex)])
+    l.have(FLT_format(p, lo)[y], by=[flt_mem(p, lo, my, ey)])
+    l.auto(by=[sterbenz(p, lo, x, y), flx_of_flt(p, lo, x - y)])
+
+
+@Theorem(
+    ForAll(
+        [p, c, x, f],
+        p >= 1,
+        FIX_format(c)[x],
+        rnd_n_pt(FLX_format(p), x, f),
+        FIX_format(c)[f],
+    )
+)
+def rnd_n_pt_flx_mem_fix(l):
+    """Rounding a multiple of 2^c to nearest in FLX gives a multiple of 2^c."""
+    p, c, x, f = l.fixes()
+    l.intros()
+    F = FLX_format(p)
+    l.have(
+        F[RealVal(0)],
+        by=[flt_mem(p, 0, 0, 0), bpow_pos(p), flx_of_flt(p, 0, RealVal(0))],
+    )
+    l.cases(x == 0, x != 0)
+    with l.case(x == 0):
+        l.auto(by=[rnd_n_pt_idempotent(F, x, f), mul_bpow_mem_fix(c, 0)])
+    with l.case(x != 0):
+        E_, _ = l.obtain(
+            Exists([e], And(bpow(e - 1) <= Abs(x), Abs(x) < bpow(e))),
+            by=[exists_mag(x)],
+        )
+        c1 = E_ - p
+        l.cases(c1 <= c, c1 > c)
+        with l.case(c1 <= c):
+            # x is a multiple of 2^c1 below 2^(c1 + p), hence representable
+            l.have(FIX_format(c1)[x], by=[fix_format_mono(c - c1, c1, x)])
+            l.have(F[x], by=[flt_of_fix(p, c1, c1, x), flx_of_flt(p, c1, x)])
+            l.auto(by=[rnd_n_pt_idempotent(F, x, f)])
+        with l.case(c1 > c):
+            # f is the FLX floor or ceiling of x, multiples of 2^c1
+            d, u = fix_floor(c1, x), -fix_floor(c1, -x)
+            l.have(
+                Or(f == d, f == u),
+                by=[
+                    rnd_n_pt_dn_or_up(F, x, f),
+                    rnd_dn_pt_flx(p, x, E_),
+                    rnd_up_pt_flx(p, x, E_),
+                    rnd_dn_pt_unique(F, x, f, d),
+                    rnd_up_pt_unique(F, x, f, u),
+                ],
+            )
+            l.have(
+                And(FIX_format(c1)[d], FIX_format(c1)[u]),
+                by=[
+                    rnd_dn_pt_fix_floor(c1, x),
+                    rnd_dn_pt_fix_floor(c1, -x),
+                    rnd_dn_pt.defn(FIX_format(c1), x, d),
+                    rnd_dn_pt.defn(FIX_format(c1), -x, fix_floor(c1, -x)),
+                    fix_format_neg(c1, fix_floor(c1, -x)),
+                ],
+            )
+            l.auto(by=[fix_format_mono(c1 - c, c, d), fix_format_mono(c1 - c, c, u)])
+
+
+@Theorem(
+    ForAll(
+        [p, x, y, f],
+        p >= 1,
+        FLX_format(p)[x],
+        FLX_format(p)[y],
+        rnd_n_pt(FLX_format(p), x * y, f),
+        FLX_format(p)[x * y - f],
+    )
+)
+def mult_error(l):
+    """The rounding error of a nearest product is representable (Flocq `mult_error_FLX`)."""
+    p, x, y, f = l.fixes()
+    l.intros()
+    (mx, ex), _ = l.obtain(_flx_witness(p, x), by=[FLX_format.defn(p)])
+    (my, ey), _ = l.obtain(_flx_witness(p, y), by=[FLX_format.defn(p)])
+    c = ex + ey
+    # x y = (mx my) 2^c, so x y, f and the error are multiples of 2^c
+    l.have(x * y == ToReal(mx * my) * bpow(c), by=[bpow_add(ex, ey)])
+    l.have(FIX_format(c)[x * y], by=[mul_bpow_mem_fix(c, mx * my)])
+    l.have(FIX_format(c)[f], by=[rnd_n_pt_flx_mem_fix(p, c, x * y, f)])
+    l.have(FIX_format(c)[x * y - f], by=[fix_format_sub(c, x * y, f)])
+    # |error| <= 2^-p |x y| < 2^-p 2^p 2^p 2^c = 2^(c + p)
+    l.have(
+        Abs(x * y - f) <= bpow(-p) * Abs(x * y), by=[rnd_n_pt_flx_error(p, x * y, f)]
+    )
+    l.have(Abs(ToReal(mx * my)) < bpow(p) * bpow(p), by=[bpow_pos(p)])
+    l.have(
+        bpow(-p) * (bpow(p) * bpow(p)) * bpow(c) == bpow(c + p),
+        by=[bpow_neg(p), bpow_add(c, p)],
+    )
+    l.have(Abs(x * y - f) <= bpow(c + p), by=[bpow_pos(c), bpow_pos(-p)])
+    l.auto(by=[flt_of_fix(p, c, c, x * y - f), flx_of_flt(p, c, x * y - f)])
+
+
+@Theorem(
+    ForAll(
+        [p, x, y, rh, re],
+        p >= 1,
+        FLX_format(p)[x],
+        FLX_format(p)[y],
+        rnd_n_pt(FLX_format(p), x * y, rh),
+        rnd_n_pt(FLX_format(p), x * y - rh, re),
+        rh + re == x * y,
+    )
+)
+def two_prod_fma(l):
+    """TwoProduct with an FMA: rh = RN(x y), re = RN(fma(x, y, -rh)) give rh + re = x y."""
+    p, x, y, rh, re = l.fixes()
+    l.intros()
+    l.auto(
+        by=[mult_error(p, x, y, rh), rnd_n_pt_idempotent(FLX_format(p), x * y - rh, re)]
+    )

@@ -271,5 +271,13 @@ Totals: 338 solver calls, about 0.3 s, slowest 22 ms, over seeds 0–14.
 - Gappa: the printer now handles unary minus and puts constants on the right of comparisons (`x >= c`, which Gappa can use). It bounds the cosine rounding error by 1025 * 2^-35.
 - The standard model is `flt.rnd_n_pt_error(fmt)` itself; no separate relation was needed.
 
+- `eft.py` multiplication (FLX): `sterbenz_flx`, `rnd_n_pt_flx_mem_fix`, `mult_error` (the error of a nearest product is representable), and `two_prod_fma`.
+- `discriminant.py` (§6.7, FMA variant, FLX, branch test on the reals as in §6.7.1):
+  - `discr_sub_exact` (Lemma 6.14);
+  - `discr_naive`: |d - Δ| <= 5u |P - Q|;
+  - `discr_accurate`: |d - Δ| <= u|Δ| + 2u^2 (b^2 + |ac|).
+  - Each branch's final arithmetic is a lemma over plain reals (`_naive_arith`, `_accurate_arith`). Done in one `auto` with all the products of u in context, it took 1.2 s or failed on 3 of 5 seeds; now it is 37 calls, at most 0.12 s.
+  - Still open: the 2-ulp bound (needs `ulp`, Lemma 6.15, the cases next to a power of two) and §6.7.2 (the floating-point test disagrees with the real one).
+
 Not yet:
 - `ulp`; §5.2 Veltkamp/Dekker; overflow (FLT is unbounded above, as in Flocq, so these theorems assume no overflow).
