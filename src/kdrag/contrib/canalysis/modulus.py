@@ -149,3 +149,21 @@ def modulus_comp(l):
     l.fixes()
     l.intros()
     l.auto()
+
+
+@Theorem(
+    ForAll(
+        [f, A, k, x, y],
+        lower_slope_on(f, A, k),
+        A[x],
+        A[y],
+        R.abs(x - y) <= R.abs(f[x] - f[y]) / k,
+    )
+)
+def inverse_lipschitz(l):
+    """The inverse on the image has Lipschitz bound 1/k."""
+    F, _, K, u, v = l.fixes()
+    l.unfold(lower_slope_on)
+    _, slope = l.andE(l.intro())
+    l.intros()
+    l.auto(by=[R.abs.defn(u - v), R.abs.defn(F[u] - F[v])])

@@ -1,8 +1,8 @@
 from fractions import Fraction
 from itertools import islice
 import pytest
-from kdrag import prove
-from kdrag.smt import Lambda, Real, RealVal
+from kdrag import QForAll, prove
+from kdrag.smt import Lambda, Real, RealVal, simplify
 import kdrag.real as R
 from kdrag.contrib.analysis.sine import sin_series
 from kdrag.contrib.canalysis.bounds import refine, sine_bounds, sqrt_bounds
@@ -105,3 +105,49 @@ def test_interval():
         bound(s / t, by=facts)
     with pytest.raises(ValueError, match="missing"):
         bound(s)
+
+
+@pytest.mark.parametrize(
+    "target, expected",
+    [
+        ("9/4", [(1, 2), (Fraction(5, 4), Fraction(7, 4))]),
+        ("3", [(1, 2), (Fraction(3, 2), 2)]),
+        ("1", [(1, 2), (1, Fraction(3, 2))]),
+    ],
+)
+def test_bridger_inverse(target, expected):
+    from kdrag.contrib.canalysis.inverse import inverse_bounds
+
+    x = Real("x")
+    f = Lambda(x, x * x)
+    A = R.icc(1, 2)
+    slope = prove(
+        lower_slope_on(f, A, 2), by=[lower_slope_on.defn(f, A, 2), R.icc.defn(1, 2)]
+    )
+    b = RealVal(target)
+
+    def approximate(width):
+        # Use a nonzero-width enclosure even when the target is rational.
+        lo, hi = b - width / 2, b + width / 2
+        lo, hi = simplify(lo), simplify(hi)
+        return prove(R.icc(lo, hi)[b], by=[R.icc.defn(lo, hi)])
+
+    def evaluate(q, width):
+        v = RealVal(str(q.as_fraction() ** 2))
+        return prove(R.icc(v, v)[f[q]], by=[R.icc.defn(v, v)])
+
+    bounds = list(
+        islice(
+            inverse_bounds(
+                f, 1, 2, b, 2, by=[slope], evaluate=evaluate, approximate=approximate
+            ),
+            10,
+        )
+    )
+    y = Real("y")
+    for pf, (lo, hi) in zip(bounds, expected):
+        assert pf.thm.body().eq(
+            QForAll(
+                [y], A[y], f[y] == b, R.icc(RealVal(str(lo)), RealVal(str(hi)))[y]
+            ).body()
+        )
