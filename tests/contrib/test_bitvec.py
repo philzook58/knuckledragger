@@ -5,7 +5,8 @@ import pytest
 
 import kdrag as kd
 import kdrag.smt as smt
-from kdrag.contrib.bitvec.bitstream import BitStream, trunc
+from kdrag.contrib.bitvec.auto import bv_auto
+from kdrag.contrib.bitvec.bitstream import BitStream, one, trunc, wf
 import kdrag.contrib.bitvec.of_int as oi
 from kdrag.contrib.bitvec.reflect import reflect, to_bv
 
@@ -29,6 +30,29 @@ def test_reflect_decides_fixed_width_stream_identity():
     )
 
 
+x, y, z = smt.Consts("x y z", BitStream)
+
+
+@pytest.mark.parametrize(
+    "thm",
+    [
+        smt.ForAll([x, y], x - y == ~(~x + y)),
+        smt.ForAll([x, y], x ^ y == (x | y) - (x & y)),
+        smt.ForAll([x], -x == ~x + one),
+        smt.ForAll([x, y, z], (x + y) + z == x + (y + z)),
+        smt.ForAll([x, y], (x << 2) + (y << 2) == (x + y) << 2),
+        smt.ForAll([x], wf(x), ~~x == x),
+    ],
+)
+def test_bv_auto_proves_identity_at_every_width(thm):
+    assert bv_auto(thm).thm.eq(thm)
+
+
+def test_bv_auto_rejects_with_counterexample():
+    with pytest.raises(ValueError, match="fails at width 1"):
+        bv_auto(smt.ForAll([x, y], x + y == x | y))
+
+
 @pytest.mark.parametrize("seed", [0, 13, 34])
 def test_bitvec_proofs_seed(seed):
     # Seeds 13 and 34 timed out or slowed quantified versions of adc_assoc and test_bit_succ.
@@ -44,7 +68,12 @@ smt.set_param("smt.random_seed", int(sys.argv[1]))
 config.timing = True
 import kdrag.contrib.bitvec.of_int
 from kdrag.contrib.bitvec.reflect import reflect
+from kdrag.contrib.bitvec.auto import bv_auto
+from kdrag.contrib.bitvec.bitstream import BitStream
 reflect(8)
+x, y, z = smt.Consts("x y z", BitStream)
+bv_auto(smt.ForAll([x, y], x + y == (x ^ y) + ((x & y) << 1)))
+bv_auto(smt.ForAll([x, y, z], (x - y) + (y - z) == x - z))
 for tag, thm, elapsed in config.perf_log:
     if tag == "solver.check":
         assert elapsed < 0.5, (thm, elapsed)
