@@ -37,6 +37,7 @@ _RULES = {
     "obtain",
     "herbrand",
     "skolemize",
+    "choice",
     "rename",
     "trigger",
     "unfold_defns",
@@ -94,18 +95,14 @@ def _steps(root, refs):
 
 def _witnesses(pr, steps):
     for p, rule in steps:
-        if rule not in ("obtain", "herbrand", "skolemize"):
+        if rule not in ("obtain", "herbrand"):
             continue
-        if rule == "skolemize":
-            _, ds, source = p.reason
-            q = source.thm.body()
-        else:
-            ds = [c.decl() for c in p.reason[1]]
-            q = p.thm.arg(1 if rule == "herbrand" else 0)
+        ds = [c.decl() for c in p.reason[1]]
+        q = p.thm.arg(1 if rule == "herbrand" else 0)
         if len(ds) != q.num_vars():
             raise ValueError("Wrong number of witnesses")
         for i, d in enumerate(ds):
-            if d in pr.names or d in kernel.defns:
+            if d in pr.names or d in kernel.defns or d in kernel.choice_defns:
                 raise ValueError(f"Witness escapes into the statement: {d.name()}")
             if d in pr.choices:
                 old, group, j = pr.choices[d]
@@ -146,18 +143,16 @@ def _tactic(pr, p, rule, refs):
         return "exact fun h => ⟨" + ", ".join([*ts, "h"]) + "⟩"
     if rule == "herbrand":
         return "intro h; " + "apply kdHerb; " * len(args[0]) + "exact h"
-    if rule in ("obtain", "skolemize"):
+    if rule == "skolemize":
+        _, source, spec = args
+        xs = [f"a{i}" for i in range(p.thm.num_vars())]
+        return f"exact fun {' '.join(xs)} => {apply(ref(spec), xs)} {apply(ref(source), xs)}"
+    if rule in ("obtain", "choice"):
         term = "h"
-        if rule == "skolemize":
-            term = apply(ref(args[1]), [f"a{i}" for i in range(p.thm.num_vars())])
         for _ in args[0]:
             term = f"(Classical.epsilon_spec {term})"
-        names = (
-            "h"
-            if rule == "obtain"
-            else " ".join(f"a{i}" for i in range(p.thm.num_vars()))
-        )
-        return f"exact fun {names} => {term}"
+        n = p.thm.num_vars() if z.is_quantifier(p.thm) else 0
+        return "exact fun " + "_ " * n + f"h => {term}"
     if (
         rule == "prove"
         and z.is_quantifier(p.thm)

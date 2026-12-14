@@ -73,21 +73,10 @@ def choose_fun(
 
     >>> x, y = smt.Ints("x y")
     >>> choose_fun([x], smt.Exists([y], y * y == x))
-    ([f!...], |= ForAll(x!..., ...))
+    ([f!...], |= ForAll(x, ...))
     """
-    assert isinstance(ex, smt.QuantifierRef) and ex.is_exists()
-    ys = [smt.FreshConst(ex.var_sort(i), prefix=ex.var_name(i)) for i in range(ex.num_vars())]
-    # ∀vs ∃ys. (∃ys. P) → P holds by kernel rules alone: open the ∀ (herb),
-    # take witnesses of the ∃ (obtain), and reintroduce the outer ∃ (forget).
-    goal = smt.ForAll(vs, smt.Exists(ys, smt.Implies(ex, smt.substitute_body(ex, *ys))))
-    _, herb_lemma = kd.kernel.herb(goal)
-    inner = herb_lemma.thm.arg(0)
-    assert isinstance(inner, smt.QuantifierRef)
-    ex_c = inner.body().arg(0)
-    assert isinstance(ex_c, smt.QuantifierRef)
-    ws, obtain_lemma = kd.kernel.obtain(ex_c)
-    witnessed = kd.kernel.modus(kd.kernel.forget(ws, inner), obtain_lemma)
-    return kd.kernel.choose(kd.kernel.modus(herb_lemma, witnessed))
+    c = kd.kernel.choice(vs, ex)
+    return list(c.decls), c.spec
 
 
 def skolem(pf: kd.kernel.Proof) -> tuple[list[smt.ExprRef], kd.kernel.Proof]:

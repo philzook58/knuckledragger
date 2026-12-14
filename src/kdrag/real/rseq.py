@@ -643,11 +643,12 @@ def eventually_of_forall_nonneg(l):
 # convergent
 is_conv = define("is_conv", [a], Exists([y], has_lim(a, y)))
 
-# skolemize and define
-_lim_exists = ForAll(A, Exists(y, Implies(is_conv(A), has_lim(A, y)))).by(is_conv.defn)
-(sk,), _pf = kd.kernel.choose(_lim_exists)
+_limit = kd.kernel.choice([A], Exists(y, has_lim(A, y)))
+(sk,) = _limit.decls
 lim = define("lim", [A], sk(A))
-lim_defn = ForAll(A, Implies(is_conv(A), has_lim(A, lim(A)))).by(lim.defn, _pf)
+lim_defn = ForAll(A, Implies(is_conv(A), has_lim(A, lim(A)))).by(
+    is_conv.defn, lim.defn, _limit.spec
+)
 
 
 # kd.Lemma(has_lim(zero, 0)).unfold(has_lim).unfold(zero).unfold(real.abs)

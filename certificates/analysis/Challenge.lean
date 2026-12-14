@@ -117,6 +117,14 @@ theorem «cont__has_lim_at_unique»
     let k0_has_lim_at : (ℝ → ℝ) → ℝ → ℝ → Prop := fun v0 v1 v2 => (∀ (v3 : ℝ), (((0 : ℝ) < v3) → (∃ (v4 : ℝ), ((v4 > (0 : ℝ)) ∧ (∀ (v5 : ℝ), (((0 : ℝ) < (k1_absR (v5 - v1))) → (((k1_absR (v5 - v1)) < v4) → ((k1_absR ((v0 v5) - v2)) < v3))))))))
     (∀ (v0 : (ℝ → ℝ)) (v1 : ℝ) (v2 : ℝ) (v3 : ℝ), ((k0_has_lim_at v0 v1 v2) → ((k0_has_lim_at v0 v1 v3) → (v2 = v3)))) := by sorry
 
+theorem «cont__lim_def»
+    (ℝ : Type) [Lean.Grind.Field ℝ] [LE ℝ] [LT ℝ] [Std.IsLinearOrder ℝ] [Std.LawfulOrderLT ℝ] [Lean.Grind.OrderedRing ℝ] [Nonempty ℝ] :
+    let k1_absR : ℝ → ℝ := fun v0 => (if (v0 ≥ (0 : ℝ)) then v0 else (-v0))
+    let k0_has_lim_at : (ℝ → ℝ) → ℝ → ℝ → Prop := fun v0 v1 v2 => (∀ (v3 : ℝ), (((0 : ℝ) < v3) → (∃ (v4 : ℝ), ((v4 > (0 : ℝ)) ∧ (∀ (v5 : ℝ), (((0 : ℝ) < (k1_absR (v5 - v1))) → (((k1_absR (v5 - v1)) < v4) → ((k1_absR ((v0 v5) - v2)) < v3))))))))
+    let k3_choice : (ℝ → ℝ) → ℝ → ℝ := fun v0 v1 => Classical.epsilon (fun v2 => (k0_has_lim_at v0 v1 v2))
+    let k2_analysis_lim : (ℝ → ℝ) → ℝ → ℝ := fun v0 v1 => (k3_choice v0 v1)
+    (∀ (v0 : (ℝ → ℝ)) (v1 : ℝ) (v2 : ℝ), ((k0_has_lim_at v0 v1 v2) → ((k2_analysis_lim v0 v1) = v2))) := by sorry
+
 theorem «contraction__cont_at_of_is_cont»
     (ℝ : Type) [Lean.Grind.Field ℝ] [LE ℝ] [LT ℝ] [Std.IsLinearOrder ℝ] [Std.LawfulOrderLT ℝ] [Lean.Grind.OrderedRing ℝ] [Nonempty ℝ] :
     let k2_absR : ℝ → ℝ := fun v0 => (if (v0 ≥ (0 : ℝ)) then v0 else (-v0))
@@ -179,6 +187,16 @@ theorem «deriv__sub_eq_slope_mul»
     (ℝ : Type) [Lean.Grind.Field ℝ] [LE ℝ] [LT ℝ] [Std.IsLinearOrder ℝ] [Std.LawfulOrderLT ℝ] [Lean.Grind.OrderedRing ℝ] [Nonempty ℝ]
     (realDivZero : ℝ → ℝ) :
     (∀ (v0 : (ℝ → ℝ)) (v1 : ℝ) (v2 : ℝ) (v3 : ℝ), (((v0 v3) - (v0 v1)) = (((fun (i0 : ℝ) => (if (i0 = v1) then v2 else ((fun (v4 : ℝ) => (if (v4 - v1) = (0 : ℝ) then (realDivZero ((v0 v4) - (v0 v1))) else (((v0 v4) - (v0 v1)) / (v4 - v1)))) i0))) v3) * (v3 - v1)))) := by sorry
+
+theorem «differentiable__deriv_at_eq»
+    (ℝ : Type) [Lean.Grind.Field ℝ] [LE ℝ] [LT ℝ] [Std.IsLinearOrder ℝ] [Std.LawfulOrderLT ℝ] [Lean.Grind.OrderedRing ℝ] [Nonempty ℝ]
+    (realDivZero : ℝ → ℝ) :
+    let k2_absR : ℝ → ℝ := fun v0 => (if (v0 ≥ (0 : ℝ)) then v0 else (-v0))
+    let k1_has_lim_at : (ℝ → ℝ) → ℝ → ℝ → Prop := fun v0 v1 v2 => (∀ (v3 : ℝ), (((0 : ℝ) < v3) → (∃ (v4 : ℝ), ((v4 > (0 : ℝ)) ∧ (∀ (v5 : ℝ), (((0 : ℝ) < (k2_absR (v5 - v1))) → (((k2_absR (v5 - v1)) < v4) → ((k2_absR ((v0 v5) - v2)) < v3))))))))
+    let k0_has_deriv_at : (ℝ → ℝ) → ℝ → ℝ → Prop := fun v0 v1 v2 => (k1_has_lim_at (fun (v3 : ℝ) => (if (v3 - v2) = (0 : ℝ) then (realDivZero ((v0 v3) - (v0 v2))) else (((v0 v3) - (v0 v2)) / (v3 - v2)))) v2 v1)
+    let k4_choice : (ℝ → ℝ) → ℝ → ℝ := fun v0 v1 => Classical.epsilon (fun v2 => (k0_has_deriv_at v0 v2 v1))
+    let k3_analysis_deriv : (ℝ → ℝ) → (ℝ → ℝ) := fun v0 => (fun (v1 : ℝ) => (k4_choice v0 v1))
+    (∀ (v0 : (ℝ → ℝ)) (v1 : ℝ) (v2 : ℝ), ((k0_has_deriv_at v0 v2 v1) → (((k3_analysis_deriv v0) v1) = v2))) := by sorry
 
 theorem «funseries__cont_on_const»
     (ℝ : Type) [Lean.Grind.Field ℝ] [LE ℝ] [LT ℝ] [Std.IsLinearOrder ℝ] [Std.LawfulOrderLT ℝ] [Lean.Grind.OrderedRing ℝ] [Nonempty ℝ] :
@@ -282,6 +300,15 @@ theorem «rseq__has_lim_iff»
     let k0_has_lim : (Int → ℝ) → ℝ → Prop := fun v0 v1 => (∀ (v2 : ℝ), ((v2 > (0 : ℝ)) → (∃ (v3 : Int), (∀ (v4 : Int), ((v4 > v3) → ((k1_absR ((v0 v4) - v1)) < v2))))))
     let k2_eventually : (Int → Prop) → Prop := fun v0 => (∃ (v1 : Int), (∀ (v2 : Int), ((v2 > v1) → (v0 v2))))
     (∀ (v0 : (Int → ℝ)) (v1 : ℝ), ((k0_has_lim v0 v1) ↔ (∀ (v2 : ℝ), ((v2 > (0 : ℝ)) → (k2_eventually (fun (v3 : Int) => ((k1_absR ((v0 v3) - v1)) < v2))))))) := by sorry
+
+theorem «rseq__lim_defn»
+    (ℝ : Type) [Lean.Grind.Field ℝ] [LE ℝ] [LT ℝ] [Std.IsLinearOrder ℝ] [Std.LawfulOrderLT ℝ] [Lean.Grind.OrderedRing ℝ] [Nonempty ℝ] :
+    let k2_absR : ℝ → ℝ := fun v0 => (if (v0 ≥ (0 : ℝ)) then v0 else (-v0))
+    let k1_has_lim : (Int → ℝ) → ℝ → Prop := fun v0 v1 => (∀ (v2 : ℝ), ((v2 > (0 : ℝ)) → (∃ (v3 : Int), (∀ (v4 : Int), ((v4 > v3) → ((k2_absR ((v0 v4) - v1)) < v2))))))
+    let k0_is_conv : (Int → ℝ) → Prop := fun v0 => (∃ (v1 : ℝ), (k1_has_lim v0 v1))
+    let k4_choice : (Int → ℝ) → ℝ := fun v0 => Classical.epsilon (fun v1 => (k1_has_lim v0 v1))
+    let k3_lim : (Int → ℝ) → ℝ := fun v0 => (k4_choice v0)
+    (∀ (v0 : (Int → ℝ)), ((k0_is_conv v0) → (k1_has_lim v0 (k3_lim v0)))) := by sorry
 
 theorem «series__abs_ext»
     (ℝ : Type) [Lean.Grind.Field ℝ] [LE ℝ] [LT ℝ] [Std.IsLinearOrder ℝ] [Std.LawfulOrderLT ℝ] [Lean.Grind.OrderedRing ℝ] [Nonempty ℝ] :

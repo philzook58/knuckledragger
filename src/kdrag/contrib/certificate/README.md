@@ -210,3 +210,17 @@ do not establish the premises or combine them into whole-library proofs.
 
 The [CI export guide](../../../certificates/README.md) explains how to add
 proofs to the required analysis suite and check the downloadable Lean artifact.
+
+## Kernel choice definitions
+
+`kernel.choice(args, ex)` registers the fresh witness functions as a
+`ChoiceDef`. The functions are opaque to SMT. The joint specification
+`c.spec` says that if `ex` holds, the tuple selected by `c.decls` satisfies
+its predicate. A named alias created with `define` has its own ordinary
+equality proof in `.defn`.
+
+Lean interprets each registered function using `Classical.epsilon`, selecting
+multiple witnesses in binder order. This gives choice symbols an
+interpretation even when they appear in a theorem statement. In Lean the
+choice is extensional in its predicate. The SMT specification alone leaves
+the value unconstrained when the existential is false.

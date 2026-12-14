@@ -49,6 +49,8 @@ class Printer:
         # A sort, a function and a binder can all have the same spelling.
         if decl not in self.names:
             stem = re.sub("[^A-Za-z0-9_]", "_", str(decl.name()))
+            if isinstance(decl, z.FuncDeclRef) and decl in kernel.choice_defns:
+                stem = "choice"
             self.names[decl] = f"k{len(self.names)}" + (
                 f"_{stem}" if self.definitions else ""
             )
@@ -93,6 +95,11 @@ class Printer:
         vs = tuple(f"v{i}" for i in range(d.arity()))
         if d in self.choices:
             value = self.choice(*self.choices[d], vs)
+        elif self.definitions and d in kernel.choice_defns:
+            c = kernel.choice_defns[d]
+            # Use the bound form so the outer parameters are de Bruijn indices.
+            guard = c.spec.thm.body() if c.args else c.spec.thm
+            value = self.choice(guard.arg(0), c.decls, c.decls.index(d), vs)
         elif self.definitions and d in kernel.defns:
             ax = kernel.defns[d].ax
             if ax.admit or ax.reason != "definition":
