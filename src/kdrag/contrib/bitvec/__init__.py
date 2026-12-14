@@ -17,7 +17,8 @@ the state of the adder).
 Modules: `bitstream` for the type, the bitwise, shift and additive operations
 and their laws, and `trunc`; `of_int` for the embedding of the integers
 (`test_bit`); `reflect` for translating to and from z3's `BitVec(N)` at a
-fixed width.
+fixed width; `auto` for `bv_auto`, which decides identities of the causal
+operations at every width by finding the reachable carry states.
 
 References:
 
