@@ -18,7 +18,7 @@ pip install "knuckledragger[all]"   # plus every optional solver and backend (eg
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/philzook58/knuckledragger/blob/master/examples/short_talk.ipynb) [youtube](https://youtu.be/ENwKBC8dN4M)
 
 ```python
-from kdrag import Calc, Inductive, Proof, Theorem, axiom, cond, define, prove
+from kdrag import Inductive, Proof, Theorem, axiom, cond, define, prove
 from kdrag.kernel import LemmaError
 import kdrag.notation as notation
 # smt is literally a reexporting of z3
@@ -108,15 +108,16 @@ mul_assoc = axiom(ForAll([x, y, z], x * (y * z) == (x * y) * z))
 id_left = axiom(ForAll(x, e * x == x))
 inv_left = axiom(ForAll(x, inv(x) * x == e))
 
-# The Calc tactic can allow one to write explicit equational proofs
-c = Calc([x], x * inv(x))
-c.eq(e * (x * inv(x)), by=[id_left])
-c.eq((inv(inv(x)) * inv(x)) * (x * inv(x)), by=[inv_left])
-c.eq(inv(inv(x)) * ((inv(x) * x) * inv(x)), by=[mul_assoc])
-c.eq(inv(inv(x)) * (e * inv(x)), by=[inv_left])
-c.eq(inv(inv(x)) * inv(x), by=[id_left])
-c.eq(e, by=[inv_left])
-inv_right = c.qed()
+# The eq tactic allows explicit equational proofs, one step at a time
+@Theorem(ForAll([x], x * inv(x) == e))
+def inv_right(l):
+    x = l.fix()
+    l.eq(e * (x * inv(x)), by=[id_left])
+    l.eq((inv(inv(x)) * inv(x)) * (x * inv(x)), by=[inv_left])
+    l.eq(inv(inv(x)) * ((inv(x) * x) * inv(x)), by=[mul_assoc])
+    l.eq(inv(inv(x)) * (e * inv(x)), by=[inv_left])
+    l.eq(inv(inv(x)) * inv(x), by=[id_left])
+    l.eq(e, by=[inv_left])
 ```
 
 For more on using z3py

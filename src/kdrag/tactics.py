@@ -7,8 +7,6 @@ import kdrag.smt as smt
 import kdrag.config
 import kdrag.rewrite
 import kdrag.solvers as solvers
-from enum import IntEnum
-import operator as op
 from typing import TYPE_CHECKING, NamedTuple, Optional, Sequence, Callable, Any, cast
 import pprint
 from functools import cache, partial
@@ -103,108 +101,6 @@ def skolem(pf: kd.kernel.Proof) -> tuple[list[smt.ExprRef], kd.kernel.Proof]:
     assert isinstance(thm, smt.QuantifierRef)
     skolems, pfab = kd.kernel.obtain(thm)
     return skolems, kd.kernel.modus(pfab, pf)
-
-
-class Calc:
-    """
-    Calc is for equational reasoning.
-    One can write a sequence of formulas interspersed with useful lemmas.
-    """
-
-    class _Mode(IntEnum):
-        EQ = 0
-        LE = 1
-        LT = 2
-        GT = 3
-        GE = 4
-
-        def __str__(self):
-            names = ["==", "<=", "<", ">", ">="]
-            return names[self]
-
-        @property
-        def op(self):
-            ops = [op.eq, op.le, op.lt, op.gt, op.ge]
-            return ops[self]
-
-        def trans(self, y):
-            """Allowed transitions"""
-            if self == y or self == self.EQ:
-                return True
-            else:
-                if self == self.LE and y == self.LT or self == self.GE and y == self.GT:
-                    return True
-                else:
-                    return False
-
-    def __init__(self, vars: list[smt.ExprRef], lhs: smt.ExprRef, assume=[]):
-        self.start_time = time.perf_counter()
-        self.vars = vars
-        self.lhs = lhs
-        self.iterm = lhs  # intermediate term
-        self.assume = assume
-        self.lemma = kd.kernel.prove(self._forall(smt.Eq(lhs, lhs)))
-        self.mode = self._Mode.EQ
-
-    def _forall(
-        self, body: smt.BoolRef | smt.QuantifierRef
-    ) -> smt.BoolRef | smt.QuantifierRef:
-        if len(self.assume) == 1:
-            body = smt.Implies(self.assume[0], body)
-        elif len(self.assume) > 1:
-            body = smt.Implies(smt.And(self.assume), body)
-        if len(self.vars) == 0:
-            return body
-        else:
-            return smt.ForAll(self.vars, body)
-
-    def _lemma(self, rhs, by, **kwargs):
-        op = self.mode.op
-        l = kd.kernel.prove(self._forall(op(self.iterm, rhs)), by=by, **kwargs)
-        self.lemma = kd.prove(
-            self._forall(op(self.lhs, rhs)), by=[l, self.lemma], **kwargs
-        )
-        self.iterm = rhs
-
-    def eq(self, rhs, by=[], **kwargs):
-        self._lemma(rhs, by, **kwargs)
-        return self
-
-    def _set_mode(self, newmode):
-        if not self.mode.trans(newmode):
-            raise kd.kernel.LemmaError(
-                "Cannot change from", self.mode, "to", newmode, "in Calc"
-            )
-        self.mode = newmode
-
-    def le(self, rhs, by=[]):
-        self._set_mode(Calc._Mode.LE)
-        self._lemma(rhs, by)
-        return self
-
-    def lt(self, rhs, by=[]):
-        self._set_mode(Calc._Mode.LT)
-        self._lemma(rhs, by)
-        return self
-
-    def ge(self, rhs, by=[]):
-        self._set_mode(Calc._Mode.GE)
-        self._lemma(rhs, by)
-        return self
-
-    def gt(self, rhs, by=[]):
-        self._set_mode(Calc._Mode.GT)
-        self._lemma(rhs, by)
-        return self
-
-    def __repr__(self):
-        return "... " + str(self.mode) + " " + repr(self.iterm)
-
-    def qed(self, **kwargs):
-        kdrag.config.perf_event(
-            "Calc", self.lemma, time.perf_counter() - self.start_time
-        )
-        return self.lemma
 
 
 def simp_tac(e: smt.ExprRef) -> kd.kernel.Proof:
@@ -1746,18 +1642,28 @@ class ProofState:
         else:
             raise ValueError("Symm tactic failed. Not an equality", ctxgoal.goal)
 
-    def eq(self, rhs: smt.ExprRef, **kwargs):
-        """replace rhs in equational goal"""
+    def eq(self, t: smt.ExprRef, **kwargs):
+        """
+        Step the left side of an equational goal `lhs == rhs` to `t`.
+
+        Proves `lhs == t` from the context, leaving the goal `t == rhs`.
+        A chain of `eq` steps ending at `rhs` reads like a calc proof; the
+        final `rhs == rhs` goal closes at `qed`.
+
+        >>> x, y = smt.Ints("x y")
+        >>> Lemma(x + 0 == y * 1).eq(x)
+        [] ?|= x == y*1
+        """
         # TODO: consider allow `by` keyword to reference context`
         ctxgoal = self.top_goal()
         if smt.is_eq(ctxgoal.goal):
             self.add_lemma(
                 kd.kernel.prove(
-                    smt.Implies(smt.And(ctxgoal.ctx), ctxgoal.goal.arg(1) == rhs),
+                    smt.Implies(smt.And(ctxgoal.ctx), ctxgoal.goal.arg(0) == t),
                     **kwargs,
                 )
             )
-            self.replace_goal(ctxgoal._replace(goal=smt.Eq(ctxgoal.goal.arg(0), rhs)))
+            self.replace_goal(ctxgoal._replace(goal=smt.Eq(t, ctxgoal.goal.arg(1))))
             return self.top_goal()
         else:
             raise ValueError("Eq tactic failed. Not an equality", ctxgoal.goal)

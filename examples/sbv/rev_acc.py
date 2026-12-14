@@ -51,7 +51,6 @@ def rev_acc_correct(pf: ProofState):
     pf.intro()
     acc = pf.fix()
     # eq advances the RHS; swap sides to follow SBV's calculation forwards.
-    pf.symm()
     pf.eq(rev_acc([x] + acc, xs), by=[rev_acc.defn])
     pf.eq(reverse(xs) + ([x] + acc))  # IH at the new accumulator
     pf.eq((reverse(xs) + [x]) + acc)  # append associativity

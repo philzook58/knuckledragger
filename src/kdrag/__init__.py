@@ -77,9 +77,6 @@ InductiveRel = datatype.InductiveRel
 Enum = datatype.Enum
 
 
-Calc = tactics.Calc
-
-
 Lemma = tactics.Lemma
 Theorem = tactics.Theorem
 Fun = tactics.Fun
@@ -614,7 +611,6 @@ __all__ = [
     "Struct",
     "NewType",
     "Inductive",
-    "Calc",
     "Lemma",
     "Theorem",
     "Fun",

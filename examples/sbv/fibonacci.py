@@ -49,7 +49,6 @@ def fib_shift(pf: ProofState):
     pf.intros()
     k = pf.fix()
     pf.intros()
-    pf.symm()
     pf.eq(fib(fibonacci(k + 1), fibonacci(k) + fibonacci(k + 1), n), by=[fib.defn])
     pf.eq(fib(fibonacci(k + 1), fibonacci(k + 2), n), by=[fibonacci.defn(k + 2)])
     pf.eq(fibonacci(k + 1 + n))  # IH at the shifted index k + 1.
