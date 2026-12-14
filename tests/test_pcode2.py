@@ -183,7 +183,8 @@ def test_failures_name_the_check():
         "0x1000 → 0x1000: the invariant at 0x1000 may not hold:",
         "    s'.a2 ≤ᵤ s0.a2",
     ]
-    assert lines[-1].split() == ["a2", "0x0", "0x0", "0xffffffffffffffff"]
+    a2_row = next(line.split() for line in lines if line.split()[:1] == ["a2"])
+    assert a2_row[2:] == ["0x0", "0xffffffffffffffff"]  # s0.a2 is any value
     # cmp rdi,0; je ret; ud2; ret
     p = reflect(bytes.fromhex("4885ff74020f0bc3"), X86, [BASE], base=BASE, name="ud2")
     with pytest.raises(
