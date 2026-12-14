@@ -1,149 +1,42 @@
 """
-Contextual conversion of Python values and z3 expressions to an expected sort.
+Contextual conversion of Python values to an expected sort.
 
 ``cast(s, e)`` checks ``e`` against the sort ``s``; ``synth(e)`` infers a sort for ``e``.
-Python literals (numbers, lists, tuples, dicts, callables) are the introduction forms.
-An ``ExprRef`` already has a sort, so checking it only inserts a coercion.
+Python literals (numbers, strings, lists, tuples, dicts, sets, callables) are converted.
+An ``ExprRef`` already has a sort and is only converted by a registered entry or Int to Real.
 """
 
 from collections import UserDict
 from functools import singledispatch
-from typing import Callable, Optional
+from typing import Callable
 import kdrag.smt as smt
 import kdrag as kd
 
-type Coercion = Callable[[smt.ExprRef], smt.ExprRef]
-
 # A UserDict, not a dict: Sphinx sorts dict keys to print them, and `<` on sorts is not a comparison.
-cast_table: UserDict[tuple[smt.SortRef | type, smt.SortRef], Callable] = UserDict(
-    {(smt.IntSort(), smt.RealSort()): smt.ToReal}
-)
+cast_table: UserDict[tuple[smt.SortRef | type, smt.SortRef], Callable] = UserDict()
 """
 Registered conversions keyed by ``(source, target)``.
-A source sort is a coercion between sorts, lifted through arrays, sequences and anonymous tuples by `coercion`.
-A source Python type converts Python values of that type.
-The table is not closed under composition: register each path that should be implicit.
+The source is a sort, converting expressions of that sort, or a Python type, converting its values.
 
 :meta hide-value:
 """
-
-
-def _is_anonymous(s: smt.SortRef) -> bool:
-    return kd.is_tuple_sort(s) or kd.is_astruct_sort(s)
 
 
 def _fields(s: smt.DatatypeSortRef) -> list[smt.FuncDeclRef]:
     return [s.accessor(0, i) for i in range(s.constructor(0).arity())]
 
 
-def _coercions(pairs) -> Optional[list[Coercion]]:
-    cs = []
-    for s, t in pairs:
-        c = coercion(s, t)
-        if c is None:
-            return None
-        cs.append(c)
-    return cs
-
-
-def coercion(src: smt.SortRef, dst: smt.SortRef) -> Optional[Coercion]:
-    """
-    A coercion from `src` to `dst`, or None if there is none.
-
-    Arrays coerce contravariantly in their domains and covariantly in their range.
-    Sequences and anonymous tuples coerce covariantly.
-
-    >>> coercion(smt.IntSort(), smt.RealSort())(smt.Int("n"))
-    ToReal(n)
-    >>> a = smt.Array("a", smt.IntSort(), smt.IntSort())
-    >>> coercion(a.sort(), smt.ArraySort(smt.IntSort(), smt.RealSort()))(a)
-    Lambda(x!..., ToReal(a[x!...]))
-    >>> coercion(smt.RealSort(), smt.IntSort()) is None
-    True
-    """
-    if src == dst:
-        return lambda e: e
-    c = cast_table.get((src, dst))
-    if c is not None:
-        return c
-    if isinstance(src, smt.ArraySortRef) and isinstance(dst, smt.ArraySortRef):
-        doms, doms1 = smt.domains(src), smt.domains(dst)
-        if len(doms) != len(doms1):
-            return None
-        cs = _coercions([*zip(doms1, doms), (src.range(), dst.range())])
-        if cs is None:
-            return None
-        *cdoms, cran = cs
-
-        def lift_array(e):
-            vs = [smt.FreshConst(d, prefix="x") for d in doms1]
-            args = [c(v) for c, v in zip(cdoms, vs)]
-            return smt.Lambda(vs, cran(smt.Select(e, *args)))
-
-        return lift_array
-    if isinstance(src, smt.SeqSortRef) and isinstance(dst, smt.SeqSortRef):
-        c = coercion(src.basis(), dst.basis())
-        if c is None:
-            return None
-
-        def lift_seq(e):
-            x = smt.FreshConst(src.basis(), prefix="x")
-            return smt.SeqMap(smt.Lambda(x, c(x)), e)
-
-        return lift_seq
-    if (
-        isinstance(src, smt.DatatypeSortRef)
-        and isinstance(dst, smt.DatatypeSortRef)
-        and _is_anonymous(src)
-        and _is_anonymous(dst)
-    ):
-        fields, fields1 = _fields(src), _fields(dst)
-        if [f.name() for f in fields] != [f.name() for f in fields1]:
-            return None
-        cs1 = _coercions((f.range(), f1.range()) for f, f1 in zip(fields, fields1))
-        if cs1 is None:
-            return None
-        return lambda e: dst.constructor(0)(*[c(f(e)) for c, f in zip(cs1, fields)])
-    return None
-
-
-def join(s: smt.SortRef, t: smt.SortRef) -> Optional[smt.SortRef]:
-    """
-    Whichever of `s` and `t` the other coerces to, or None.
-    This does not search for a common supersort of two incomparable sorts.
-
-    >>> join(smt.IntSort(), smt.RealSort())
-    Real
-    >>> join(smt.IntSort(), smt.BoolSort()) is None
-    True
-    """
-    if coercion(s, t) is not None:
-        return t
-    if coercion(t, s) is not None:
-        return s
-    return None
-
-
-def subsort(s: smt.SortRef, t: smt.SortRef) -> bool:
-    """Whether `s` coerces to `t`."""
-    return coercion(s, t) is not None
-
-
-def _broadcast(s: smt.ArraySortRef, v: smt.ExprRef) -> smt.ExprRef:
-    doms = smt.domains(s)
-    if len(doms) == 1:
-        return smt.K(doms[0], v)
-    return smt.Lambda([smt.FreshConst(d, prefix="x") for d in doms], v)
-
-
 def cast(s: smt.SortRef, e: object) -> smt.ExprRef:
     """
-    Check `e` against the sort `s`, converting Python values and inserting coercions.
+    Check `e` against the sort `s`, converting Python values.
+
+    Functions become lambdas, sets become sets, and other values broadcast into arrays.
+    Tuples and dicts build single constructor datatypes, positionally or by field name.
 
     >>> cast(smt.RealSort(), smt.Int("n"))
     ToReal(n)
-    >>> cast(smt.ArraySort(smt.IntSort(), smt.RealSort()), 0)
-    K(Int, 0)
+    >>> cast(smt.ArraySort(smt.RealSort(), smt.RealSort()), 0)
+    K(Real, 0)
     >>> cast(smt.ArraySort(smt.IntSort(), smt.IntSort()), lambda i: i + 1)
     Lambda(x!..., x!... + 1)
     >>> cast(smt.SeqSort(smt.RealSort()), [1, 2.5])
@@ -153,27 +46,34 @@ def cast(s: smt.SortRef, e: object) -> smt.ExprRef:
     >>> cast(smt.IntSort(), smt.Real("r"))
     Traceback (most recent call last):
     ...
-    TypeError: No coercion from Real to Int for r
+    TypeError: Cannot cast r of sort Real to Int
     """
     if isinstance(e, smt.ExprRef):
-        c = coercion(e.sort(), s)
-        if c is None:
-            raise TypeError(f"No coercion from {e.sort()} to {s} for {e}")
-        return c(e)
+        if e.sort() == s:
+            return e
+        c = cast_table.get((e.sort(), s))
+        if c is not None:
+            return c(e)
+        if s == smt.RealSort() and e.sort() == smt.IntSort():
+            return smt.ToReal(e)
+        raise TypeError(f"Cannot cast {e} of sort {e.sort()} to {s}")
     c = cast_table.get((type(e), s))
     if c is not None:
         return c(e)
     if isinstance(s, smt.ArraySortRef):
-        # Python functions and sets check against arrays; other values broadcast.
+        doms = smt.domains(s)
         if isinstance(e, (set, frozenset)) and isinstance(s.range(), smt.BoolSortRef):
             acc = smt.EmptySet(s.domain())
             for x in e:
                 acc = smt.SetAdd(acc, cast(s.domain(), x))
             return acc
         if callable(e):
-            vs = [smt.FreshConst(d, prefix="x") for d in smt.domains(s)]
+            vs = [smt.FreshConst(d, prefix="x") for d in doms]
             return smt.Lambda(vs, cast(s.range(), e(*vs)))
-        return _broadcast(s, cast(s.range(), e))
+        v = cast(s.range(), e)
+        if len(doms) == 1:
+            return smt.K(doms[0], v)
+        return smt.Lambda([smt.FreshConst(d, prefix="x") for d in doms], v)
     if isinstance(s, smt.SeqSortRef) and isinstance(e, list):
         units = []
         for i, value in enumerate(e):
@@ -214,30 +114,6 @@ def cast(s: smt.SortRef, e: object) -> smt.ExprRef:
     return cast(s, e1)
 
 
-def zero(s: smt.SortRef) -> smt.ExprRef:
-    """
-    The zero of a sort: False, 0, the empty sequence,
-    pointwise for arrays and fieldwise for single constructor datatypes.
-
-    >>> zero(smt.ArraySort(smt.BitVecSort(32), smt.BitVecSort(8)))
-    K(BitVec(32), 0)
-    >>> zero(kd.TupleSort(smt.BoolSort(), smt.RealSort()))
-    Tuple_Bool_Real(False, 0)
-    """
-    if isinstance(s, smt.BoolSortRef):
-        return s.cast(False)
-    if isinstance(s, smt.ArraySortRef):
-        return _broadcast(s, zero(s.range()))
-    if isinstance(s, smt.SeqSortRef):
-        return smt.Empty(s)
-    if isinstance(s, smt.DatatypeSortRef) and s.num_constructors() == 1:
-        return s.constructor(0)(*[zero(f.range()) for f in _fields(s)])
-    try:
-        return s.cast(0)
-    except smt.Z3Exception as error:
-        raise TypeError(f"No zero for sort {s}") from error
-
-
 @singledispatch
 def synth(e: object) -> smt.ExprRef:
     """
@@ -255,10 +131,10 @@ def synth(e: object) -> smt.ExprRef:
     Tuple_Int_Int(1, 2)
     >>> synth({1, 2})
     Store(Store(K(Int, False), 1, True), 2, True)
-    >>> synth([1, 2.5])
-    Concat(Unit(1), Unit(5/2))
-    >>> synth([[], [1]])
-    Concat(Unit(Empty(Seq(Int))), Unit(Unit(1)))
+    >>> synth([1,2,4,6])
+    Concat(Unit(1), Concat(Unit(2), Concat(Unit(4), Unit(6))))
+    >>> synth(1+2j)
+    C(1, 2)
     """
     return smt._py2expr(e)
 
@@ -295,25 +171,17 @@ def _(e: tuple) -> smt.ExprRef:
 
 @synth.register
 def _(e: list) -> smt.ExprRef:
-    # The element sort is the join of the elements that synthesize.
-    # All elements, including ones that only check (like `[]`), are then checked against it.
-    sort = None
-    for x in e:
-        try:
-            s = synth(x).sort()
-        except (smt.Z3Exception, TypeError, ValueError):
-            continue
-        s1 = s if sort is None else join(sort, s)
-        if s1 is None:
-            raise TypeError(
-                f"List elements of sorts {sort} and {s} have no common sort; use an explicit sequence cast"
-            )
-        sort = s1
-    if sort is None:
+    if not e:
         raise ValueError(
             "Cannot infer an empty list's element sort; use cast(SeqSort(...), [])"
         )
-    return cast(smt.SeqSort(sort), e)
+    elements = [synth(x) for x in e]
+    element_sort = elements[0].sort()
+    if any(x.sort() != element_sort for x in elements):
+        raise TypeError(
+            "Cannot infer one list element sort; use an explicit sequence cast"
+        )
+    return cast(smt.SeqSort(element_sort), elements)
 
 
 @synth.register
@@ -351,3 +219,7 @@ def cast_dt(dt: smt.DatatypeSortRef, e: smt.DatatypeRef) -> smt.DatatypeRef:
         acc = dt.accessor(0, i)
         args.append(getattr(e, acc.name()))  # TODO:  consider extra cast here
     return constr(*args)
+
+
+def subsort(s: smt.SortRef, t: smt.SortRef) -> bool:
+    return s.subsort(t)

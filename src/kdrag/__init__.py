@@ -11,7 +11,6 @@ calculus, equational reasoning, and numerical bounds.
 from . import smt
 from . import kernel
 from . import notation
-from . import cast
 from . import utils
 from . import datatype
 from . import rewrite
@@ -379,8 +378,6 @@ def is_astruct(e: smt.ExprRef) -> bool:
 
 
 Complex = datatype.Struct("C", ("re", smt.RealSort()), ("im", smt.RealSort()))
-cast.cast_table[(smt.RealSort(), Complex)] = lambda r: Complex.C(r, 0)
-cast.cast_table[(smt.IntSort(), Complex)] = lambda n: Complex.C(smt.ToReal(n), 0)
 ComplexP = smt.FullSet(Complex)
 
 
