@@ -477,6 +477,9 @@ def sin_cos_add(l):
             by=[has_deriv_at_sub(c, rotated_cos, p, -s[p], -sin_cos[p] - cos_sin[p])]
         )
     l.specialize(_oscillator_energy, sf, cf, x, 0, ds, dc)
+    # The quantified derivative facts are used up; left in context they can time out the arithmetic below (#235).
+    l.clear(ds)
+    l.clear(dc)
     l.have(sf[0] == 0, by=[sin_zero, cos_zero])
     l.have(cf[0] == 0, by=[sin_zero, cos_zero])
     l.have(And(sf[x] == 0, cf[x] == 0), by=[])
