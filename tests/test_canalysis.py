@@ -87,3 +87,21 @@ def test_continuity():
             forget_modulus(Lambda(x, R.sqrt(x)), Lambda(x, x >= 0), Lambda(x, x * x)),
         ],
     )
+
+
+def test_interval():
+    from kdrag.contrib.canalysis.interval import bound, endpoints
+
+    t = sin_series(RealVal("1/2"))
+    s = R.sqrt(RealVal(2))
+    facts = [next(sine_bounds("1/2")), next(sqrt_bounds(2))]
+    assert endpoints(bound(t * t, by=facts)) == (0, Fraction(9, 25))
+    assert endpoints(bound((1 - t * t) / s, by=facts)) == (
+        Fraction(16, 75),
+        Fraction(3, 2),
+    )
+    assert endpoints(bound(-s + t, by=facts)) == (Fraction(-18, 5), Fraction(-1, 15))
+    with pytest.raises(ValueError, match="zero"):
+        bound(s / t, by=facts)
+    with pytest.raises(ValueError, match="missing"):
+        bound(s)

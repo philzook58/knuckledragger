@@ -1,6 +1,7 @@
 """Certified enclosures. Python selects endpoints, Knuckledragger checks them."""
 
 from fractions import Fraction
+from .interval import endpoints
 from kdrag import Theorem, prove
 from kdrag.smt import ForAll, Int, Real, RealVal, ToReal, simplify, is_rational_value
 import kdrag.real as R
@@ -111,7 +112,7 @@ def refine(bounds, eps):
     if width <= 0:
         raise ValueError("expected positive tolerance")
     for pf in bounds:
-        lo, hi = pf.thm.arg(0).children()
-        if hi.as_fraction() - lo.as_fraction() <= width:
+        lo, hi = endpoints(pf)
+        if hi - lo <= width:
             return pf
     raise ValueError("no sufficiently narrow enclosure")
