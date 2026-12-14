@@ -12,14 +12,14 @@ extra). The workflow:
    same model. A wrong spec fails in milliseconds.
 3. :func:`reflect` the model. Every basic block becomes a definition
    ``step(before, event, after)``; ``Function.pretty`` lists them.
-4. State the theorem with :meth:`Program.never_fails`: no assertion
+4. State the theorem with :meth:`Program.meets_spec`: no assertion
    fails, and every return satisfies ``ensures``. A proof means exactly
    that, under CBMC's semantics of C: undefined behavior that no check
    covers gets CBMC's meaning instead of being ruled out. See "What a
    proof means" in ``README.md``.
 5. Prove it with :func:`kdrag.contrib.cbmc.proof.prove_invariant` from
-   facts at each PC. :mod:`kdrag.contrib.cbmc.memory` has facts about
-   memory.
+   an invariant at each PC. :mod:`kdrag.contrib.cbmc.memory` has lemmas
+   about memory.
 
 ``inc`` fails its assertion for one input, which CBMC finds, but never
 when ``x < 100``:
@@ -27,7 +27,7 @@ when ``x < 100``:
 >>> import tempfile, pathlib
 >>> import kdrag as kd
 >>> from kdrag import smt
->>> from kdrag.contrib.cbmc.proof import PCInvariant, finish_never_fails, prove_invariant
+>>> from kdrag.contrib.cbmc.proof import PCInvariant, finish_meets_spec, prove_invariant
 >>> c = pathlib.Path(tempfile.mkdtemp()) / "inc.c"
 >>> _ = c.write_text('unsigned inc(unsigned x) { __CPROVER_assert(x + 1 != 0, "no wrap"); return x + 1; }')
 >>> model = goto_model(c, function="inc")
@@ -36,24 +36,24 @@ when ``x < 100``:
 >>> program = reflect(model, entries=("inc",))
 >>> f = program.functions["inc"]
 >>> x = smt.BitVec("x", 32)
->>> @kd.Theorem(smt.ForAll([x], program.never_fails(
+>>> @kd.Theorem(smt.ForAll([x], program.meets_spec(
 ...     "inc", x, requires=smt.ULT(x, 100), ensures=lambda r, world: r == x + 1)))
 ... def inc_ok(l):
 ...     x = l.fix()  # any input x
 ...     requires = l.intro()  # with x < 100
-...     def facts(state):  # what holds at each PC; f.pretty() lists the PCs
+...     def at_pc(state):  # what holds at each PC; f.pretty() lists the PCs
 ...         frame = program.State.frame(state)
 ...         arg = f.locals["inc::x"](frame) == x
 ...         done = smt.And(arg, f.return_value(frame) == x + 1)
 ...         return {f.entry_pc: arg, 16: arg, 18: done, 19: done, RETURNED_PC: done}
-...     # The facts hold in every reachable state, and no step fails. inc
+...     # The invariants hold in every reachable state, and no step fails. inc
 ...     # is called directly, so its call stack is empty while it runs.
 ...     invariant: PCInvariant = prove_invariant(
 ...         program, program.entry("inc", x), requires,
-...         facts={"inc": facts},
+...         invariants={"inc": at_pc},
 ...         call_stacks={"inc": lambda call_stack: smt.Length(call_stack) == 0})
-...     # So no step fails, and a returned state has the facts at RETURNED_PC.
-...     finish_never_fails(program, l, invariant, "inc")
+...     # So no step fails, and a returned state has the invariant at RETURNED_PC.
+...     finish_meets_spec(program, l, invariant, "inc")
 
 More: ``README.md`` next to this file, and the proofs in ``examples/cbmc``.
 """
@@ -239,7 +239,7 @@ class Program:
         frame = self.State.frame(state)
         return smt.And(fn.recognizer(frame), fn.pc(frame) == RETURNED_PC)
 
-    def never_fails(
+    def meets_spec(
         self,
         function: str,
         *arguments: smt.ExprRef,
@@ -260,7 +260,7 @@ class Program:
 
         For a function checked with CBMC's ``code_contractst`` the C
         contract is already in the program as assumptions and assertions,
-        so ``never_fails(name, *args, world=world)`` states it.
+        so ``meets_spec(name, *args, world=world)`` states it.
         """
         initial = self.entry(function, *arguments, world=world)
         final = smt.FreshConst(self.State, prefix="final")

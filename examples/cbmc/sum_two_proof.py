@@ -5,7 +5,7 @@ from kdrag.contrib.cbmc import RETURNED_PC, Block, FrameRef, Function, Program, 
 from kdrag.contrib.cbmc.memory import indexed_byte_access
 from kdrag.contrib.cbmc.proof import (
     PCInvariant,
-    finish_never_fails,
+    finish_meets_spec,
     prove_invariant,
     saved_caller,
 )
@@ -34,7 +34,7 @@ def prove_sum_two(
     byte_sum: FuncDeclRef,
     valid_bytes: FuncDeclRef,
 ) -> kd.Proof:
-    """Prove ``statement``, sum_two's spec, from facts at each PC of both functions."""
+    """Prove ``statement``, sum_two's spec, from an invariant at each PC of both functions."""
     caller, callee = program.functions["sum_two"], program.functions["sum_bytes"]
     frame_of, world_of = program.State.frame, program.State.world
     p_, n_, q_, m_, first, tmp1, tmp2 = (
@@ -71,8 +71,8 @@ def prove_sum_two(
     # sum_two is straight-line: entry, decl, call 1, after, call 2, after, ...
     _, _, call1, after1, call2, after2, jump, end = sorted(caller.blocks)
 
-    def caller_facts(state: StateRef) -> dict[int, BoolRef]:
-        """The facts at each PC of sum_two."""
+    def caller_invariants(state: StateRef) -> dict[int, BoolRef]:
+        """The invariant at each PC of sum_two."""
         frame = frame_of(state)
         common = And(
             world_of(state) == initial_world,
@@ -121,8 +121,8 @@ def prove_sum_two(
     leave, body = callee.blocks[head].successors
     (back,) = callee.blocks[body].successors
 
-    def callee_facts(state: StateRef) -> dict[int, BoolRef]:
-        """The facts at each PC of sum_bytes.
+    def callee_invariants(state: StateRef) -> dict[int, BoolRef]:
+        """The invariant at each PC of sum_bytes.
 
         The loop is stated over sum_bytes's own arguments, which are the
         current call's buffer and length.
@@ -173,12 +173,12 @@ def prove_sum_two(
         program,
         start,
         requires,
-        facts={caller.name: caller_facts, callee.name: callee_facts},
+        invariants={caller.name: caller_invariants, callee.name: callee_invariants},
         call_stacks={
             caller.name: lambda stack: Length(stack) == 0,
             callee.name: calling,
         },
         hints=hints,
     )
-    finish_never_fails(program, theorem, invariant, caller.name)
+    finish_meets_spec(program, theorem, invariant, caller.name)
     return theorem.qed()

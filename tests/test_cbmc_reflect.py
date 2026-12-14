@@ -145,7 +145,7 @@ def test_failure_survives_assumption(program):
         assert return_value is None
         return True
 
-    contract = program.never_fails("fails_before_assume", ensures=ensures)
+    contract = program.meets_spec("fails_before_assume", ensures=ensures)
     kd.prove(smt.Implies(smt.Not(program.no_fail(start)), smt.Not(contract)))
 
 
@@ -256,10 +256,10 @@ def test_handwritten_loop_invariant():
     assert fn.block_at(assertion.location_number).pc == exit_
     n_slot, i_slot = (fn.locals[name] for name in ("count_up::n", "count_up::1::i"))
 
-    def facts(state):
+    def at_pc(state):
         frame = program.State.frame(state)
         n, i = n_slot(frame), i_slot(frame)
-        # Every other PC (setup, return) has no facts.
+        # Every other PC (setup, return) has no invariant.
         return dict.fromkeys([*fn.blocks, RETURNED_PC], smt.BoolVal(True)) | {
             head: smt.ULE(i, n),
             back: smt.ULE(i, n),
@@ -274,7 +274,7 @@ def test_handwritten_loop_invariant():
         program,
         start,
         smt.BoolVal(True),
-        facts={fn.name: facts},
+        invariants={fn.name: at_pc},
         call_stacks={fn.name: lambda calls: smt.Length(calls) == 0},
     )
     safety.unfold(program.no_fail)
