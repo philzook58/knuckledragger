@@ -498,3 +498,22 @@ def test_ci_solver_replay(tmp_path):
         (dest / "both" / "false.smt2").write_text("(assert true)\n(check-sat)\n")
         with pytest.raises(RuntimeError, match="false.smt2"):
             check_queries(dest)
+
+
+def test_kernel_choice_definition():
+    x, y, w = z.Ints("x y w")
+    ex = z.Exists([y, w], z.And(y + 1 == x, w == y * y))
+    c = kd.kernel.choice([x], ex)
+    first, second = c.decls
+    assert all(kd.kernel.choice_defns[d] is c for d in c.decls)
+    assert c.spec(x).thm.eq(
+        z.Implies(ex, z.And(first(x) + 1 == x, second(x) == first(x) * first(x)))
+    )
+    alias = kd.define("cert.selected_square", [x], second(x))
+    source = cert.lean({"spec": c.spec, "defn": alias.defn}, mode="steps")
+    assert "Classical.epsilon" in source
+    check(source)
+    with pytest.raises(ValueError, match="Cannot redefine"):
+        kd.define(str(first.name()), [x], x)
+    with pytest.raises(ValueError, match="distinct constant"):
+        kd.kernel.choice([x, x], ex)
