@@ -125,10 +125,9 @@ def test_subterms():
 
 def test_generate():
     assert len(list(kd.utils.generate(smt.BitVecSort(2)))) == 4
-    Foo = kd.NewType(
-        "Foo754", smt.IntSort(), pred=lambda x: smt.And(x.val >= 0, x.val < 10)
-    )
-    assert len(list(kd.utils.generate(Foo))) == 10
+    Foo = kd.NewType("Foo754", smt.IntSort())
+    in_range = lambda x: smt.And(x.val >= 0, x.val < 10)  # noqa: E731
+    assert len(list(kd.utils.generate(Foo, pred=in_range))) == 10
 
 
 def test_unify():

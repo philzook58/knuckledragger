@@ -85,9 +85,9 @@ class Datalog:
     >>> x, y, z = smt.Ints('x y z')
     >>> s.run(edge(1,2))
     >>> s.run(edge(2,3))
-    >>> s.run(kd.QForAll([x,y], edge(x,y), path(x,y)))
-    >>> s.run(kd.QForAll([x,y,z], edge(x,y), path(y,z), path(x,z)))
-    >>> s.run(kd.QForAll([x,y,z], edge(x,y), path(y,z), path(x,z)))
+    >>> s.run(smt.ForAll([x,y], edge(x,y), path(x,y)))
+    >>> s.run(smt.ForAll([x,y,z], edge(x,y), path(y,z), path(x,z)))
+    >>> s.run(smt.ForAll([x,y,z], edge(x,y), path(y,z), path(x,z)))
     >>> s.db.execute("SELECT * FROM path").fetchall()
     [(1, 2), (2, 3), (1, 3)]
     """

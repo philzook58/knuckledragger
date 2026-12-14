@@ -54,10 +54,6 @@ def define_const(name: str, body: smt.ExprRef) -> smt.ExprRef:
 
 QImplies = notation.QImplies
 
-QForAll = notation.QForAll
-
-QExists = notation.QExists
-
 
 cond = notation.cond
 
@@ -605,8 +601,6 @@ __all__ = [
     "define",
     "Proof",
     "QImplies",
-    "QForAll",
-    "QExists",
     "cond",
     "Struct",
     "NewType",

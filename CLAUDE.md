@@ -145,14 +145,15 @@ List = List.create()
 ```
 
 - `kd.Struct(name, *fields)` - Product types
-- `kd.NewType(name, basesort, pred)` - Refinement types
+- `kd.NewType(name, basesort)` - Wrapper sorts for overloading; put an invariant on a quantified constant with `x.assumes = ...`
 - `kd.Enum(name, *constructors)` - Simple enums
 - `kd.InductiveRel(name, *params)` - Inductively defined relations
 
 ### Quantifier Helpers
 
-- `ForAll([x], h1, h2, body)` and `kd.QForAll([x], h1, h2, body)` curry premises as `∀ x, h1 → h2 → body`. Use an explicit `And(h1, h2)` for a grouped premise.
-- `kd.QExists([x], hyp, body)` → `Exists([x], And(hyp, body))`
+- `ForAll([x], h1, h2, body)` curries premises as `∀ x, h1 → h2 → body`. Use an explicit `And(h1, h2)` for a grouped premise.
+- `Exists([x], hyp, body)` → `Exists([x], And(hyp, body))`
+- Both put `x.assumes`, if set, first.
 - `kd.QImplies(hyp, conc)` → sugar for conditional implications
 
 ### Equational Chains

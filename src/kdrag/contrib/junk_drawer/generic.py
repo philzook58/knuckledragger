@@ -128,7 +128,7 @@ class GenericProof:
 def assoc(f: smt.FuncDeclRef):
     T = f.domain(0)
     x, y, z = smt.Consts("x y z", T)
-    return kd.QForAll([x, y, z], f(f(x, y), z) == f(x, f(y, z)))
+    return smt.ForAll([x, y, z], f(f(x, y), z) == f(x, f(y, z)))
 
 
 x, y, z = smt.Ints("x y z")
@@ -175,7 +175,7 @@ def assoc_norm(e: smt.ExprRef, trace=None) -> smt.ExprRef:
 def comm(f: smt.FuncDeclRef):
     T = f.domain(0)
     x, y = smt.Consts("x y", T)
-    return kd.QForAll([x, y], f(x, y) == f(y, x))
+    return smt.ForAll([x, y], f(x, y) == f(y, x))
 
 
 def comm_norm(e: smt.ExprRef, trace=None) -> smt.ExprRef:
@@ -206,7 +206,7 @@ comm.register((x + y).decl(), kd.prove(smt.ForAll([x, y], x + y == y + x)))
 def assoc_comm(f: smt.FuncDeclRef) -> kd.Proof:
     x, y, z = smt.Consts("x y z", f.domain(0))
     return kd.prove(
-        kd.QForAll([x, y, z], f(x, (y, z)) == f(y, f(x, z))), by=[assoc[f], comm[f]]
+        smt.ForAll([x, y, z], f(x, (y, z)) == f(y, f(x, z))), by=[assoc[f], comm[f]]
     )
 
 
@@ -214,7 +214,7 @@ def assoc_comm(f: smt.FuncDeclRef) -> kd.Proof:
 def idem(f: smt.FuncDeclRef):
     T = f.domain(0)
     x = smt.Const("x", T)
-    return kd.QForAll([x], f(x, x) == x)
+    return smt.ForAll([x], f(x, x) == x)
 
 
 a, b = smt.Bools("a b")
@@ -244,23 +244,23 @@ def idem_norm(e: smt.ExprRef, trace=None) -> smt.ExprRef:
 def runit(f: smt.FuncDeclRef, e: smt.ExprRef):
     T = f.domain(0)
     x = smt.Const("x", T)
-    return kd.QForAll([x], f(x, e) == x)
+    return smt.ForAll([x], f(x, e) == x)
 
 
 @GenericProof
 def inv(f: smt.FuncDeclRef, inv: smt.FuncDeclRef, e: smt.ExprRef):
     T = f.domain(0)
     x = smt.Const("x", T)
-    return kd.QForAll([x], f(x, inv(x)) == e)
+    return smt.ForAll([x], f(x, inv(x)) == e)
 
 
 @GenericProof
 def symm(R: smt.FuncDeclRef):
     x, y = smt.Consts("x y", R.domain(0))
-    return kd.QForAll([x, y], R(x, y) == R(y, x))
+    return smt.ForAll([x, y], R(x, y) == R(y, x))
 
 
 @GenericProof
 def trans(R: smt.FuncDeclRef):
     x, y, z = smt.Consts("x y z", R.domain(0))
-    return kd.QForAll([x, y, z], R(x, y), R(y, z), R(x, z))
+    return smt.ForAll([x, y, z], R(x, y), R(y, z), R(x, z))
