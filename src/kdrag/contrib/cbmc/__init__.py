@@ -71,6 +71,7 @@ import tempfile
 from typing import TYPE_CHECKING, cast
 
 from kdrag import smt
+from kdrag.cast import zero
 
 if TYPE_CHECKING:
     import cbmcpy as cp
@@ -291,15 +292,10 @@ def failed(event: smt.ExprRef) -> smt.BoolRef:
 
 def _zero(sort: smt.SortRef) -> smt.ExprRef:
     """The zero (or false) value of ``sort``, as CBMC zero-initializes."""
-    if sort == smt.BoolSort():
-        return smt.BoolVal(False)
-    if sort == smt.IntSort():
-        return smt.IntVal(0)
-    if isinstance(sort, smt.BitVecSortRef):
-        return smt.BitVecVal(0, sort.size())
-    if isinstance(sort, smt.ArraySortRef):
-        return smt.K(sort.domain(), _zero(sort.range()))
-    raise UnsupportedGoto(f"no initial term for {sort}")
+    try:
+        return zero(sort)
+    except TypeError as error:
+        raise UnsupportedGoto(f"no initial term for {sort}") from error
 
 
 def _resize(value: smt.ExprRef, width: int, signed: bool = False) -> smt.ExprRef:
