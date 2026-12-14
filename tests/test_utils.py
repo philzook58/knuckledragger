@@ -256,3 +256,16 @@ def test_curry_arrays_lambda_lift_shadowing():
     t = smt.ForAll([x], smt.Exists([x], smt.Lambda([z], f(x, z))[y] > x))
     r, defs = kd.utils.lambda_lift(t)
     kd.prove(t == r, by=[kd.axiom(d) for d in defs])
+
+
+def test_curry_arrays_function_signatures():
+    # A function taking or returning a multi-index array gets a curried signature
+    A = smt.ArraySort(smt.IntSort(), smt.IntSort(), smt.IntSort())
+    g = smt.Function("g", A, smt.IntSort(), A)
+    a = smt.Const("a", A)
+    i, j = smt.Ints("i j")
+    r = kd.utils.curry_arrays(smt.ForAll([a, i, j], g(a, 0)[i, j] == a[i, j]))
+    assert not kd.utils.free_vars(r)
+    (gc,) = [d for d in kd.utils.decls(r) if d.name() == "g"]
+    curried = smt.ArraySort(smt.IntSort(), smt.ArraySort(smt.IntSort(), smt.IntSort()))
+    assert gc.domain(0) == curried and gc.range() == curried

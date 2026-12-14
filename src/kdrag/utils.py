@@ -548,6 +548,21 @@ def lambda_lift(expr: smt.ExprRef) -> tuple[smt.ExprRef, list[smt.BoolRef]]:
     return worker(expr, env), lift_defs
 
 
+def curry_sort(s: smt.SortRef) -> smt.SortRef:
+    """
+    Curry multi-index array sorts, including inside array domains and ranges.
+
+    >>> curry_sort(smt.ArraySort(smt.IntSort(), smt.RealSort(), smt.BoolSort()))
+    Array(Int, Array(Real, Bool))
+    """
+    if not isinstance(s, smt.ArraySortRef):
+        return s
+    sort = curry_sort(s.range())
+    for d in reversed(smt.domains(s)):
+        sort = smt.ArraySort(curry_sort(d), sort)
+    return sort
+
+
 def curry_arrays(e: smt.ExprRef) -> smt.ExprRef:
     """
     Curry all selects and lambdas into single argument versions.
@@ -578,20 +593,17 @@ def curry_arrays(e: smt.ExprRef) -> smt.ExprRef:
         else:
             raise NotImplementedError("Unknown quantifier type", e)
     elif smt.is_const(e):
-        if isinstance(e, smt.ArrayRef):
-            doms = smt.domains(e)
-            if len(doms) == 1:
-                return e
-            else:
-                sort = e.range()
-                for d in reversed(doms):
-                    sort = smt.ArraySort(d, sort)
-                return smt.Const(e.decl().name(), sort)
-        else:
-            return e
+        sort = curry_sort(e.sort())
+        return e if sort.eq(e.sort()) else smt.Const(e.decl().name(), sort)
     elif smt.is_app(e):
         f, children = e.decl(), e.children()
         children = [curry_arrays(c) for c in children]
+        if f.kind() == smt.Z3_OP_UNINTERPRETED:
+            # A function taking or returning multi-index arrays gets a curried signature
+            sig = [f.domain(i) for i in range(f.arity())] + [f.range()]
+            new = [curry_sort(s) for s in sig]
+            if not all(a.eq(b) for a, b in zip(sig, new)):
+                f = smt.Function(f.name(), *new)
         if smt.is_select(e):
             arr = children[0]
             for index in children[1:]:
@@ -1340,13 +1352,17 @@ def calling_globals_locals():
 def lemma_db() -> dict[str, kd.kernel.Proof]:
     """
     Proofs and definitions bound in loaded modules, each under its shortest name.
-    Private names are skipped.
+    Names in an aggregating `all` module, such as `kdrag.contrib.analysis.all`,
+    are used only when no other module binds the proof. Private names are skipped.
     """
     best: dict[int, tuple[str, kd.kernel.Proof]] = {}
 
+    def rank(name):
+        return (".all." in name, len(name), name)
+
     def add(name, pf):
         old = best.get(pf.thm.get_id())
-        if old is None or (len(name), name) < (len(old[0]), old[0]):
+        if old is None or rank(name) < rank(old[0]):
             best[pf.thm.get_id()] = (name, pf)
 
     for modname, mod in list(sys.modules.items()):
