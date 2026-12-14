@@ -598,7 +598,7 @@ def curry_arrays(e: smt.ExprRef) -> smt.ExprRef:
     elif smt.is_app(e):
         f, children = e.decl(), e.children()
         children = [curry_arrays(c) for c in children]
-        if f.kind() == smt.Z3_OP_UNINTERPRETED:
+        if smt.is_uninterp(f):
             # A function taking or returning multi-index arrays gets a curried signature
             sig = [f.domain(i) for i in range(f.arity())] + [f.range()]
             new = [curry_sort(s) for s in sig]
