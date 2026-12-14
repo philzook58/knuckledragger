@@ -19,6 +19,7 @@ from kdrag.smt import (
     BoolRef,
     Const,
     DatatypeRef,
+    Exists,
     ExprRef,
     Ext,
     ForAll,
@@ -106,7 +107,8 @@ def copy_lemmas(
         Or(ULE(dst + size, src), ULE(src + size, dst)),
     )
     # Source byte k is not among the first k destination bytes. As one
-    # 64-bit query this takes 1.5s or more, so split on which range is first.
+    # 64-bit query this takes 1.5s or more, so split on which range is first
+    # and prove each order from only the facts it needs.
     inside = kd.prove(
         ForAll(
             [src, size, count],
@@ -116,6 +118,49 @@ def copy_lemmas(
             ),
         )
     )
+    dst_first = kd.Lemma(
+        ForAll(
+            [dst, src, size, count],
+            ULE(dst, dst + size),
+            ULE(dst + size, src),
+            ULE(src, src + count),
+            Not(ULT(src + count - dst, count)),
+        )
+    )
+    d, s, n, k = dst_first.fixes()
+    no_wrap_dst, dst_below, no_wrap_src = dst_first.intros()
+    # Each 64-bit query sees only the facts it needs: extra adders make it slow.
+    dst_le_src = dst_first.have(ULE(d, s), by=[])
+    dst_first.clear(no_wrap_dst)
+    dst_first.clear(dst_below)
+    # Name the gap s - d: it fits below s, so adding k cannot wrap.
+    g = BitVec("g", 64)
+    gap = dst_first.have(Exists(g, g + d == s))
+    with dst_first:
+        dst_first.exists(s - d)
+        dst_first.auto()
+    g, gap = dst_first.obtain(gap)
+    gap_le_src = dst_first.have(ULE(g, s), by=[])
+    dst_first.clear(dst_le_src)
+    dst_first.have(ULE(k, g + k), by=[])
+    dst_first.clear(gap_le_src)
+    dst_first.clear(no_wrap_src)
+    dst_first.auto()
+    dst_first = dst_first.qed()
+    src_first = kd.Lemma(
+        ForAll(
+            [dst, src, size, count],
+            ULT(src + count, src + size),
+            ULE(src + size, dst),
+            ULE(src, src + count),
+            Not(ULT(src + count - dst, count)),
+        )
+    )
+    d, s, n, k = src_first.fixes()
+    src_first.intros()
+    src_first.have(ULT(s + k, d), by=[])
+    src_first.auto()
+    src_first = src_first.qed()
     outside = kd.Lemma(
         ForAll(
             [dst, src, size, count], Implies(ranges, Not(ULT(src + count - dst, count)))
@@ -125,8 +170,8 @@ def copy_lemmas(
     outside.intro()
     outside.have(And(ULE(r1, r1 + k1), ULT(r1 + k1, r1 + n1)), by=[inside(r1, n1, k1)])
     outside.cases(ULE(d1 + n1, r1), ULE(r1 + n1, d1))
-    outside.auto()  # the destination comes first
-    outside.auto()  # the source comes first: r + k < d
+    outside.auto(by=[dst_first(d1, r1, n1, k1)])
+    outside.auto(by=[src_first(d1, r1, n1, k1)])
     outside = outside.qed()
     apart = kd.Lemma(
         ForAll(
