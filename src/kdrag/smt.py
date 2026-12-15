@@ -446,6 +446,8 @@ def decl(self):
         self._cache_decl = decl
     else:
         decl = self._cache_decl
+    if decl.ctx is not main_ctx():  # AST ids are per context; the cache is for the main one
+        return decl
     id_ = decl.get_id()
     if id_ in decls:
         return decls[id_]
@@ -459,6 +461,8 @@ OldFunction = Function
 
 def Function(*args, **kwargs):
     decl = OldFunction(*args, **kwargs)
+    if decl.ctx is not main_ctx():
+        return decl
     if decl.get_id() not in decls:
         decls[decl.get_id()] = decl
     else:
