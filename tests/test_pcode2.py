@@ -294,6 +294,7 @@ word = st.one_of(
 )
 
 
+@pytest.mark.slow  # about 18s on 4 workers; only matters when pcode2 or pypcode change
 @pytest.mark.skipif(shutil.which("as") is None, reason="needs binutils")
 @native_x86
 @pytest.mark.parametrize("code", X86_INSNS, ids=X86_INSNS.get)
