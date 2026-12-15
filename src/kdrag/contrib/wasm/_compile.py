@@ -31,6 +31,11 @@ Representation:
   ``$apply`` that dispatches on it. A lambda's body is a wasm function. ``==``
   on function values is ``ref.eq`` where that says equal, and otherwise traps:
   equality of functions is not decidable in general.
+- An array over ``BitVec(w <= 16)`` of scalars is instead a persistent array by
+  rerooting (Baker's diff arrays): the newest version owns a mutable data
+  array that ``Store`` writes in place, while older versions become diffs
+  against it, so every version keeps reading its own contents. Linear use runs
+  in place; keeping an old version only costs time. ``==`` compares contents.
 - A function symbol with a ``kd.define`` definition becomes a wasm function.
   Recursive calls in tail position become ``return_call``, so tail recursion
   runs as a loop.
@@ -64,6 +69,104 @@ def _array_name(sort: smt.ArraySortRef) -> str:
     if z3.Z3_get_array_arity(sort.ctx_ref(), sort.as_ast()) != 1:
         raise NotImplementedError(f"cannot compile multi-index arrays {sort}")
     return _type_name(sort)
+
+
+_FLAT_BITS = 16
+
+
+def _is_flat(sort: smt.ArraySortRef) -> bool:
+    """A small-domain array of scalars: stored as a real array, see ``_flat``."""
+    return (
+        isinstance(sort.domain(), smt.BitVecSortRef)
+        and sort.domain().size() <= _FLAT_BITS
+        and (
+            sort.range() in (smt.BoolSort(), smt.IntSort())
+            or (
+                isinstance(sort.range(), smt.BitVecSortRef)
+                and sort.range().size() <= 64
+            )
+        )
+    )
+
+
+def _flat(sort: smt.ArraySortRef) -> tuple[list[str], list[str]]:
+    """Types and helpers for a persistent array by rerooting (Baker's diff arrays).
+
+    A value is a node. The newest version holds the data array; an older one is
+    a diff ``(i, old, next)``: the same as ``next`` except that index ``i`` holds
+    ``old``. ``Store`` on the newest version writes in place, makes the new node,
+    and turns the old node into a diff, so every version keeps its contents and
+    writing in place is never observable. ``Store`` on an old version copies.
+    """
+    name = _array_name(sort)
+    data, size = f"{name}.data", 1 << bit_width(sort.domain())
+    idx, val = wasm_type(sort.domain()), wasm_type(sort.range())
+    bits = bit_width(sort.range())
+    storage = "i8" if bits <= 8 else "i16" if bits <= 16 else val
+    get = "array.get_u" if storage in ("i8", "i16") else "array.get"
+    ne = "i32.ne" if storage in ("i8", "i16", "i32") else "i64.ne"
+    fresh = f"(struct.new {name} (local.get $d) ({idx}.const 0) ({val}.const 0) (ref.null {name}))"
+    types = [
+        f"(type {data} (array (mut {storage})))",
+        # data (null for a diff), diff index, diff value, next version
+        f"(type {name} (struct (field (mut (ref null {data}))) (field (mut {idx}))"
+        f" (field (mut {val})) (field (mut (ref null {name})))))",
+    ]
+    select = f"""  (func $select.{name[1:]} (param $v (ref {name})) (param $i {idx}) (result {val})
+    (local $n (ref null {name}))
+    (local.set $n (local.get $v))
+    (loop $walk (result {val})
+      (if (result {val}) (ref.is_null (struct.get {name} 0 (local.get $n)))
+        (then (if (result {val}) ({idx}.eq (struct.get {name} 1 (local.get $n)) (local.get $i))
+          (then (struct.get {name} 2 (local.get $n)))
+          (else (local.set $n (struct.get {name} 3 (local.get $n))) (br $walk))))
+        (else ({get} {data} (struct.get {name} 0 (local.get $n)) (local.get $i))))))"""
+    copy = f"""  (func $copy.{name[1:]} (param $v (ref {name})) (result (ref {data}))
+    (local $d (ref null {data}))
+    (local $src (ref null {data}))
+    (local.set $src (struct.get {name} 0 (local.get $v)))
+    (if (result (ref {data})) (ref.is_null (local.get $src))
+      (then
+        (local.set $d (call $copy.{name[1:]} (ref.as_non_null (struct.get {name} 3 (local.get $v)))))
+        (array.set {data} (local.get $d) (struct.get {name} 1 (local.get $v)) (struct.get {name} 2 (local.get $v)))
+        (ref.as_non_null (local.get $d)))
+      (else
+        (local.set $d (array.new_default {data} (i32.const {size})))
+        (array.copy {data} {data} (local.get $d) (i32.const 0) (local.get $src) (i32.const 0) (i32.const {size}))
+        (ref.as_non_null (local.get $d)))))"""
+    store = f"""  (func $store.{name[1:]} (param $v (ref {name})) (param $i {idx}) (param $x {val}) (result (ref {name}))
+    (local $d (ref null {data}))
+    (local $new (ref null {name}))
+    (local.set $d (struct.get {name} 0 (local.get $v)))
+    (if (result (ref {name})) (ref.is_null (local.get $d))
+      (then
+        ;; an old version: write a copy
+        (local.set $d (call $copy.{name[1:]} (local.get $v)))
+        (array.set {data} (local.get $d) (local.get $i) (local.get $x))
+        {fresh})
+      (else
+        ;; the newest version: write in place; the old node becomes a diff
+        (local.set $new {fresh})
+        (struct.set {name} 1 (local.get $v) (local.get $i))
+        (struct.set {name} 2 (local.get $v) ({get} {data} (local.get $d) (local.get $i)))
+        (struct.set {name} 3 (local.get $v) (local.get $new))
+        (struct.set {name} 0 (local.get $v) (ref.null {data}))
+        (array.set {data} (local.get $d) (local.get $i) (local.get $x))
+        (ref.as_non_null (local.get $new)))))"""
+    equal = f"""  (func {_eq_name(sort)} (param $a (ref {name})) (param $b (ref {name})) (result i32)
+    (local $x (ref null {data}))
+    (local $y (ref null {data}))
+    (local $k i32)
+    (if (ref.eq (local.get $a) (local.get $b)) (then (return (i32.const 1))))
+    (local.set $x (call $copy.{name[1:]} (local.get $a)))
+    (local.set $y (call $copy.{name[1:]} (local.get $b)))
+    (loop $next
+      (if ({ne} ({get} {data} (local.get $x) (local.get $k)) ({get} {data} (local.get $y) (local.get $k)))
+        (then (return (i32.const 0))))
+      (local.set $k (i32.add (local.get $k) (i32.const 1)))
+      (br_if $next (i32.lt_u (local.get $k) (i32.const {size}))))
+    (i32.const 1))"""
+    return types, [select, copy, store, equal]
 
 
 def _same(sort: smt.SortRef, x: str, y: str) -> str:
@@ -281,6 +384,7 @@ class _Module:
         self.definitions: list[kd.kernel.Unfolding] = []
         self.datatypes: dict[str, smt.DatatypeSortRef] = {}
         self.arrays: dict[str, smt.ArraySortRef] = {}
+        self.flats: dict[str, smt.ArraySortRef] = {}
         self.lambdas: dict[int, _Lambda] = {}  # by term id, in the order found
 
     def fresh_name(self, name: str) -> str:
@@ -302,6 +406,9 @@ class _Module:
 
     def use_sort(self, sort: smt.SortRef) -> None:
         """Record a datatype or function sort, and the ones it mentions."""
+        if isinstance(sort, smt.ArraySortRef) and _is_flat(sort):
+            self.flats[_array_name(sort)] = sort
+            return
         if isinstance(sort, smt.ArraySortRef):
             name = _array_name(sort)
             if name not in self.arrays:
@@ -370,11 +477,14 @@ class _Module:
         types = [line for sort in datatypes for line in _types(sort)]
         for name, sort in self.arrays.items():
             types += _array_types(sort, lambdas[name])
+        flats = [_flat(sort) for sort in self.flats.values()]
+        types += [line for flat_types, _ in flats for line in flat_types]
         # One recursive group, so datatypes may mention each other.
         rec = "\n  (rec\n    " + "\n    ".join(types) + ")" if types else ""
         functions = [_equality(sort) for sort in datatypes] + self.functions
         for name, sort in self.arrays.items():
             functions += [_apply(sort, lambdas[name]), _function_equality(sort)]
+        functions += [f for _, helpers in flats for f in helpers]
         return "(module" + rec + runtime + "\n" + "\n".join(functions) + ")\n"
 
 
@@ -491,6 +601,11 @@ class _Function:
             )
         if kind in _DATATYPE_OPS:
             return self.datatype(term, kind, args)
+        if kind in (z3.Z3_OP_SELECT, z3.Z3_OP_STORE, z3.Z3_OP_CONST_ARRAY):
+            sort = args[0].sort() if kind == z3.Z3_OP_SELECT else term.sort()
+            assert isinstance(sort, smt.ArraySortRef)
+            if _is_flat(sort):
+                return self.flat(sort, kind, args, tail)
         if kind == z3.Z3_OP_SELECT:
             op = "return_call" if tail else "call"
             return f"({op} {_apply_name(args[0].sort())} {self.expr(args[0])} {self.expr(args[1])})"
@@ -603,8 +718,29 @@ class _Function:
         """Code for ``a == b``. Equality of functions is rejected."""
         return _same(a.sort(), self.expr(a), self.expr(b))
 
+    def flat(
+        self, sort: smt.ArraySortRef, kind: int, args: list[smt.ExprRef], tail: bool
+    ) -> str:
+        """``Select``, ``Store`` or ``K`` on a small-domain array: see ``_flat``."""
+        name = _array_name(sort)
+        codes = " ".join(self.expr(arg) for arg in args)
+        if kind == z3.Z3_OP_CONST_ARRAY:
+            size = 1 << bit_width(sort.domain())
+            idx, val = wasm_type(sort.domain()), wasm_type(sort.range())
+            return (
+                f"(struct.new {name} (array.new {name}.data {codes} (i32.const {size}))"
+                f" ({idx}.const 0) ({val}.const 0) (ref.null {name}))"
+            )
+        op = "return_call" if tail else "call"
+        helper = "select" if kind == z3.Z3_OP_SELECT else "store"
+        return f"({op} ${helper}.{name[1:]} {codes})"
+
     def closure(self, lam: smt.QuantifierRef) -> str:
         """A closure: a struct of the variables ``lam`` mentions that are bound here."""
+        if _is_flat(lam.sort()):
+            raise NotImplementedError(
+                f"cannot compile {lam}: lambdas into small arrays are not tabulated"
+            )
         free = {c.get_id(): c for c in kd.utils.consts(lam) if c.get_id() in self.env}
         lam_ = self.module.lambda_(lam, list(free.values()))
         return f"(struct.new {lam_.struct} {' '.join(self.expr(c) for c in lam_.captured)})"
