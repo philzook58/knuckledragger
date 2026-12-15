@@ -453,7 +453,7 @@ def _series_integral(
         value = _rational(coefficient / (degree + 1))
         monomial = smt.Lambda(x, coefficient_term * R.pownat(x, degree))
         facts = [factorial_proofs[factorial_index], *term_definition]
-        if alternating:
+        if sign_eq is not None:
             facts.append(sign_eq)
         term_eq = prove(smt.ForAll(x, series[i] == monomial[x]), by=facts)
         next_poly = smt.Lambda(x, sums[i + 1])
@@ -481,7 +481,7 @@ def _series_integral(
             ],
         )
         polynomial, total = next_poly, next_total
-        if alternating:
+        if sign_eq is not None:
             sign_eq = prove(
                 R.pownat(-1, i + 1) == (-1) ** (i + 1),
                 by=[sign_eq, R.pownat_succ(-1, i)],

@@ -38,13 +38,13 @@ def bound(expr, by=()):
             or smt.is_mul(t)
             or smt.is_sub(t)
             or smt.is_div(t)
-            or (smt.is_app(t) and t.decl().kind() == smt.Z3_OP_UMINUS)
+            or smt.is_neg(t)
         ):
             raise ValueError(f"missing enclosure for {t}")
         facts = [visit(arg) for arg in t.children()]
         ranges = [endpoints(p) for p in facts]
         a, b = ranges[0]
-        if smt.is_app(t) and t.decl().kind() == smt.Z3_OP_UMINUS:
+        if smt.is_neg(t):
             a, b = -b, -a
         elif smt.is_mul(t) and t.num_args() == 2 and t.arg(0).eq(t.arg(1)):
             a, b = (0 if a <= 0 <= b else min(a * a, b * b)), max(a * a, b * b)

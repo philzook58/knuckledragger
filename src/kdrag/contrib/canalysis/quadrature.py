@@ -230,8 +230,7 @@ def midpoint_integral(f, lo, hi, lipschitz, width, *, by, evaluate):
     slope = prove(has_lipschitz_on(f, R.icc(lo, hi), K), by=list(by))
     left = lo
     center = 0
-    integral = None
-    certificate = None
+    prefix = None
     error_facts = []
     for i in range(n):
         right = _rational(lo.as_fraction() + (i + 1) * step)
@@ -261,21 +260,29 @@ def midpoint_integral(f, lo, hi, lipschitz, width, *, by, evaluate):
                 R.abs.defn(f[midpoint] - point),
             ],
         )
-        (cell_value,), choice = kernel.obtain(exists.thm)
+        exists_thm = exists.thm
+        assert isinstance(exists_thm, smt.QuantifierRef)
+        (cell_value,), choice = kernel.obtain(exists_thm)
         cell_fact = prove(cell_claim(cell_value), by=[exists, choice])
-        if integral is None:
-            integral, certificate = cell_value, cell_fact
+        if prefix is None:
+            prefix = cell_value, cell_fact
         else:
+            integral, certificate = prefix
             join = has_darboux_integral_join(f, lo, left, right, integral, cell_value)
-            integral = integral + cell_value
-            certificate = prove(
-                has_darboux_integral(f, lo, right, integral),
-                by=[certificate, cell_fact, join],
+            total = integral + cell_value
+            prefix = (
+                total,
+                prove(
+                    has_darboux_integral(f, lo, right, total),
+                    by=[certificate, cell_fact, join],
+                ),
             )
         error_facts.extend((cell_fact, R.abs.defn(cell_value - cell_center)))
         center += step * value
         left = right
 
+    assert prefix is not None
+    integral, certificate = prefix
     radius = n * (K_exact * step**2 / 4 + tolerance * step)
     lower, upper = _rational(center - radius), _rational(center + radius)
     enclosure = prove(

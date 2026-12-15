@@ -158,7 +158,9 @@ _log2_exists = prove(
         _exp_one_gt_two,
     ],
 )
-(_log2_witness,), _log2_choice = kernel.obtain(_log2_exists.thm)
+_log2_exists_thm = _log2_exists.thm
+assert isinstance(_log2_exists_thm, smt.QuantifierRef)
+(_log2_witness,), _log2_choice = kernel.obtain(_log2_exists_thm)
 log2 = define_const("canalysis.log2", _log2_witness)
 log2_spec = prove(
     smt.And(_unit[log2], exp(log2) == 2), by=[_log2_exists, _log2_choice, log2.defn]
