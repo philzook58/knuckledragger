@@ -1,15 +1,20 @@
 import ctypes
 import mmap
+import re
 import platform
 import random
 import shutil
 import subprocess
+import tempfile
+from pathlib import Path
 
+import hypothesis
+import hypothesis.strategies as st
 import pytest
 
 import kdrag as kd
 from kdrag import smt
-from kdrag.contrib.pcode2 import memory, reflect
+from kdrag.contrib.pcode2 import _eval, memory, reflect
 from kdrag.contrib.pcode2.binary import load_binary
 from kdrag.contrib.pcode2.proof import CheckFailed, bmc, prove_meets_spec
 
@@ -24,6 +29,10 @@ X86_CODE = {
     "count64": "31c04885ff740848ffc048ffcf75f8c3",
     "add128": "4889f84801d04889f24811cac3",
     "afgap64": "31c0b00f04019f0fb6c4c3",
+    # examples/pcode2/fill_u64.c, by gcc -O2 -fno-tree-vectorize
+    "fill_u64": "4885f6742b488d04f783e6017412488917"
+    "4883c7084839c77417660f1f440000488917"
+    "4883c710488957f84839c775f0c3c3",
 }
 RV64_CODE = {
     "inc64": "1305150067800000",
@@ -138,6 +147,223 @@ def test_x86_matches_native(name):
 def test_x86_auxiliary_carry():
     p, fn = x86("afgap64"), _native(bytes.fromhex(X86_CODE["afgap64"]))
     assert _run_x86(p) == fn(0, 0, 0, 0) == 18
+
+
+GPRS = ["RAX", "RCX", "RDX", "RBX", "RSP", "RBP", "RSI", "RDI"]
+GPRS += [f"R{i}" for i in range(8, 16)]
+# RFLAGS bits. SLEIGH reads AF but never computes it (test_x86_auxiliary_carry),
+# so AF is an input only.
+FLAGS = {"CF": 0, "PF": 2, "AF": 4, "ZF": 6, "SF": 7, "OF": 11}
+COMPARED = [*GPRS, *(f for f in FLAGS if f != "AF"), "RIP"]
+
+
+class OneInstruction:
+    """One x86-64 instruction, run on this CPU from any registers and flags.
+
+    A page of code loads the registers and RFLAGS from ``in_regs``, jumps to
+    the instruction, and lands on a stub that records where it went, saves
+    the registers and RFLAGS to ``out_regs``, and returns. Memory operands and
+    the stack point into ``scratch``.
+    """
+
+    # The page: code, then the data it loads and saves, then the scratch bytes
+    SLOT, RECORD, RET_STUB, SAVE = 0x800, 0x900, 0xC00, 0x1000
+    IN, OUT, LANDED, SAVED_RSP = 0x1800, 0x1900, 0x1A00, 0x1A08
+    SCRATCH, SIZE = 0x1C00, 256
+
+    def __init__(self, code: bytes, target: int | None):
+        """``target``: the branch target, as an offset from the instruction."""
+        landings = {self.SLOT + len(code), self.RET_STUB}
+        if target is not None:
+            landings.add(self.SLOT + target)
+        # Gas places each piece at its offset, and refuses overlapping ones.
+        pieces = {self.SLOT: "slot: .byte " + ",".join(map(str, code))}
+        for i, a in enumerate(sorted(landings)):  # a jump, to record where it landed
+            pieces[a] = f"jmp record_{i}"
+            pieces[self.RECORD + 16 * i] = (
+                f"record_{i}: mov word ptr [rip + landed], {a}\njmp save"
+            )
+        load = "\n".join(
+            f"mov {r}, [rip + in_regs + {8 * i}]" for i, r in enumerate(GPRS)
+        )
+        save = "\n".join(
+            f"mov [rip + out_regs + {8 * i}], {r}" for i, r in enumerate(GPRS)
+        )
+        source = f"""
+            .intel_syntax noprefix
+            push rbx; push rbp; push r12; push r13; push r14; push r15
+            mov [rip + saved_rsp], rsp
+            push qword ptr [rip + in_regs + 128]
+            popfq
+            {load}
+            jmp slot
+            {"".join(f".org {a}\n{t}\n" for a, t in sorted(pieces.items()))}
+            .org {self.SAVE}
+            save:
+            {save}
+            mov rsp, [rip + saved_rsp]
+            pushfq
+            pop qword ptr [rip + out_regs + 128]
+            pop r15; pop r14; pop r13; pop r12; pop rbp; pop rbx
+            ret
+            .org {self.IN}; in_regs:
+            .org {self.OUT}; out_regs:
+            .org {self.LANDED}; landed:
+            .org {self.SAVED_RSP}; saved_rsp:
+            .org {self.SCRATCH + self.SIZE}
+        """
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, "one.s").write_text(source)
+            subprocess.run(["as", "-o", f"{d}/one.o", f"{d}/one.s"], check=True)
+            subprocess.run(
+                ["objcopy", "-O", "binary", "-j", ".text", f"{d}/one.o", f"{d}/one"],
+                check=True,
+            )
+            page = Path(d, "one").read_bytes()
+        self.buf = mmap.mmap(
+            -1, len(page), prot=mmap.PROT_READ | mmap.PROT_WRITE | mmap.PROT_EXEC
+        )
+        self.buf.write(page)
+        self.base = ctypes.addressof(ctypes.c_char.from_buffer(self.buf))
+        self.fn = ctypes.CFUNCTYPE(None)(self.base)
+        self.scratch = self.base + self.SCRATCH
+
+    def __call__(self, regs: dict[str, int], rflags: int, scratch: bytes):
+        """The registers, RFLAGS, scratch and landing address after the instruction."""
+        words = [regs[r] for r in GPRS] + [rflags]
+        ctypes.memmove(
+            self.base + self.IN, b"".join(w.to_bytes(8, "little") for w in words), 136
+        )
+        ctypes.memmove(self.scratch, scratch, self.SIZE)
+        self.fn()
+        out = ctypes.string_at(self.base + self.OUT, 136)
+        words = [int.from_bytes(out[i : i + 8], "little") for i in range(0, 136, 8)]
+        landed = int.from_bytes(ctypes.string_at(self.base + self.LANDED, 2), "little")
+        after = ctypes.string_at(self.scratch, self.SIZE)
+        return dict(zip(GPRS, words)), words[-1], after, landed
+
+
+def x86_instructions():
+    """Each distinct instruction of the x86 routines, with the routine and address."""
+    seen = {}
+    for name, hex_code in X86_CODE.items():
+        code = bytes.fromhex(hex_code)
+        for a, insn in sorted(x86(name).instructions.items()):
+            seen.setdefault(
+                code[a - BASE : a - BASE + insn.length],
+                f"{name}+{a - BASE:#x} {insn.text}",
+            )
+    return seen
+
+
+def one_step(code: bytes):
+    """The reflected instruction at BASE, and each field after it, as a term in ``s``."""
+    p = reflect(
+        code,
+        X86,
+        [BASE],
+        base=BASE,
+        name=f"x86.one_{code.hex()}",
+        registers=[*GPRS, *FLAGS],
+    )
+    (insn,) = p.instructions.values()
+    s = smt.Const("s", p.State)
+    after = {r: _eval(p[r](insn.exec(s))) for r in COMPARED}
+    # The memory after: stores on top of the memory before
+    stores, mem = [], _eval(p.mem(insn.exec(s)))
+    while smt.is_store(mem):
+        mem, addr, byte = mem.children()
+        stores.append((addr, byte))
+    assert mem.eq(p.mem(s)), mem
+    return p, insn, s, after, stores[::-1]
+
+
+def evaluate(terms, values):
+    """``terms`` with ``values`` substituted, as ints: one substitute and simplify."""
+    v = value(smt.substitute(smt.Concat(*terms), *values))
+    ints = []
+    for e in reversed(terms):
+        ints.append(v % 2 ** e.size())
+        v >>= e.size()
+    return ints[::-1]
+
+
+X86_INSNS = x86_instructions()
+word = st.one_of(
+    st.integers(0, 2**64 - 1), st.integers(-64, 64).map(lambda x: x % 2**64)
+)
+
+
+@pytest.mark.skipif(shutil.which("as") is None, reason="needs binutils")
+@native_x86
+@pytest.mark.parametrize("code", X86_INSNS, ids=X86_INSNS.get)
+def test_x86_instruction_matches_cpu(code):
+    """On random registers, flags and memory, the reflected instruction does what
+    this CPU does: same registers, flags, memory and next instruction."""
+    p, insn, s, after, stores = one_step(code)
+    target = insn.targets[0] - BASE if insn.targets else None
+    cpu = OneInstruction(code, target)
+    # Memory operands and the stack point into the scratch bytes: the base
+    # registers of the operand, not the scaled index ones.
+    operand = re.search(r"\[(.*)\]", insn.text)
+    pointers = {"RSP"} | set(re.findall(r"R\w+(?!\*)\b", operand[1] if operand else ""))
+    pointers &= set(GPRS)
+    # Every field, then the stores: one term, so one substitute and simplify
+    terms = [*after.values(), *(x for store in stores for x in store)]
+    # Building the scratch memory as a term is most of the time: only when read
+    m = smt.FreshConst(p.mem(s).sort())
+    reads = any(not smt.substitute(e, (p.mem(s), m)).eq(e) for e in terms)
+
+    @hypothesis.settings(max_examples=300, deadline=None, database=None)
+    @hypothesis.given(
+        regs=st.fixed_dictionaries({r: word for r in GPRS}),
+        offsets=st.fixed_dictionaries(
+            {r: st.integers(64, cpu.SIZE - 64) for r in pointers}
+        ),
+        flags=st.fixed_dictionaries({f: st.integers(0, 1) for f in FLAGS}),
+        scratch=st.binary(min_size=cpu.SIZE, max_size=cpu.SIZE),
+    )
+    def check(regs, offsets, flags, scratch):
+        regs = regs | {r: cpu.scratch + o for r, o in offsets.items()}
+        if insn.indirect:  # RET goes to the stub that saves the state
+            o = offsets["RSP"]
+            scratch = (
+                scratch[:o]
+                + (cpu.base + cpu.RET_STUB).to_bytes(8, "little")
+                + scratch[o + 8 :]
+            )
+        rflags = 0x202 | sum(v << FLAGS[f] for f, v in flags.items())
+        cpu_regs, cpu_rflags, cpu_scratch, landed = cpu(regs, rflags, scratch)
+
+        values = (
+            [(p.mem(s), p.mem(p.state(mem={cpu.scratch: scratch})))] if reads else []
+        )
+        values += [
+            (p[r](s), smt.BitVecVal(v, p[r].range().size()))
+            for r, v in (regs | flags).items()
+        ]
+
+        ints = evaluate(terms, values)
+        model = dict(zip(after, ints))
+        expected = cpu_regs | {
+            f: cpu_rflags >> FLAGS[f] & 1 for f in COMPARED if f in FLAGS
+        }
+        expected["RIP"] = (
+            cpu.base + landed if insn.indirect else BASE + landed - cpu.SLOT
+        )
+        differ = {
+            r: (hex(model[r]), hex(expected[r]))
+            for r in model
+            if model[r] != expected[r]
+        }
+        assert not differ, f"(model, CPU): {differ}"
+        written = bytearray(scratch)
+        stored = ints[len(after) :]
+        for addr, byte in zip(stored[::2], stored[1::2]):
+            written[addr - cpu.scratch] = byte
+        assert bytes(written) == cpu_scratch, "memory differs"
+
+    check()
 
 
 def test_faults():
