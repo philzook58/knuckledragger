@@ -164,7 +164,13 @@ def _exp_shift_product(l):
     l.auto(by=[exp_zero])
 
 
-exp_div = prove(ForAll(x, exp(x) * exp(-x) == 1), by=[_exp_shift_product, exp_zero])
+@Theorem(ForAll(x, exp(x) * exp(-x) == 1))
+def exp_div(l):
+    x = l.fix()
+    # Give the instance: the quantified shift lemma sends E-matching into a loop on some seeds (#235).
+    l.auto(by=[_exp_shift_product(0, x), exp_zero])
+
+
 exp_nzero = prove(ForAll(x, exp(x) != 0), by=[exp_div])
 exp_inv = prove(ForAll(x, exp(-x) == 1 / exp(x)), by=[exp_div, exp_nzero])
 
