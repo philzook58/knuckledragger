@@ -83,7 +83,8 @@ def _equality(sort: smt.DatatypeSortRef) -> str:
     """Structural equality on ``sort``: ``ref.eq`` would compare pointers.
 
     Equal values are built by the same constructor from equal fields. The last
-    field is compared by a tail call, so equality of lists runs as a loop.
+    field is compared by a tail call, so equality of lists runs as a loop. Values
+    are immutable, so one reference is equal to itself: shared parts are skipped.
     """
     code = "unreachable"  # every value is built by one of the constructors
     for i in reversed(range(sort.num_constructors())):
@@ -113,6 +114,8 @@ def _equality(sort: smt.DatatypeSortRef) -> str:
             f" (then (if (result i32) {is_y} (then {fields}) (else (i32.const 0))))"
             f" (else {code}))"
         )
+    same_ref = "(ref.eq (local.get $x) (local.get $y))"
+    code = f"(if (result i32) {same_ref} (then (i32.const 1)) (else {code}))"
     typ = wasm_type(sort)
     return f"  (func {_eq_name(sort)} (param $x {typ}) (param $y {typ}) (result i32)\n    {code})"
 

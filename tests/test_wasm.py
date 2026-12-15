@@ -410,6 +410,17 @@ def test_datatype_recursion():
         native_decide(rev(big, IntList.Nil) == big)
 
 
+def test_equality_skips_shared_parts():
+    # The tree has 61 distinct nodes but 2^60 leaves; each side builds it with
+    # sharing, so only the same-reference check makes the comparison finish.
+    t = Tree.Leaf(smt.BitVecVal(1, 8))
+    for _ in range(60):
+        t = Tree.Node(smt.BoolVal(True), t, t)
+    u = Tree.Node(smt.BoolVal(False), t, t)
+    v = Tree.Node(smt.BoolVal(False), t, t)
+    native_decide(Tree.left(u) == Tree.right(v), timeout=5)
+
+
 def test_accessor_of_wrong_constructor_traps():
     # z3 leaves head(Nil) unspecified: the cast traps, giving no answer.
     with pytest.raises(WasmTrap):
