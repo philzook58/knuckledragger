@@ -316,3 +316,109 @@ def test_timeouts_are_per_function():
         forever(0, timeout=0.1)
     thread.join()
     assert results == [0]
+
+
+# Algebraic datatypes: structs with Wasm GC.
+
+IntList = kd.Inductive("IntList_wasm")
+IntList.declare("Nil")
+IntList.declare("Cons", ("head", smt.IntSort()), ("tail", IntList))
+IntList = IntList.create()
+
+# Two recursive fields, and BitVec and Bool fields.
+Tree = kd.Inductive("Tree_wasm")
+Tree.declare("Leaf", ("val", smt.BitVecSort(8)))
+Tree.declare("Node", ("flag", smt.BoolSort()), ("left", Tree), ("right", Tree))
+Tree = Tree.create()
+
+
+def int_list(xs: list[int]) -> smt.DatatypeRef:
+    result = IntList.Nil
+    for v in reversed(xs):
+        result = IntList.Cons(v, result)
+    return result
+
+
+def tree(rng: random.Random, depth: int) -> smt.DatatypeRef:
+    if depth == 0 or rng.random() < 0.3:
+        return Tree.Leaf(smt.BitVecVal(rng.randrange(3), 8))
+    return Tree.Node(
+        smt.BoolVal(rng.random() < 0.5), tree(rng, depth - 1), tree(rng, depth - 1)
+    )
+
+
+def test_datatype_ops_match_z3():
+    # z3 evaluates constructors, recognizers, accessors and equality on literals.
+    rng = random.Random(0)
+    lists = [
+        int_list([rng.randrange(3) for _ in range(rng.randrange(4))]) for _ in range(8)
+    ]
+    trees = [tree(rng, 3) for _ in range(8)]
+    terms = []
+    for a in lists:
+        terms += [IntList.is_Cons(a), smt.If(IntList.is_Cons(a), IntList.head(a), -1)]
+        terms += [a == b for b in lists] + [smt.Distinct(a, IntList.Nil, lists[0])]
+    for a in trees:
+        terms += [a == b for b in trees]
+        terms.append(smt.If(Tree.is_Node(a), Tree.flag(a), Tree.val(a) == 0))
+    for term in terms:
+        expected = smt.simplify(term)
+        result = WasmFunction([], term)()
+        assert result == (
+            expected.as_long() if smt.is_int_value(expected) else smt.is_true(expected)
+        ), term
+
+
+def test_mutual_datatypes():
+    Rose = smt.Datatype("Rose_wasm")
+    Forest = smt.Datatype("Forest_wasm")
+    Rose.declare("rose", ("label", smt.IntSort()), ("kids", Forest))
+    Forest.declare("fnil")
+    Forest.declare("fcons", ("first", Rose), ("rest", Forest))
+    Rose, Forest = smt.CreateDatatypes(Rose, Forest)
+    leaf = Rose.rose(1, Forest.fnil)
+    a = Rose.rose(0, Forest.fcons(leaf, Forest.fnil))
+    b = Rose.rose(0, Forest.fcons(Rose.rose(2, Forest.fnil), Forest.fnil))
+    assert WasmFunction([], a == a)() is True
+    assert WasmFunction([], a == b)() is False
+
+
+def test_datatype_recursion():
+    # Tail-recursive list functions, and equality, run as loops on long lists.
+    l, acc = smt.Const("l", IntList), smt.Const("acc", IntList)
+    k = smt.Int("k")
+    rev = smt.Function("rev_wasm", IntList, IntList, IntList)
+    rev = kd.define(
+        "rev_wasm",
+        [l, acc],
+        smt.If(
+            IntList.is_Nil(l),
+            acc,
+            rev(IntList.tail(l), IntList.Cons(IntList.head(l), acc)),
+        ),
+    )
+    upto = smt.Function("upto_wasm", smt.IntSort(), IntList, IntList)
+    upto = kd.define(
+        "upto_wasm", [k, acc], smt.If(k <= 0, acc, upto(k - 1, IntList.Cons(k, acc)))
+    )
+    assert WasmFunction(
+        [], rev(upto(3, IntList.Nil), IntList.Nil) == int_list([3, 2, 1])
+    )()
+    big = upto(100_000, IntList.Nil)
+    native_decide(rev(rev(big, IntList.Nil), IntList.Nil) == big)
+    with pytest.raises(ValueError):
+        native_decide(rev(big, IntList.Nil) == big)
+
+
+def test_accessor_of_wrong_constructor_traps():
+    # z3 leaves head(Nil) unspecified: the cast traps, giving no answer.
+    with pytest.raises(WasmTrap):
+        WasmFunction([], IntList.head(IntList.Nil))()
+
+
+def test_datatypes_stay_inside_wasm():
+    l = smt.Const("l", IntList)
+    with pytest.raises(NotImplementedError, match="cannot cross the wasm boundary"):
+        WasmFunction([l], IntList.is_Nil(l))
+    with pytest.raises(NotImplementedError, match="cannot cross the wasm boundary"):
+        WasmFunction([], int_list([1]))

@@ -18,6 +18,11 @@ Representation:
 - ``Int`` is an ``i64``. Arithmetic traps on overflow, and ``div``/``mod`` trap
   on a zero divisor (z3 leaves that case unspecified). A trap means "no answer",
   never a wrong one.
+- An algebraic datatype is a Wasm GC struct type with a final subtype per
+  constructor: constructors are ``struct.new``, recognizers ``ref.test``,
+  accessors ``struct.get`` after a ``ref.cast`` that traps on the wrong
+  constructor (z3 leaves that case unspecified). ``==`` is a generated
+  structural equality. Datatype values cannot be passed to or from Python.
 - A function symbol with a ``kd.define`` definition becomes a wasm function.
   Recursive calls in tail position become ``return_call``, so tail recursion
   runs as a loop.
@@ -39,6 +44,8 @@ def wasm_type(sort: smt.SortRef) -> str:
         return "i64"
     if isinstance(sort, smt.BitVecSortRef) and sort.size() <= 64:
         return "i32" if sort.size() <= 32 else "i64"
+    if isinstance(sort, smt.DatatypeSortRef):
+        return f"(ref {_identifier(sort.name())})"
     raise NotImplementedError(f"no wasm representation for sort {sort}")
 
 
@@ -62,6 +69,70 @@ def _identifier(name: str) -> str:
     return "$" + re.sub(r"[^0-9A-Za-z!#$%&'*+\-./:<=>?@\\^_`|~]", "_", name)
 
 
+def _struct(sort: smt.DatatypeSortRef, constructor: smt.FuncDeclRef) -> str:
+    """The struct type of one constructor of a datatype, e.g. ``$List.Cons``."""
+    return _identifier(f"{sort.name()}.{constructor.name()}")
+
+
+def _eq_name(sort: smt.DatatypeSortRef) -> str:
+    """The structural equality function of a datatype, e.g. ``$eq_List``."""
+    return _identifier(f"eq_{sort.name()}")
+
+
+def _equality(sort: smt.DatatypeSortRef) -> str:
+    """Structural equality on ``sort``: ``ref.eq`` would compare pointers.
+
+    Equal values are built by the same constructor from equal fields. The last
+    field is compared by a tail call, so equality of lists runs as a loop.
+    """
+    code = "unreachable"  # every value is built by one of the constructors
+    for i in reversed(range(sort.num_constructors())):
+        constructor = sort.constructor(i)
+        struct = _struct(sort, constructor)
+        fields = "(i32.const 1)"
+        for j in reversed(range(constructor.arity())):
+            field_sort = constructor.domain(j)
+            x, y = (
+                f"(struct.get {struct} {j} (ref.cast (ref {struct}) (local.get {v})))"
+                for v in ("$x", "$y")
+            )
+            last = j == constructor.arity() - 1
+            if isinstance(field_sort, smt.DatatypeSortRef):
+                call = "return_call" if last else "call"
+                same = f"({call} {_eq_name(field_sort)} {x} {y})"
+            else:
+                same = f"({wasm_type(field_sort)}.eq {x} {y})"
+            if not last:
+                same = f"(if (result i32) {same} (then {fields}) (else (i32.const 0)))"
+            fields = same
+        is_x, is_y = (
+            f"(ref.test (ref {struct}) (local.get {v}))" for v in ("$x", "$y")
+        )
+        code = (
+            f"(if (result i32) {is_x}"
+            f" (then (if (result i32) {is_y} (then {fields}) (else (i32.const 0))))"
+            f" (else {code}))"
+        )
+    typ = wasm_type(sort)
+    return f"  (func {_eq_name(sort)} (param $x {typ}) (param $y {typ}) (result i32)\n    {code})"
+
+
+def _types(sort: smt.DatatypeSortRef) -> list[str]:
+    """An abstract struct type for ``sort``, and a final subtype per constructor."""
+    name = _identifier(sort.name())
+    lines = [f"(type {name} (sub (struct)))"]
+    for i in range(sort.num_constructors()):
+        constructor = sort.constructor(i)
+        fields = "".join(
+            f" (field {wasm_type(constructor.domain(j))})"
+            for j in range(constructor.arity())
+        )
+        lines.append(
+            f"(type {_struct(sort, constructor)} (sub final {name} (struct{fields})))"
+        )
+    return lines
+
+
 class _Module:
     """The wasm functions needed so far, one per defined function symbol."""
 
@@ -71,6 +142,7 @@ class _Module:
         self.functions: list[str] = []
         self.used_names: set[str] = set()
         self.definitions: list[kd.kernel.Unfolding] = []
+        self.datatypes: dict[str, smt.DatatypeSortRef] = {}
 
     def fresh_name(self, name: str) -> str:
         """A function identifier based on ``name`` and not used before."""
@@ -88,6 +160,21 @@ class _Module:
             self.names[decl] = self.fresh_name(decl.name())
             self.pending.append(decl)
         return self.names[decl]
+
+    def use_sort(self, sort: smt.SortRef) -> None:
+        """Record a datatype sort, and the datatypes its fields mention."""
+        if not isinstance(sort, smt.DatatypeSortRef):
+            return
+        name = sort.name()
+        if name in self.datatypes:
+            if self.datatypes[name] != sort:
+                raise NotImplementedError(f"two different datatypes named {name}")
+            return
+        self.datatypes[name] = sort
+        for i in range(sort.num_constructors()):
+            constructor = sort.constructor(i)
+            for j in range(constructor.arity()):
+                self.use_sort(constructor.domain(j))
 
     def add_function(
         self,
@@ -107,7 +194,12 @@ class _Module:
             self.definitions.append(definition)
             self.add_function(self.names[decl], definition.args, definition.body)
         runtime = _runtime("i32") + _runtime("i64") + _INT_RUNTIME
-        return "(module" + runtime + "\n" + "\n".join(self.functions) + ")\n"
+        datatypes = list(self.datatypes.values())
+        types = [line for sort in datatypes for line in _types(sort)]
+        # One recursive group, so datatypes may mention each other.
+        rec = "\n  (rec\n    " + "\n    ".join(types) + ")" if types else ""
+        functions = [_equality(sort) for sort in datatypes] + self.functions
+        return "(module" + rec + runtime + "\n" + "\n".join(functions) + ")\n"
 
 
 class _Function:
@@ -122,6 +214,7 @@ class _Function:
         self.counter = 0
         for index, param in enumerate(params):
             assert smt.is_const(param), f"parameter {param} is not a constant"
+            module.use_sort(param.sort())
             self.env[param.get_id()] = (
                 f"$p{index}_{_identifier(param.decl().name())[1:]}"
             )
@@ -162,6 +255,7 @@ class _Function:
             key = subterm.get_id()
             self.uses[key] = self.uses.get(key, 0) + 1
             if self.uses[key] == 1:
+                self.module.use_sort(subterm.sort())
                 todo.extend(subterm.children())
 
     def keep(self, term: smt.ExprRef) -> None:
@@ -218,6 +312,8 @@ class _Function:
                 f"(if (result {wasm_type(term.sort())}) {self.expr(cond)}"
                 f" (then {self.branch(then, tail)}) (else {self.branch(else_, tail)}))"
             )
+        if kind in _DATATYPE_OPS:
+            return self.datatype(term, kind, args)
         sort = term.sort()
         if sort == smt.BoolSort():
             return self.boolean(term, kind, args, tail)
@@ -298,17 +394,16 @@ class _Function:
             )
         if kind == z3.Z3_OP_XOR:
             return f"(i32.xor {self.expr(args[0])} {self.expr(args[1])})"
-        if kind in (z3.Z3_OP_EQ, z3.Z3_OP_DISTINCT):
-            typ = wasm_type(args[0].sort())
-            if kind == z3.Z3_OP_EQ or len(args) == 2:
-                op = "eq" if kind == z3.Z3_OP_EQ else "ne"
-                return f"({typ}.{op} {self.expr(args[0])} {self.expr(args[1])})"
-            for arg in args:
-                self.keep(arg)
+        if kind == z3.Z3_OP_EQ:
+            return self.equal(args[0], args[1])
+        if kind == z3.Z3_OP_DISTINCT:
+            if len(args) > 2:
+                for arg in args:
+                    self.keep(arg)
             code = "(i32.const 1)"
             for i in range(len(args)):
                 for j in range(i + 1, len(args)):
-                    code = f"(i32.and {code} ({typ}.ne {self.expr(args[i])} {self.expr(args[j])}))"
+                    code = f"(i32.and {code} (i32.eqz {self.equal(args[i], args[j])}))"
             return code
         if kind in _BV_COMPARE:
             op, signed = _BV_COMPARE[kind]
@@ -318,6 +413,30 @@ class _Function:
             return (
                 f"(i64.{_INT_COMPARE[kind]} {self.expr(args[0])} {self.expr(args[1])})"
             )
+        raise NotImplementedError(f"cannot compile {term}")
+
+    def equal(self, a: smt.ExprRef, b: smt.ExprRef) -> str:
+        """``a == b``: an instruction, or the structural equality of a datatype."""
+        sort = a.sort()
+        if isinstance(sort, smt.DatatypeSortRef):
+            return f"(call {_eq_name(sort)} {self.expr(a)} {self.expr(b)})"
+        return f"({wasm_type(sort)}.eq {self.expr(a)} {self.expr(b)})"
+
+    def datatype(self, term: smt.ExprRef, kind: int, args: list[smt.ExprRef]) -> str:
+        """Compile a constructor, recognizer or accessor. A wrong-constructor access traps."""
+        decl = term.decl()
+        if kind == z3.Z3_OP_DT_CONSTRUCTOR:
+            struct = _struct(term.sort(), decl)
+            return f"(struct.new {struct} {' '.join(self.expr(arg) for arg in args)})"
+        sort = args[0].sort()
+        for i in range(sort.num_constructors()):
+            constructor = sort.constructor(i)
+            struct = _struct(sort, constructor)
+            if kind != z3.Z3_OP_DT_ACCESSOR and sort.recognizer(i).eq(decl):
+                return f"(ref.test (ref {struct}) {self.expr(args[0])})"
+            for j in range(constructor.arity()):
+                if kind == z3.Z3_OP_DT_ACCESSOR and sort.accessor(i, j).eq(decl):
+                    return f"(struct.get {struct} {j} (ref.cast (ref {struct}) {self.expr(args[0])}))"
         raise NotImplementedError(f"cannot compile {term}")
 
     def bitvec(self, term: smt.ExprRef, kind: int, args: list[smt.ExprRef]) -> str:
@@ -603,3 +722,9 @@ _INT_FOLD = {
     z3.Z3_OP_IDIV: "$int_div",
     z3.Z3_OP_MOD: "$int_mod",
 }
+_DATATYPE_OPS = (
+    z3.Z3_OP_DT_CONSTRUCTOR,
+    z3.Z3_OP_DT_IS,
+    z3.Z3_OP_DT_RECOGNISER,
+    z3.Z3_OP_DT_ACCESSOR,
+)
