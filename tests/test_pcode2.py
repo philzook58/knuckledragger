@@ -454,3 +454,36 @@ def test_example_fill_u64():
     from examples.pcode2.fill_u64_spec import main
 
     main()
+
+
+def holds_on(p, contract, s0):
+    """``s0`` meets ``requires``, so the spec is not vacuous, and its run meets the rest."""
+    requires, ensures, exit = contract
+    kd.prove(requires(s0), unfold=10)
+    t = p.execute(s0)
+    kd.prove(smt.And(p.pc(t) == exit(s0), ensures(s0, t)), unfold=10)
+
+
+@pytest.mark.skipif(shutil.which("gcc") is None, reason="needs gcc")
+@native_x86
+@pytest.mark.parametrize("n", [0, 1, 2, 5])
+def test_fill_u64_spec_on_a_buffer(n):
+    """A real call meets fill_u64's precondition, and returns as the spec says."""
+    from examples.pcode2.fill_u64_spec import ensures, p, requires
+    from kdrag.contrib.pcode2.abi import contract
+
+    buffer, stack, ret = 0x10000, 0x20000, 0x30000
+    rng = random.Random(n)
+    s0 = p.state(
+        mem={
+            stack: ret.to_bytes(8, "little"),
+            buffer - 8: rng.randbytes(8 * n + 16),  # the buffer and a word either side
+        },
+        RIP=p.address("fill_u64"),
+        RDI=buffer,
+        RSI=n,
+        RDX=0x0123456789ABCDEF,
+        RSP=stack,
+        RBX=7,  # a callee-saved register, to see it kept
+    )
+    holds_on(p, contract(p, "fill_u64", requires, ensures), s0)

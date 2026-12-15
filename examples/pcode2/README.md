@@ -13,6 +13,11 @@ against the statement.
   `-O2` unrolls the loop twice. The proof's invariant uses a closed form of
   the partly filled memory.
 
+A precondition that no state meets makes any spec provable, so
+`tests/test_pcode2.py` runs each spec on concrete calls
+(`test_fill_u64_spec_on_a_buffer`): `requires` holds, and the run returns
+with `ensures`.
+
 From the repository root, on x86-64 Linux with gcc:
 
 ```sh
