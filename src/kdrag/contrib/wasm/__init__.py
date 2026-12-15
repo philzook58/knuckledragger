@@ -75,7 +75,7 @@ class WasmFunction:
         self.params = list(params)
         self.body = body
         for sort in [param.sort() for param in self.params] + [body.sort()]:
-            if isinstance(sort, smt.DatatypeSortRef):
+            if isinstance(sort, (smt.DatatypeSortRef, smt.ArraySortRef)):
                 # wasmtime-py 47 cannot pass a GC reference: anyref fails, externref arrives as None.
                 raise NotImplementedError(
                     f"{sort} values cannot cross the wasm boundary, only Bool, BitVec and Int"

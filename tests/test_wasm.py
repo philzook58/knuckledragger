@@ -521,3 +521,66 @@ def test_datatypes_stay_inside_wasm():
         WasmFunction([l], IntList.is_Nil(l))
     with pytest.raises(NotImplementedError, match="cannot cross the wasm boundary"):
         WasmFunction([], int_list([1]))
+
+
+# Function values: defunctionalized into structs.
+
+IntFun = smt.ArraySort(smt.IntSort(), smt.IntSort())
+
+
+def test_functions_match_z3():
+    # Closures capture variables, compose, and nest; Store and K are function values too.
+    f, g = smt.Consts("f g", IntFun)
+    h = smt.Const("h", smt.ArraySort(smt.IntSort(), IntFun))
+    l = smt.Const("l", IntList)
+    x, k, acc, n, m = smt.Ints("x k acc n m")
+    lmap = smt.Function("map_wasm", IntFun, IntList, IntList)
+    lmap = kd.define(
+        "map_wasm",
+        [f, l],
+        smt.If(
+            IntList.is_Nil(l),
+            IntList.Nil,
+            IntList.Cons(f[IntList.head(l)], lmap(f, IntList.tail(l))),
+        ),
+    )
+    fold = smt.Function("fold_wasm", h.sort(), smt.IntSort(), IntList, smt.IntSort())
+    fold = kd.define(
+        "fold_wasm",
+        [h, acc, l],
+        smt.If(
+            IntList.is_Nil(l),
+            acc,
+            fold(h, h[acc][IntList.head(l)], IntList.tail(l)),
+        ),
+    )
+    adder = kd.define("adder_wasm", [k], smt.Lambda([x], x + k))
+    compose = kd.define("compose_wasm", [f, g], smt.Lambda([x], f[g[x]]))
+    plus = smt.Lambda([acc], smt.Lambda([x], acc + x))
+    xs = int_list([1, 2, 3, 4])
+    table = smt.Store(smt.Store(smt.K(smt.IntSort(), m), 2, 100), 3, 7)
+    cases = [
+        (fold(plus, 0, lmap(adder(m), xs)), lambda m: 10 + 4 * m),
+        (fold(plus, 0, lmap(compose(adder(m), adder(1)), xs)), lambda m: 14 + 4 * m),
+        (fold(plus, 0, lmap(table, xs)), lambda m: 107 + 2 * m),
+    ]
+    defns = [lmap.defn, fold.defn, adder.defn, compose.defn]
+    for term, expected in cases:
+        function = WasmFunction([m], term)
+        for value in [0, 5, -2]:
+            assert function(value) == expected(value)
+            kd.prove(
+                smt.substitute(term, (m, smt.IntVal(value))) == expected(value),
+                by=defns,
+            )
+    native_decide(fold(plus, 0, lmap(adder(3), xs)) == 22)
+
+
+def test_function_equality_is_rejected():
+    # Equality of functions is not decidable in general.
+    x = smt.Int("x")
+    with pytest.raises(NotImplementedError, match="cannot compare functions"):
+        WasmFunction([], smt.Lambda([x], x) == smt.Lambda([x], x + 0))
+    f = smt.Const("f", IntFun)
+    with pytest.raises(NotImplementedError, match="cannot cross the wasm boundary"):
+        WasmFunction([f], f[1])
