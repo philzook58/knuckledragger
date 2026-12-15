@@ -35,6 +35,7 @@ FAST_SKIP = {
     "tests/test_solver_names.py",
     "tests/test_cbmc_reflect.py",  # also whole CBMC example proofs
     "tests/test_cbmc_examples.py",
+    "tests/test_pcode2.py",  # gcc and as, and whole machine-code proofs
     # Module-level imports of large proof developments (analysis, rseq, pcode).
     "tests/test_real_diff.py",
     "tests/test_rseq.py",
