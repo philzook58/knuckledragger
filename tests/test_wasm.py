@@ -20,6 +20,7 @@ from kdrag.contrib.wasm import (
     new_engine,
     native_decide,
 )
+from kdrag.contrib.wasm import simd
 from kdrag.contrib.wasm._compile import bit_width, compile_module
 
 WIDTHS = [1, 3, 8, 16, 31, 32, 33, 48, 63, 64]
@@ -316,3 +317,65 @@ def test_timeouts_are_per_function():
         forever(0, timeout=0.1)
     thread.join()
     assert results == [0]
+
+
+# SIMD: BitVec(128) is v128; intrinsics are definitions compiled to one instruction.
+
+
+def test_intrinsics_match_definitions():
+    # The instruction and the definition's body, evaluated by z3, agree. Bytes
+    # near 0x00/0x7f/0x80/0xff and shifts near the lane width are where lane,
+    # sign and wrap-around mistakes show.
+    rng = random.Random(0)
+
+    def arg(sort: smt.SortRef) -> smt.BitVecRef:
+        if sort == simd.V128:
+            edge = [0, 1, 0x7F, 0x80, 0xFF]
+            value = sum(
+                rng.choice(edge + [rng.randrange(256)]) << (8 * i) for i in range(16)
+            )
+        else:
+            value = rng.choice([0, 1, 31, 32, 33, rng.randrange(2**32)])
+        return smt.BitVecVal(value, sort.size())
+
+    for f in simd.INTRINSICS:
+        defn = kd.kernel.defns[f]
+        for _ in range(40):
+            args = [arg(a.sort()) for a in defn.args]
+            expected = smt.simplify(smt.substitute(defn.body, *zip(defn.args, args)))
+            assert WasmFunction([], f(*args) == expected)(), (f, args)
+
+
+def test_simd_lanes():
+    xs = [smt.BitVecVal(v, 32) for v in (1, 2, 3, 4)]
+    v = simd.pack(xs)
+    assert WasmFunction([], smt.Extract(31, 0, v))() == 1  # lane 0 is the low bits
+    assert WasmFunction([], smt.And([x == y for x, y in zip(simd.lanes(v, 32), xs)]))()
+    a, b, acc = smt.Consts("a b acc", simd.V128)
+    n = smt.BitVec("n", 32)
+    hsum = kd.define("hsum_wasm", [a], smt.Sum(simd.lanes(a, 32)))
+    # Proofs unfold an intrinsic like any definition.
+    l = kd.Lemma(smt.ForAll([a, b], hsum(simd.i32x4_add(a, b)) == hsum(a) + hsum(b)))
+    _a, _b = l.fixes()
+    l.unfold(hsum, simd.i32x4_add)  # z3 is slow with the definitions as equations
+    l.auto()
+    l.qed()
+    # Four running sums in one v128: k, 2k, 3k, 4k for k = n down to 1.
+    vsum = smt.Function("vsum_wasm", smt.BitVecSort(32), simd.V128, simd.V128)
+    step = simd.pack([n, 2 * n, 3 * n, 4 * n])
+    vsum = kd.define(
+        "vsum_wasm",
+        [n, acc],
+        smt.If(n == 0, acc, vsum(n - 1, simd.i32x4_add(acc, step))),
+    )
+    native_decide(hsum(vsum(1000, smt.BitVecVal(0, 128))) == 10 * 1000 * 1001 // 2)
+
+
+def test_v128_rejects_other_operations():
+    one = smt.BitVecVal(1, 128)
+    for term in [one + one == 2, smt.ULT(one, 2), smt.Extract(40, 9, one) == 0]:
+        with pytest.raises(NotImplementedError):
+            WasmFunction([], term)
+    v = smt.Const("v", simd.V128)
+    with pytest.raises(NotImplementedError, match="cannot cross the wasm boundary"):
+        WasmFunction([v], v == v)

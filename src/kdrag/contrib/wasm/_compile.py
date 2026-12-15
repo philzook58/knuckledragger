@@ -15,6 +15,10 @@ Representation:
 - ``BitVec(w)`` is an ``i32`` (w <= 32) or ``i64`` (w <= 64) whose bits above
   ``w`` are zero. Every operation masks its result back to ``w`` bits; signed
   operations sign-extend their operands first.
+- ``BitVec(128)`` is a ``v128``. Only operations that are one instruction
+  compile: bitwise ``&``/``|``/``^``/``~``, ``==``, whole-lane ``Extract`` and
+  equal-width lane ``Concat``, and the intrinsics of ``simd``, whose definitions
+  give their meaning and whose calls become their instruction.
 - ``Int`` is an ``i64``. Arithmetic traps on overflow, and ``div``/``mod`` trap
   on a zero divisor (z3 leaves that case unspecified). A trap means "no answer",
   never a wrong one.
@@ -29,6 +33,7 @@ import z3
 
 import kdrag as kd
 import kdrag.smt as smt
+from kdrag.contrib.wasm.simd import INTRINSICS
 
 
 def wasm_type(sort: smt.SortRef) -> str:
@@ -39,6 +44,8 @@ def wasm_type(sort: smt.SortRef) -> str:
         return "i64"
     if isinstance(sort, smt.BitVecSortRef) and sort.size() <= 64:
         return "i32" if sort.size() <= 32 else "i64"
+    if isinstance(sort, smt.BitVecSortRef) and sort.size() == 128:
+        return "v128"
     raise NotImplementedError(f"no wasm representation for sort {sort}")
 
 
@@ -204,6 +211,8 @@ class _Function:
         if not smt.is_app(term):
             raise NotImplementedError(f"cannot compile {term}")
         decl, kind, args = term.decl(), term.decl().kind(), term.children()
+        if kind == z3.Z3_OP_UNINTERPRETED and decl in INTRINSICS:
+            return f"({INTRINSICS[decl]} {' '.join(self.expr(arg) for arg in args)})"
         if kind == z3.Z3_OP_UNINTERPRETED:
             if decl not in kd.kernel.defns:
                 raise NotImplementedError(
@@ -300,6 +309,11 @@ class _Function:
             return f"(i32.xor {self.expr(args[0])} {self.expr(args[1])})"
         if kind in (z3.Z3_OP_EQ, z3.Z3_OP_DISTINCT):
             typ = wasm_type(args[0].sort())
+            if typ == "v128":
+                if len(args) != 2:
+                    raise NotImplementedError(f"cannot compile {term}")
+                code = f"(i64x2.all_true (i64x2.eq {self.expr(args[0])} {self.expr(args[1])}))"
+                return code if kind == z3.Z3_OP_EQ else f"(i32.eqz {code})"
             if kind == z3.Z3_OP_EQ or len(args) == 2:
                 op = "eq" if kind == z3.Z3_OP_EQ else "ne"
                 return f"({typ}.{op} {self.expr(args[0])} {self.expr(args[1])})"
@@ -310,6 +324,10 @@ class _Function:
                 for j in range(i + 1, len(args)):
                     code = f"(i32.and {code} ({typ}.ne {self.expr(args[i])} {self.expr(args[j])}))"
             return code
+        if kind in _BV_COMPARE and wasm_type(args[0].sort()) == "v128":
+            raise NotImplementedError(
+                f"cannot compile {term}: only lanewise intrinsics on 128 bits"
+            )
         if kind in _BV_COMPARE:
             op, signed = _BV_COMPARE[kind]
             typ = wasm_type(args[0].sort())
@@ -323,6 +341,8 @@ class _Function:
     def bitvec(self, term: smt.ExprRef, kind: int, args: list[smt.ExprRef]) -> str:
         """Compile a ``BitVec`` term."""
         width, typ = bit_width(term.sort()), wasm_type(term.sort())
+        if typ == "v128":
+            return self.vector(term, kind, args)
         if isinstance(term, smt.BitVecNumRef):
             return f"({typ}.const {hex(term.as_long())})"
         if kind in _BV_FOLD:
@@ -361,6 +381,8 @@ class _Function:
                 part = self.convert(self.expr(arg), wasm_type(arg.sort()), typ)
                 code = f"({typ}.or ({typ}.shl {code} ({typ}.const {bit_width(arg.sort())})) {part})"
             return code
+        if kind == z3.Z3_OP_EXTRACT and wasm_type(args[0].sort()) == "v128":
+            return self.lane(term, args[0])
         if kind == z3.Z3_OP_EXTRACT:
             _, low = term.params()
             source = wasm_type(args[0].sort())
@@ -415,6 +437,50 @@ class _Function:
             return self.mask(self.convert(self.expr(args[0]), "i64", typ), width, typ)
         raise NotImplementedError(f"cannot compile {term}")
 
+    def vector(self, term: smt.ExprRef, kind: int, args: list[smt.ExprRef]) -> str:
+        """Compile a ``BitVec(128)`` term: the operations that are one ``v128`` instruction."""
+        if isinstance(term, smt.BitVecNumRef):
+            value = term.as_long()
+            return f"(v128.const i64x2 {hex(value & (2**64 - 1))} {hex(value >> 64)})"
+        if kind in _V128_OPS:
+            code = self.expr(args[0])
+            for arg in args[1:]:
+                code = f"(v128.{_V128_OPS[kind]} {code} {self.expr(arg)})"
+            return code
+        if kind == z3.Z3_OP_BNOT:
+            return f"(v128.not {self.expr(args[0])})"
+        if kind == z3.Z3_OP_CONCAT:
+            # z3 nests Concat; the lanes are its leaves. Popping visits lane 0 first.
+            parts, todo = [], [term]
+            while todo:
+                part = todo.pop()
+                if smt.is_app_of(part, z3.Z3_OP_CONCAT):
+                    todo.extend(part.children())
+                else:
+                    parts.append(part)
+            width = parts[0].size()
+            if width not in (8, 16, 32, 64) or any(p.size() != width for p in parts):
+                raise NotImplementedError(
+                    f"cannot compile {term}: lanes must have equal width"
+                )
+            shape = f"i{width}x{128 // width}"
+            code = f"({shape}.splat {self.expr(parts[0])})"
+            for i, part in enumerate(parts[1:], 1):
+                code = f"({shape}.replace_lane {i} {code} {self.expr(part)})"
+            return code
+        raise NotImplementedError(
+            f"cannot compile {term}: only lanewise intrinsics on 128 bits"
+        )
+
+    def lane(self, term: smt.ExprRef, vector: smt.ExprRef) -> str:
+        """``Extract`` of one whole lane of a ``v128``."""
+        high, low = term.params()
+        width = high - low + 1
+        if width not in (8, 16, 32, 64) or low % width:
+            raise NotImplementedError(f"cannot compile {term}: not a whole lane")
+        sign = "_u" if width < 32 else ""
+        return f"(i{width}x{128 // width}.extract_lane{sign} {low // width} {self.expr(vector)})"
+
     def integer(self, term: smt.ExprRef, kind: int, args: list[smt.ExprRef]) -> str:
         """Compile an ``Int`` term."""
         if isinstance(term, smt.IntNumRef):
@@ -429,6 +495,11 @@ class _Function:
             return code
         if kind == z3.Z3_OP_UMINUS:
             return f"(call $int_neg {self.expr(args[0])})"
+        if (
+            kind in (z3.Z3_OP_BV2INT, z3.Z3_OP_SBV2INT)
+            and bit_width(args[0].sort()) > 64
+        ):
+            raise NotImplementedError(f"cannot compile {term}")
         if kind == z3.Z3_OP_BV2INT:
             source_width = bit_width(args[0].sort())
             code = self.convert(self.expr(args[0]), wasm_type(args[0].sort()), "i64")
@@ -455,6 +526,8 @@ def compile_module(
 
 
 # Op tables and runtime helpers.
+
+_V128_OPS = {z3.Z3_OP_BAND: "and", z3.Z3_OP_BOR: "or", z3.Z3_OP_BXOR: "xor"}
 
 
 def _runtime(typ: str) -> str:
