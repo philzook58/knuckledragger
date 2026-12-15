@@ -25,10 +25,17 @@ Representation:
   ``struct.new`` copying the other fields, or the value itself if another
   constructor built it. ``==`` is a generated structural equality. Datatype
   values cannot be passed to or from Python.
+- A function value ``Array(A, B)`` is defunctionalized, as in MLton: a struct
+  type per way of building one (``K``, ``Store``, and each lambda in the
+  program, holding the variables it captures), and ``Select`` is a generated
+  ``$apply`` that dispatches on it. A lambda's body is a wasm function. Equality
+  of function values is rejected; a datatype field holding one traps in ``==``.
 - A function symbol with a ``kd.define`` definition becomes a wasm function.
   Recursive calls in tail position become ``return_call``, so tail recursion
   runs as a loop.
 """
+
+from dataclasses import dataclass
 
 import z3
 
@@ -46,7 +53,77 @@ def wasm_type(sort: smt.SortRef) -> str:
         return "i32" if sort.size() <= 32 else "i64"
     if isinstance(sort, smt.DatatypeSortRef):
         return f"(ref {_type_name(sort)})"
+    if isinstance(sort, smt.ArraySortRef):
+        return f"(ref {_array_name(sort)})"
     raise NotImplementedError(f"no wasm representation for sort {sort}")
+
+
+def _array_name(sort: smt.ArraySortRef) -> str:
+    """The abstract struct type of a function sort, e.g. ``$.array<.int><.int>``."""
+    if z3.Z3_get_array_arity(sort.ctx_ref(), sort.as_ast()) != 1:
+        raise NotImplementedError(f"cannot compile multi-index arrays {sort}")
+    return _type_name(sort)
+
+
+def _same(sort: smt.SortRef, x: str, y: str) -> str:
+    """Code comparing two values of ``sort``."""
+    if isinstance(sort, smt.ArraySortRef):
+        raise NotImplementedError(f"cannot compare functions of sort {sort}")
+    if isinstance(sort, smt.DatatypeSortRef):
+        return f"(call {_eq_name(sort)} {x} {y})"
+    return f"({wasm_type(sort)}.eq {x} {y})"
+
+
+def _apply_name(sort: smt.ArraySortRef) -> str:
+    """The function implementing ``Select`` on ``sort``."""
+    return f"$apply.{_array_name(sort)[1:]}"
+
+
+def _apply(sort: smt.ArraySortRef, lambdas: list["_Lambda"]) -> str:
+    """``Select`` on ``sort``: dispatch on how the function value was built.
+
+    ``K(v)`` is ``v`` everywhere; ``Store(f, k, v)`` is ``v`` at ``k`` and ``f``
+    elsewhere; a lambda calls its body with the variables it captured.
+    """
+    name, result = _array_name(sort), wasm_type(sort.range())
+
+    def field(struct: str, j: int) -> str:
+        return f"(struct.get {struct} {j} (ref.cast (ref {struct}) (local.get $f)))"
+
+    code = "unreachable"  # every value is built by K, Store or a lambda
+    for lam in reversed(lambdas):
+        struct = lam.struct
+        fields = " ".join(field(struct, j) for j in range(len(lam.captured)))
+        call = f"(return_call {lam.function} {fields} (local.get $a))"
+        code = f"(if (result {result}) (ref.test (ref {struct}) (local.get $f)) (then {call}) (else {code}))"
+    store = f"{name}.Store"
+    key_is_a = _same(sort.domain(), field(store, 1), "(local.get $a)")
+    at_store = (
+        f"(if (result {result}) {key_is_a} (then {field(store, 2)})"
+        f" (else (return_call {_apply_name(sort)} {field(store, 0)} (local.get $a))))"
+    )
+    code = f"(if (result {result}) (ref.test (ref {store}) (local.get $f)) (then {at_store}) (else {code}))"
+    const = f"{name}.K"
+    code = f"(if (result {result}) (ref.test (ref {const}) (local.get $f)) (then {field(const, 0)}) (else {code}))"
+    return (
+        f"  (func {_apply_name(sort)} (param $f (ref {name})) (param $a {wasm_type(sort.domain())})"
+        f" (result {result})\n    {code})"
+    )
+
+
+def _array_types(sort: smt.ArraySortRef, lambdas: list["_Lambda"]) -> list[str]:
+    """An abstract struct type for a function sort; subtypes for K, Store and each lambda."""
+    name = _array_name(sort)
+    lines = [
+        f"(type {name} (sub (struct)))",
+        f"(type {name}.K (sub final {name} (struct (field {wasm_type(sort.range())}))))",
+        f"(type {name}.Store (sub final {name} (struct (field (ref {name}))"
+        f" (field {wasm_type(sort.domain())}) (field {wasm_type(sort.range())}))))",
+    ]
+    for lam in lambdas:
+        fields = "".join(f" (field {wasm_type(c.sort())})" for c in lam.captured)
+        lines.append(f"(type {lam.struct} (sub final {name} (struct{fields})))")
+    return lines
 
 
 def bit_width(sort: smt.SortRef) -> int:
@@ -96,6 +173,8 @@ def _sort_key(sort: smt.SortRef) -> str:
         return ".int"
     if isinstance(sort, smt.BitVecSortRef):
         return f".bv{sort.size()}"
+    if isinstance(sort, smt.ArraySortRef):
+        return f".array<{_sort_key(sort.domain())}><{_sort_key(sort.range())}>"
     raise NotImplementedError(f"no wasm representation for sort {sort}")
 
 
@@ -133,7 +212,9 @@ def _equality(sort: smt.DatatypeSortRef) -> str:
                 for v in ("$x", "$y")
             )
             last = j == constructor.arity() - 1
-            if isinstance(field_sort, smt.DatatypeSortRef):
+            if isinstance(field_sort, smt.ArraySortRef):
+                same = "unreachable"  # equality of functions is not decidable
+            elif isinstance(field_sort, smt.DatatypeSortRef):
                 call = "return_call" if last else "call"
                 same = f"({call} {_eq_name(field_sort)} {x} {y})"
             else:
@@ -171,6 +252,16 @@ def _types(sort: smt.DatatypeSortRef) -> list[str]:
     return lines
 
 
+@dataclass
+class _Lambda:
+    """A lambda found while compiling: its closures are ``struct``, its body ``function``."""
+
+    term: smt.QuantifierRef
+    captured: list[smt.ExprRef]
+    struct: str
+    function: str
+
+
 class _Module:
     """The wasm functions needed so far, one per defined function symbol."""
 
@@ -181,6 +272,8 @@ class _Module:
         self.used_names: set[str] = set()
         self.definitions: list[kd.kernel.Unfolding] = []
         self.datatypes: dict[str, smt.DatatypeSortRef] = {}
+        self.arrays: dict[str, smt.ArraySortRef] = {}
+        self.lambdas: dict[int, _Lambda] = {}  # by term id, in the order found
 
     def fresh_name(self, name: str) -> str:
         """A function identifier based on ``name`` and not used before."""
@@ -200,7 +293,14 @@ class _Module:
         return self.names[decl]
 
     def use_sort(self, sort: smt.SortRef) -> None:
-        """Record a datatype sort, and the datatypes its fields mention."""
+        """Record a datatype or function sort, and the ones it mentions."""
+        if isinstance(sort, smt.ArraySortRef):
+            name = _array_name(sort)
+            if name not in self.arrays:
+                self.arrays[name] = sort
+                self.use_sort(sort.domain())
+                self.use_sort(sort.range())
+            return
         if not isinstance(sort, smt.DatatypeSortRef):
             return
         name = _sort_key(sort)
@@ -214,6 +314,14 @@ class _Module:
             for j in range(constructor.arity()):
                 self.use_sort(constructor.domain(j))
 
+    def lambda_(self, term: smt.QuantifierRef, captured: list[smt.ExprRef]) -> _Lambda:
+        """The ``_Lambda`` of ``term``; its body is compiled in ``finish``."""
+        if term.get_id() not in self.lambdas:
+            struct = f"{_array_name(term.sort())}.lam{len(self.lambdas)}"
+            function = self.fresh_name(f"lam{len(self.lambdas)}")
+            self.lambdas[term.get_id()] = _Lambda(term, captured, struct, function)
+        return self.lambdas[term.get_id()]
+
     def add_function(
         self,
         name: str,
@@ -226,17 +334,33 @@ class _Module:
 
     def finish(self) -> str:
         """Compile every queued definition and return the module text."""
-        while self.pending:
-            decl = self.pending.pop()
-            definition = kd.kernel.defns[decl]
-            self.definitions.append(definition)
-            self.add_function(self.names[decl], definition.args, definition.body)
+        # Lambda bodies can reach new definitions and lambdas: run to a fixpoint.
+        compiled = 0
+        while self.pending or compiled < len(self.lambdas):
+            if self.pending:
+                decl = self.pending.pop()
+                definition = kd.kernel.defns[decl]
+                self.definitions.append(definition)
+                self.add_function(self.names[decl], definition.args, definition.body)
+            else:
+                lam = list(self.lambdas.values())[compiled]
+                (variable,), body = kd.utils.open_binder(lam.term)
+                self.add_function(lam.function, lam.captured + [variable], body)
+                compiled += 1
+        lambdas = {
+            name: [lam for lam in self.lambdas.values() if lam.term.sort() == sort]
+            for name, sort in self.arrays.items()
+        }
         runtime = _runtime("i32") + _runtime("i64") + _INT_RUNTIME
         datatypes = list(self.datatypes.values())
         types = [line for sort in datatypes for line in _types(sort)]
+        for name, sort in self.arrays.items():
+            types += _array_types(sort, lambdas[name])
         # One recursive group, so datatypes may mention each other.
         rec = "\n  (rec\n    " + "\n    ".join(types) + ")" if types else ""
         functions = [_equality(sort) for sort in datatypes] + self.functions
+        for name, sort in self.arrays.items():
+            functions.append(_apply(sort, lambdas[name]))
         return "(module" + rec + runtime + "\n" + "\n".join(functions) + ")\n"
 
 
@@ -294,7 +418,9 @@ class _Function:
             self.uses[key] = self.uses.get(key, 0) + 1
             if self.uses[key] == 1:
                 self.module.use_sort(subterm.sort())
-                todo.extend(subterm.children())
+                # A lambda body is compiled as its own function.
+                if not isinstance(subterm, smt.QuantifierRef):
+                    todo.extend(subterm.children())
 
     def keep(self, term: smt.ExprRef) -> None:
         """Give ``term`` a local even if it has one parent, because the caller reads it twice."""
@@ -333,6 +459,8 @@ class _Function:
 
     def compute(self, term: smt.ExprRef, tail: bool) -> str:
         """Dispatch on the operator of ``term``."""
+        if isinstance(term, smt.QuantifierRef) and term.is_lambda():
+            return self.closure(term)
         if not smt.is_app(term):
             raise NotImplementedError(f"cannot compile {term}")
         decl, kind, args = term.decl(), term.decl().kind(), term.children()
@@ -352,6 +480,13 @@ class _Function:
             )
         if kind in _DATATYPE_OPS:
             return self.datatype(term, kind, args)
+        if kind == z3.Z3_OP_SELECT:
+            op = "return_call" if tail else "call"
+            return f"({op} {_apply_name(args[0].sort())} {self.expr(args[0])} {self.expr(args[1])})"
+        if kind in (z3.Z3_OP_STORE, z3.Z3_OP_CONST_ARRAY):
+            struct = "Store" if kind == z3.Z3_OP_STORE else "K"
+            codes = " ".join(self.expr(arg) for arg in args)
+            return f"(struct.new {_array_name(term.sort())}.{struct} {codes})"
         sort = term.sort()
         if sort == smt.BoolSort():
             return self.boolean(term, kind, args, tail)
@@ -454,11 +589,14 @@ class _Function:
         raise NotImplementedError(f"cannot compile {term}")
 
     def equal(self, a: smt.ExprRef, b: smt.ExprRef) -> str:
-        """``a == b``: an instruction, or the structural equality of a datatype."""
-        sort = a.sort()
-        if isinstance(sort, smt.DatatypeSortRef):
-            return f"(call {_eq_name(sort)} {self.expr(a)} {self.expr(b)})"
-        return f"({wasm_type(sort)}.eq {self.expr(a)} {self.expr(b)})"
+        """Code for ``a == b``. Equality of functions is rejected."""
+        return _same(a.sort(), self.expr(a), self.expr(b))
+
+    def closure(self, lam: smt.QuantifierRef) -> str:
+        """A closure: a struct of the variables ``lam`` mentions that are bound here."""
+        free = {c.get_id(): c for c in kd.utils.consts(lam) if c.get_id() in self.env}
+        lam_ = self.module.lambda_(lam, list(free.values()))
+        return f"(struct.new {lam_.struct} {' '.join(self.expr(c) for c in lam_.captured)})"
 
     def datatype(self, term: smt.ExprRef, kind: int, args: list[smt.ExprRef]) -> str:
         """Compile a constructor, recognizer, accessor or field update. A wrong-constructor access traps."""
