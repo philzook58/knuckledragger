@@ -454,3 +454,14 @@ def test_example_fill_u64():
     from examples.pcode2.fill_u64_spec import main
 
     main()
+
+
+@pytest.mark.slow  # about 8 s
+@pytest.mark.skipif(shutil.which("gcc") is None, reason="needs gcc")
+@native_x86
+def test_example_fill_u64_tv():
+    """gcc -O2's fill_u64 follows a checked run of its C source."""
+    from examples.pcode2.fill_u64_tv_proof import prove_fill_u64_tv
+    from examples.pcode2.fill_u64_tv_spec import fill_u64_tv_spec
+
+    assert prove_fill_u64_tv().thm.eq(fill_u64_tv_spec)

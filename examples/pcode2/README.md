@@ -12,11 +12,19 @@ against the statement.
 - [fill_u64](fill_u64_spec.py), with [proof](fill_u64_proof.py): gcc
   `-O2` unrolls the loop twice. The proof's invariant uses a closed form of
   the partly filled memory.
+- [fill_u64_tv](fill_u64_tv_spec.py), with [proof](fill_u64_tv_proof.py):
+  translation validation, with the C source as the spec. The same binary
+  returns with the memory of a run of the C function (reflected by
+  `kdrag.contrib.cbmc`) that passes all of CBMC's checks. The invariant
+  says where that run is: at its loop head after `k / 8` iterations, with
+  the binary's memory as its heap. A pass of the unrolled loop is two C
+  iterations.
 
 From the repository root, on x86-64 Linux with gcc:
 
 ```sh
 python -m examples.pcode2.fill_u64_spec
+python -m examples.pcode2.fill_u64_tv_proof
 ```
 
-This prints the theorem, after about 10 seconds.
+Each prints its theorem, after about 10 seconds.
