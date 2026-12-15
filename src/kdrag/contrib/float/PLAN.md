@@ -287,5 +287,8 @@ Totals: 338 solver calls, about 0.3 s, slowest 22 ms, over seeds 0–14.
 
   43 solver calls, about 0.07 s, max 21 ms over 8 seeds. That took three rounds of making the induction step's last moves syntactic: use the goal's own index terms (`k + 1 + 1`, not `k + 2`), and pass the next power to the arithmetic lemma. Each round changed the worst step from 1 s to 0.8 s to 0.02 s.
 
+- `dot.py` (Higham §3.1, (3.5)): `dot_error`. Left to right, each product rounded once, then recursive summation: |s_n - x^T y| <= gamma_n sum |x_i y_i|. 25 solver calls, max 42 ms over 8 seeds. Use a flat lambda for |x_i y_i|; `abs_seq(prod_seq(...))` nests lambdas, and the step then times out.
+- Following Higham, *Accuracy and Stability of Numerical Algorithms*, 2nd ed. (SIAM 2002), for this track. Next: any-order summation (Algorithm 4.1) as a tree with a depth bound, then numpy's actual pairwise `sum` as one instance of it.
+
 Not yet:
 - `ulp`; §5.2 Veltkamp/Dekker; overflow (FLT is unbounded above, as in Flocq, so these theorems assume no overflow).
