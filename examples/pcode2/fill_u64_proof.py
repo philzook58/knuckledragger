@@ -13,7 +13,7 @@ from kdrag.contrib.pcode2.abi import arguments, contract
 from kdrag.contrib.pcode2.proof import prove_meets_spec
 from kdrag.smt import And, ForAll, Implies, LShR, ULE, ULT
 
-from examples.pcode2.fill_u64_spec import fill
+from examples.pcode2.fill_u64_model import fill
 
 a, n, x, sp = smt.BitVecs("a n x sp", 64)
 load = memory.load(64, 8)
@@ -51,6 +51,53 @@ outside = ForAll(
 
 missed = memory.load_store_disjoint(64, 8, 8)
 
+m = smt.Array("m", smt.BitVecSort(64), smt.BitVecSort(8))
+v = smt.BitVec("v", 64)
+store = memory.store(64, 8)
+
+
+def two_more(m, a, n, x, v, goal):
+    w = LShR(x - a, 3)
+    return goal.by(
+        pass_words(a, n, x), fill.defn(m, a, w + 1, v), fill.defn(m, a, w + 1 + 1, v)
+    )
+
+
+fill_pass = ForAll(
+    [m, a, n, x, v],
+    And(
+        (x - a) & 7 == 0, ULT(x - a, 8 * n), (8 * n - (x - a)) & 15 == 0, ULT(n, 2**60)
+    ),
+    store(store(fill(m, a, LShR(x - a, 3), v), x, v), 16 + x + -8, v)
+    == fill(m, a, LShR(16 + x - a, 3), v),
+).fun(two_more)
+"""A pass's two stores, at the lifter's addresses, are two more words of ``fill``."""
+
+
+def both_miss(m, a, n, sp, x, v, goal):
+    return goal.by(
+        pass_words(a, n, x),
+        outside(a, n, sp, x),
+        outside(a, n, sp, 16 + x + -8),
+        missed(m, sp, x, v),
+        missed(store(m, x, v), sp, 16 + x + -8, v),
+    )
+
+
+pass_keeps_return = ForAll(
+    [m, a, n, sp, x, v],
+    And(
+        (x - a) & 7 == 0,
+        ULT(x - a, 8 * n),
+        (8 * n - (x - a)) & 15 == 0,
+        ULT(n, 2**60),
+        ULE(a, a + 8 * n),
+        memory.disjoint(a, 8 * n, sp, 8),
+    ),
+    load(store(store(m, x, v), 16 + x + -8, v), sp) == load(m, sp),
+).fun(both_miss)
+"""A pass's two stores miss the return address."""
+
 
 def prove_fill_u64(p, requires, ensures) -> kd.Proof:
     RAX, RDI, RDX, RSP, mem = p["RAX"], p["RDI"], p["RDX"], p["RSP"], p.mem
@@ -84,15 +131,11 @@ def prove_fill_u64(p, requires, ensures) -> kd.Proof:
         a, n, v = arguments(p, s0)[:3]
         m0, sp = mem(s0), RSP(s0)
         if block.address == loop:  # stores words w and w + 1 at x and 16 + x + -8
-            x, w = RDI(s), LShR(RDI(s) - a, 3)
+            x = RDI(s)
             return [
                 pass_words(a, n, x),
-                fill.defn(m0, a, w + 1, v),
-                fill.defn(m0, a, w + 1 + 1, v),
-                outside(a, n, sp, x),
-                outside(a, n, sp, 16 + x + -8),
-                missed(mem(s), sp, x, v),
-                missed(memory.store(64, 8)(mem(s), x, v), sp, 16 + x + -8, v),
+                fill_pass(m0, a, n, x, v),
+                pass_keeps_return(mem(s), a, n, sp, x, v),
             ]
         if block.address != p.address("fill_u64"):
             return []  # the entry's hints carry along its paths

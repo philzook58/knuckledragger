@@ -11,9 +11,11 @@ against the statement.
 
 - [fill_u64](fill_u64_spec.py), with [proof](fill_u64_proof.py): the spec
   is a model, `fill`, the C loop as a function on memory: the call returns
-  with memory `fill(m0, a, n, v)`. gcc `-O2` unrolls the loop twice; the
-  proof's invariant is the model after the words stored so far, and a pass
-  is two unfoldings of `fill`.
+  with memory `fill(m0, a, n, v)`. [fill_u64_model](fill_u64_model.py) proves
+  what `fill` means, without the machine: every word is `v`, and nothing
+  outside the buffer changes. gcc `-O2` unrolls the loop twice; the proof's
+  invariant is the model after the words stored so far, and a pass is two
+  more words of `fill` (`fill_pass`).
 
 A precondition that no state meets makes any spec provable, so
 `tests/test_pcode2.py` runs each spec on concrete calls
