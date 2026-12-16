@@ -28,8 +28,9 @@ Representation:
 - A function value ``Array(A, B)`` is defunctionalized, as in MLton: a struct
   type per way of building one (``K``, ``Store``, and each lambda in the
   program, holding the variables it captures), and ``Select`` is a generated
-  ``$apply`` that dispatches on it. A lambda's body is a wasm function. Equality
-  of function values is rejected; a datatype field holding one traps in ``==``.
+  ``$apply`` that dispatches on it. A lambda's body is a wasm function. ``==``
+  on function values is ``ref.eq`` where that says equal, and otherwise traps:
+  equality of functions is not decidable in general.
 - A function symbol with a ``kd.define`` definition becomes a wasm function.
   Recursive calls in tail position become ``return_call``, so tail recursion
   runs as a loop.
@@ -67,9 +68,7 @@ def _array_name(sort: smt.ArraySortRef) -> str:
 
 def _same(sort: smt.SortRef, x: str, y: str) -> str:
     """Code comparing two values of ``sort``."""
-    if isinstance(sort, smt.ArraySortRef):
-        raise NotImplementedError(f"cannot compare functions of sort {sort}")
-    if isinstance(sort, smt.DatatypeSortRef):
+    if isinstance(sort, (smt.DatatypeSortRef, smt.ArraySortRef)):
         return f"(call {_eq_name(sort)} {x} {y})"
     return f"({wasm_type(sort)}.eq {x} {y})"
 
@@ -108,6 +107,17 @@ def _apply(sort: smt.ArraySortRef, lambdas: list["_Lambda"]) -> str:
     return (
         f"  (func {_apply_name(sort)} (param $f (ref {name})) (param $a {wasm_type(sort.domain())})"
         f" (result {result})\n    {code})"
+    )
+
+
+def _function_equality(sort: smt.ArraySortRef) -> str:
+    """Equality of function values, where it is decidable: a value is equal to
+    itself (values never change). Different values trap: no answer."""
+    typ = wasm_type(sort)
+    return (
+        f"  (func {_eq_name(sort)} (param $x {typ}) (param $y {typ}) (result i32)\n"
+        "    (if (result i32) (ref.eq (local.get $x) (local.get $y))"
+        " (then (i32.const 1)) (else unreachable)))"
     )
 
 
@@ -188,7 +198,7 @@ def _struct(sort: smt.DatatypeSortRef, constructor: smt.FuncDeclRef) -> str:
     return f"{_type_name(sort)}.{_escape(constructor.name())}"
 
 
-def _eq_name(sort: smt.DatatypeSortRef) -> str:
+def _eq_name(sort: smt.SortRef) -> str:
     """The structural equality function of a datatype, e.g. ``$eq.List``."""
     return f"$eq.{_sort_key(sort)}"
 
@@ -212,9 +222,7 @@ def _equality(sort: smt.DatatypeSortRef) -> str:
                 for v in ("$x", "$y")
             )
             last = j == constructor.arity() - 1
-            if isinstance(field_sort, smt.ArraySortRef):
-                same = "(unreachable)"  # equality of functions is not decidable
-            elif isinstance(field_sort, smt.DatatypeSortRef):
+            if isinstance(field_sort, (smt.DatatypeSortRef, smt.ArraySortRef)):
                 call = "return_call" if last else "call"
                 same = f"({call} {_eq_name(field_sort)} {x} {y})"
             else:
@@ -320,7 +328,13 @@ class _Module:
             struct = f"{_array_name(term.sort())}.lam{len(self.lambdas)}"
             function = self.fresh_name(f"lam{len(self.lambdas)}")
             self.lambdas[term.get_id()] = _Lambda(term, captured, struct, function)
-        return self.lambdas[term.get_id()]
+        lam = self.lambdas[term.get_id()]
+        # Every place a lambda occurs binds all its free constants, so the
+        # captured variables, in order, are the same at each occurrence.
+        assert [c.get_id() for c in lam.captured] == [c.get_id() for c in captured], (
+            term
+        )
+        return lam
 
     def add_function(
         self,
@@ -360,7 +374,7 @@ class _Module:
         rec = "\n  (rec\n    " + "\n    ".join(types) + ")" if types else ""
         functions = [_equality(sort) for sort in datatypes] + self.functions
         for name, sort in self.arrays.items():
-            functions.append(_apply(sort, lambdas[name]))
+            functions += [_apply(sort, lambdas[name]), _function_equality(sort)]
         return "(module" + rec + runtime + "\n" + "\n".join(functions) + ")\n"
 
 
@@ -446,12 +460,9 @@ class _Function:
         if key in self.env:
             return f"(local.get {self.env[key]})"
         code = self.compute(term, tail)
-        if (
-            tail
-            or self.uses.get(key, 0) < 2
-            or not smt.is_app(term)
-            or term.num_args() == 0
-        ):
+        # A shared lambda gets a local too: one closure, so == sees one reference.
+        shareable = isinstance(term, smt.QuantifierRef) or term.num_args() > 0
+        if tail or self.uses.get(key, 0) < 2 or not shareable:
             return code
         local = self.fresh_local(wasm_type(term.sort()))
         self.env[key] = local
