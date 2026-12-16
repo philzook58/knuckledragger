@@ -22,15 +22,19 @@ against the statement.
   source/destination disjointness. [copy_u64_model](copy_u64_model.py) proves
   the familiar reading when they don't overlap: `d` ends as `s` was.
 
+The models share [words](words.py): the address arithmetic of one more word,
+and the `Int2BV` lemmas that let induction on a word count go through `Int`.
+
 A precondition that no state meets makes any spec provable, so
 `tests/test_pcode2.py` runs each spec on concrete calls
-(`test_fill_u64_spec_on_a_buffer`): `requires` holds, and the run returns
+(`test_fill_u64_spec_on_a_buffer`, `test_copy_u64_spec_on_buffers`): `requires` holds, and the run returns
 with `ensures`.
 
 From the repository root, on x86-64 Linux with gcc:
 
 ```sh
 python -m examples.pcode2.fill_u64_spec
+python -m examples.pcode2.copy_u64_spec
 ```
 
-This prints the theorem, after about 5 seconds.
+Each prints its theorem, after a few seconds.

@@ -13,7 +13,7 @@ from kdrag.contrib.pcode2 import memory
 from kdrag.int import induct_nat
 from kdrag.smt import And, ArraySort, BitVecSort, ForAll, Function, If, ULT
 
-from examples.pcode2.fill_u64_model import apart, grow, int2bv_small, int2bv_succ
+from examples.pcode2.words import apart, grow, int2bv_small, int2bv_succ
 
 Mem = ArraySort(BitVecSort(64), BitVecSort(8))
 m, m1 = smt.Consts("m m1", Mem)
@@ -89,27 +89,29 @@ def copy_succ(l):
     m, d, s, n = l.fixes()
     l.intros()
     c = copy(m, d, s, n)
+    new = load(c, s + 8 * n)  # the word the store writes
+    l.have(meets_spec(m, d, s, n), by=[shrink(d, s, n)])
     l.have(
-        copy(m, d, s, n + 1) == store(c, d + 8 * n, load(c, s + 8 * n)),
+        copy(m, d, s, n + 1) == store(c, d + 8 * n, new),
         by=[copy.defn(m, d, s, n + 1)],
     )
     l.have(
-        load(c, s + 8 * n) == load(m, s + 8 * n),
+        new == load(m, s + 8 * n),
         by=[shrink(d, s, n), load_unchanged(m, c, d, 8 * n, s + 8 * n)],
     )
     l.split()
-    i = l.fix()  # word i: the new word, or an earlier one the store misses
+    i = l.fix()
     l.intro()
-    l.auto(
-        by=[
-            shrink(d, s, n),
-            memory.load_store(64, 8)(c, d + 8 * n, load(c, s + 8 * n)),
-            memory.load_store_disjoint(64, 8, 8)(
-                c, d + 8 * i, d + 8 * n, load(c, s + 8 * n)
-            ),
-            apart(d, i, n),
-        ]
-    )
+    l.cases(i == n, ULT(i, n))
+    with l.case(i == n):  # the new word: read back what the store wrote
+        l.auto(by=[memory.load_store(64, 8)(c, d + 8 * n, new)])
+    with l.case(ULT(i, n)):  # an earlier word: the store misses it
+        l.auto(
+            by=[
+                memory.load_store_disjoint(64, 8, 8)(c, d + 8 * i, d + 8 * n, new),
+                apart(d, i, n),
+            ]
+        )
     x = l.fix()  # a byte outside n + 1 words is outside n words and the new one
     l.intro()
     l.auto(

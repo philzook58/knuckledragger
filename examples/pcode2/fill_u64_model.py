@@ -11,6 +11,8 @@ from kdrag.contrib.pcode2 import memory
 from kdrag.int import induct_nat
 from kdrag.smt import And, ArraySort, BitVecSort, ForAll, Function, If, ULT
 
+from examples.pcode2.words import apart, grow, int2bv_small, int2bv_succ
+
 Mem = ArraySort(BitVecSort(64), BitVecSort(8))
 m = smt.Const("m", Mem)
 a, n, v, i = smt.BitVecs("a n v i", 64)
@@ -35,21 +37,6 @@ def meets_spec(m, a, n, v):
         ForAll([i], ULT(i, n), load(after, a + 8 * i) == v),
         memory.only_changed(m, after, a, 8 * n),
     )
-
-
-apart = ForAll(
-    [a, i, n], ULT(i, n), ULT(n, 2**60), memory.disjoint(a + 8 * i, 8, a + 8 * n, 8)
-).fun(lambda a, i, n, goal: goal.by(timeout=5000))
-"""Word ``n`` of the buffer misses each earlier word."""
-
-x = smt.BitVec("x", 64)
-grow = ForAll(
-    [a, n, x],
-    ULT(n, 2**60 - 1),
-    smt.Not(memory.within(x, a, 8 * (n + 1))),
-    And(smt.Not(memory.within(x, a, 8 * n)), smt.Not(memory.within(x, a + 8 * n, 8))),
-).fun(lambda a, n, x, goal: goal.by(timeout=5000))
-"""A byte outside ``n + 1`` words is outside ``n`` words and outside word ``n``."""
 
 
 @kd.Theorem(
@@ -83,23 +70,6 @@ def fill_succ(l):
     x = l.fix()  # a byte outside n + 1 words is outside n words and the new one
     l.intro()
     l.auto(by=[memory.select_store(64, 8)(before, a + 8 * n, v, x), grow(a, n, x)])
-
-
-def int_blast() -> smt.Solver:
-    """z3 with its integer-blasting bit-vector solver. The default one times out
-    relating ``Int2BV`` to bit-vector arithmetic, even without quantifiers."""
-    solver = smt.Solver()
-    solver.set("smt.bv.solver", 2)
-    return solver
-
-
-int2bv_succ = kd.prove(
-    ForAll([k], smt.Int2BV(k + 1, 64) == smt.Int2BV(k, 64) + 1), solver=int_blast
-)
-int2bv_small = kd.prove(
-    ForAll([k], k >= 0, k < 2**60 - 1, ULT(smt.Int2BV(k, 64), 2**60 - 1)),
-    solver=int_blast,
-)
 
 
 @kd.Theorem(
