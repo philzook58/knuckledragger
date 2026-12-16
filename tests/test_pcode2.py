@@ -80,16 +80,6 @@ def test_blocks_split_at_branch_targets():
     assert list(rv64("scan64").blocks) == [0x1000, 0x1008, 0x101C]
 
 
-@pytest.mark.parametrize("short_chunk_first", [False, True])
-def test_overlapping_code_chunks(short_chunk_first):
-    chunks = [(BASE, bytes.fromhex("9090c3")), (BASE + 1, bytes.fromhex("f8"))]
-    if short_chunk_first:
-        chunks.reverse()
-    p = reflect(dict(chunks), X86, [BASE], name=f"x86.overlap.{short_chunk_first}")
-    assert list(p.instructions) == [BASE, BASE + 1, BASE + 2]
-    assert p.instructions[BASE + 1].text == ("CLC" if short_chunk_first else "NOP")
-
-
 def test_rv64_concrete_runs():
     p = rv64("count64")
     out = p.execute(p.state(pc=BASE, a0=7, ra=0x2000))

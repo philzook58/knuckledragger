@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from bisect import bisect_right
 from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import cache
@@ -192,12 +191,6 @@ class Lifter:
             raise UnsupportedPcode(f"{langid}: no programcounter in the pspec")
         self.pc_name = pc.attrib["register"]
         self.image = image
-        self.chunks = sorted((base, data) for base, data in image.items() if data)
-        self.chunk_starts = [base for base, _ in self.chunks]
-        self.overlapping_chunks = any(
-            base + len(data) > next_base
-            for (base, data), next_base in zip(self.chunks, self.chunk_starts[1:])
-        )
         regs = self.ctx.registers.items()
         self.by_size = sorted(regs, key=lambda kv: (-kv[1].size, kv[1].offset, kv[0]))
         self.canonical_cache: dict[tuple[int, int], tuple[str, int, int]] = {}
@@ -205,26 +198,11 @@ class Lifter:
         # ("ram" for x86 and RISC-V, "RAM" for the 6502): set from IMARK.
         self.ram: str | None = None
 
-    def code_chunk(self, addr: int) -> tuple[int, bytes] | None:
-        """Find the chunk covering an address, in image order if chunks overlap."""
-        if self.overlapping_chunks:
-            for base, data in self.image.items():
-                if base <= addr < base + len(data):
-                    return base, data
-            return None
-        i = bisect_right(self.chunk_starts, addr) - 1
-        if i >= 0:
-            base, data = self.chunks[i]
-            if addr - base < len(data):
-                return base, data
-        return None
-
     def code(self, addr: int) -> bytes:
-        chunk = self.code_chunk(addr)
-        if chunk is None:
-            raise KeyError(f"no code at {addr:#x}")
-        base, data = chunk
-        return data[addr - base :]
+        for base, data in self.image.items():
+            if base <= addr < base + len(data):
+                return data[addr - base :]
+        raise KeyError(f"no code at {addr:#x}")
 
     def canonical(self, offset: int, size: int) -> tuple[str, int, int]:
         """The largest SLEIGH register containing the register-space bytes."""
