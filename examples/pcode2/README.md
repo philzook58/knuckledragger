@@ -9,9 +9,11 @@ with the stack and callee-saved registers restored), `arguments`
 the matching `*_proof.py`, which returns a `kd.Proof` that `main` checks
 against the statement.
 
-- [fill_u64](fill_u64_spec.py), with [proof](fill_u64_proof.py): gcc
-  `-O2` unrolls the loop twice. The proof's invariant uses a closed form of
-  the partly filled memory.
+- [fill_u64](fill_u64_spec.py), with [proof](fill_u64_proof.py): the spec
+  is a model, `fill`, the C loop as a function on memory: the call returns
+  with memory `fill(m0, a, n, v)`. gcc `-O2` unrolls the loop twice; the
+  proof's invariant is the model after the words stored so far, and a pass
+  is two unfoldings of `fill`.
 
 A precondition that no state meets makes any spec provable, so
 `tests/test_pcode2.py` runs each spec on concrete calls
@@ -24,4 +26,4 @@ From the repository root, on x86-64 Linux with gcc:
 python -m examples.pcode2.fill_u64_spec
 ```
 
-This prints the theorem, after about 10 seconds.
+This prints the theorem, after about 5 seconds.

@@ -1,7 +1,8 @@
-"""fill_u64, compiled by gcc -O2: every word of the buffer becomes v.
+"""fill_u64, compiled by gcc -O2, does what its C loop does.
 
-The call returns to its caller (``subroutine``) with the n words at a set
-to v and the rest of memory as it was. The buffer must not wrap around or
+The spec is a model: ``fill``, the C loop as a function on memory. The call
+returns to its caller (``subroutine``) with memory ``fill(m0, a, n, v)``,
+where ``m0`` is memory at the call. The buffer must not wrap around or
 overlap the return address.
 """
 
@@ -13,7 +14,8 @@ import kdrag as kd
 from kdrag.contrib.pcode2 import memory
 from kdrag.contrib.pcode2.abi import arguments, subroutine
 from kdrag.contrib.pcode2.binary import load_binary
-from kdrag.smt import And, BitVec, BoolRef, ForAll, Implies, ULE, ULT
+from kdrag.smt import And, ArraySort, BitVecs, BitVecSort, BoolRef, Const, Function, If
+from kdrag.smt import ULE, ULT
 
 source = Path(__file__).with_name("fill_u64.c")
 exe = Path(tempfile.mkdtemp()) / "fill_u64"
@@ -34,7 +36,20 @@ subprocess.run(
 )
 p = load_binary(str(exe), ["fill_u64"], name="fill_u64")
 mem, RSP = p.mem, p["RSP"]
-i = BitVec("i", 64)
+
+Mem = ArraySort(BitVecSort(64), BitVecSort(8))
+m = Const("m", Mem)
+a, n, v = BitVecs("a n v", 64)
+store = memory.store(64, 8)
+fill = Function(
+    "fill_u64.fill", Mem, BitVecSort(64), BitVecSort(64), BitVecSort(64), Mem
+)
+fill = kd.define(
+    "fill_u64.fill",
+    [m, a, n, v],
+    If(n == 0, m, store(fill(m, a, n - 1, v), a + 8 * (n - 1), v)),
+)
+"""``for (i = 0; i < n; i++) a[i] = v;`` on memory ``m``: little-endian stores."""
 
 
 def requires(s0):
@@ -48,10 +63,7 @@ def requires(s0):
 
 def ensures(s0, t):
     a, n, v = arguments(p, s0)[:3]
-    return And(
-        ForAll([i], Implies(ULT(i, n), memory.read(mem(t), a + 8 * i, 8) == v)),
-        memory.only_changed(mem(s0), mem(t), a, 8 * n),
-    )
+    return mem(t) == fill(mem(s0), a, n, v)
 
 
 fill_u64_spec: BoolRef = subroutine(p, "fill_u64", requires, ensures)
