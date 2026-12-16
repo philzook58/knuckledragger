@@ -6,6 +6,8 @@ natively (division by zero, INT_MIN / -1, shifts past the width).
 """
 
 import random
+import threading
+import time
 
 import pytest
 import wasmtime
@@ -15,7 +17,7 @@ import kdrag.smt as smt
 from kdrag.contrib.wasm import (
     WasmFunction,
     WasmTrap,
-    engine,
+    new_engine,
     native_decide,
 )
 from kdrag.contrib.wasm._compile import bit_width, compile_module
@@ -79,9 +81,10 @@ def z3_value(term: smt.ExprRef) -> int | bool:
 
 def instantiate(entries: dict[str, tuple[list[smt.ExprRef], smt.ExprRef]]):
     """Compile ``entries`` into one module and return its exports with the store."""
-    store = wasmtime.Store(engine())
+    engine = new_engine()
+    store = wasmtime.Store(engine)
     store.set_epoch_deadline(1 << 40)
-    module = wasmtime.Module(engine(), compile_module(entries)[0])
+    module = wasmtime.Module(engine, compile_module(entries)[0])
     return store, wasmtime.Instance(store, module, []).exports(store)
 
 
@@ -296,13 +299,20 @@ def test_timeout():
         WasmFunction([n], loop(n))(0, timeout=0.2)
 
 
-n, x = smt.Ints("n x")
-power = smt.Function("power_norm", smt.IntSort(), smt.IntSort(), smt.IntSort())
-power = kd.define("power_norm", [x, n], smt.If(n <= 0, 1, x * power(x, n - 1)))
-fib = smt.Function("fib_norm", smt.IntSort(), smt.IntSort())
-fib = kd.define("fib_norm", [n], smt.If(n <= 1, n, fib(n - 1) + fib(n - 2)))
-
-
-def normal_form(pf: kd.Proof) -> smt.ExprRef:
-    """The right side of ``|= t == t'``."""
-    return pf.thm.arg(1)
+def test_timeouts_are_per_function():
+    # A timeout advances its own engine's epoch, so it must not interrupt
+    # another function's call running at the same time.
+    n = smt.Int("n")
+    spin = smt.Function("spin_wasm", smt.IntSort(), smt.IntSort())
+    spin = kd.define("spin_wasm", [n], smt.If(n <= 0, 0, spin(n - 1)))
+    stuck = smt.Function("stuck_wasm", smt.IntSort(), smt.IntSort())
+    stuck = kd.define("stuck_wasm", [n], stuck(n))
+    slow, forever = WasmFunction([n], spin(n)), WasmFunction([n], stuck(n))
+    results = []
+    thread = threading.Thread(target=lambda: results.append(slow(100_000_000)))
+    thread.start()
+    time.sleep(0.05)
+    with pytest.raises(WasmTrap):
+        forever(0, timeout=0.1)
+    thread.join()
+    assert results == [0]

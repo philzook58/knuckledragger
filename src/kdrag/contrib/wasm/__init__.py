@@ -45,18 +45,17 @@ from kdrag.contrib.wasm._compile import bit_width, compile_module, wasm_type
 
 __all__ = ["WasmFunction", "WasmTrap", "native_decide"]
 
-_engine: wasmtime.Engine | None = None
 
+def new_engine() -> wasmtime.Engine:
+    """A wasmtime engine with tail calls on, interruptible by epoch.
 
-def engine() -> wasmtime.Engine:
-    """The shared wasmtime engine: tail calls on, interruptible by epoch."""
-    global _engine
-    if _engine is None:
-        config = wasmtime.Config()
-        config.wasm_tail_call = True
-        config.epoch_interruption = True
-        _engine = wasmtime.Engine(config)
-    return _engine
+    Each function gets its own (a few microseconds), because the epoch that
+    times out a call belongs to the engine.
+    """
+    config = wasmtime.Config()
+    config.wasm_tail_call = True
+    config.epoch_interruption = True
+    return wasmtime.Engine(config)
 
 
 class WasmTrap(Exception):
@@ -74,8 +73,9 @@ class WasmFunction:
         self.params = list(params)
         self.body = body
         self.wat, self.definitions = compile_module({"main": (self.params, body)})
-        self._store = wasmtime.Store(engine())
-        module = wasmtime.Module(engine(), self.wat)
+        self._engine = new_engine()
+        self._store = wasmtime.Store(self._engine)
+        module = wasmtime.Module(self._engine, self.wat)
         instance = wasmtime.Instance(self._store, module, [])
         main = instance.exports(self._store)["main"]
         assert isinstance(main, wasmtime.Func)
@@ -88,7 +88,7 @@ class WasmFunction:
             _to_wasm(arg, param.sort()) for arg, param in zip(args, self.params)
         ]
         self._store.set_epoch_deadline(1)
-        timer = threading.Timer(timeout, engine().increment_epoch)
+        timer = threading.Timer(timeout, self._engine.increment_epoch)
         timer.start()
         try:
             result = self._main(self._store, *wasm_args)
