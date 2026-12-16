@@ -395,6 +395,32 @@ def test_update_field_matches_z3():
                     ), (term, a, b)
 
 
+def test_single_constructor_datatypes():
+    # One struct type, read without a cast; everything else as for other datatypes.
+    Pt = kd.Struct("Pt_wasm", ("px", smt.IntSort()), ("py", smt.IntSort()))
+    x, y = smt.Ints("x y")
+    p, q = Pt(x, y), Pt(y, x)
+    terms = [
+        Pt.px(p) - Pt.py(q),
+        Pt.py(p.update_field(Pt.py, smt.IntVal(7))),
+        Pt.is_Pt_wasm(p),
+        p == q,
+        p.update_field(Pt.px, y) == Pt(y, y),
+    ]
+    for term in terms:
+        function = WasmFunction([x, y], term)
+        assert "ref.cast" not in function.wat
+        for a, b in [(2, 3), (4, 4)]:
+            expected = smt.simplify(
+                smt.substitute(term, (x, smt.IntVal(a)), (y, smt.IntVal(b)))
+            )
+            assert function(a, b) == (
+                expected.as_long()
+                if smt.is_int_value(expected)
+                else smt.is_true(expected)
+            ), (term, a, b)
+
+
 def test_mutual_datatypes():
     Rose = smt.Datatype("Rose_wasm")
     Forest = smt.Datatype("Forest_wasm")

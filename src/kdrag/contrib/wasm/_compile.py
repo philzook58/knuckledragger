@@ -21,7 +21,8 @@ Representation:
 - An algebraic datatype is a Wasm GC struct type with a final subtype per
   constructor: constructors are ``struct.new``, recognizers ``ref.test``,
   accessors ``struct.get`` after a ``ref.cast`` that traps on the wrong
-  constructor (z3 leaves that case unspecified). A field update is a
+  constructor (z3 leaves that case unspecified). A datatype with one
+  constructor is just that struct type, read without a cast. A field update is a
   ``struct.new`` copying the other fields, or the value itself if another
   constructor built it. ``==`` is a generated structural equality. Datatype
   values cannot be passed to or from Python.
@@ -105,8 +106,18 @@ def _type_name(sort: smt.SortRef) -> str:
 
 
 def _struct(sort: smt.DatatypeSortRef, constructor: smt.FuncDeclRef) -> str:
-    """The struct type of one constructor of a datatype, e.g. ``$List.Cons``."""
+    """The struct type of one constructor of a datatype, e.g. ``$List.Cons``, or
+    the datatype's own type if it has only one."""
+    if sort.num_constructors() == 1:
+        return _type_name(sort)
     return f"{_type_name(sort)}.{_escape(constructor.name())}"
+
+
+def _cast(sort: smt.DatatypeSortRef, struct: str, code: str) -> str:
+    """``code`` as a ``struct`` of ``sort``: a cast that traps on another constructor."""
+    if sort.num_constructors() == 1:
+        return code
+    return f"(ref.cast (ref {struct}) {code})"
 
 
 def _eq_name(sort: smt.DatatypeSortRef) -> str:
@@ -129,7 +140,7 @@ def _equality(sort: smt.DatatypeSortRef) -> str:
         for j in reversed(range(constructor.arity())):
             field_sort = constructor.domain(j)
             x, y = (
-                f"(struct.get {struct} {j} (ref.cast (ref {struct}) (local.get {v})))"
+                f"(struct.get {struct} {j} {_cast(sort, struct, f'(local.get {v})')})"
                 for v in ("$x", "$y")
             )
             last = j == constructor.arity() - 1
@@ -156,8 +167,16 @@ def _equality(sort: smt.DatatypeSortRef) -> str:
 
 
 def _types(sort: smt.DatatypeSortRef) -> list[str]:
-    """An abstract struct type for ``sort``, and a final subtype per constructor."""
+    """An abstract struct type for ``sort``, and a final subtype per constructor;
+    or with one constructor, its struct type alone."""
     name = _type_name(sort)
+    if sort.num_constructors() == 1:
+        constructor = sort.constructor(0)
+        fields = "".join(
+            f" (field {wasm_type(constructor.domain(j))})"
+            for j in range(constructor.arity())
+        )
+        return [f"(type {name} (struct{fields}))"]
     lines = [f"(type {name} (sub (struct)))"]
     for i in range(sort.num_constructors()):
         constructor = sort.constructor(i)
@@ -484,7 +503,7 @@ class _Function:
             fields = [
                 self.expr(args[1])
                 if k == j
-                else f"(struct.get {struct} {k} (ref.cast (ref {struct}) {self.expr(args[0])}))"
+                else f"(struct.get {struct} {k} {_cast(sort, struct, self.expr(args[0]))})"
                 for k in range(sort.constructor(i).arity())
             ]
             self.env = saved
@@ -499,7 +518,7 @@ class _Function:
                 return f"(ref.test (ref {struct}) {self.expr(args[0])})"
             for j in range(constructor.arity()):
                 if kind == z3.Z3_OP_DT_ACCESSOR and sort.accessor(i, j).eq(decl):
-                    return f"(struct.get {struct} {j} (ref.cast (ref {struct}) {self.expr(args[0])}))"
+                    return f"(struct.get {struct} {j} {_cast(sort, struct, self.expr(args[0]))})"
         raise NotImplementedError(f"cannot compile {term}")
 
     def bitvec(self, term: smt.ExprRef, kind: int, args: list[smt.ExprRef]) -> str:
