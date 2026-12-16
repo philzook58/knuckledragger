@@ -584,3 +584,12 @@ def test_function_equality_is_rejected():
     f = smt.Const("f", IntFun)
     with pytest.raises(NotImplementedError, match="cannot cross the wasm boundary"):
         WasmFunction([f], f[1])
+    # A datatype holding a function compiles, and its == traps once it reaches
+    # the function field. Here that field comes first, as a condition.
+    Fn = smt.Datatype("FnPair_wasm")
+    Fn.declare("pair", ("fun", IntFun), ("n", smt.IntSort()))
+    Fn = Fn.create()
+    p = Fn.pair(smt.Lambda([x], x + 1), x)
+    assert WasmFunction([x], Fn.n(p) + Fn.fun(p)[x])(3) == 7
+    with pytest.raises(WasmTrap):
+        WasmFunction([x], p == Fn.pair(smt.K(smt.IntSort(), x), x))(3)

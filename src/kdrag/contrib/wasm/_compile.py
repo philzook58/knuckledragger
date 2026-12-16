@@ -213,7 +213,7 @@ def _equality(sort: smt.DatatypeSortRef) -> str:
             )
             last = j == constructor.arity() - 1
             if isinstance(field_sort, smt.ArraySortRef):
-                same = "unreachable"  # equality of functions is not decidable
+                same = "(unreachable)"  # equality of functions is not decidable
             elif isinstance(field_sort, smt.DatatypeSortRef):
                 call = "return_call" if last else "call"
                 same = f"({call} {_eq_name(field_sort)} {x} {y})"
