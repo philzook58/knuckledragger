@@ -244,6 +244,8 @@ def axiom(thm: smt.BoolRef, fvs=frozenset(), by=["axiom"]) -> Proof:
         thm: The axiom to assert.
         by: A python object explaining why the axiom should exist. Often a string explaining the axiom.
     """
+    if not isinstance(thm, smt.BoolRef):
+        raise TypeError(f"axiom: {thm} is not a Bool")
     assert isinstance(fvs, frozenset) and all(isinstance(v, smt.ExprRef) for v in fvs)
     return Proof(fvs, thm, by)
 

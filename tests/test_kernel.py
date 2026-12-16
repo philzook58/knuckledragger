@@ -20,6 +20,11 @@ import kdrag.contrib.junk_drawer.theories.seq as seq
 import kdrag.utils as utils
 
 
+def test_axiom_rejects_non_bool():
+    with pytest.raises(TypeError):
+        kd.axiom(smt.IntVal(1))  # type: ignore[arg-type]
+
+
 def test_define_single_argument():
     x = smt.Int("single_define_x")
     f = kd.define("single_argument_definition", x, x + 1)
