@@ -41,7 +41,7 @@ import wasmtime
 
 import kdrag as kd
 import kdrag.smt as smt
-from kdrag.contrib.wasm._compile import bit_width, module_text, wasm_type
+from kdrag.contrib.wasm._compile import bit_width, compile_module, wasm_type
 
 __all__ = ["WasmFunction", "WasmTrap", "native_decide"]
 
@@ -73,7 +73,7 @@ class WasmFunction:
     ) -> None:
         self.params = list(params)
         self.body = body
-        self.wat = module_text({"main": (self.params, body)})
+        self.wat, self.definitions = compile_module({"main": (self.params, body)})
         self._store = wasmtime.Store(engine())
         module = wasmtime.Module(engine(), self.wat)
         instance = wasmtime.Instance(self._store, module, [])
@@ -124,10 +124,12 @@ def _of_wasm(result: int, sort: smt.SortRef) -> int | bool:
 
 
 def _native_axiom(thm: smt.BoolRef, function: WasmFunction) -> kd.Proof:
-    """``thm`` as an axiom, naming the wasmtime version and the module that ran."""
+    """``thm`` as an axiom, naming the wasmtime version, the module that ran and
+    the definitions it compiled."""
     digest = hashlib.sha256(function.wat.encode()).hexdigest()
     version = importlib.metadata.version("wasmtime")
-    return kd.axiom(thm, by=["native_decide", f"wasmtime {version}", digest])
+    defns = [definition.ax for definition in function.definitions]
+    return kd.axiom(thm, by=["native_decide", f"wasmtime {version}", digest, *defns])
 
 
 def native_decide(goal: smt.BoolRef, timeout: float = 60.0) -> kd.Proof:
@@ -135,8 +137,11 @@ def native_decide(goal: smt.BoolRef, timeout: float = 60.0) -> kd.Proof:
 
     Like Lean's ``native_decide``, this trusts the compiler in ``_compile`` and
     wasmtime, not just the kernel. The proof is an axiom whose reason names
-    the wasmtime version and the hash of the module that ran.
+    the wasmtime version, the hash of the module that ran, and the definitional
+    axioms of the functions it compiled.
     """
+    if not isinstance(goal, smt.BoolRef):
+        raise TypeError(f"native_decide: {goal} is not a Bool")
     function = WasmFunction([], goal)
     if not function(timeout=timeout):
         raise ValueError(f"native_decide: {goal} evaluates to False")

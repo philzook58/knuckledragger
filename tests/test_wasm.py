@@ -18,7 +18,7 @@ from kdrag.contrib.wasm import (
     engine,
     native_decide,
 )
-from kdrag.contrib.wasm._compile import module_text
+from kdrag.contrib.wasm._compile import compile_module
 
 WIDTHS = [1, 3, 8, 16, 31, 32, 33, 48, 63, 64]
 
@@ -81,7 +81,7 @@ def instantiate(entries: dict[str, tuple[list[smt.ExprRef], smt.ExprRef]]):
     """Compile ``entries`` into one module and return its exports with the store."""
     store = wasmtime.Store(engine())
     store.set_epoch_deadline(1 << 40)
-    module = wasmtime.Module(engine(), module_text(entries))
+    module = wasmtime.Module(engine(), compile_module(entries)[0])
     return store, wasmtime.Instance(store, module, []).exports(store)
 
 
@@ -191,17 +191,17 @@ def test_shared_subterms_compile_once():
     term = x
     for _ in range(40):
         term = term * term + term
-    assert len(module_text({"f": ([x], term)})) < 20_000
+    assert len(compile_module({"f": ([x], term)})[0]) < 20_000
     expected = smt.simplify(smt.substitute(term, (x, smt.BitVecVal(3, 32))))
     assert WasmFunction([x], term)(3) == expected.as_long()
     # A shared call runs once.
     n = smt.Int("n")
     square = kd.define("square_wasm", [n], n * n)
-    text = module_text({"f": ([n], square(n) + square(n))})
+    text, _ = compile_module({"f": ([n], square(n) + square(n))})
     assert text.count("(call $square_wasm") == 1
 
 
-def test_native_decide_rejects_false_and_open_goals():
+def test_native_decide_rejects_false_open_and_non_bool_goals():
     x = smt.BitVec("x", 8)
     with pytest.raises(ValueError):
         native_decide(smt.BitVecVal(3, 8) * 3 == 10)
@@ -209,6 +209,16 @@ def test_native_decide_rejects_false_and_open_goals():
         native_decide(smt.ForAll([x], x == x))
     with pytest.raises(NotImplementedError):
         native_decide(x == x)
+    with pytest.raises(TypeError):
+        native_decide(smt.IntVal(1))  # type: ignore[arg-type]
+
+
+def test_native_decide_records_definitions():
+    n = smt.Int("n")
+    double = kd.define("double_wasm", [n], n + n)
+    quadruple = kd.define("quadruple_wasm", [n], double(double(n)))
+    pf = native_decide(quadruple(3) == 12)
+    assert pf.reason[3:] == [quadruple.defn, double.defn]
 
 
 def test_timeout():

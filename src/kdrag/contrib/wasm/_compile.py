@@ -70,6 +70,7 @@ class _Module:
         self.pending: list[smt.FuncDeclRef] = []
         self.functions: list[str] = []
         self.used_names: set[str] = set()
+        self.definitions: list[kd.kernel.Unfolding] = []
 
     def fresh_name(self, name: str) -> str:
         """A function identifier based on ``name`` and not used before."""
@@ -103,6 +104,7 @@ class _Module:
         while self.pending:
             decl = self.pending.pop()
             definition = kd.kernel.defns[decl]
+            self.definitions.append(definition)
             self.add_function(self.names[decl], definition.args, definition.body)
         runtime = _runtime("i32") + _runtime("i64") + _INT_RUNTIME
         return "(module" + runtime + "\n" + "\n".join(self.functions) + ")\n"
@@ -439,16 +441,17 @@ class _Function:
         raise NotImplementedError(f"cannot compile {term}")
 
 
-def module_text(
+def compile_module(
     entries: dict[str, tuple[list[smt.ExprRef], smt.ExprRef]],
-) -> str:
-    """WAT for a module exporting ``name`` as ``params |-> body`` for each entry."""
+) -> tuple[str, list[kd.kernel.Unfolding]]:
+    """WAT for a module exporting ``name`` as ``params |-> body`` for each entry,
+    and the definitions whose bodies it compiled."""
     module = _Module()
     for export, (params, body) in entries.items():
         module.add_function(
             module.fresh_name("entry_" + export), list(params), body, export
         )
-    return module.finish()
+    return module.finish(), module.definitions
 
 
 # Op tables and runtime helpers.
