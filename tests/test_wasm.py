@@ -633,3 +633,65 @@ def test_store_over_a_closure():
     f = smt.Store(smt.Lambda(x, x + y), 0, 100)
     function = WasmFunction([y, x], f[x])
     assert [function(10, k) for k in (-1, 0, 1, 5)] == [9, 100, 11, 15]
+
+
+# Small arrays: persistent arrays by rerooting.
+
+Mem = smt.ArraySort(smt.BitVecSort(16), smt.BitVecSort(8))
+
+
+def test_flat_arrays_match_z3():
+    # Old versions stay readable and writable after newer ones are written in
+    # place: z3 shares them, so they are read after later stores run.
+    rng = random.Random(0)
+
+    def addr() -> smt.BitVecRef:
+        return smt.BitVecVal(rng.choice([0, 1, 0xFFFF, rng.randrange(1 << 16)]), 16)
+
+    for _ in range(50):
+        versions = [smt.K(smt.BitVecSort(16), smt.BitVecVal(rng.randrange(256), 8))]
+        reads = []
+        for _ in range(20):
+            # 40% of the stores write an old version
+            base = versions[-1] if rng.random() < 0.6 else rng.choice(versions)
+            value = smt.BitVecVal(rng.randrange(256), 8)
+            versions.append(smt.Store(base, addr(), value))
+            read = smt.Select(rng.choice(versions), addr())
+            reads.append(read == smt.simplify(read))
+        assert WasmFunction([], smt.And(reads))()
+        a, b = rng.choice(versions), rng.choice(versions)
+        solver = smt.Solver()
+        solver.add(a != b)
+        assert WasmFunction([], a == b)() == (solver.check() == smt.unsat)
+    k0 = smt.K(smt.BitVecSort(16), smt.BitVecVal(0, 8))
+    assert WasmFunction([], smt.Store(smt.Store(k0, 1, 5), 1, 0) == k0)()
+
+
+def test_flat_arrays_write_in_place():
+    # 655,350 read-modify-writes threading one memory take a few hundredths of
+    # a second in place; copying 64 KiB per write takes seconds.
+    m = smt.Const("m", Mem)
+    i, n = smt.BitVec("i", 16), smt.BitVec("n", 32)
+    acc = smt.BitVec("acc", 32)
+    bump = smt.Function("bump_wasm", Mem, smt.BitVecSort(16), Mem)
+    step = smt.Store(m, i, m[i] + smt.Extract(7, 0, i))
+    bump = kd.define("bump_wasm", [m, i], smt.If(i == 0xFFFF, m, bump(step, i + 1)))
+    passes = smt.Function("passes_wasm", Mem, smt.BitVecSort(32), Mem)
+    passes = kd.define(
+        "passes_wasm", [m, n], smt.If(n == 0, m, passes(bump(m, 0), n - 1))
+    )
+    total = smt.Function("total_wasm", Mem, smt.BitVecSort(16), acc.sort(), acc.sort())
+    total = kd.define(
+        "total_wasm",
+        [m, i, acc],
+        smt.If(i == 0xFFFF, acc, total(m, i + 1, acc + smt.ZeroExt(24, m[i]))),
+    )
+    k0 = smt.K(smt.BitVecSort(16), smt.BitVecVal(0, 8))
+    expected = sum((10 * (j & 0xFF)) & 0xFF for j in range(0xFFFF))
+    native_decide(total(passes(k0, 10), 0, 0) == expected, timeout=1)
+
+
+def test_flat_array_lambdas_are_rejected():
+    x = smt.BitVec("x", 16)
+    with pytest.raises(NotImplementedError, match="not tabulated"):
+        WasmFunction([], smt.Lambda([x], smt.Extract(7, 0, x))[3] == 3)
