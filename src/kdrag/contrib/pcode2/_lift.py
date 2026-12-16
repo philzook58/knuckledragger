@@ -194,6 +194,9 @@ class Lifter:
         regs = self.ctx.registers.items()
         self.by_size = sorted(regs, key=lambda kv: (-kv[1].size, kv[1].offset, kv[0]))
         self.canonical_cache: dict[tuple[int, int], tuple[str, int, int]] = {}
+        # Memory is the space instructions live in, named by the language
+        # ("ram" for x86 and RISC-V, "RAM" for the 6502): set from IMARK.
+        self.ram: str | None = None
 
     def code(self, addr: int) -> bytes:
         for base, data in self.image.items():
@@ -218,13 +221,17 @@ class Lifter:
     def translate(self, addr: int):
         """Disassembly, length and p-code ops of the instruction at ``addr``."""
         code = self.code(addr)
-        dis = self.ctx.disassemble(code, addr, 0, 0, 1).instructions
+        try:
+            dis = self.ctx.disassemble(code, addr, 0, 0, 1).instructions
+            ops = list(self.ctx.translate(code, addr, 0, 0, 1).ops)
+        except pypcode.BadDataError as e:
+            raise UnsupportedPcode(f"cannot decode the instruction at {addr:#x}: {e}")
         if not dis:
             raise UnsupportedPcode(f"cannot decode the instruction at {addr:#x}")
         insn = dis[0]
-        ops = list(self.ctx.translate(code, addr, 0, 0, 1).ops)
         if sum(op.opcode == OpCode.IMARK for op in ops) != 1:
             raise UnsupportedPcode(f"{addr:#x}: expected one IMARK (delay slots?)")
+        self.ram = ops[0].inputs[0].space.name
         return f"{insn.mnem} {insn.body}".strip(), insn.length, ops[1:]
 
     def scan(self, addr: int, ops: list[pypcode.PcodeOp]) -> Flow:
@@ -276,7 +283,7 @@ class Lifter:
                 return value
             lo = 8 * (v.offset - base)
             return extract(lo + bits - 1, lo, value)
-        if space == "ram":
+        if space == self.ram:
             addr = smt.BitVecVal(v.offset, self.addr_bits)
             return memory.read(env.mem, addr, v.size)
         raise UnsupportedPcode(f"varnode in space {space}")
@@ -299,7 +306,7 @@ class Lifter:
             if lo > 0:
                 parts.append(extract(lo - 1, 0, old))
             env.regs[name] = smt.Concat(*parts) if len(parts) > 1 else parts[0]
-        elif space == "ram":
+        elif space == self.ram:
             addr = smt.BitVecVal(v.offset, self.addr_bits)
             env.mem = memory.write(env.mem, addr, as_bv(value, bits))
         else:
@@ -347,7 +354,7 @@ class Lifter:
                 continue
             elif code in (OpCode.LOAD, OpCode.STORE):
                 space = op.inputs[0].getSpaceFromConst()
-                if space.name != "ram":
+                if space.name != self.ram:
                     raise UnsupportedPcode(
                         f"{pretty_op(op)}: memory space {space.name}"
                     )

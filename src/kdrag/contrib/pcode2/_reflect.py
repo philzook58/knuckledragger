@@ -42,19 +42,30 @@ def build(
     # The calling convention's registers get fields, so contracts can name them.
     abi_regs = abi.registers(langid)
     decoded, todo, used = {}, list(entries), {lifter.pc_name, *registers, *abi_regs}
+    # For errors: the instruction an address was first reached from.
+    reached_from: dict[int, int] = {}
     while todo:
         addr = todo.pop()
         if addr in decoded:
             continue
-        text, length, ops = lifter.translate(addr)
+        try:
+            text, length, ops = lifter.translate(addr)
+        except UnsupportedPcode as e:
+            if addr not in reached_from:
+                raise
+            src = reached_from[addr]
+            raise UnsupportedPcode(
+                f"{e}, reached from {src:#x}: {decoded[src][0]}"
+            ) from e
         flow = lifter.scan(addr, ops)
         decoded[addr] = (text, length, ops, flow)
         used |= flow.registers
         returns_here = flow.falls_through or flow.call
         succ = [*flow.targets, *([addr + length] if returns_here else [])]
-        todo.extend(
-            a for a in succ if any(b <= a < b + len(d) for b, d in image.items())
-        )
+        succ = [a for a in succ if any(b <= a < b + len(d) for b, d in image.items())]
+        for a in succ:
+            reached_from.setdefault(a, addr)
+        todo.extend(succ)
     for reg in used:
         if reg not in lifter.ctx.registers:
             raise KeyError(f"{langid} has no register {reg}")
