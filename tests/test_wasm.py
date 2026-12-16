@@ -316,3 +316,195 @@ def test_timeouts_are_per_function():
         forever(0, timeout=0.1)
     thread.join()
     assert results == [0]
+
+
+# Algebraic datatypes: structs with Wasm GC.
+
+IntList = kd.Inductive("IntList_wasm")
+IntList.declare("Nil")
+IntList.declare("Cons", ("head", smt.IntSort()), ("tail", IntList))
+IntList = IntList.create()
+
+# Two recursive fields, and BitVec and Bool fields.
+Tree = kd.Inductive("Tree_wasm")
+Tree.declare("Leaf", ("val", smt.BitVecSort(8)))
+Tree.declare("Node", ("flag", smt.BoolSort()), ("left", Tree), ("right", Tree))
+Tree = Tree.create()
+
+
+def int_list(xs: list[int]) -> smt.DatatypeRef:
+    result = IntList.Nil
+    for v in reversed(xs):
+        result = IntList.Cons(v, result)
+    return result
+
+
+def tree(rng: random.Random, depth: int) -> smt.DatatypeRef:
+    if depth == 0 or rng.random() < 0.3:
+        return Tree.Leaf(smt.BitVecVal(rng.randrange(3), 8))
+    return Tree.Node(
+        smt.BoolVal(rng.random() < 0.5), tree(rng, depth - 1), tree(rng, depth - 1)
+    )
+
+
+def test_datatype_ops_match_z3():
+    # z3 evaluates constructors, recognizers, accessors and equality on literals.
+    rng = random.Random(0)
+    lists = [
+        int_list([rng.randrange(3) for _ in range(rng.randrange(4))]) for _ in range(8)
+    ]
+    trees = [tree(rng, 3) for _ in range(8)]
+    terms = []
+    for a in lists:
+        terms += [IntList.is_Cons(a), smt.If(IntList.is_Cons(a), IntList.head(a), -1)]
+        terms += [a == b for b in lists] + [smt.Distinct(a, IntList.Nil, lists[0])]
+    for a in trees:
+        terms += [a == b for b in trees]
+        terms.append(smt.If(Tree.is_Node(a), Tree.flag(a), Tree.val(a) == 0))
+    for term in terms:
+        expected = smt.simplify(term)
+        result = WasmFunction([], term)()
+        assert result == (
+            expected.as_long() if smt.is_int_value(expected) else smt.is_true(expected)
+        ), term
+
+
+def test_update_field_matches_z3():
+    # On the field's constructor it replaces the field; on another, it is the identity.
+    # The updated value is shared by the test and the copied fields.
+    x, y = smt.Ints("x y")
+    values = [int_list([1, 2]), IntList.Nil, smt.If(x > 0, int_list([x]), IntList.Nil)]
+    for v in values:
+        for acc, new in [(IntList.head, x * 10 + y), (IntList.tail, int_list([y]))]:
+            u = v.update_field(acc, new)
+            terms = [IntList.is_Cons(u), u == v]
+            terms.append(smt.If(IntList.is_Cons(u), IntList.head(u), -1))
+            terms.append(
+                IntList.is_Cons(smt.If(IntList.is_Cons(u), IntList.tail(u), u))
+            )
+            for term in terms:
+                function = WasmFunction([x, y], term)
+                for a, b in [(2, 3), (-1, 5)]:
+                    expected = smt.simplify(
+                        smt.substitute(term, (x, smt.IntVal(a)), (y, smt.IntVal(b)))
+                    )
+                    assert function(a, b) == (
+                        expected.as_long()
+                        if smt.is_int_value(expected)
+                        else smt.is_true(expected)
+                    ), (term, a, b)
+
+
+def test_mutual_datatypes():
+    Rose = smt.Datatype("Rose_wasm")
+    Forest = smt.Datatype("Forest_wasm")
+    Rose.declare("rose", ("label", smt.IntSort()), ("kids", Forest))
+    Forest.declare("fnil")
+    Forest.declare("fcons", ("first", Rose), ("rest", Forest))
+    Rose, Forest = smt.CreateDatatypes(Rose, Forest)
+    leaf = Rose.rose(1, Forest.fnil)
+    a = Rose.rose(0, Forest.fcons(leaf, Forest.fnil))
+    b = Rose.rose(0, Forest.fcons(Rose.rose(2, Forest.fnil), Forest.fnil))
+    assert WasmFunction([], a == a)() is True
+    assert WasmFunction([], a == b)() is False
+
+
+def test_datatype_recursion():
+    # Tail-recursive list functions, and equality, run as loops on long lists.
+    l, acc = smt.Const("l", IntList), smt.Const("acc", IntList)
+    k = smt.Int("k")
+    rev = smt.Function("rev_wasm", IntList, IntList, IntList)
+    rev = kd.define(
+        "rev_wasm",
+        [l, acc],
+        smt.If(
+            IntList.is_Nil(l),
+            acc,
+            rev(IntList.tail(l), IntList.Cons(IntList.head(l), acc)),
+        ),
+    )
+    upto = smt.Function("upto_wasm", smt.IntSort(), IntList, IntList)
+    upto = kd.define(
+        "upto_wasm", [k, acc], smt.If(k <= 0, acc, upto(k - 1, IntList.Cons(k, acc)))
+    )
+    assert WasmFunction(
+        [], rev(upto(3, IntList.Nil), IntList.Nil) == int_list([3, 2, 1])
+    )()
+    big = upto(100_000, IntList.Nil)
+    native_decide(rev(rev(big, IntList.Nil), IntList.Nil) == big)
+    with pytest.raises(ValueError):
+        native_decide(rev(big, IntList.Nil) == big)
+
+
+def test_equality_skips_shared_parts():
+    # The tree has 61 distinct nodes but 2^60 leaves; each side builds it with
+    # sharing, so only the same-reference check makes the comparison finish.
+    t = Tree.Leaf(smt.BitVecVal(1, 8))
+    for _ in range(60):
+        t = Tree.Node(smt.BoolVal(True), t, t)
+    u = Tree.Node(smt.BoolVal(False), t, t)
+    v = Tree.Node(smt.BoolVal(False), t, t)
+    native_decide(Tree.left(u) == Tree.right(v), timeout=5)
+
+
+def test_constructors_with_identical_layouts_are_distinct():
+    # Wasm types are structural: A and B are both (struct (field i64)), and every
+    # nullary constructor is (struct). Only their positions in one rec group
+    # make them different types, so ref.test can tell them apart.
+    Same = kd.Inductive("SameLayout_wasm")
+    Same.declare("A", ("a", smt.IntSort()))
+    Same.declare("B", ("b", smt.IntSort()))
+    Same = Same.create()
+    Color = kd.Inductive("Color_wasm")
+    for name in ["red", "green", "blue"]:
+        Color.declare(name)
+    Color = Color.create()
+    a, b = Same.A(1), Same.B(1)
+    terms = [Same.is_A(a), Same.is_A(b), Same.is_B(b), a == b, a == Same.A(1)]
+    colors = [Color.red, Color.green, Color.blue]
+    for c in colors:
+        terms += [Color.is_red(c), Color.is_green(c), Color.is_blue(c)]
+        terms += [c == d for d in colors]
+    for term in terms:
+        assert WasmFunction([], term)() == smt.is_true(smt.simplify(term)), term
+    with pytest.raises(WasmTrap):
+        WasmFunction([], Same.a(b))()
+
+
+def test_names_do_not_collide():
+    # Each pair used to map to one WAT identifier, which wasmtime rejected.
+    def datatype(name: str, constructor: str, field: str, sort: smt.SortRef):
+        dt = kd.Inductive(name)
+        dt.declare(constructor, (field, sort))
+        return dt.create()
+
+    spaced = datatype("A B_wasm", "mk", "x", smt.IntSort())
+    underscored = datatype("A_B_wasm", "mk", "y", smt.BoolSort())
+    dotted = datatype("Pair_wasm.mk", "mk2", "z", smt.IntSort())  # vs Pair_wasm's mk
+    pair = datatype("Pair_wasm", "mk", "w", smt.IntSort())
+    n = smt.Int("n")
+    eq_like = kd.define("eq_Pair_wasm", [n], n + 1)  # vs the generated equality
+    helper_like = kd.define("int_add", [n], n + 2)  # vs the runtime helper
+    goal = smt.And(
+        spaced.x(spaced.mk(1)) == 1,
+        underscored.y(underscored.mk(True)),
+        dotted.z(dotted.mk2(3)) == pair.w(pair.mk(3)),
+        pair.mk(1) == pair.mk(1),
+        eq_like(1) == 2,
+        helper_like(1) + 1 == 4,
+    )
+    assert WasmFunction([], goal)() is True
+
+
+def test_accessor_of_wrong_constructor_traps():
+    # z3 leaves head(Nil) unspecified: the cast traps, giving no answer.
+    with pytest.raises(WasmTrap):
+        WasmFunction([], IntList.head(IntList.Nil))()
+
+
+def test_datatypes_stay_inside_wasm():
+    l = smt.Const("l", IntList)
+    with pytest.raises(NotImplementedError, match="cannot cross the wasm boundary"):
+        WasmFunction([l], IntList.is_Nil(l))
+    with pytest.raises(NotImplementedError, match="cannot cross the wasm boundary"):
+        WasmFunction([], int_list([1]))
