@@ -1,8 +1,9 @@
 """Compile Knuckledragger terms to WebAssembly and run them with wasmtime.
 
-Terms over ``Bool``, ``BitVec(w <= 64)`` and ``Int`` compile, as do calls to
-functions introduced with ``kd.define`` (recursive ones included; see
-``_compile`` for the representation).
+Terms over ``Bool``, ``BitVec(w <= 64)``, ``Int``, algebraic datatypes and
+sequences compile, as do calls to functions introduced with ``kd.define``
+(recursive ones included; see ``_compile`` for the representation). Arguments
+and results must be scalars.
 
 >>> import kdrag as kd
 >>> from kdrag import smt
@@ -41,7 +42,7 @@ import wasmtime
 
 import kdrag as kd
 import kdrag.smt as smt
-from kdrag.contrib.wasm._compile import bit_width, compile_module, wasm_type
+from kdrag.contrib.wasm._compile import _is_heap, bit_width, compile_module, wasm_type
 
 __all__ = ["WasmFunction", "WasmTrap", "native_decide"]
 
@@ -75,7 +76,7 @@ class WasmFunction:
         self.params = list(params)
         self.body = body
         for sort in [param.sort() for param in self.params] + [body.sort()]:
-            if isinstance(sort, smt.DatatypeSortRef):
+            if _is_heap(sort):
                 # wasmtime-py 47 cannot pass a GC reference: anyref fails, externref arrives as None.
                 raise NotImplementedError(
                     f"{sort} values cannot cross the wasm boundary, only Bool, BitVec and Int"

@@ -508,3 +508,109 @@ def test_datatypes_stay_inside_wasm():
         WasmFunction([l], IntList.is_Nil(l))
     with pytest.raises(NotImplementedError, match="cannot cross the wasm boundary"):
         WasmFunction([], int_list([1]))
+    s = smt.Unit(smt.IntVal(1))
+    with pytest.raises(NotImplementedError, match="cannot cross the wasm boundary"):
+        WasmFunction([], s)
+
+
+# Sequences: Wasm GC arrays.
+
+
+def seq_of(xs: list[smt.ExprRef], sort: smt.SortRef) -> smt.SeqRef:
+    if not xs:
+        return smt.Empty(smt.SeqSort(sort))
+    if len(xs) == 1:
+        return smt.Unit(xs[0])
+    return smt.Concat(*(smt.Unit(x) for x in xs))
+
+
+def test_sequence_names_do_not_collide():
+    # A datatype named like a sequence sort, and functions named like the helpers.
+    Lookalike = kd.Inductive("Seq(Int)")
+    Lookalike.declare("mk", ("v", smt.IntSort()))
+    Lookalike = Lookalike.create()
+    n = smt.Int("n")
+    index = kd.define("index", [n], n + 1)
+    handle = kd.define("handle", [n], n + 2)
+    s = seq_of([smt.IntVal(v) for v in (5, 6, 7)], smt.IntSort())
+    goal = smt.And(
+        Lookalike.v(Lookalike.mk(4)) + smt.Length(s) == 7,
+        s[index(0)] == 6,
+        handle(1) == 3,
+    )
+    assert WasmFunction([], goal)() is True
+    assert WasmFunction([], smt.Length(smt.Concat(s, s)))() == 6
+
+
+def test_simplified_nth_traps_out_of_range():
+    # simplify writes s[i] with z3's internal seq.nth_i and seq.nth_u.
+    i = smt.Int("i")
+    s = seq_of([smt.IntVal(v) for v in [7, 8, 9]], smt.IntSort())
+    term = smt.simplify(s[i])
+    assert "seq.nth_u" in str(term)
+    function = WasmFunction([i], term)
+    assert [function(k) for k in range(3)] == [7, 8, 9]
+    for k in (-1, 3):
+        with pytest.raises(WasmTrap):
+            function(k)
+
+
+def test_sequence_ops_match_z3():
+    # Offsets and lengths are runtime arguments, including z3's total extract and at
+    # on negative and past-the-end ones. Results are observed through Length and
+    # Nth against z3, not through the compiled ==, which could share a bug.
+    i, n, k = smt.Ints("i n k")
+    rng = random.Random(0)
+    offsets = (-1, 0, 2, 5)
+    for sort, value in [
+        (smt.IntSort(), smt.IntVal),
+        (smt.BitVecSort(8), lambda v: smt.BitVecVal(v, 8)),
+    ]:
+        seqs = [
+            seq_of([value(rng.randrange(3)) for _ in range(m)], sort) for m in range(5)
+        ]
+        for s in seqs:
+            terms = [s.at(i), smt.SubSeq(s, i, n), smt.Concat(smt.SubSeq(s, i, n), s)]
+            terms += [smt.Concat(s, t) for t in seqs]
+            for term in terms:
+                length = WasmFunction([i, n], smt.Length(term))
+                nth = WasmFunction([i, n, k], term[k])
+                for a in offsets:
+                    for b in offsets:
+                        expected = smt.simplify(
+                            smt.substitute(term, (i, smt.IntVal(a)), (n, smt.IntVal(b)))
+                        )
+                        size = smt.simplify(smt.Length(expected)).as_long()
+                        assert length(a, b) == size, (term, a, b)
+                        elements = [smt.simplify(expected[c]) for c in range(size)]
+                        assert [nth(a, b, c) for c in range(size)] == [
+                            e.as_long() for e in elements
+                        ], (term, a, b)
+            for t in seqs:
+                expected = smt.is_true(smt.simplify(s == t))
+                assert WasmFunction([], s == t)() is expected, (s, t)
+
+
+def test_sequence_nth():
+    s = seq_of([smt.IntVal(v) for v in (5, 6, 7)], smt.IntSort())
+    assert [WasmFunction([], s[i])() for i in range(3)] == [5, 6, 7]
+    # z3 leaves Nth out of range unspecified: it traps.
+    for i in [-1, 3, 2**32]:
+        with pytest.raises(WasmTrap):
+            WasmFunction([], s[i])()
+
+
+def test_nested_sequences():
+    inner = [
+        seq_of([smt.IntVal(v) for v in xs], smt.IntSort()) for xs in ([1], [], [1, 2])
+    ]
+    outer = seq_of(inner, inner[0].sort())
+    other = seq_of(inner[::-1], inner[0].sort())
+    assert WasmFunction([], outer == outer)() is True
+    assert WasmFunction([], outer == other)() is False
+    assert WasmFunction([], smt.Length(outer[2]))() == 2
+
+
+def test_strings_are_not_compiled():
+    with pytest.raises(NotImplementedError):
+        WasmFunction([], smt.Length(smt.StringVal("ab")))
