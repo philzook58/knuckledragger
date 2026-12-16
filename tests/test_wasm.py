@@ -18,7 +18,7 @@ from kdrag.contrib.wasm import (
     engine,
     native_decide,
 )
-from kdrag.contrib.wasm._compile import compile_module
+from kdrag.contrib.wasm._compile import bit_width, compile_module
 
 WIDTHS = [1, 3, 8, 16, 31, 32, 33, 48, 63, 64]
 
@@ -102,6 +102,73 @@ def test_bitvec_ops_match_z3(width: int):
                     )
                 )
                 assert got == want, (name, width, a, b)
+
+
+def unary_ops(x: smt.BitVecRef) -> dict[str, smt.ExprRef]:
+    """One-argument operations on ``x``, with results of other widths and sorts."""
+    w = x.size()
+    ops: dict[str, smt.ExprRef] = {
+        "neg": -x,
+        "not": ~x,
+        "rotl_const": smt.RotateLeft(x, 3),
+        "rotr_const": smt.RotateRight(x, 3),
+        "redor": smt.BVRedOr(x),
+        "redand": smt.BVRedAnd(x),
+        "bv2int": smt.BV2Int(x),
+        "is_zero": x == 0,
+        "slt_zero": x < 0,
+    }
+    if w < 63:
+        ops["sbv2int"] = smt.BV2Int(x, is_signed=True)
+    for target in {w + 1, 32, 33, 64}:
+        if w < target <= 64:
+            ops[f"zext_{target}"] = smt.ZeroExt(target - w, x)
+            ops[f"sext_{target}"] = smt.SignExt(target - w, x)
+    for low in {0, 1, w // 2}:
+        for high in {low, w // 2, w - 2, w - 1}:
+            if low <= high < w and (low, high) != (0, w - 1):
+                ops[f"extract_{high}_{low}"] = smt.Extract(high, low, x)
+    if 2 * w <= 64:
+        ops["repeat"] = smt.RepeatBitVec(2, x)
+    return ops
+
+
+def raw_matches_z3(raw: int, term: smt.ExprRef) -> bool:
+    """Does the raw wasm result equal z3's value, with no stray bits in the container?"""
+    want = z3_value(term)
+    sort = term.sort()
+    if sort == smt.BoolSort():
+        return raw == int(want)
+    if sort == smt.IntSort():
+        return raw == want
+    bits = 32 if bit_width(sort) <= 32 else 64
+    return raw % (1 << bits) == want
+
+
+@pytest.mark.parametrize("width", WIDTHS)
+def test_unary_ops_match_z3(width: int):
+    x = smt.BitVec("x", width)
+    terms = unary_ops(x)
+    store, exports = instantiate({name: ([x], t) for name, t in terms.items()})
+    bits = 32 if width <= 32 else 64
+    for name, term in terms.items():
+        for a in edge_values(width):
+            arg = a - (1 << bits) if a >> (bits - 1) else a
+            ground = smt.substitute(term, (x, smt.BitVecVal(a, width)))
+            if name == "bv2int" and a >> 63:
+                with pytest.raises(wasmtime.Trap):  # 2^63 or more is not an i64
+                    exports[name](store, arg)
+                continue
+            assert raw_matches_z3(exports[name](store, arg), ground), (name, width, a)
+
+
+@pytest.mark.parametrize("width", WIDTHS)
+def test_int2bv_matches_z3(width: int):
+    n = smt.Int("n")
+    store, exports = instantiate({"f": ([n], smt.Int2BV(n, width))})
+    for a in [0, 1, -1, 2, -2, (1 << 31) - 1, -(1 << 31), (1 << 63) - 1, -(1 << 63)]:
+        ground = smt.Int2BV(smt.IntVal(a), width)
+        assert raw_matches_z3(exports["f"](store, a), ground), (width, a)
 
 
 def test_int_ops_match_z3_or_trap():
