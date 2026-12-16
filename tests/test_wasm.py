@@ -576,6 +576,23 @@ def test_functions_match_z3():
     native_decide(fold(plus, 0, lmap(adder(3), xs)) == 22)
 
 
+def test_function_names_do_not_collide():
+    # A datatype named like a function sort, and functions named like the helpers.
+    Lookalike = kd.Inductive("Array(Int, Int)")
+    Lookalike.declare("mk", ("v", smt.IntSort()))
+    Lookalike = Lookalike.create()
+    n = smt.Int("n")
+    lam0 = kd.define("lam0", [n], n + 1)
+    apply = kd.define("apply", [n], n + 2)
+    succ = smt.Lambda(n, n + 1)
+    goal = smt.And(
+        Lookalike.v(Lookalike.mk(4)) == succ[3],
+        lam0(1) + apply(1) == 5,
+        smt.Store(succ, 0, 7)[0] == 7,
+    )
+    assert WasmFunction([], goal)() is True
+
+
 def test_function_equality_is_rejected():
     # Equality of functions is not decidable in general.
     x = smt.Int("x")
