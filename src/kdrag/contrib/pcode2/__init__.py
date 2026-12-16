@@ -154,7 +154,7 @@ class Program:
     next: smt.FuncDeclRef
     """``next(s: State) -> State``: run the block at the PC; ``s`` if halted."""
     run: smt.FuncDeclRef
-    """``run(n: Int, s: State) -> State``: ``next`` applied ``n`` times."""
+    """``run(n: Int, s: State) -> State``: ``next`` applied ``n`` times, first step first."""
     halted: smt.FuncDeclRef
     """``halted(s: State) -> Bool``: the PC is at no block, or its block faults."""
     in_code: smt.FuncDeclRef
@@ -287,11 +287,11 @@ class Program:
         return "\n".join(lines)
 
 
-def _changes(s: smt.ExprRef, body: smt.ExprRef) -> smt.ExprRef:
+def _changes(s: smt.DatatypeRef, body: smt.ExprRef) -> smt.ExprRef:
     """``body`` as updates of ``s`` (printed ``{ s with ... }``), naming only changed fields."""
     if not (smt.is_app(body) and body.decl().eq(s.sort().constructor(0))):
         return body
-    out = s
+    out: smt.DatatypeRef = s
     for i, value in enumerate(body.children()):
         field = s.sort().accessor(0, i)
         if not value.eq(field(s)):

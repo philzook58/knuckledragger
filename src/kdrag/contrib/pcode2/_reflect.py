@@ -141,7 +141,7 @@ def build(
     next_ = kd.define(f"{name}.next", [s], after)
     n = smt.Int("n")
     run = smt.Function(f"{name}.run", smt.IntSort(), State, State)
-    run = kd.define(f"{name}.run", [n, s], smt.If(n <= 0, s, next_(run(n - 1, s))))
+    run = kd.define(f"{name}.run", [n, s], smt.If(n <= 0, s, run(n - 1, next_(s))))
     addr = smt.Const("addr", pc.range())
     in_code = kd.define(f"{name}.in_code", [addr], smt.Or(*(addr == a for a in blocks)))
     program = Program(
