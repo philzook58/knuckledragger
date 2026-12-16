@@ -28,7 +28,8 @@ Representation:
   ``array.get`` (trapping out of range, which z3 leaves unspecified), and
   ``Concat``, ``At`` and ``Extract`` are helpers that copy into a new array.
 - ``==`` on a datatype or sequence is a generated structural equality. Their
-  values cannot be passed to or from Python.
+  values cannot be passed in from Python; results go out as handles into a table
+  and are rebuilt through readback exports (see ``WasmFunction._read``).
 - A function symbol with a ``kd.define`` definition becomes a wasm function.
   Recursive calls in tail position become ``return_call``, so tail recursion
   runs as a loop.
@@ -210,6 +211,53 @@ def _sequence_functions(sort: smt.SeqSortRef) -> list[str]:
     ]
 
 
+# Datatype and sequence values cannot leave wasm: Python gets an index into this
+# table instead, and rebuilds the value through the readback exports.
+_HANDLES = """  (table $handles 0 anyref)
+  (func $readback.handle (param $v anyref) (result i32)
+    (table.grow $handles (local.get $v) (i32.const 1)))"""
+
+
+def _readback(sort: smt.SortRef) -> list[str]:
+    """The exports Python uses to rebuild a value of ``sort`` from a handle."""
+    typ = wasm_type(sort)
+    get = f"(ref.cast {typ} (table.get $handles (local.get $h)))"
+
+    def out(part: smt.SortRef, code: str) -> tuple[str, str]:
+        """A readback result: a scalar as is, a heap value as a new handle."""
+        if _is_heap(part):
+            return "i32", f"(call $readback.handle {code})"
+        return wasm_type(part), code
+
+    if isinstance(sort, smt.SeqSortRef):
+        result, element = out(
+            sort.basis(), f"(array.get {_type_name(sort)} {get} (local.get $i))"
+        )
+        return [
+            f'  (func (export "len {sort}") (param $h i32) (result i32) (array.len {get}))',
+            f'  (func (export "get {sort}") (param $h i32) (param $i i32) (result {result}) {element})',
+        ]
+    assert isinstance(sort, smt.DatatypeSortRef)
+    tag = "unreachable"
+    functions = []
+    for i in reversed(range(sort.num_constructors())):
+        constructor = sort.constructor(i)
+        struct = _struct(sort, constructor)
+        tag = f"(if (result i32) (ref.test (ref {struct}) {get}) (then (i32.const {i})) (else {tag}))"
+        for j in range(constructor.arity()):
+            result, field = out(
+                constructor.domain(j),
+                f"(struct.get {struct} {j} (ref.cast (ref {struct}) {get}))",
+            )
+            functions.append(
+                f'  (func (export "field {sort} {i} {j}") (param $h i32) (result {result}) {field})'
+            )
+    functions.append(
+        f'  (func (export "tag {sort}") (param $h i32) (result i32) {tag})'
+    )
+    return functions
+
+
 def _parts(sort: smt.SortRef) -> list[smt.SortRef]:
     """The sorts a datatype's fields or a sequence's elements have."""
     if isinstance(sort, smt.SeqSortRef):
@@ -313,6 +361,9 @@ class _Module:
             else:
                 assert isinstance(sort, smt.DatatypeSortRef)
                 functions.append(_equality(sort))
+            functions += _readback(sort)
+        if sorts:
+            functions.append(_HANDLES)
         functions += self.functions
         return "(module" + rec + runtime + "\n" + "\n".join(functions) + ")\n"
 
@@ -337,7 +388,11 @@ class _Function:
     def compile(self, name: str, body: smt.ExprRef, export: str | None) -> str:
         """The text of the whole function."""
         self.count_uses(body)
-        result = self.expr(body, tail=True)
+        # An exported datatype or sequence goes out as a handle: see _HANDLES.
+        boxed = export is not None and _is_heap(body.sort())
+        result = self.expr(body, tail=not boxed)
+        if boxed:
+            result = f"(call $readback.handle {result})"
         params = " ".join(
             f"(param {self.env[param.get_id()]} {wasm_type(param.sort())})"
             for param in self.params
@@ -345,7 +400,7 @@ class _Function:
         locals_ = " ".join(f"(local {local} {typ})" for local, typ in self.locals)
         exported = f' (export "{export}")' if export is not None else ""
         lines = [
-            f"  (func {name}{exported} {params} (result {wasm_type(body.sort())}) {locals_}",
+            f"  (func {name}{exported} {params} (result {'i32' if boxed else wasm_type(body.sort())}) {locals_}",
             f"    {result})",
         ]
         return "\n".join(lines)
