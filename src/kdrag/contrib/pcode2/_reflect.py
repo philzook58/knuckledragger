@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import bisect
+
 from collections.abc import Iterable, Mapping
 
 import kdrag as kd
@@ -42,6 +44,14 @@ def build(
     # The calling convention's registers get fields, so contracts can name them.
     abi_regs = abi.registers(langid)
     decoded, todo, used = {}, list(entries), {lifter.pc_name, *registers, *abi_regs}
+    # The image's (start, end) ranges, to test addresses with one bisection.
+    ranges = sorted((b, b + len(d)) for b, d in image.items())
+    starts = [b for b, _ in ranges]
+
+    def in_image(a: int) -> bool:
+        i = bisect.bisect_right(starts, a) - 1
+        return i >= 0 and a < ranges[i][1]
+
     # For errors: the instruction an address was first reached from.
     reached_from: dict[int, int] = {}
     while todo:
@@ -62,7 +72,7 @@ def build(
         used |= flow.registers
         returns_here = flow.falls_through or flow.call
         succ = [*flow.targets, *([addr + length] if returns_here else [])]
-        succ = [a for a in succ if any(b <= a < b + len(d) for b, d in image.items())]
+        succ = [a for a in succ if in_image(a)]
         for a in succ:
             reached_from.setdefault(a, addr)
         todo.extend(succ)
@@ -84,10 +94,13 @@ def build(
     if pc.range().size() != lifter.addr_bits:
         raise UnsupportedPcode(f"{lifter.pc_name} is not {lifter.addr_bits} bits wide")
     s = smt.Const("s", State)
+    # The fields of s, built once: every instruction starts from them.
+    fields_s = {n: f(s) for n, f in accessors.items()}
+    mem_s = mem(s)
 
     instructions = {}
     for addr, (text, length, ops, flow) in sorted(decoded.items()):
-        env = PathValues({n: f(s) for n, f in accessors.items()}, {}, mem(s))
+        env = PathValues(dict(fields_s), {}, mem_s)
         # SLEIGH reads the PC register as the address of the current instruction.
         env.regs[lifter.pc_name] = smt.BitVecVal(addr, lifter.addr_bits)
         exits, faults = lifter.execute(addr, length, ops, env)
@@ -104,10 +117,8 @@ def build(
             values = [
                 as_bv(final.regs[n], f.range().size()) for n, f in accessors.items()
             ]
-            writes = {
-                n for (n, f), v in zip(accessors.items(), values) if not v.eq(f(s))
-            }
-            if not final.mem.eq(mem(s)):
+            writes = {n for n, v in zip(accessors, values) if not v.eq(fields_s[n])}
+            if not final.mem.eq(mem_s):
                 writes.add("mem")
             if writes:
                 body = State.constructor(0)(*values, final.mem)
