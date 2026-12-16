@@ -180,22 +180,36 @@ def _run_invariant(
     ``step_case`` is ``∀ initial state, pre(initial) → inv(initial, state) →
     inv(initial, next(state))``.
     """
-    run = program.run
-    initial, n, m = smt.Const("s0", program.State), smt.Int("n"), smt.Int("m")
+    run, next_ = program.run, program.next
+    initial, n = smt.Const("s0", program.State), smt.Int("n")
+    s, m = smt.Const("s", program.State), smt.Int("m")
 
     def induction(s0, n, goal):  # s0: Fun names the z3 constant after it
-        def holds(m):
-            return smt.Implies(precondition(s0), invariant(s0, run(m, s0)))
+        # run takes its first step first, so the induction is over every
+        # state the invariant holds at, not just s0.
+        def holds(k):
+            return smt.ForAll(
+                [s], precondition(s0), invariant(s0, s), invariant(s0, run(k, s))
+            )
 
-        # run(m, initial) is initial for m ≤ 0, and next(run(m - 1, initial)) above.
-        base = holds(smt.IntVal(0)).by(run.defn(0, s0), base_case(s0))
-        down = smt.ForAll([m], m <= 0, holds(m), holds(m - 1)).fun(
-            lambda m, goal: goal.by(run.defn(m - 1, s0), base_case(s0))
+        # run(m, s) is s for m ≤ 0.
+        base = holds(smt.IntVal(0)).fun(lambda s, goal: goal.by(run.defn(0, s)))
+        down = kd.Lemma(smt.ForAll([m], m <= 0, holds(m), holds(m - 1)))
+        m_ = down.fix()
+        down.intros()
+        s_ = down.fix()
+        down.auto(by=[run.defn(m_ - 1, s_)])
+        # run(m + 1, s) = run(m, next(s)), and the invariant holds at next(s).
+        up = kd.Lemma(smt.ForAll([m], m >= 0, holds(m), holds(m + 1)))
+        m_ = up.fix()
+        _, ih = up.intros()
+        s_ = up.fix()
+        up.specialize(ih, next_(s_))
+        up.auto(by=[run.defn(m_ + 1, s_), step_case(s0, s_)])
+        all_states = holds(n).by(
+            kd.notation.induct_int(n, holds), base, down.qed(), up.qed()
         )
-        up = smt.ForAll([m], m >= 0, holds(m), holds(m + 1)).fun(
-            lambda m, goal: goal.by(run.defn(m + 1, s0), step_case(s0, run(m, s0)))
-        )
-        return goal.by(kd.notation.induct_int(n, holds), base, down, up)
+        return goal.by(all_states(s0), base_case(s0))
 
     return smt.ForAll(
         [initial, n], precondition(initial), invariant(initial, run(n, initial))

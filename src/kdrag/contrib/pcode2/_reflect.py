@@ -99,14 +99,18 @@ def build(
             for c, _, p in reversed(exits[:-1]):
                 next_pc = p if p.eq(next_pc) else smt.If(c, p, next_pc)
             final.regs[lifter.pc_name] = next_pc
-            for n, f in accessors.items():
-                value = as_bv(final.regs[n], f.range().size())
-                if not value.eq(f(s)):
-                    body = body.update_field(f, value)
-                    writes.add(n)
+            # One constructor application, not a chain of field updates: z3
+            # then reads each field directly (about half the solver time).
+            values = [
+                as_bv(final.regs[n], f.range().size()) for n, f in accessors.items()
+            ]
+            writes = {
+                n for (n, f), v in zip(accessors.items(), values) if not v.eq(f(s))
+            }
             if not final.mem.eq(mem(s)):
-                body = body.update_field(mem, final.mem)
                 writes.add("mem")
+            if writes:
+                body = State.constructor(0)(*values, final.mem)
         exec_ = kd.define(f"{name}.insn_{addr:x}", [s], body)
         fault = (
             kd.define(f"{name}.fault_{addr:x}", [s], smt.Or(*faults))
@@ -148,7 +152,7 @@ def build(
     next_ = kd.define(f"{name}.next", [s], after)
     n = smt.Int("n")
     run = smt.Function(f"{name}.run", smt.IntSort(), State, State)
-    run = kd.define(f"{name}.run", [n, s], smt.If(n <= 0, s, next_(run(n - 1, s))))
+    run = kd.define(f"{name}.run", [n, s], smt.If(n <= 0, s, run(n - 1, next_(s))))
     addr = smt.Const("addr", pc.range())
     in_code = kd.define(f"{name}.in_code", [addr], smt.Or(*(addr == a for a in blocks)))
     program = Program(

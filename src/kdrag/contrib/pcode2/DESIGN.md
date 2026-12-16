@@ -12,7 +12,9 @@ stutters on halted states. P-code is deterministic, so a function is the
 honest model, and substitution is what z3 is good at. The first version had
 a relational `step(s, t)` with traces over sequences, as `contrib.cbmc`
 does. `next` and `run(n, s)` made the code shorter and the proofs faster:
-the invariant lifts to every `run(n, s0)` by plain induction on `n`,
+the invariant lifts to every `run(n, s0)` by plain induction on `n`
+(over every state it holds at, since `run` is tail-recursive: it takes its
+first step first, so compiled code loops),
 `meets_spec` has no `∃ trace`, and the one-cut `count64` went from 1.9 s to
 1.3 s.
 
