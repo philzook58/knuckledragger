@@ -2,8 +2,8 @@
 
 Terms over ``Bool``, ``BitVec(w <= 64)``, ``Int``, algebraic datatypes and
 sequences compile, as do calls to functions introduced with ``kd.define``
-(recursive ones included; see ``_compile`` for the representation). Arguments
-and results must be scalars.
+(recursive ones included; see ``_compile`` for the representation). Datatype and
+sequence results are read back into z3 terms; arguments must be scalars.
 
 >>> import kdrag as kd
 >>> from kdrag import smt
@@ -75,23 +75,26 @@ class WasmFunction:
     ) -> None:
         self.params = list(params)
         self.body = body
-        for sort in [param.sort() for param in self.params] + [body.sort()]:
-            if _is_heap(sort):
+        for param in self.params:
+            if _is_heap(param.sort()):
                 # wasmtime-py 47 cannot pass a GC reference: anyref fails, externref arrives as None.
                 raise NotImplementedError(
-                    f"{sort} values cannot cross the wasm boundary, only Bool, BitVec and Int"
+                    f"{param} : {param.sort()} cannot be passed into wasm, only Bool, BitVec and Int"
                 )
         self.wat, self.definitions = compile_module({"main": (self.params, body)})
         self._engine = new_engine()
         self._store = wasmtime.Store(self._engine)
         module = wasmtime.Module(self._engine, self.wat)
         instance = wasmtime.Instance(self._store, module, [])
-        main = instance.exports(self._store)["main"]
+        self._exports = instance.exports(self._store)
+        main = self._exports["main"]
         assert isinstance(main, wasmtime.Func)
         self._main = main
 
-    def __call__(self, *args: int | bool, timeout: float = 60.0) -> int | bool:
-        """Run on Python values; bitvectors are unsigned ints."""
+    def __call__(
+        self, *args: int | bool, timeout: float = 60.0
+    ) -> int | bool | smt.ExprRef:
+        """Run on Python values; bitvectors are unsigned ints, datatypes and sequences z3 terms."""
         assert len(args) == len(self.params), "wrong number of arguments"
         wasm_args = [
             _to_wasm(arg, param.sort()) for arg, param in zip(args, self.params)
@@ -106,7 +109,57 @@ class WasmFunction:
         finally:
             timer.cancel()
         assert isinstance(result, int)
+        if _is_heap(self.body.sort()):
+            return self._read(result, self.body.sort())
         return _of_wasm(result, self.body.sort())
+
+    def _call(self, name: str, *args: int) -> int:
+        """Call a readback export."""
+        export = self._exports[name]
+        assert isinstance(export, wasmtime.Func)
+        result = export(self._store, *args)
+        assert isinstance(result, int)
+        return result
+
+    def _read(self, handle: int, sort: smt.SortRef) -> smt.ExprRef:
+        """Rebuild the value behind ``handle`` with the readback exports.
+
+        First walk down, reading each node's constructor (or length) and parts,
+        then build terms children first: no Python recursion on long lists.
+        """
+        nodes = []
+        todo = [(handle, sort)]
+        while todo:
+            h, s = todo.pop()
+            if isinstance(s, smt.SeqSortRef):
+                constructor = None
+                n = self._call(f"len {s}", h)
+                parts = [(self._call(f"get {s}", h, i), s.basis()) for i in range(n)]
+            else:
+                assert isinstance(s, smt.DatatypeSortRef)
+                i = self._call(f"tag {s}", h)
+                constructor = s.constructor(i)
+                parts = [
+                    (self._call(f"field {s} {i} {j}", h), constructor.domain(j))
+                    for j in range(constructor.arity())
+                ]
+            todo.extend(part for part in parts if _is_heap(part[1]))
+            nodes.append((h, s, constructor, parts))
+        terms: dict[int, smt.ExprRef] = {}
+        for h, s, constructor, parts in reversed(nodes):
+            args = [
+                terms[v] if _is_heap(part) else _literal(_of_wasm(v, part), part)
+                for v, part in parts
+            ]
+            if constructor is not None:
+                terms[h] = constructor(*args)
+            elif len(args) == 0:
+                terms[h] = smt.Empty(s)
+            elif len(args) == 1:
+                terms[h] = smt.Unit(args[0])
+            else:
+                terms[h] = smt.Concat(*(smt.Unit(arg) for arg in args))
+        return terms[handle]
 
 
 def _to_wasm(value: int | bool, sort: smt.SortRef) -> int:
@@ -155,3 +208,12 @@ def native_decide(goal: smt.BoolRef, timeout: float = 60.0) -> kd.Proof:
     if not function(timeout=timeout):
         raise ValueError(f"native_decide: {goal} evaluates to False")
     return _native_axiom(goal, function)
+
+
+def _literal(value: int | bool, sort: smt.SortRef) -> smt.ExprRef:
+    """The z3 literal of sort ``sort`` for a Python result."""
+    if sort == smt.BoolSort():
+        return smt.BoolVal(bool(value))
+    if sort == smt.IntSort():
+        return smt.IntVal(value)
+    return smt.BitVecVal(value, bit_width(sort))

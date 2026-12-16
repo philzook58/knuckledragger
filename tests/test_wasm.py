@@ -502,15 +502,28 @@ def test_accessor_of_wrong_constructor_traps():
         WasmFunction([], IntList.head(IntList.Nil))()
 
 
-def test_datatypes_stay_inside_wasm():
+def test_datatypes_and_sequences_read_back():
+    # Results come back through handles, rebuilt without Python recursion.
+    k, acc = smt.Int("k"), smt.Const("acc", IntList)
+    downto = smt.Function("downto_wasm", smt.IntSort(), IntList, IntList)
+    downto = kd.define(
+        "downto_wasm",
+        [k, acc],
+        smt.If(k > 5000, acc, downto(k + 1, IntList.Cons(k, acc))),
+    )
+    result = WasmFunction([], downto(1, IntList.Nil))()
+    assert isinstance(result, smt.ExprRef)
+    assert result.eq(int_list(list(range(5000, 0, -1))))
+    pair = smt.Concat(smt.Unit(int_list([1, 2])), smt.Unit(IntList.Nil))
+    assert WasmFunction([], pair)().eq(pair)
+    empty = smt.Empty(smt.SeqSort(IntList))
+    assert WasmFunction([], empty)().eq(empty)
+
+
+def test_heap_values_cannot_be_passed_in():
     l = smt.Const("l", IntList)
-    with pytest.raises(NotImplementedError, match="cannot cross the wasm boundary"):
+    with pytest.raises(NotImplementedError, match="cannot be passed into wasm"):
         WasmFunction([l], IntList.is_Nil(l))
-    with pytest.raises(NotImplementedError, match="cannot cross the wasm boundary"):
-        WasmFunction([], int_list([1]))
-    s = smt.Unit(smt.IntVal(1))
-    with pytest.raises(NotImplementedError, match="cannot cross the wasm boundary"):
-        WasmFunction([], s)
 
 
 # Sequences: Wasm GC arrays.
