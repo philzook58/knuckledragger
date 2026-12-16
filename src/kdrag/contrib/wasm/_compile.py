@@ -21,8 +21,10 @@ Representation:
 - An algebraic datatype is a Wasm GC struct type with a final subtype per
   constructor: constructors are ``struct.new``, recognizers ``ref.test``,
   accessors ``struct.get`` after a ``ref.cast`` that traps on the wrong
-  constructor (z3 leaves that case unspecified). ``==`` is a generated
-  structural equality. Datatype values cannot be passed to or from Python.
+  constructor (z3 leaves that case unspecified). A field update is a
+  ``struct.new`` copying the other fields, or the value itself if another
+  constructor built it. ``==`` is a generated structural equality. Datatype
+  values cannot be passed to or from Python.
 - A function symbol with a ``kd.define`` definition becomes a wasm function.
   Recursive calls in tail position become ``return_call``, so tail recursion
   runs as a loop.
@@ -426,12 +428,37 @@ class _Function:
         return f"({wasm_type(sort)}.eq {self.expr(a)} {self.expr(b)})"
 
     def datatype(self, term: smt.ExprRef, kind: int, args: list[smt.ExprRef]) -> str:
-        """Compile a constructor, recognizer or accessor. A wrong-constructor access traps."""
+        """Compile a constructor, recognizer, accessor or field update. A wrong-constructor access traps."""
         decl = term.decl()
         if kind == z3.Z3_OP_DT_CONSTRUCTOR:
             struct = _struct(term.sort(), decl)
             return f"(struct.new {struct} {' '.join(self.expr(arg) for arg in args)})"
         sort = args[0].sort()
+        if kind == z3.Z3_OP_DT_UPDATE_FIELD:
+            # z3: a value built by the field's constructor, with that field
+            # replaced; a value built by another constructor, unchanged.
+            accessor = decl.params()[0]
+            i, j = next(
+                (i, j)
+                for i in range(sort.num_constructors())
+                for j in range(sort.constructor(i).arity())
+                if sort.accessor(i, j).eq(accessor)
+            )
+            struct = _struct(sort, sort.constructor(i))
+            self.keep(args[0])
+            value = self.expr(args[0])  # always runs: later uses read its local
+            saved = dict(self.env)
+            fields = [
+                self.expr(args[1])
+                if k == j
+                else f"(struct.get {struct} {k} (ref.cast (ref {struct}) {self.expr(args[0])}))"
+                for k in range(sort.constructor(i).arity())
+            ]
+            self.env = saved
+            return (
+                f"(if (result {wasm_type(sort)}) (ref.test (ref {struct}) {value})"
+                f" (then (struct.new {struct} {' '.join(fields)})) (else {self.expr(args[0])}))"
+            )
         for i in range(sort.num_constructors()):
             constructor = sort.constructor(i)
             struct = _struct(sort, constructor)
@@ -730,4 +757,5 @@ _DATATYPE_OPS = (
     z3.Z3_OP_DT_IS,
     z3.Z3_OP_DT_RECOGNISER,
     z3.Z3_OP_DT_ACCESSOR,
+    z3.Z3_OP_DT_UPDATE_FIELD,
 )

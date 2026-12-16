@@ -369,6 +369,32 @@ def test_datatype_ops_match_z3():
         ), term
 
 
+def test_update_field_matches_z3():
+    # On the field's constructor it replaces the field; on another, it is the identity.
+    # The updated value is shared by the test and the copied fields.
+    x, y = smt.Ints("x y")
+    values = [int_list([1, 2]), IntList.Nil, smt.If(x > 0, int_list([x]), IntList.Nil)]
+    for v in values:
+        for acc, new in [(IntList.head, x * 10 + y), (IntList.tail, int_list([y]))]:
+            u = v.update_field(acc, new)
+            terms = [IntList.is_Cons(u), u == v]
+            terms.append(smt.If(IntList.is_Cons(u), IntList.head(u), -1))
+            terms.append(
+                IntList.is_Cons(smt.If(IntList.is_Cons(u), IntList.tail(u), u))
+            )
+            for term in terms:
+                function = WasmFunction([x, y], term)
+                for a, b in [(2, 3), (-1, 5)]:
+                    expected = smt.simplify(
+                        smt.substitute(term, (x, smt.IntVal(a)), (y, smt.IntVal(b)))
+                    )
+                    assert function(a, b) == (
+                        expected.as_long()
+                        if smt.is_int_value(expected)
+                        else smt.is_true(expected)
+                    ), (term, a, b)
+
+
 def test_mutual_datatypes():
     Rose = smt.Datatype("Rose_wasm")
     Forest = smt.Datatype("Forest_wasm")
