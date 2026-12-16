@@ -9,12 +9,13 @@ import pytest
 
 import kdrag as kd
 from kdrag import smt
-from kdrag.contrib.pcode2 import memory, reflect
+from kdrag.contrib.pcode2 import UnsupportedPcode, memory, reflect
 from kdrag.contrib.pcode2.binary import load_binary
 from kdrag.contrib.pcode2.proof import CheckFailed, bmc, prove_meets_spec
 
 X86 = "x86:LE:64:default"
 RV64 = "RISCV:LE:64:default"
+MOS6502 = "6502:LE:16:default"
 BASE = 0x1000
 
 # pcode-lean's examples/routines.S, and isla-lean's RV64I ports of them.
@@ -153,6 +154,19 @@ def test_faults():
     fault = p.instructions[BASE].fault
     assert fault is not None
     kd.prove(smt.ForAll([s], fault(s)), by=[fault.defn])
+
+
+def test_memory_space_is_named_by_the_language():
+    # The 6502's memory space is "RAM", not "ram": LDA $10; STA $11; RTS.
+    p = reflect(bytes.fromhex("a510851160"), MOS6502, [0x200], base=0x200, name="m6502")
+    t = p.execute(p.state(PC=0x200, mem={0x10: b"\x2a"}))
+    assert smt.simplify(p.load(t, smt.BitVecVal(0x11, 16), 1)).as_long() == 0x2A
+
+
+def test_undecodable_bytes_name_their_source():
+    # JMP $0203 into a byte the 6502 spec cannot decode.
+    with pytest.raises(UnsupportedPcode, match="0x203.*reached from 0x200: JMP 0x203"):
+        reflect(bytes.fromhex("4c0302ff"), MOS6502, [0x200], base=0x200, name="bad6502")
 
 
 def test_memory_lemmas():
