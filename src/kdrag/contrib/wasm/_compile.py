@@ -197,10 +197,13 @@ def _sequence_functions(sort: smt.SeqSortRef) -> list[str]:
     (array.copy {name} {name} (local.get $r) (i32.const 0) (local.get $s) (i32.wrap_i64 (local.get $i)) (i32.wrap_i64 (local.get $n)))
     (local.get $r))""",
         # array.new needs an initial element: the first one of a.
-        f"""  (func $concat.{key} (param $a {typ}) (param $b {typ}) (result {typ}) (local $r {typ})
+        f"""  (func $concat.{key} (param $a {typ}) (param $b {typ}) (result {typ}) (local $r {typ}) (local $n i32)
     (if (i32.eqz (array.len (local.get $a))) (then (return (local.get $b))))
     (if (i32.eqz (array.len (local.get $b))) (then (return (local.get $a))))
-    (local.set $r (array.new {name} (array.get {name} (local.get $a) (i32.const 0)) (i32.add (array.len (local.get $a)) (array.len (local.get $b)))))
+    ;; The length must not wrap around (array.copy would trap anyway).
+    (local.set $n (i32.add (array.len (local.get $a)) (array.len (local.get $b))))
+    (if (i32.lt_u (local.get $n) (array.len (local.get $a))) (then unreachable))
+    (local.set $r (array.new {name} (array.get {name} (local.get $a) (i32.const 0)) (local.get $n)))
     (array.copy {name} {name} (local.get $r) (i32.const 0) (local.get $a) (i32.const 0) (array.len (local.get $a)))
     (array.copy {name} {name} (local.get $r) (array.len (local.get $a)) (local.get $b) (i32.const 0) (array.len (local.get $b)))
     (local.get $r))""",

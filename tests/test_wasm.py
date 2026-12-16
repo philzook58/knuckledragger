@@ -539,7 +539,7 @@ def test_sequence_names_do_not_collide():
         handle(1) == 3,
     )
     assert WasmFunction([], goal)() is True
-    assert WasmFunction([], smt.Concat(s, s) == smt.simplify(smt.Concat(s, s)))()
+    assert WasmFunction([], smt.Length(smt.Concat(s, s)))() == 6
 
 
 def test_simplified_nth_traps_out_of_range():
@@ -556,32 +556,39 @@ def test_simplified_nth_traps_out_of_range():
 
 
 def test_sequence_ops_match_z3():
-    # Includes z3's total extract and at on negative and past-the-end offsets.
+    # Offsets and lengths are runtime arguments, including z3's total extract and at
+    # on negative and past-the-end ones. Results are observed through Length and
+    # Nth against z3, not through the compiled ==, which could share a bug.
+    i, n, k = smt.Ints("i n k")
     rng = random.Random(0)
+    offsets = (-1, 0, 2, 5)
     for sort, value in [
         (smt.IntSort(), smt.IntVal),
         (smt.BitVecSort(8), lambda v: smt.BitVecVal(v, 8)),
     ]:
         seqs = [
-            seq_of([value(rng.randrange(3)) for _ in range(n)], sort) for n in range(5)
+            seq_of([value(rng.randrange(3)) for _ in range(m)], sort) for m in range(5)
         ]
         for s in seqs:
-            terms = [smt.Length(s)]
-            for i in (-1, 0, 1, 3, 5):
-                terms.append(s.at(i))
-                terms += [smt.SubSeq(s, i, n) for n in (-1, 0, 1, 3, 5)]
-            terms += [smt.Concat(s, t) for t in seqs] + [s == t for t in seqs]
+            terms = [s.at(i), smt.SubSeq(s, i, n), smt.Concat(smt.SubSeq(s, i, n), s)]
+            terms += [smt.Concat(s, t) for t in seqs]
             for term in terms:
-                expected = smt.simplify(term)
-                if isinstance(term.sort(), smt.SeqSortRef):
-                    # Sequences stay inside wasm: compare with the generated equality.
-                    assert WasmFunction([], term == expected)() is True, term
-                    continue
-                result = WasmFunction([], term)()
-                if smt.is_int_value(expected):
-                    assert result == expected.as_long(), term
-                else:
-                    assert result == smt.is_true(expected), term
+                length = WasmFunction([i, n], smt.Length(term))
+                nth = WasmFunction([i, n, k], term[k])
+                for a in offsets:
+                    for b in offsets:
+                        expected = smt.simplify(
+                            smt.substitute(term, (i, smt.IntVal(a)), (n, smt.IntVal(b)))
+                        )
+                        size = smt.simplify(smt.Length(expected)).as_long()
+                        assert length(a, b) == size, (term, a, b)
+                        elements = [smt.simplify(expected[c]) for c in range(size)]
+                        assert [nth(a, b, c) for c in range(size)] == [
+                            e.as_long() for e in elements
+                        ], (term, a, b)
+            for t in seqs:
+                expected = smt.is_true(smt.simplify(s == t))
+                assert WasmFunction([], s == t)() is expected, (s, t)
 
 
 def test_sequence_nth():
