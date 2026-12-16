@@ -1,0 +1,231 @@
+"""Differential tests: compiled wasm against z3's own evaluation.
+
+The compiler is trusted by ``native_decide``, so every operation is checked at
+widths around the i32/i64 boundaries, on edge values where z3 and wasm disagree
+natively (division by zero, INT_MIN / -1, shifts past the width).
+"""
+
+import random
+
+import pytest
+import wasmtime
+
+import kdrag as kd
+import kdrag.smt as smt
+from kdrag.contrib.wasm import (
+    WasmFunction,
+    WasmTrap,
+    engine,
+    native_decide,
+)
+from kdrag.contrib.wasm._compile import module_text
+
+WIDTHS = [1, 3, 8, 16, 31, 32, 33, 48, 63, 64]
+
+BINARY = {
+    "add": lambda x, y: x + y,
+    "sub": lambda x, y: x - y,
+    "mul": lambda x, y: x * y,
+    "udiv": smt.UDiv,
+    "urem": smt.URem,
+    "sdiv": lambda x, y: x / y,
+    "srem": smt.SRem,
+    "smod": lambda x, y: x % y,
+    "and": lambda x, y: x & y,
+    "or": lambda x, y: x | y,
+    "xor": lambda x, y: x ^ y,
+    "shl": lambda x, y: x << y,
+    "lshr": smt.LShR,
+    "ashr": lambda x, y: x >> y,
+    "rotl": smt.RotateLeft,
+    "rotr": smt.RotateRight,
+    "ult": lambda x, y: smt.If(smt.ULT(x, y), x, y),
+    "ule": lambda x, y: smt.If(smt.ULE(x, y), x, y),
+    "slt": lambda x, y: smt.If(x < y, x, y),
+    "sge": lambda x, y: smt.If(x >= y, x, y),
+    "eq": lambda x, y: smt.If(x == y, x, ~y),
+    "concat_extract": lambda x, y: smt.Extract(
+        x.size() - 1, 0, smt.Concat(x, y) >> (y.size() // 2 if y.size() > 1 else 0)
+    )
+    if 2 * x.size() <= 64
+    else x ^ y,
+    "neg_not": lambda x, y: -x ^ ~y,
+    "sext_zext": lambda x, y: smt.Extract(
+        x.size() - 1, 0, smt.SignExt(1, x) + smt.ZeroExt(1, y)
+    )
+    if x.size() < 64
+    else x,
+}
+
+
+def edge_values(width: int) -> list[int]:
+    """Boundary values for a ``width``-bit vector plus a few random ones."""
+    top = (1 << width) - 1
+    half = 1 << (width - 1)
+    values = {0, 1, 2, top, top - 1, half, half - 1, half + 1, width, width - 1}
+    rng = random.Random(width)
+    values |= {rng.randrange(1 << width) for _ in range(4)}
+    return sorted(v & top for v in values)
+
+
+def z3_value(term: smt.ExprRef) -> int | bool:
+    """Evaluate a ground term with z3."""
+    value = smt.simplify(term)
+    if smt.is_true(value) or smt.is_false(value):
+        return smt.is_true(value)
+    assert isinstance(value, (smt.BitVecNumRef, smt.IntNumRef)), value
+    return value.as_long()
+
+
+def instantiate(entries: dict[str, tuple[list[smt.ExprRef], smt.ExprRef]]):
+    """Compile ``entries`` into one module and return its exports with the store."""
+    store = wasmtime.Store(engine())
+    store.set_epoch_deadline(1 << 40)
+    module = wasmtime.Module(engine(), module_text(entries))
+    return store, wasmtime.Instance(store, module, []).exports(store)
+
+
+@pytest.mark.parametrize("width", WIDTHS)
+def test_bitvec_ops_match_z3(width: int):
+    x, y = smt.BitVecs("x y", width)
+    terms = {name: op(x, y) for name, op in BINARY.items()}
+    store, exports = instantiate({name: ([x, y], t) for name, t in terms.items()})
+    bits = 32 if width <= 32 else 64
+    signed = lambda v: v - (1 << bits) if v >> (bits - 1) else v  # noqa: E731
+    for name, term in terms.items():
+        for a in edge_values(width):
+            for b in edge_values(width):
+                got = exports[name](store, signed(a), signed(b)) % (1 << bits)
+                want = z3_value(
+                    smt.substitute(
+                        term, (x, smt.BitVecVal(a, width)), (y, smt.BitVecVal(b, width))
+                    )
+                )
+                assert got == want, (name, width, a, b)
+
+
+def test_int_ops_match_z3_or_trap():
+    n, m = smt.Ints("n m")
+    ops = {
+        "add": n + m,
+        "sub": n - m,
+        "mul": n * m,
+        "div": n / m,
+        "mod": n % m,
+        "neg": -n,
+        "le": smt.If(n <= m, n, m),
+    }
+    big = 1 << 63
+    values = [
+        0,
+        1,
+        -1,
+        2,
+        -2,
+        7,
+        -7,
+        3_037_000_499,
+        3_037_000_500,
+        big - 1,
+        -big,
+        -big + 1,
+    ]
+    for name, term in ops.items():
+        function = WasmFunction([n, m], term)
+        for a in values:
+            for b in values:
+                ground = smt.substitute(term, (n, smt.IntVal(a)), (m, smt.IntVal(b)))
+                exact = None if name in ("div", "mod") and b == 0 else z3_value(ground)
+                if exact is None or not -big <= exact < big:
+                    with pytest.raises(WasmTrap):
+                        function(a, b)
+                else:
+                    assert function(a, b) == exact, (name, a, b)
+
+
+def test_recursion():
+    n = smt.Int("n")
+    fact = smt.Function("fact_wasm", smt.IntSort(), smt.IntSort())
+    fact = kd.define("fact_wasm", [n], smt.If(n <= 0, 1, n * fact(n - 1)))
+    function = WasmFunction([n], fact(n))
+    assert function(20) == 2432902008176640000
+    with pytest.raises(WasmTrap):
+        function(21)  # overflows i64
+    with pytest.raises(WasmTrap):
+        function(10**9)  # call stack exhausted: fact is not tail recursive
+
+
+def test_and_short_circuits_recursion():
+    n = smt.Int("n")
+    even = smt.Function("even_wasm", smt.IntSort(), smt.BoolSort())
+    even = kd.define(
+        "even_wasm", [n], smt.Or(n == 0, smt.And(n != 1, n > 0, even(n - 2)))
+    )
+    function = WasmFunction([n], even(n))
+    assert function(1_000_000) is True
+    assert function(999_999) is False
+
+
+def test_shared_subterms_respect_branches():
+    # x * y is first reached on a path that may not run (a branch, a short-circuited
+    # conjunct) and is needed again after it: its local must not be read unset.
+    x, y = smt.BitVecs("x y", 32)
+    xy, zero = x * y, smt.BitVecVal(0, 32)
+    terms = [
+        smt.If(smt.ULT(x, y), xy + 1, zero) + xy,
+        smt.If(smt.And(smt.ULT(x, y), xy == 6), xy, zero) + xy,
+        smt.If(smt.Implies(smt.ULT(x, y), xy == 6), zero, xy) + xy,
+    ]
+    for term in terms:
+        function = WasmFunction([x, y], term)
+        for a, b in [(5, 3), (2, 3), (1, 7)]:
+            ground = smt.substitute(
+                term, (x, smt.BitVecVal(a, 32)), (y, smt.BitVecVal(b, 32))
+            )
+            assert function(a, b) == smt.simplify(ground).as_long(), (term, a, b)
+
+
+def test_shared_subterms_compile_once():
+    # z3 terms are DAGs: this one has 80 nodes but unfolds to a 2^40-node tree.
+    x = smt.BitVec("x", 32)
+    term = x
+    for _ in range(40):
+        term = term * term + term
+    assert len(module_text({"f": ([x], term)})) < 20_000
+    expected = smt.simplify(smt.substitute(term, (x, smt.BitVecVal(3, 32))))
+    assert WasmFunction([x], term)(3) == expected.as_long()
+    # A shared call runs once.
+    n = smt.Int("n")
+    square = kd.define("square_wasm", [n], n * n)
+    text = module_text({"f": ([n], square(n) + square(n))})
+    assert text.count("(call $square_wasm") == 1
+
+
+def test_native_decide_rejects_false_and_open_goals():
+    x = smt.BitVec("x", 8)
+    with pytest.raises(ValueError):
+        native_decide(smt.BitVecVal(3, 8) * 3 == 10)
+    with pytest.raises(NotImplementedError):
+        native_decide(smt.ForAll([x], x == x))
+    with pytest.raises(NotImplementedError):
+        native_decide(x == x)
+
+
+def test_timeout():
+    n = smt.Int("n")
+    loop = smt.Function("loop_wasm", smt.IntSort(), smt.IntSort())
+    loop = kd.define("loop_wasm", [n], loop(n))
+    with pytest.raises(WasmTrap):
+        WasmFunction([n], loop(n))(0, timeout=0.2)
+
+
+n, x = smt.Ints("n x")
+power = smt.Function("power_norm", smt.IntSort(), smt.IntSort(), smt.IntSort())
+power = kd.define("power_norm", [x, n], smt.If(n <= 0, 1, x * power(x, n - 1)))
+fib = smt.Function("fib_norm", smt.IntSort(), smt.IntSort())
+fib = kd.define("fib_norm", [n], smt.If(n <= 1, n, fib(n - 1) + fib(n - 2)))
+
+
+def normal_form(pf: kd.Proof) -> smt.ExprRef:
+    """The right side of ``|= t == t'``."""
+    return pf.thm.arg(1)
