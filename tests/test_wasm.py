@@ -447,6 +447,30 @@ def test_equality_skips_shared_parts():
     native_decide(Tree.left(u) == Tree.right(v), timeout=5)
 
 
+def test_constructors_with_identical_layouts_are_distinct():
+    # Wasm types are structural: A and B are both (struct (field i64)), and every
+    # nullary constructor is (struct). Only their positions in one rec group
+    # make them different types, so ref.test can tell them apart.
+    Same = kd.Inductive("SameLayout_wasm")
+    Same.declare("A", ("a", smt.IntSort()))
+    Same.declare("B", ("b", smt.IntSort()))
+    Same = Same.create()
+    Color = kd.Inductive("Color_wasm")
+    for name in ["red", "green", "blue"]:
+        Color.declare(name)
+    Color = Color.create()
+    a, b = Same.A(1), Same.B(1)
+    terms = [Same.is_A(a), Same.is_A(b), Same.is_B(b), a == b, a == Same.A(1)]
+    colors = [Color.red, Color.green, Color.blue]
+    for c in colors:
+        terms += [Color.is_red(c), Color.is_green(c), Color.is_blue(c)]
+        terms += [c == d for d in colors]
+    for term in terms:
+        assert WasmFunction([], term)() == smt.is_true(smt.simplify(term)), term
+    with pytest.raises(WasmTrap):
+        WasmFunction([], Same.a(b))()
+
+
 def test_accessor_of_wrong_constructor_traps():
     # z3 leaves head(Nil) unspecified: the cast traps, giving no answer.
     with pytest.raises(WasmTrap):
