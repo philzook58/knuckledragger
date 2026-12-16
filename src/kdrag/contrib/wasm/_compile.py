@@ -601,6 +601,9 @@ class _Function:
         if kind == z3.Z3_OP_SEQ_UNIT:
             return f"(array.new_fixed {seq} 1 {codes[0]})"
         if kind == z3.Z3_OP_SEQ_CONCAT:
+            # A left fold copies every prefix: Concat(Unit(x1), ..., Unit(xn)), the
+            # usual way to write a literal, is quadratic. One array.new_fixed for an
+            # all-Unit Concat, or one allocation copied into, would make it linear.
             code = codes[0]
             for arg in codes[1:]:
                 code = f"(call $concat.{key} {code} {arg})"
