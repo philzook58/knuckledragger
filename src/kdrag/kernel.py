@@ -486,11 +486,28 @@ def define(
     if len(args) == 0:
         def_ax = axiom(smt.Eq(f(), body), by="definition")
     else:
+        app = f(*args)
         def_ax = axiom(
-            smt.RawForAll(args, smt.Eq(f(*args), body), patterns=[f(*args)]),
+            smt.RawForAll(args, smt.Eq(app, body), patterns=[app]),
             by="definition",
         )
-    defn = make_unfolding(def_ax)
+    if len(args) == 1 and isinstance(def_ax.thm, smt.QuantifierRef):
+        quantified = def_ax.thm
+        arg = smt.FreshConst(
+            quantified.var_sort(0), prefix=quantified.var_name(0).split("!")[0]
+        )
+        rhs = quantified.body().arg(1)
+        # The sole parameter is already Var(0), which substitute_funs expects.
+        defn = Unfolding(
+            name=name,
+            decl=f,
+            args=[arg],
+            body=smt.substitute_vars(rhs, arg),
+            ax=def_ax,
+            _subst_fun_body=rhs,
+        )
+    else:
+        defn = make_unfolding(def_ax)
     if f not in defns or defns[f].ax.thm.eq(def_ax.thm):
         defns[f] = defn
     else:
