@@ -25,10 +25,15 @@ Representation:
   ``struct.new`` copying the other fields, or the value itself if another
   constructor built it. ``==`` is a generated structural equality. Datatype
   values cannot be passed to or from Python.
+- A datatype with one constructor is unboxed: its value is its fields, flattened
+  into several wasm values, in parameters, multi-value results, locals and the
+  fields of other structs. Nothing is allocated.
 - A function symbol with a ``kd.define`` definition becomes a wasm function.
   Recursive calls in tail position become ``return_call``, so tail recursion
   runs as a loop.
 """
+
+import functools
 
 import z3
 
@@ -45,8 +50,45 @@ def wasm_type(sort: smt.SortRef) -> str:
     if isinstance(sort, smt.BitVecSortRef) and sort.size() <= 64:
         return "i32" if sort.size() <= 32 else "i64"
     if isinstance(sort, smt.DatatypeSortRef):
+        assert not _is_unboxed(sort), f"{sort} is several wasm values"
         return f"(ref {_type_name(sort)})"
     raise NotImplementedError(f"no wasm representation for sort {sort}")
+
+
+def _is_unboxed(sort: smt.SortRef) -> bool:
+    """A datatype with one constructor, held as its fields."""
+    return isinstance(sort, smt.DatatypeSortRef) and sort.num_constructors() == 1
+
+
+def _leaves(sort: smt.SortRef) -> list[smt.SortRef]:
+    """The sorts of the wasm values that hold a value of ``sort``. Terminates:
+    a datatype can only contain itself through one with several constructors."""
+    if not _is_unboxed(sort):
+        return [sort]
+    assert isinstance(sort, smt.DatatypeSortRef)
+    constructor = sort.constructor(0)
+    return [
+        leaf
+        for j in range(constructor.arity())
+        for leaf in _leaves(constructor.domain(j))
+    ]
+
+
+@functools.cache  # z3 sort comparisons are slow; this runs once per shared term
+def wasm_types(sort: smt.SortRef) -> list[str]:
+    """The wasm value types that hold values of ``sort``."""
+    return [wasm_type(leaf) for leaf in _leaves(sort)]
+
+
+def _fields(constructor: smt.FuncDeclRef, j: int) -> range:
+    """The wasm fields (or values) of ``constructor`` that hold its field ``j``."""
+    start = sum(len(wasm_types(constructor.domain(k))) for k in range(j))
+    return range(start, start + len(wasm_types(constructor.domain(j))))
+
+
+def _results(types: list[str]) -> str:
+    """A result clause, e.g. `` (result i64 i32)``."""
+    return f" (result{''.join(' ' + typ for typ in types)})"
 
 
 def bit_width(sort: smt.SortRef) -> int:
@@ -114,33 +156,69 @@ def _eq_name(sort: smt.DatatypeSortRef) -> str:
     return f"$eq.{_sort_key(sort)}"
 
 
+def _all(codes: list[str]) -> str:
+    """The conjunction of ``i32`` conditions, evaluated left to right until one fails."""
+    code = "(i32.const 1)"
+    for i, same in enumerate(reversed(codes)):
+        code = (
+            same
+            if i == 0
+            else f"(if (result i32) {same} (then {code}) (else (i32.const 0)))"
+        )
+    return code
+
+
+def _same(sort: smt.SortRef, x: str, y: str, last: bool) -> str:
+    """``x == y`` on ``sort``. The ``last`` comparison of an equality is a tail call."""
+    if isinstance(sort, smt.DatatypeSortRef):
+        return f"({'return_call' if last else 'call'} {_eq_name(sort)} {x} {y})"
+    return f"({wasm_type(sort)}.eq {x} {y})"
+
+
 def _equality(sort: smt.DatatypeSortRef) -> str:
     """Structural equality on ``sort``: ``ref.eq`` would compare pointers.
 
     Equal values are built by the same constructor from equal fields. The last
     field is compared by a tail call, so equality of lists runs as a loop. Values
     are immutable, so one reference is equal to itself: shared parts are skipped.
+    An unboxed value is equal to another when their wasm values are.
     """
+    if _is_unboxed(sort):
+        leaves = _leaves(sort)
+        params = " ".join(
+            f"(param ${v}{k} {wasm_type(leaf)})"
+            for v in "xy"
+            for k, leaf in enumerate(leaves)
+        )
+        code = _all(
+            [
+                _same(
+                    leaf,
+                    f"(local.get $x{k})",
+                    f"(local.get $y{k})",
+                    k == len(leaves) - 1,
+                )
+                for k, leaf in enumerate(leaves)
+            ]
+        )
+        return f"  (func {_eq_name(sort)} {params} (result i32)\n    {code})"
     code = "unreachable"  # every value is built by one of the constructors
     for i in reversed(range(sort.num_constructors())):
         constructor = sort.constructor(i)
         struct = _struct(sort, constructor)
-        fields = "(i32.const 1)"
-        for j in reversed(range(constructor.arity())):
-            field_sort = constructor.domain(j)
+        same = []
+        for j in range(constructor.arity()):
             x, y = (
-                f"(struct.get {struct} {j} (ref.cast (ref {struct}) (local.get {v})))"
+                " ".join(
+                    f"(struct.get {struct} {k} (ref.cast (ref {struct}) (local.get {v})))"
+                    for k in _fields(constructor, j)
+                )
                 for v in ("$x", "$y")
             )
-            last = j == constructor.arity() - 1
-            if isinstance(field_sort, smt.DatatypeSortRef):
-                call = "return_call" if last else "call"
-                same = f"({call} {_eq_name(field_sort)} {x} {y})"
-            else:
-                same = f"({wasm_type(field_sort)}.eq {x} {y})"
-            if not last:
-                same = f"(if (result i32) {same} (then {fields}) (else (i32.const 0)))"
-            fields = same
+            same.append(
+                _same(constructor.domain(j), x, y, j == constructor.arity() - 1)
+            )
+        fields = _all(same)
         is_x, is_y = (
             f"(ref.test (ref {struct}) (local.get {v}))" for v in ("$x", "$y")
         )
@@ -156,14 +234,18 @@ def _equality(sort: smt.DatatypeSortRef) -> str:
 
 
 def _types(sort: smt.DatatypeSortRef) -> list[str]:
-    """An abstract struct type for ``sort``, and a final subtype per constructor."""
+    """An abstract struct type for ``sort``, and a final subtype per constructor;
+    none for an unboxed sort."""
+    if _is_unboxed(sort):
+        return []
     name = _type_name(sort)
     lines = [f"(type {name} (sub (struct)))"]
     for i in range(sort.num_constructors()):
         constructor = sort.constructor(i)
         fields = "".join(
-            f" (field {wasm_type(constructor.domain(j))})"
+            f" (field {typ})"
             for j in range(constructor.arity())
+            for typ in wasm_types(constructor.domain(j))
         )
         lines.append(
             f"(type {_struct(sort, constructor)} (sub final {name} (struct{fields})))"
@@ -246,15 +328,19 @@ class _Function:
     def __init__(self, module: _Module, params: list[smt.ExprRef]) -> None:
         self.module = module
         self.params = params
-        self.env: dict[int, str] = {}  # term id -> the local holding its value
+        self.env: dict[int, list[str]] = {}  # term id -> the locals holding its value
         self.uses: dict[int, int] = {}  # term id -> number of parents
         self.locals: list[tuple[str, str]] = []
         self.counter = 0
         for index, param in enumerate(params):
             assert smt.is_const(param), f"parameter {param} is not a constant"
             module.use_sort(param.sort())
+            name = f"$p{index}_{_identifier(param.decl().name())[1:]}"
+            types = wasm_types(param.sort())
             self.env[param.get_id()] = (
-                f"$p{index}_{_identifier(param.decl().name())[1:]}"
+                [name]
+                if len(types) == 1
+                else [f"{name}.{k}" for k in range(len(types))]
             )
 
     def compile(self, name: str, body: smt.ExprRef, export: str | None) -> str:
@@ -262,13 +348,14 @@ class _Function:
         self.count_uses(body)
         result = self.expr(body, tail=True)
         params = " ".join(
-            f"(param {self.env[param.get_id()]} {wasm_type(param.sort())})"
+            f"(param {local} {typ})"
             for param in self.params
+            for local, typ in zip(self.env[param.get_id()], wasm_types(param.sort()))
         )
         locals_ = " ".join(f"(local {local} {typ})" for local, typ in self.locals)
         exported = f' (export "{export}")' if export is not None else ""
         lines = [
-            f"  (func {name}{exported} {params} (result {wasm_type(body.sort())}) {locals_}",
+            f"  (func {name}{exported} {params}{_results(wasm_types(body.sort()))} {locals_}",
             f"    {result})",
         ]
         return "\n".join(lines)
@@ -318,18 +405,36 @@ class _Function:
         # simple on purpose; an explicit stack would lift it if it ever matters.
         key = term.get_id()
         if key in self.env:
-            return f"(local.get {self.env[key]})"
-        code = self.compute(term, tail)
+            return " ".join(f"(local.get {local})" for local in self.env[key])
         if (
             tail
             or self.uses.get(key, 0) < 2
             or not smt.is_app(term)
             or term.num_args() == 0
         ):
-            return code
-        local = self.fresh_local(wasm_type(term.sort()))
-        self.env[key] = local
+            return self.compute(term, tail)
+        types = wasm_types(term.sort())
+        if len(types) != 1:
+            code = self.bind(term)
+            return " ".join(
+                [code] + [f"(local.get {local})" for local in self.env[key]]
+            )
+        code = self.compute(term, tail)
+        local = self.fresh_local(types[0])
+        self.env[key] = [local]
         return f"(local.tee {local} {code})"
+
+    def bind(self, term: smt.ExprRef) -> str:
+        """Code that puts the value of ``term`` in locals, recorded in ``env``;
+        none if it is there already."""
+        key = term.get_id()
+        if key in self.env:
+            return ""
+        code = self.compute(term, False)
+        self.env[key] = [self.fresh_local(typ) for typ in wasm_types(term.sort())]
+        return " ".join(
+            [code] + [f"(local.set {local})" for local in reversed(self.env[key])]
+        )
 
     def compute(self, term: smt.ExprRef, tail: bool) -> str:
         """Dispatch on the operator of ``term``."""
@@ -347,7 +452,7 @@ class _Function:
         if kind == z3.Z3_OP_ITE:
             cond, then, else_ = args
             return (
-                f"(if (result {wasm_type(term.sort())}) {self.expr(cond)}"
+                f"(if{_results(wasm_types(term.sort()))} {self.expr(cond)}"
                 f" (then {self.branch(then, tail)}) (else {self.branch(else_, tail)}))"
             )
         if kind in _DATATYPE_OPS:
@@ -464,9 +569,13 @@ class _Function:
         """Compile a constructor, recognizer, accessor or field update. A wrong-constructor access traps."""
         decl = term.decl()
         if kind == z3.Z3_OP_DT_CONSTRUCTOR:
-            struct = _struct(term.sort(), decl)
-            return f"(struct.new {struct} {' '.join(self.expr(arg) for arg in args)})"
+            fields = " ".join(self.expr(arg) for arg in args)
+            if _is_unboxed(term.sort()):
+                return fields
+            return f"(struct.new {_struct(term.sort(), decl)} {fields})"
         sort = args[0].sort()
+        if _is_unboxed(sort):
+            return self.unboxed(term, kind, args)
         if kind == z3.Z3_OP_DT_UPDATE_FIELD:
             # z3: a value built by the field's constructor, with that field
             # replaced; a value built by another constructor, unchanged.
@@ -484,7 +593,7 @@ class _Function:
             fields = [
                 self.expr(args[1])
                 if k == j
-                else f"(struct.get {struct} {k} (ref.cast (ref {struct}) {self.expr(args[0])}))"
+                else self.field(struct, _fields(sort.constructor(i), k), args[0])
                 for k in range(sort.constructor(i).arity())
             ]
             self.env = saved
@@ -499,8 +608,39 @@ class _Function:
                 return f"(ref.test (ref {struct}) {self.expr(args[0])})"
             for j in range(constructor.arity()):
                 if kind == z3.Z3_OP_DT_ACCESSOR and sort.accessor(i, j).eq(decl):
-                    return f"(struct.get {struct} {j} (ref.cast (ref {struct}) {self.expr(args[0])}))"
+                    wasm_fields = _fields(constructor, j)
+                    if len(wasm_fields) > 1:
+                        self.keep(args[0])
+                    return self.field(struct, wasm_fields, args[0])
         raise NotImplementedError(f"cannot compile {term}")
+
+    def field(self, struct: str, wasm_fields: range, value: smt.ExprRef) -> str:
+        """Read ``wasm_fields`` of ``value``, built by the constructor ``struct``."""
+        return " ".join(
+            f"(struct.get {struct} {k} (ref.cast (ref {struct}) {self.expr(value)}))"
+            for k in wasm_fields
+        )
+
+    def unboxed(self, term: smt.ExprRef, kind: int, args: list[smt.ExprRef]) -> str:
+        """A recognizer, accessor or field update on an unboxed value, from its locals."""
+        if kind in (z3.Z3_OP_DT_RECOGNISER, z3.Z3_OP_DT_IS):
+            return "(i32.const 1)"  # only one constructor
+        constructor = args[0].sort().constructor(0)
+        accessor = decl = term.decl()
+        if kind == z3.Z3_OP_DT_UPDATE_FIELD:
+            accessor = decl.params()[0]
+        j = next(
+            j
+            for j in range(constructor.arity())
+            if args[0].sort().accessor(0, j).eq(accessor)
+        )
+        code = self.bind(args[0])
+        values = [f"(local.get {local})" for local in self.env[args[0].get_id()]]
+        wasm_fields = _fields(constructor, j)
+        if kind == z3.Z3_OP_DT_ACCESSOR:
+            return " ".join([code] + values[wasm_fields.start : wasm_fields.stop])
+        values[wasm_fields.start : wasm_fields.stop] = [self.expr(args[1])]
+        return " ".join([code] + values)
 
     def bitvec(self, term: smt.ExprRef, kind: int, args: list[smt.ExprRef]) -> str:
         """Compile a ``BitVec`` term."""

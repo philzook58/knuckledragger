@@ -395,6 +395,64 @@ def test_update_field_matches_z3():
                     ), (term, a, b)
 
 
+Pt = kd.Struct("Pt_wasm", ("px", smt.IntSort()), ("py", smt.IntSort()))
+Seg = kd.Struct("Seg_wasm", ("a", Pt), ("b", Pt))
+Box = kd.Struct("Box_wasm", ("n", smt.IntSort()), ("xs", IntList))
+PtList = kd.Inductive("PtList_wasm")
+PtList.declare("PNil")
+PtList.declare("PCons", ("hd", Pt), ("tl", PtList))
+PtList = PtList.create()
+Unit = smt.Datatype("Unit_wasm")
+Unit.declare("unit")
+Unit = Unit.create()
+
+
+def test_unboxed_datatypes_match_z3():
+    # One-constructor datatypes are unboxed: nested, inside a list's struct,
+    # holding a list, with no fields, and as the result of an If.
+    x, y = smt.Ints("x y")
+    p, q = Pt(x, y), Pt(y, x)
+    s = Seg(p, q)
+    ps = PtList.PCons(p, PtList.PCons(q, PtList.PNil))
+    terms = [
+        Pt.px(p) - Pt.py(q),
+        Pt.py(p.update_field(Pt.py, smt.IntVal(7))),
+        Pt.is_Pt_wasm(p),
+        p == q,
+        Pt.px(Seg.b(s)),
+        s == Seg(p, p),
+        s.update_field(Seg.a, q) == Seg(q, q),
+        smt.If(x > y, p, q) == q,
+        Pt.py(Seg.a(smt.If(x > y, s, Seg(q, p)))),
+        Pt.px(PtList.hd(PtList.tl(ps))),
+        ps == PtList.PCons(p, PtList.PCons(p, PtList.PNil)),
+        Pt.py(PtList.hd(ps.update_field(PtList.hd, q))),
+        Box(x, int_list([1, 2])) == Box(y, int_list([1, 2])),
+        IntList.head(Box.xs(Box(x, IntList.Cons(y, IntList.Nil)))),
+        smt.If(x > y, Unit.unit, Unit.unit) == Unit.unit,
+    ]
+    for term in terms:
+        function = WasmFunction([x, y], term)
+        for name in ["Pt", "Seg", "Box", "Unit"]:
+            assert f"(type ${name}_wasm" not in function.wat
+        for a, b in [(2, 3), (4, 4)]:
+            expected = z3_value(
+                smt.substitute(term, (x, smt.IntVal(a)), (y, smt.IntVal(b)))
+            )
+            assert function(a, b) == expected, (term, a, b)
+
+
+def test_unboxed_results_of_recursion():
+    # A record returned through a non-tail call, then read twice.
+    n = smt.Int("n")
+    tri = smt.Function("tri_wasm", smt.IntSort(), Pt)
+    r = tri(n - 1)
+    tri = kd.define(
+        "tri_wasm", [n], smt.If(n <= 0, Pt(0, 0), Pt(Pt.px(r) + n, Pt.py(r) + 1))
+    )
+    assert WasmFunction([n], Pt.px(tri(n)) * 1000 + Pt.py(tri(n)))(100) == 5050_100
+
+
 def test_mutual_datatypes():
     Rose = smt.Datatype("Rose_wasm")
     Forest = smt.Datatype("Forest_wasm")
