@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import bisect
-
 from collections.abc import Iterable, Mapping
 
 import kdrag as kd
@@ -44,14 +42,6 @@ def build(
     # The calling convention's registers get fields, so contracts can name them.
     abi_regs = abi.registers(langid)
     decoded, todo, used = {}, list(entries), {lifter.pc_name, *registers, *abi_regs}
-    # The image's (start, end) ranges, to test addresses with one bisection.
-    ranges = sorted((b, b + len(d)) for b, d in image.items())
-    starts = [b for b, _ in ranges]
-
-    def in_image(a: int) -> bool:
-        i = bisect.bisect_right(starts, a) - 1
-        return i >= 0 and a < ranges[i][1]
-
     # For errors: the instruction an address was first reached from.
     reached_from: dict[int, int] = {}
     while todo:
@@ -72,7 +62,7 @@ def build(
         used |= flow.registers
         returns_here = flow.falls_through or flow.call
         succ = [*flow.targets, *([addr + length] if returns_here else [])]
-        succ = [a for a in succ if in_image(a)]
+        succ = [a for a in succ if lifter.code_chunk(a) is not None]
         for a in succ:
             reached_from.setdefault(a, addr)
         todo.extend(succ)
@@ -97,6 +87,8 @@ def build(
     # The fields of s, built once: every instruction starts from them.
     fields_s = {n: f(s) for n, f in accessors.items()}
     mem_s = mem(s)
+    register_bits = {n: f.range().size() for n, f in accessors.items()}
+    state_constructor = State.constructor(0)
 
     instructions = {}
     for addr, (text, length, ops, flow) in sorted(decoded.items()):
@@ -114,14 +106,12 @@ def build(
             final.regs[lifter.pc_name] = next_pc
             # One constructor application, not a chain of field updates: z3
             # then reads each field directly (about half the solver time).
-            values = [
-                as_bv(final.regs[n], f.range().size()) for n, f in accessors.items()
-            ]
+            values = [as_bv(final.regs[n], bits) for n, bits in register_bits.items()]
             writes = {n for n, v in zip(accessors, values) if not v.eq(fields_s[n])}
             if not final.mem.eq(mem_s):
                 writes.add("mem")
             if writes:
-                body = State.constructor(0)(*values, final.mem)
+                body = state_constructor(*values, final.mem)
         exec_ = kd.define(f"{name}.insn_{addr:x}", [s], body)
         fault = (
             kd.define(f"{name}.fault_{addr:x}", [s], smt.Or(*faults))
@@ -148,18 +138,19 @@ def build(
     }
 
     # The transition system: run the block at the PC, unless it faults.
-    def runs(block: Block, state: smt.ExprRef) -> smt.BoolRef:
-        no_fault = [] if block.fault is None else [smt.Not(block.fault(state))]
-        return conjoin(pc(state) == block.address, *no_fault)
+    def runs(block: Block) -> smt.BoolRef:
+        no_fault = [] if block.fault is None else [smt.Not(block.fault(s))]
+        return conjoin(fields_s[lifter.pc_name] == block.address, *no_fault)
 
+    guards = {a: runs(block) for a, block in blocks.items()}
     halted = kd.define(
         f"{name}.halted",
         [s],
-        smt.Not(smt.Or(*(runs(block, s) for block in blocks.values()))),
+        smt.Not(smt.Or(*guards.values())),
     )
     after = s
-    for block in blocks.values():
-        after = smt.If(runs(block, s), block.exec(s), after)
+    for a, block in blocks.items():
+        after = smt.If(guards[a], block.exec(s), after)
     next_ = kd.define(f"{name}.next", [s], after)
     n = smt.Int("n")
     run = smt.Function(f"{name}.run", smt.IntSort(), State, State)
