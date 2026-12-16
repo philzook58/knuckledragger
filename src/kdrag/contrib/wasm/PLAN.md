@@ -16,15 +16,15 @@ schema "what wasmtime returns is what `eval` says". That matches Rocq's
 
 - `_compile.py`: `Bool`, `BitVec(w <= 64)`, `Int` (as i64, trapping on
   overflow), `ite`, defined and recursive functions (`return_call` in tail
-  position), `ForAll`/`Exists` over `Bool` and `BitVec(<= 32)` as loops (only
-  with `enumerate_quantifiers=True`; off by default), CSE of
-  shared BV subterms. z3's total semantics for division by zero, INT_MIN/-1
+  position), CSE of shared subterms. Quantifier enumeration is on the
+  `contrib-wasm-quantifiers` branch. z3's total semantics for division by zero, INT_MIN/-1
   and over-wide shifts lives in small runtime helpers.
 - `tests/test_wasm.py` compares results with z3 `simplify` at widths 1–64 on
   edge values. Its first run caught a real bug: `udiv` by 0 was not masked to
   the width.
 - `native_decide(goal)` returns
-  `kd.axiom(goal, by=["native_decide", "wasmtime <ver>", sha256(wat)])`.
+  `kd.axiom(goal, by=["native_decide", "wasmtime <ver>", sha256(wat), *defns])`,
+  where `defns` are the `.ax` of the definitions the module compiled.
 
 Measurements (wasmtime 47.0.1, z3 5.5.0):
 
@@ -117,7 +117,7 @@ needed.
 - Not yet supported: loops that write memory or globals (the configuration at
   the back edge no longer matches the template), and loops inside callees.
 
-## `native_norm` (open terms)
+## `native_norm` (open terms; branch `contrib-wasm-native-norm`)
 
 `native_norm(t)` proves `t == t'` for open `t`, like `norm_num`. Closed
 subterms fold by z3 or run natively (each native result is a closed
