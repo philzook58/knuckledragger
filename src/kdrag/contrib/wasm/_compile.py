@@ -82,8 +82,8 @@ def wasm_types(sort: smt.SortRef) -> list[str]:
 
 def _fields(constructor: smt.FuncDeclRef, j: int) -> range:
     """The wasm fields (or values) of ``constructor`` that hold its field ``j``."""
-    start = sum(len(_leaves(constructor.domain(k))) for k in range(j))
-    return range(start, start + len(_leaves(constructor.domain(j))))
+    start = sum(len(wasm_types(constructor.domain(k))) for k in range(j))
+    return range(start, start + len(wasm_types(constructor.domain(j))))
 
 
 def _results(types: list[str]) -> str:
