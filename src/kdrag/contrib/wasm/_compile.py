@@ -23,7 +23,11 @@ Representation:
   accessors ``struct.get`` after a ``ref.cast`` that traps on the wrong
   constructor (z3 leaves that case unspecified). A field update is a
   ``struct.new`` copying the other fields, or the value itself if another
-  constructor built it. ``==`` is a generated structural equality. Datatype
+  constructor built it.
+- A sequence is a Wasm GC array: ``Length`` is ``array.len``, ``Nth`` is
+  ``array.get`` (trapping out of range, which z3 leaves unspecified), and
+  ``Concat``, ``At`` and ``Extract`` are helpers that copy into a new array.
+- ``==`` on a datatype or sequence is a generated structural equality. Their
   values cannot be passed to or from Python.
 - A function symbol with a ``kd.define`` definition becomes a wasm function.
   Recursive calls in tail position become ``return_call``, so tail recursion
@@ -44,7 +48,7 @@ def wasm_type(sort: smt.SortRef) -> str:
         return "i64"
     if isinstance(sort, smt.BitVecSortRef) and sort.size() <= 64:
         return "i32" if sort.size() <= 32 else "i64"
-    if isinstance(sort, smt.DatatypeSortRef):
+    if _is_heap(sort):
         return f"(ref {_type_name(sort)})"
     raise NotImplementedError(f"no wasm representation for sort {sort}")
 
@@ -57,6 +61,11 @@ def bit_width(sort: smt.SortRef) -> int:
         return 64
     assert isinstance(sort, smt.BitVecSortRef)
     return sort.size()
+
+
+def _is_heap(sort: smt.SortRef) -> bool:
+    """Datatypes and sequences live on the Wasm GC heap."""
+    return isinstance(sort, (smt.DatatypeSortRef, smt.SeqSortRef))
 
 
 def _container_bits(typ: str) -> int:
@@ -90,6 +99,8 @@ def _sort_key(sort: smt.SortRef) -> str:
     built-in sort one starting with ``.``, which escaped names never contain."""
     if isinstance(sort, smt.DatatypeSortRef):
         return _escape(sort.name())
+    if isinstance(sort, smt.SeqSortRef):
+        return f".seq<{_sort_key(sort.basis())}>"
     if sort == smt.BoolSort():
         return ".bool"
     if sort == smt.IntSort():
@@ -100,7 +111,7 @@ def _sort_key(sort: smt.SortRef) -> str:
 
 
 def _type_name(sort: smt.SortRef) -> str:
-    """The wasm type of a datatype sort, e.g. ``$List``."""
+    """The wasm type of a datatype or sequence sort, e.g. ``$List`` or ``$.seq<.int>``."""
     return "$" + _sort_key(sort)
 
 
@@ -109,8 +120,8 @@ def _struct(sort: smt.DatatypeSortRef, constructor: smt.FuncDeclRef) -> str:
     return f"{_type_name(sort)}.{_escape(constructor.name())}"
 
 
-def _eq_name(sort: smt.DatatypeSortRef) -> str:
-    """The structural equality function of a datatype, e.g. ``$eq.List``."""
+def _eq_name(sort: smt.SortRef) -> str:
+    """The structural equality function of a heap sort, e.g. ``$eq.List``."""
     return f"$eq.{_sort_key(sort)}"
 
 
@@ -133,7 +144,7 @@ def _equality(sort: smt.DatatypeSortRef) -> str:
                 for v in ("$x", "$y")
             )
             last = j == constructor.arity() - 1
-            if isinstance(field_sort, smt.DatatypeSortRef):
+            if _is_heap(field_sort):
                 call = "return_call" if last else "call"
                 same = f"({call} {_eq_name(field_sort)} {x} {y})"
             else:
@@ -155,9 +166,67 @@ def _equality(sort: smt.DatatypeSortRef) -> str:
     return f"  (func {_eq_name(sort)} (param $x {typ}) (param $y {typ}) (result i32)\n    {code})"
 
 
-def _types(sort: smt.DatatypeSortRef) -> list[str]:
-    """An abstract struct type for ``sort``, and a final subtype per constructor."""
+def _sequence_functions(sort: smt.SeqSortRef) -> list[str]:
+    """Structural equality on ``sort``, and the helpers that copy into new arrays."""
+    name, typ, key = _type_name(sort), wasm_type(sort), _sort_key(sort)
+    elem = sort.basis()
+    x, y = (f"(array.get {name} (local.get {v}) (local.get $i))" for v in ("$x", "$y"))
+    if _is_heap(elem):
+        same = f"(call {_eq_name(elem)} {x} {y})"
+    else:
+        same = f"({wasm_type(elem)}.eq {x} {y})"
+    return [
+        # Values never change, so a reference is equal to itself.
+        f"""  (func {_eq_name(sort)} (param $x {typ}) (param $y {typ}) (result i32) (local $i i32)
+    (if (ref.eq (local.get $x) (local.get $y)) (then (return (i32.const 1))))
+    (if (i32.ne (array.len (local.get $x)) (array.len (local.get $y))) (then (return (i32.const 0))))
+    (block $done (loop $next
+      (br_if $done (i32.ge_u (local.get $i) (array.len (local.get $x))))
+      (if (i32.eqz {same}) (then (return (i32.const 0))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $next)))
+    (i32.const 1))""",
+        # z3's seq.extract: empty unless 0 <= i < |s| and 0 < n; at most |s| - i long.
+        f"""  (func $extract.{key} (param $s {typ}) (param $i i64) (param $n i64) (result {typ}) (local $r {typ}) (local $len i64)
+    (local.set $len (i64.extend_i32_u (array.len (local.get $s))))
+    (if (i32.or (i32.or (i64.lt_s (local.get $i) (i64.const 0)) (i64.ge_s (local.get $i) (local.get $len))) (i64.le_s (local.get $n) (i64.const 0)))
+      (then (return (array.new_fixed {name} 0))))
+    (if (i64.gt_s (local.get $n) (i64.sub (local.get $len) (local.get $i)))
+      (then (local.set $n (i64.sub (local.get $len) (local.get $i)))))
+    (local.set $r (array.new {name} (array.get {name} (local.get $s) (i32.wrap_i64 (local.get $i))) (i32.wrap_i64 (local.get $n))))
+    (array.copy {name} {name} (local.get $r) (i32.const 0) (local.get $s) (i32.wrap_i64 (local.get $i)) (i32.wrap_i64 (local.get $n)))
+    (local.get $r))""",
+        # array.new needs an initial element: the first one of a.
+        f"""  (func $concat.{key} (param $a {typ}) (param $b {typ}) (result {typ}) (local $r {typ})
+    (if (i32.eqz (array.len (local.get $a))) (then (return (local.get $b))))
+    (if (i32.eqz (array.len (local.get $b))) (then (return (local.get $a))))
+    (local.set $r (array.new {name} (array.get {name} (local.get $a) (i32.const 0)) (i32.add (array.len (local.get $a)) (array.len (local.get $b)))))
+    (array.copy {name} {name} (local.get $r) (i32.const 0) (local.get $a) (i32.const 0) (array.len (local.get $a)))
+    (array.copy {name} {name} (local.get $r) (array.len (local.get $a)) (local.get $b) (i32.const 0) (array.len (local.get $b)))
+    (local.get $r))""",
+    ]
+
+
+def _parts(sort: smt.SortRef) -> list[smt.SortRef]:
+    """The sorts a datatype's fields or a sequence's elements have."""
+    if isinstance(sort, smt.SeqSortRef):
+        return [sort.basis()]
+    assert isinstance(sort, smt.DatatypeSortRef)
+    return [
+        sort.constructor(i).domain(j)
+        for i in range(sort.num_constructors())
+        for j in range(sort.constructor(i).arity())
+    ]
+
+
+def _types(sort: smt.SortRef) -> list[str]:
+    """A sequence is an array, mutable only so the helpers can fill new ones: no
+    value changes after it is built. A datatype is an abstract struct type with a
+    final subtype per constructor."""
     name = _type_name(sort)
+    if isinstance(sort, smt.SeqSortRef):
+        return [f"(type {name} (array (mut {wasm_type(sort.basis())})))"]
+    assert isinstance(sort, smt.DatatypeSortRef)
     lines = [f"(type {name} (sub (struct)))"]
     for i in range(sort.num_constructors()):
         constructor = sort.constructor(i)
@@ -180,7 +249,7 @@ class _Module:
         self.functions: list[str] = []
         self.used_names: set[str] = set()
         self.definitions: list[kd.kernel.Unfolding] = []
-        self.datatypes: dict[str, smt.DatatypeSortRef] = {}
+        self.heap_sorts: dict[str, smt.SortRef] = {}  # datatypes and sequences
 
     def fresh_name(self, name: str) -> str:
         """A function identifier based on ``name`` and not used before."""
@@ -200,19 +269,17 @@ class _Module:
         return self.names[decl]
 
     def use_sort(self, sort: smt.SortRef) -> None:
-        """Record a datatype sort, and the datatypes its fields mention."""
-        if not isinstance(sort, smt.DatatypeSortRef):
+        """Record a datatype or sequence sort, and the sorts it is built from."""
+        if not _is_heap(sort):
             return
         name = _sort_key(sort)
-        if name in self.datatypes:
-            if self.datatypes[name] != sort:
-                raise NotImplementedError(f"two different datatypes named {sort}")
+        if name in self.heap_sorts:
+            if self.heap_sorts[name] != sort:
+                raise NotImplementedError(f"two different sorts named {sort}")
             return
-        self.datatypes[name] = sort
-        for i in range(sort.num_constructors()):
-            constructor = sort.constructor(i)
-            for j in range(constructor.arity()):
-                self.use_sort(constructor.domain(j))
+        self.heap_sorts[name] = sort
+        for part in _parts(sort):
+            self.use_sort(part)
 
     def add_function(
         self,
@@ -232,11 +299,18 @@ class _Module:
             self.definitions.append(definition)
             self.add_function(self.names[decl], definition.args, definition.body)
         runtime = _runtime("i32") + _runtime("i64") + _INT_RUNTIME
-        datatypes = list(self.datatypes.values())
-        types = [line for sort in datatypes for line in _types(sort)]
-        # One recursive group, so datatypes may mention each other.
+        sorts = list(self.heap_sorts.values())
+        types = [line for sort in sorts for line in _types(sort)]
+        # One recursive group, so datatypes and sequences may mention each other.
         rec = "\n  (rec\n    " + "\n    ".join(types) + ")" if types else ""
-        functions = [_equality(sort) for sort in datatypes] + self.functions
+        functions = []
+        for sort in sorts:
+            if isinstance(sort, smt.SeqSortRef):
+                functions += _sequence_functions(sort)
+            else:
+                assert isinstance(sort, smt.DatatypeSortRef)
+                functions.append(_equality(sort))
+        functions += self.functions
         return "(module" + rec + runtime + "\n" + "\n".join(functions) + ")\n"
 
 
@@ -352,6 +426,14 @@ class _Function:
             )
         if kind in _DATATYPE_OPS:
             return self.datatype(term, kind, args)
+        if kind in _SEQUENCE_OPS:
+            return self.sequence(term, kind, args)
+        # simplify turns s[i] into If(in range, seq.nth_i(s, i), seq.nth_u(s, i)):
+        # internal symbols with no op kind of their own. nth_u is unspecified.
+        if decl.name() == "seq.nth_i":
+            return self.sequence(term, z3.Z3_OP_SEQ_NTH, args)
+        if decl.name() == "seq.nth_u":
+            return "(unreachable)"
         sort = term.sort()
         if sort == smt.BoolSort():
             return self.boolean(term, kind, args, tail)
@@ -454,9 +536,9 @@ class _Function:
         raise NotImplementedError(f"cannot compile {term}")
 
     def equal(self, a: smt.ExprRef, b: smt.ExprRef) -> str:
-        """``a == b``: an instruction, or the structural equality of a datatype."""
+        """``a == b``: an instruction, or the structural equality of a heap sort."""
         sort = a.sort()
-        if isinstance(sort, smt.DatatypeSortRef):
+        if _is_heap(sort):
             return f"(call {_eq_name(sort)} {self.expr(a)} {self.expr(b)})"
         return f"({wasm_type(sort)}.eq {self.expr(a)} {self.expr(b)})"
 
@@ -500,6 +582,30 @@ class _Function:
             for j in range(constructor.arity()):
                 if kind == z3.Z3_OP_DT_ACCESSOR and sort.accessor(i, j).eq(decl):
                     return f"(struct.get {struct} {j} (ref.cast (ref {struct}) {self.expr(args[0])}))"
+        raise NotImplementedError(f"cannot compile {term}")
+
+    def sequence(self, term: smt.ExprRef, kind: int, args: list[smt.ExprRef]) -> str:
+        """Compile a sequence operation. ``Nth`` out of range traps (z3 leaves it unspecified)."""
+        codes = [self.expr(arg) for arg in args]
+        if kind == z3.Z3_OP_SEQ_LENGTH:
+            return f"(i64.extend_i32_u (array.len {codes[0]}))"
+        if kind == z3.Z3_OP_SEQ_NTH:
+            seq = _type_name(args[0].sort())
+            return f"(array.get {seq} {codes[0]} (call $seq.index {codes[1]}))"
+        seq, key = _type_name(term.sort()), _sort_key(term.sort())
+        if kind == z3.Z3_OP_SEQ_EMPTY:
+            return f"(array.new_fixed {seq} 0)"
+        if kind == z3.Z3_OP_SEQ_UNIT:
+            return f"(array.new_fixed {seq} 1 {codes[0]})"
+        if kind == z3.Z3_OP_SEQ_CONCAT:
+            code = codes[0]
+            for arg in codes[1:]:
+                code = f"(call $concat.{key} {code} {arg})"
+            return code
+        if kind == z3.Z3_OP_SEQ_AT:
+            return f"(call $extract.{key} {codes[0]} {codes[1]} (i64.const 1))"
+        if kind == z3.Z3_OP_SEQ_EXTRACT:
+            return f"(call $extract.{key} {' '.join(codes)})"
         raise NotImplementedError(f"cannot compile {term}")
 
     def bitvec(self, term: smt.ExprRef, kind: int, args: list[smt.ExprRef]) -> str:
@@ -735,6 +841,9 @@ _INT_RUNTIME = """
               (then (i64.add (local.get $r) (local.get $b)))
               (else (i64.sub (local.get $r) (local.get $b)))))
       (else (local.get $r))))
+  (func $seq.index (param $i i64) (result i32)
+    (if (i64.ge_u (local.get $i) (i64.const 0x100000000)) (then unreachable))
+    (i32.wrap_i64 (local.get $i)))
   (func $bv64.to_int (param $x i64) (result i64)
     (if (i64.lt_s (local.get $x) (i64.const 0)) (then unreachable))
     (local.get $x))"""
@@ -791,4 +900,13 @@ _DATATYPE_OPS = (
     z3.Z3_OP_DT_RECOGNISER,
     z3.Z3_OP_DT_ACCESSOR,
     z3.Z3_OP_DT_UPDATE_FIELD,
+)
+_SEQUENCE_OPS = (
+    z3.Z3_OP_SEQ_EMPTY,
+    z3.Z3_OP_SEQ_UNIT,
+    z3.Z3_OP_SEQ_CONCAT,
+    z3.Z3_OP_SEQ_LENGTH,
+    z3.Z3_OP_SEQ_NTH,
+    z3.Z3_OP_SEQ_AT,
+    z3.Z3_OP_SEQ_EXTRACT,
 )
