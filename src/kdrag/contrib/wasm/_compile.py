@@ -30,6 +30,8 @@ Representation:
   runs as a loop.
 """
 
+import functools
+
 import z3
 
 import kdrag as kd
@@ -107,6 +109,18 @@ def _type_name(sort: smt.SortRef) -> str:
 def _struct(sort: smt.DatatypeSortRef, constructor: smt.FuncDeclRef) -> str:
     """The struct type of one constructor of a datatype, e.g. ``$List.Cons``."""
     return f"{_type_name(sort)}.{_escape(constructor.name())}"
+
+
+@functools.cache
+def _positions(sort: smt.DatatypeSortRef) -> dict[smt.FuncDeclRef, tuple[int, int]]:
+    """Constructor ``i`` of each recognizer ``(i, -1)`` and accessor ``(i, j)`` of
+    ``sort``. Building every declaration to compare it, once per use, was slow."""
+    positions = {}
+    for i in range(sort.num_constructors()):
+        positions[sort.recognizer(i)] = (i, -1)
+        for j in range(sort.constructor(i).arity()):
+            positions[sort.accessor(i, j)] = (i, j)
+    return positions
 
 
 def _eq_name(sort: smt.DatatypeSortRef) -> str:
@@ -248,6 +262,7 @@ class _Function:
         self.params = params
         self.env: dict[int, str] = {}  # term id -> the local holding its value
         self.uses: dict[int, int] = {}  # term id -> number of parents
+        self.children: dict[int, list[smt.ExprRef]] = {}  # term id -> its arguments
         self.locals: list[tuple[str, str]] = []
         self.counter = 0
         for index, param in enumerate(params):
@@ -294,7 +309,8 @@ class _Function:
             self.uses[key] = self.uses.get(key, 0) + 1
             if self.uses[key] == 1:
                 self.module.use_sort(subterm.sort())
-                todo.extend(subterm.children())
+                self.children[key] = subterm.children()
+                todo.extend(self.children[key])
 
     def keep(self, term: smt.ExprRef) -> None:
         """Give ``term`` a local even if it has one parent, because the caller reads it twice."""
@@ -335,7 +351,10 @@ class _Function:
         """Dispatch on the operator of ``term``."""
         if not smt.is_app(term):
             raise NotImplementedError(f"cannot compile {term}")
-        decl, kind, args = term.decl(), term.decl().kind(), term.children()
+        decl = term.decl()
+        kind = decl.kind()
+        key = term.get_id()
+        args = self.children[key] if key in self.children else term.children()
         if kind == z3.Z3_OP_UNINTERPRETED:
             if decl not in kd.kernel.defns:
                 raise NotImplementedError(
@@ -470,13 +489,7 @@ class _Function:
         if kind == z3.Z3_OP_DT_UPDATE_FIELD:
             # z3: a value built by the field's constructor, with that field
             # replaced; a value built by another constructor, unchanged.
-            accessor = decl.params()[0]
-            i, j = next(
-                (i, j)
-                for i in range(sort.num_constructors())
-                for j in range(sort.constructor(i).arity())
-                if sort.accessor(i, j).eq(accessor)
-            )
+            i, j = _positions(sort)[decl.params()[0]]
             struct = _struct(sort, sort.constructor(i))
             self.keep(args[0])
             value = self.expr(args[0])  # always runs: later uses read its local
@@ -492,15 +505,13 @@ class _Function:
                 f"(if (result {wasm_type(sort)}) (ref.test (ref {struct}) {value})"
                 f" (then (struct.new {struct} {' '.join(fields)})) (else {self.expr(args[0])}))"
             )
-        for i in range(sort.num_constructors()):
-            constructor = sort.constructor(i)
-            struct = _struct(sort, constructor)
-            if kind != z3.Z3_OP_DT_ACCESSOR and sort.recognizer(i).eq(decl):
-                return f"(ref.test (ref {struct}) {self.expr(args[0])})"
-            for j in range(constructor.arity()):
-                if kind == z3.Z3_OP_DT_ACCESSOR and sort.accessor(i, j).eq(decl):
-                    return f"(struct.get {struct} {j} (ref.cast (ref {struct}) {self.expr(args[0])}))"
-        raise NotImplementedError(f"cannot compile {term}")
+        i, j = _positions(sort)[decl]
+        struct = _struct(sort, sort.constructor(i))
+        if j < 0:
+            return f"(ref.test (ref {struct}) {self.expr(args[0])})"
+        return (
+            f"(struct.get {struct} {j} (ref.cast (ref {struct}) {self.expr(args[0])}))"
+        )
 
     def bitvec(self, term: smt.ExprRef, kind: int, args: list[smt.ExprRef]) -> str:
         """Compile a ``BitVec`` term."""
