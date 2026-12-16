@@ -30,8 +30,6 @@ Representation:
   runs as a loop.
 """
 
-import re
-
 import z3
 
 import kdrag as kd
@@ -47,7 +45,7 @@ def wasm_type(sort: smt.SortRef) -> str:
     if isinstance(sort, smt.BitVecSortRef) and sort.size() <= 64:
         return "i32" if sort.size() <= 32 else "i64"
     if isinstance(sort, smt.DatatypeSortRef):
-        return f"(ref {_identifier(sort.name())})"
+        return f"(ref {_type_name(sort)})"
     raise NotImplementedError(f"no wasm representation for sort {sort}")
 
 
@@ -66,19 +64,54 @@ def _container_bits(typ: str) -> int:
     return 32 if typ == "i32" else 64
 
 
+def _escape(name: str) -> str:
+    """``name`` with ``~ . < >`` and the characters WAT forbids written as ``~hex~``.
+
+    Different names stay different, and the result never contains ``.``: every
+    identifier the compiler makes up has one, so it cannot meet an escaped name.
+    ``<`` and ``>`` are left free to bracket the parts of a sort's name.
+    """
+    return "".join(
+        c if c.isascii() and (c.isalnum() or c in _NAME_CHARS) else f"~{ord(c):x}~"
+        for c in name
+    )
+
+
+_NAME_CHARS = "!#$%&'*+-/:=?@\\^_`|"  # WAT identifier characters, but . ~ < >
+
+
 def _identifier(name: str) -> str:
-    """A WAT identifier for ``name``: characters WAT forbids become ``_``."""
-    return "$" + re.sub(r"[^0-9A-Za-z!#$%&'*+\-./:<=>?@\\^_`|~]", "_", name)
+    """The WAT identifier for a z3 name."""
+    return "$" + _escape(name)
+
+
+def _sort_key(sort: smt.SortRef) -> str:
+    """A name for ``sort`` in WAT identifiers: a datatype's escaped name, or for a
+    built-in sort one starting with ``.``, which escaped names never contain."""
+    if isinstance(sort, smt.DatatypeSortRef):
+        return _escape(sort.name())
+    if sort == smt.BoolSort():
+        return ".bool"
+    if sort == smt.IntSort():
+        return ".int"
+    if isinstance(sort, smt.BitVecSortRef):
+        return f".bv{sort.size()}"
+    raise NotImplementedError(f"no wasm representation for sort {sort}")
+
+
+def _type_name(sort: smt.SortRef) -> str:
+    """The wasm type of a datatype sort, e.g. ``$List``."""
+    return "$" + _sort_key(sort)
 
 
 def _struct(sort: smt.DatatypeSortRef, constructor: smt.FuncDeclRef) -> str:
     """The struct type of one constructor of a datatype, e.g. ``$List.Cons``."""
-    return _identifier(f"{sort.name()}.{constructor.name()}")
+    return f"{_type_name(sort)}.{_escape(constructor.name())}"
 
 
 def _eq_name(sort: smt.DatatypeSortRef) -> str:
-    """The structural equality function of a datatype, e.g. ``$eq_List``."""
-    return _identifier(f"eq_{sort.name()}")
+    """The structural equality function of a datatype, e.g. ``$eq.List``."""
+    return f"$eq.{_sort_key(sort)}"
 
 
 def _equality(sort: smt.DatatypeSortRef) -> str:
@@ -124,7 +157,7 @@ def _equality(sort: smt.DatatypeSortRef) -> str:
 
 def _types(sort: smt.DatatypeSortRef) -> list[str]:
     """An abstract struct type for ``sort``, and a final subtype per constructor."""
-    name = _identifier(sort.name())
+    name = _type_name(sort)
     lines = [f"(type {name} (sub (struct)))"]
     for i in range(sort.num_constructors()):
         constructor = sort.constructor(i)
@@ -170,10 +203,10 @@ class _Module:
         """Record a datatype sort, and the datatypes its fields mention."""
         if not isinstance(sort, smt.DatatypeSortRef):
             return
-        name = sort.name()
+        name = _sort_key(sort)
         if name in self.datatypes:
             if self.datatypes[name] != sort:
-                raise NotImplementedError(f"two different datatypes named {name}")
+                raise NotImplementedError(f"two different datatypes named {sort}")
             return
         self.datatypes[name] = sort
         for i in range(sort.num_constructors()):
@@ -495,12 +528,12 @@ class _Function:
             )
         if kind in _BV_BINARY_RUNTIME:
             op, signed = _BV_BINARY_RUNTIME[kind]
-            code = f"(call ${op}_{typ} {self.operand(args[0], signed)} {self.operand(args[1], signed)})"
+            code = f"(call ${op}.{typ} {self.operand(args[0], signed)} {self.operand(args[1], signed)})"
             return self.mask(code, width, typ)
         if kind in _BV_SHIFT_RUNTIME:
             op, signed = _BV_SHIFT_RUNTIME[kind]
             code = (
-                f"(call ${op}_{typ} {self.operand(args[0], signed)}"
+                f"(call ${op}.{typ} {self.operand(args[0], signed)}"
                 f" {self.expr(args[1])} ({typ}.const {width}))"
             )
             return self.mask(code, width, typ)
@@ -577,11 +610,11 @@ class _Function:
                 code = f"(call {_INT_FOLD[kind]} {code} {self.expr(arg)})"
             return code
         if kind == z3.Z3_OP_UMINUS:
-            return f"(call $int_neg {self.expr(args[0])})"
+            return f"(call $int.neg {self.expr(args[0])})"
         if kind == z3.Z3_OP_BV2INT:
             source_width = bit_width(args[0].sort())
             code = self.convert(self.expr(args[0]), wasm_type(args[0].sort()), "i64")
-            return f"(call $bv64_to_int {code})" if source_width == 64 else code
+            return f"(call $bv64.to_int {code})" if source_width == 64 else code
         if kind == z3.Z3_OP_SBV2INT:
             source = wasm_type(args[0].sort())
             return self.convert(
@@ -611,15 +644,15 @@ def _runtime(typ: str) -> str:
     bits = _container_bits(typ)
     minimum = -(1 << (bits - 1))
     return f"""
-  (func $udiv_{typ} (param $x {typ}) (param $y {typ}) (result {typ})
+  (func $udiv.{typ} (param $x {typ}) (param $y {typ}) (result {typ})
     (if (result {typ}) ({typ}.eqz (local.get $y))
       (then ({typ}.const -1))
       (else ({typ}.div_u (local.get $x) (local.get $y)))))
-  (func $urem_{typ} (param $x {typ}) (param $y {typ}) (result {typ})
+  (func $urem.{typ} (param $x {typ}) (param $y {typ}) (result {typ})
     (if (result {typ}) ({typ}.eqz (local.get $y))
       (then (local.get $x))
       (else ({typ}.rem_u (local.get $x) (local.get $y)))))
-  (func $sdiv_{typ} (param $x {typ}) (param $y {typ}) (result {typ})
+  (func $sdiv.{typ} (param $x {typ}) (param $y {typ}) (result {typ})
     (if (result {typ}) ({typ}.eqz (local.get $y))
       (then (select ({typ}.const 1) ({typ}.const -1) ({typ}.lt_s (local.get $x) ({typ}.const 0))))
       (else
@@ -628,11 +661,11 @@ def _runtime(typ: str) -> str:
                    ({typ}.eq (local.get $y) ({typ}.const -1)))
           (then (local.get $x))
           (else ({typ}.div_s (local.get $x) (local.get $y)))))))
-  (func $srem_{typ} (param $x {typ}) (param $y {typ}) (result {typ})
+  (func $srem.{typ} (param $x {typ}) (param $y {typ}) (result {typ})
     (if (result {typ}) ({typ}.eqz (local.get $y))
       (then (local.get $x))
       (else ({typ}.rem_s (local.get $x) (local.get $y)))))
-  (func $smod_{typ} (param $x {typ}) (param $y {typ}) (result {typ}) (local $r {typ})
+  (func $smod.{typ} (param $x {typ}) (param $y {typ}) (result {typ}) (local $r {typ})
     (if (result {typ}) ({typ}.eqz (local.get $y))
       (then (local.get $x))
       (else
@@ -642,51 +675,51 @@ def _runtime(typ: str) -> str:
                    ({typ}.lt_s ({typ}.xor (local.get $r) (local.get $y)) ({typ}.const 0)))
           (then ({typ}.add (local.get $r) (local.get $y)))
           (else (local.get $r))))))
-  (func $shl_{typ} (param $x {typ}) (param $y {typ}) (param $width {typ}) (result {typ})
+  (func $shl.{typ} (param $x {typ}) (param $y {typ}) (param $width {typ}) (result {typ})
     (if (result {typ}) ({typ}.ge_u (local.get $y) (local.get $width))
       (then ({typ}.const 0))
       (else ({typ}.shl (local.get $x) (local.get $y)))))
-  (func $lshr_{typ} (param $x {typ}) (param $y {typ}) (param $width {typ}) (result {typ})
+  (func $lshr.{typ} (param $x {typ}) (param $y {typ}) (param $width {typ}) (result {typ})
     (if (result {typ}) ({typ}.ge_u (local.get $y) (local.get $width))
       (then ({typ}.const 0))
       (else ({typ}.shr_u (local.get $x) (local.get $y)))))
-  (func $ashr_{typ} (param $x {typ}) (param $y {typ}) (param $width {typ}) (result {typ})
+  (func $ashr.{typ} (param $x {typ}) (param $y {typ}) (param $width {typ}) (result {typ})
     ({typ}.shr_s (local.get $x)
       (select ({typ}.const {bits - 1}) (local.get $y) ({typ}.ge_u (local.get $y) (local.get $width)))))
-  (func $rotl_{typ} (param $x {typ}) (param $y {typ}) (param $width {typ}) (result {typ})
+  (func $rotl.{typ} (param $x {typ}) (param $y {typ}) (param $width {typ}) (result {typ})
     (local.set $y ({typ}.rem_u (local.get $y) (local.get $width)))
     ({typ}.or ({typ}.shl (local.get $x) (local.get $y))
               ({typ}.shr_u (local.get $x) ({typ}.sub (local.get $width) (local.get $y)))))
-  (func $rotr_{typ} (param $x {typ}) (param $y {typ}) (param $width {typ}) (result {typ})
+  (func $rotr.{typ} (param $x {typ}) (param $y {typ}) (param $width {typ}) (result {typ})
     (local.set $y ({typ}.rem_u (local.get $y) (local.get $width)))
     ({typ}.or ({typ}.shr_u (local.get $x) (local.get $y))
               ({typ}.shl (local.get $x) ({typ}.sub (local.get $width) (local.get $y)))))"""
 
 
 _INT_RUNTIME = """
-  (func $int_add (param $x i64) (param $y i64) (result i64) (local $r i64)
+  (func $int.add (param $x i64) (param $y i64) (result i64) (local $r i64)
     (local.set $r (i64.add (local.get $x) (local.get $y)))
     (if (i64.lt_s (i64.and (i64.xor (local.get $x) (local.get $r))
                            (i64.xor (local.get $y) (local.get $r))) (i64.const 0))
       (then unreachable))
     (local.get $r))
-  (func $int_sub (param $x i64) (param $y i64) (result i64) (local $r i64)
+  (func $int.sub (param $x i64) (param $y i64) (result i64) (local $r i64)
     (local.set $r (i64.sub (local.get $x) (local.get $y)))
     (if (i64.lt_s (i64.and (i64.xor (local.get $x) (local.get $y))
                            (i64.xor (local.get $x) (local.get $r))) (i64.const 0))
       (then unreachable))
     (local.get $r))
-  (func $int_neg (param $x i64) (result i64)
+  (func $int.neg (param $x i64) (result i64)
     (if (i64.eq (local.get $x) (i64.const -9223372036854775808)) (then unreachable))
     (i64.sub (i64.const 0) (local.get $x)))
-  (func $int_mul (param $x i64) (param $y i64) (result i64) (local $r i64)
+  (func $int.mul (param $x i64) (param $y i64) (result i64) (local $r i64)
     (local.set $r (i64.mul (local.get $x) (local.get $y)))
     ;; div_s itself traps for r = MIN, x = -1, which is an overflow too.
     (if (i64.ne (local.get $x) (i64.const 0))
       (then (if (i64.ne (i64.div_s (local.get $r) (local.get $x)) (local.get $y))
               (then unreachable))))
     (local.get $r))
-  (func $int_div (param $a i64) (param $b i64) (result i64) (local $q i64)
+  (func $int.div (param $a i64) (param $b i64) (result i64) (local $q i64)
     (if (i64.eqz (local.get $b)) (then unreachable))
     (local.set $q (i64.div_s (local.get $a) (local.get $b)))
     (if (result i64) (i64.lt_s (i64.rem_s (local.get $a) (local.get $b)) (i64.const 0))
@@ -694,7 +727,7 @@ _INT_RUNTIME = """
               (then (i64.sub (local.get $q) (i64.const 1)))
               (else (i64.add (local.get $q) (i64.const 1)))))
       (else (local.get $q))))
-  (func $int_mod (param $a i64) (param $b i64) (result i64) (local $r i64)
+  (func $int.mod (param $a i64) (param $b i64) (result i64) (local $r i64)
     (if (i64.eqz (local.get $b)) (then unreachable))
     (local.set $r (i64.rem_s (local.get $a) (local.get $b)))
     (if (result i64) (i64.lt_s (local.get $r) (i64.const 0))
@@ -702,7 +735,7 @@ _INT_RUNTIME = """
               (then (i64.add (local.get $r) (local.get $b)))
               (else (i64.sub (local.get $r) (local.get $b)))))
       (else (local.get $r))))
-  (func $bv64_to_int (param $x i64) (result i64)
+  (func $bv64.to_int (param $x i64) (result i64)
     (if (i64.lt_s (local.get $x) (i64.const 0)) (then unreachable))
     (local.get $x))"""
 
@@ -746,11 +779,11 @@ _INT_COMPARE = {
     z3.Z3_OP_GT: "gt_s",
 }
 _INT_FOLD = {
-    z3.Z3_OP_ADD: "$int_add",
-    z3.Z3_OP_SUB: "$int_sub",
-    z3.Z3_OP_MUL: "$int_mul",
-    z3.Z3_OP_IDIV: "$int_div",
-    z3.Z3_OP_MOD: "$int_mod",
+    z3.Z3_OP_ADD: "$int.add",
+    z3.Z3_OP_SUB: "$int.sub",
+    z3.Z3_OP_MUL: "$int.mul",
+    z3.Z3_OP_IDIV: "$int.div",
+    z3.Z3_OP_MOD: "$int.mod",
 }
 _DATATYPE_OPS = (
     z3.Z3_OP_DT_CONSTRUCTOR,

@@ -471,6 +471,31 @@ def test_constructors_with_identical_layouts_are_distinct():
         WasmFunction([], Same.a(b))()
 
 
+def test_names_do_not_collide():
+    # Each pair used to map to one WAT identifier, which wasmtime rejected.
+    def datatype(name: str, constructor: str, field: str, sort: smt.SortRef):
+        dt = kd.Inductive(name)
+        dt.declare(constructor, (field, sort))
+        return dt.create()
+
+    spaced = datatype("A B_wasm", "mk", "x", smt.IntSort())
+    underscored = datatype("A_B_wasm", "mk", "y", smt.BoolSort())
+    dotted = datatype("Pair_wasm.mk", "mk2", "z", smt.IntSort())  # vs Pair_wasm's mk
+    pair = datatype("Pair_wasm", "mk", "w", smt.IntSort())
+    n = smt.Int("n")
+    eq_like = kd.define("eq_Pair_wasm", [n], n + 1)  # vs the generated equality
+    helper_like = kd.define("int_add", [n], n + 2)  # vs the runtime helper
+    goal = smt.And(
+        spaced.x(spaced.mk(1)) == 1,
+        underscored.y(underscored.mk(True)),
+        dotted.z(dotted.mk2(3)) == pair.w(pair.mk(3)),
+        pair.mk(1) == pair.mk(1),
+        eq_like(1) == 2,
+        helper_like(1) + 1 == 4,
+    )
+    assert WasmFunction([], goal)() is True
+
+
 def test_accessor_of_wrong_constructor_traps():
     # z3 leaves head(Nil) unspecified: the cast traps, giving no answer.
     with pytest.raises(WasmTrap):
