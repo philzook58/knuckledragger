@@ -16,6 +16,11 @@ against the statement.
   outside the buffer changes. gcc `-O2` unrolls the loop twice; the proof's
   invariant is the model after the words stored so far, and a pass is two
   more words of `fill` (`fill_pass`).
+- [copy_u64](copy_u64_spec.py), with [proof](copy_u64_proof.py): the spec is
+  the model `copy`, which reads each word from memory as the loop has left
+  it, so it also covers overlapping buffers and the spec needs no
+  source/destination disjointness. [copy_u64_model](copy_u64_model.py) proves
+  the familiar reading when they don't overlap: `d` ends as `s` was.
 
 A precondition that no state meets makes any spec provable, so
 `tests/test_pcode2.py` runs each spec on concrete calls

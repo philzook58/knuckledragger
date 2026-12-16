@@ -470,6 +470,16 @@ def test_example_fill_u64():
     main()
 
 
+@pytest.mark.slow  # about 5 s
+@pytest.mark.skipif(shutil.which("gcc") is None, reason="needs gcc")
+@native_x86
+def test_example_copy_u64():
+    """The spec and proof in examples/pcode2, for gcc -O2's copy_u64."""
+    from examples.pcode2.copy_u64_spec import main
+
+    main()
+
+
 def holds_on(p, contract, s0):
     """``s0`` meets ``requires``, so the spec is not vacuous, and its run meets the rest."""
     requires, ensures, exit = contract
@@ -501,3 +511,29 @@ def test_fill_u64_spec_on_a_buffer(n):
         RBX=7,  # a callee-saved register, to see it kept
     )
     holds_on(p, contract(p, "fill_u64", requires, ensures), s0)
+
+
+@pytest.mark.skipif(shutil.which("gcc") is None, reason="needs gcc")
+@native_x86
+@pytest.mark.parametrize("n, shift", [(0, 0), (3, 0), (3, 1), (3, -1), (2, 8)])
+def test_copy_u64_spec_on_buffers(n, shift):
+    """A real call meets copy_u64's precondition, and returns as the spec says,
+    when the destination is ``shift`` words past the source: overlapping or not."""
+    from examples.pcode2.copy_u64_spec import ensures, p, requires
+    from kdrag.contrib.pcode2.abi import contract
+
+    src, stack, ret = 0x10000, 0x20000, 0x30000
+    rng = random.Random(n)
+    s0 = p.state(
+        mem={
+            stack: ret.to_bytes(8, "little"),
+            src - 8 * 9: rng.randbytes(8 * 20),  # source and destination with room
+        },
+        RIP=p.address("copy_u64"),
+        RDI=src + 8 * shift,
+        RSI=src,
+        RDX=n,
+        RSP=stack,
+        RBX=7,  # a callee-saved register, to see it kept
+    )
+    holds_on(p, contract(p, "copy_u64", requires, ensures), s0)
