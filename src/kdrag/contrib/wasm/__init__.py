@@ -72,6 +72,12 @@ class WasmFunction:
     ) -> None:
         self.params = list(params)
         self.body = body
+        for term in self.params + [body]:
+            if wasm_type(term.sort()) == "v128":
+                # wasmtime-py aborts the process on a v128 parameter or result.
+                raise NotImplementedError(
+                    f"{term.sort()} values cannot cross the wasm boundary"
+                )
         self.wat, self.definitions = compile_module({"main": (self.params, body)})
         self._engine = new_engine()
         self._store = wasmtime.Store(self._engine)
