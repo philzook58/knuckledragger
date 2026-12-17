@@ -531,3 +531,128 @@ def test_datatypes_stay_inside_wasm():
         WasmFunction([l], IntList.is_Nil(l))
     with pytest.raises(NotImplementedError, match="cannot cross the wasm boundary"):
         WasmFunction([], int_list([1]))
+
+
+# Function values: defunctionalized into structs.
+
+IntFun = smt.ArraySort(smt.IntSort(), smt.IntSort())
+
+
+def test_functions_match_z3():
+    # Closures capture variables, compose, and nest; Store and K are function values too.
+    f, g = smt.Consts("f g", IntFun)
+    h = smt.Const("h", smt.ArraySort(smt.IntSort(), IntFun))
+    l = smt.Const("l", IntList)
+    x, k, acc, n, m = smt.Ints("x k acc n m")
+    lmap = smt.Function("map_wasm", IntFun, IntList, IntList)
+    lmap = kd.define(
+        "map_wasm",
+        [f, l],
+        smt.If(
+            IntList.is_Nil(l),
+            IntList.Nil,
+            IntList.Cons(f[IntList.head(l)], lmap(f, IntList.tail(l))),
+        ),
+    )
+    fold = smt.Function("fold_wasm", h.sort(), smt.IntSort(), IntList, smt.IntSort())
+    fold = kd.define(
+        "fold_wasm",
+        [h, acc, l],
+        smt.If(
+            IntList.is_Nil(l),
+            acc,
+            fold(h, h[acc][IntList.head(l)], IntList.tail(l)),
+        ),
+    )
+    adder = kd.define("adder_wasm", [k], smt.Lambda([x], x + k))
+    compose = kd.define("compose_wasm", [f, g], smt.Lambda([x], f[g[x]]))
+    plus = smt.Lambda([acc], smt.Lambda([x], acc + x))
+    xs = int_list([1, 2, 3, 4])
+    table = smt.Store(smt.Store(smt.K(smt.IntSort(), m), 2, 100), 3, 7)
+    cases = [
+        (fold(plus, 0, lmap(adder(m), xs)), lambda m: 10 + 4 * m),
+        (fold(plus, 0, lmap(compose(adder(m), adder(1)), xs)), lambda m: 14 + 4 * m),
+        (fold(plus, 0, lmap(table, xs)), lambda m: 107 + 2 * m),
+    ]
+    defns = [lmap.defn, fold.defn, adder.defn, compose.defn]
+    for term, expected in cases:
+        function = WasmFunction([m], term)
+        for value in [0, 5, -2]:
+            assert function(value) == expected(value)
+            kd.prove(
+                smt.substitute(term, (m, smt.IntVal(value))) == expected(value),
+                by=defns,
+            )
+    native_decide(fold(plus, 0, lmap(adder(3), xs)) == 22)
+
+
+def test_function_names_do_not_collide():
+    # A datatype named like a function sort, and functions named like the helpers.
+    Lookalike = kd.Inductive("Array(Int, Int)")
+    Lookalike.declare("mk", ("v", smt.IntSort()))
+    Lookalike = Lookalike.create()
+    n = smt.Int("n")
+    lam0 = kd.define("lam0", [n], n + 1)
+    apply = kd.define("apply", [n], n + 2)
+    succ = smt.Lambda(n, n + 1)
+    goal = smt.And(
+        Lookalike.v(Lookalike.mk(4)) == succ[3],
+        lam0(1) + apply(1) == 5,
+        smt.Store(succ, 0, 7)[0] == 7,
+    )
+    assert WasmFunction([], goal)() is True
+
+
+def test_function_equality_is_partial():
+    # A function value is equal to itself; otherwise == traps (not decidable).
+    x = smt.Int("x")
+    succ = smt.Lambda(x, x + 1)
+    assert native_decide(succ == succ)
+    with pytest.raises(WasmTrap):
+        WasmFunction([], smt.Lambda(x, x) == smt.Lambda(x, x + 0))()
+    f = smt.Const("f", IntFun)
+    with pytest.raises(NotImplementedError, match="cannot cross the wasm boundary"):
+        WasmFunction([f], f[1])
+    # Inside a datatype the same holds: a shared function field compares equal.
+    Fn = smt.Datatype("FnPair_wasm")
+    Fn.declare("pair", ("fun", IntFun), ("n", smt.IntSort()))
+    Fn = Fn.create()
+    p = Fn.pair(succ, x)
+    assert WasmFunction([x], Fn.n(p) + Fn.fun(p)[x])(3) == 7
+    assert WasmFunction([x], Fn.pair(succ, x) == Fn.pair(succ, x + 0))(3) is True
+    with pytest.raises(WasmTrap):
+        WasmFunction([x], p == Fn.pair(smt.K(smt.IntSort(), x), x))(3)
+
+
+def test_functions_of_functions():
+    # Store's key comparison is function equality here; nothing needs it.
+    f = smt.Const("f", IntFun)
+    x = smt.Int("x")
+    apply3 = smt.Lambda(f, f[3])
+    succ = smt.Lambda(x, x + 1)
+    assert native_decide(apply3[succ] == 4)
+    g = smt.K(IntFun, 0)
+    assert native_decide(smt.Store(g, succ, 7)[succ] == 7)
+
+
+def test_long_store_chain():
+    # 100000 Stores built by a tail call, read through $apply as a loop; keys
+    # never stored fall through to K.
+    n = smt.Int("n")
+    a = smt.Const("a", IntFun)
+    fill = smt.Function("fill_wasm", smt.IntSort(), IntFun, IntFun)
+    fill = kd.define(
+        "fill_wasm", [n, a], smt.If(n == 0, a, fill(n - 1, smt.Store(a, n, n * n)))
+    )
+    big = fill(100_000, smt.K(smt.IntSort(), smt.IntVal(0)))
+    assert native_decide(big[1] == 1)
+    assert native_decide(big[100_000] == 10_000_000_000)
+    assert native_decide(big[-1] == 0)
+
+
+def test_store_over_a_closure():
+    # Keys not stored still run the captured lambda.
+    x, y = smt.Ints("x y")
+    f = smt.Store(smt.Lambda(x, x + y), 0, 100)
+    function = WasmFunction([y, x], f[x])
+    assert [function(10, k) for k in (-1, 0, 1, 5)] == [9, 100, 11, 15]
