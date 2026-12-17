@@ -84,10 +84,15 @@ def build(
     if pc.range().size() != lifter.addr_bits:
         raise UnsupportedPcode(f"{lifter.pc_name} is not {lifter.addr_bits} bits wide")
     s = smt.Const("s", State)
+    # The fields of s, built once: every instruction starts from them.
+    fields_s = {n: f(s) for n, f in accessors.items()}
+    mem_s = mem(s)
+    register_bits = {n: f.range().size() for n, f in accessors.items()}
+    state_constructor = State.constructor(0)
 
     instructions = {}
     for addr, (text, length, ops, flow) in sorted(decoded.items()):
-        env = PathValues({n: f(s) for n, f in accessors.items()}, {}, mem(s))
+        env = PathValues(dict(fields_s), {}, mem_s)
         # SLEIGH reads the PC register as the address of the current instruction.
         env.regs[lifter.pc_name] = smt.BitVecVal(addr, lifter.addr_bits)
         exits, faults = lifter.execute(addr, length, ops, env)
@@ -101,16 +106,12 @@ def build(
             final.regs[lifter.pc_name] = next_pc
             # One constructor application, not a chain of field updates: z3
             # then reads each field directly (about half the solver time).
-            values = [
-                as_bv(final.regs[n], f.range().size()) for n, f in accessors.items()
-            ]
-            writes = {
-                n for (n, f), v in zip(accessors.items(), values) if not v.eq(f(s))
-            }
-            if not final.mem.eq(mem(s)):
+            values = [as_bv(final.regs[n], bits) for n, bits in register_bits.items()]
+            writes = {n for n, v in zip(accessors, values) if not v.eq(fields_s[n])}
+            if not final.mem.eq(mem_s):
                 writes.add("mem")
             if writes:
-                body = State.constructor(0)(*values, final.mem)
+                body = state_constructor(*values, final.mem)
         exec_ = kd.define(f"{name}.insn_{addr:x}", [s], body)
         fault = (
             kd.define(f"{name}.fault_{addr:x}", [s], smt.Or(*faults))
@@ -137,18 +138,19 @@ def build(
     }
 
     # The transition system: run the block at the PC, unless it faults.
-    def runs(block: Block, state: smt.ExprRef) -> smt.BoolRef:
-        no_fault = [] if block.fault is None else [smt.Not(block.fault(state))]
-        return conjoin(pc(state) == block.address, *no_fault)
+    def runs(block: Block) -> smt.BoolRef:
+        no_fault = [] if block.fault is None else [smt.Not(block.fault(s))]
+        return conjoin(fields_s[lifter.pc_name] == block.address, *no_fault)
 
+    guards = {a: runs(block) for a, block in blocks.items()}
     halted = kd.define(
         f"{name}.halted",
         [s],
-        smt.Not(smt.Or(*(runs(block, s) for block in blocks.values()))),
+        smt.Not(smt.Or(*guards.values())),
     )
     after = s
-    for block in blocks.values():
-        after = smt.If(runs(block, s), block.exec(s), after)
+    for a, block in blocks.items():
+        after = smt.If(guards[a], block.exec(s), after)
     next_ = kd.define(f"{name}.next", [s], after)
     n = smt.Int("n")
     run = smt.Function(f"{name}.run", smt.IntSort(), State, State)
