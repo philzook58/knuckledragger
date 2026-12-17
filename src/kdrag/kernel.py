@@ -492,19 +492,16 @@ def define(
             by="definition",
         )
     if len(args) == 1 and isinstance(def_ax.thm, smt.QuantifierRef):
-        quantified = def_ax.thm
-        arg = smt.FreshConst(
-            quantified.var_sort(0), prefix=quantified.var_name(0).split("!")[0]
-        )
-        rhs = quantified.body().arg(1)
-        # The sole parameter is already Var(0), which substitute_funs expects.
+        # Performance: skip make_unfolding, which opens the axiom with a fresh constant.
+        # The binder is args[0], so args and body are already an opened form,
+        # and the sole parameter is already Var(0), which substitute_funs expects.
         defn = Unfolding(
             name=name,
             decl=f,
-            args=[arg],
-            body=smt.substitute_vars(rhs, arg),
+            args=[args[0]],
+            body=body,
             ax=def_ax,
-            _subst_fun_body=rhs,
+            _subst_fun_body=def_ax.thm.body().arg(1),
         )
     else:
         defn = make_unfolding(def_ax)

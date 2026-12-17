@@ -38,10 +38,7 @@ def test_define_unary_unfolding_with_nested_binder():
     x, y, limit = smt.Ints("unary_x unary_y unary_limit")
     rhs = smt.Exists([y], smt.And(x < y, y < limit))
     f = kd.define("unary_nested_binder", x, rhs)
-    unfolding = kd.kernel.defns[f]
-    (arg,) = unfolding.args
-    assert not arg.eq(x)
-    assert unfolding.body.eq(smt.substitute(rhs, (x, arg)))
+    # y is captured if the inner binder is not kept apart from the argument.
     assert kd.rewrite.unfold(f(y)).eq(smt.substitute(rhs, (x, y)))
 
 
