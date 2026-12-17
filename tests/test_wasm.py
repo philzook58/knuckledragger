@@ -395,6 +395,19 @@ def test_update_field_matches_z3():
                     ), (term, a, b)
 
 
+def test_datatype_accessors_in_separate_contexts():
+    for fields in (1, 2):
+        ctx = smt.Context()
+        datatype = smt.Datatype(f"Record{fields}", ctx=ctx)
+        datatype.declare(
+            "record", *((f"field{i}", smt.IntSort(ctx)) for i in range(fields))
+        )
+        sort = datatype.create()
+        values = [smt.IntVal(i + 1, ctx) for i in range(fields)]
+        read = sort.accessor(0, fields - 1)(sort.constructor(0)(*values))
+        assert WasmFunction([], read)() == fields
+
+
 def test_mutual_datatypes():
     Rose = smt.Datatype("Rose_wasm")
     Forest = smt.Datatype("Forest_wasm")

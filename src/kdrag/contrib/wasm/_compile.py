@@ -30,8 +30,6 @@ Representation:
   runs as a loop.
 """
 
-import functools
-
 import z3
 
 import kdrag as kd
@@ -111,18 +109,6 @@ def _struct(sort: smt.DatatypeSortRef, constructor: smt.FuncDeclRef) -> str:
     return f"{_type_name(sort)}.{_escape(constructor.name())}"
 
 
-@functools.cache
-def _positions(sort: smt.DatatypeSortRef) -> dict[smt.FuncDeclRef, tuple[int, int]]:
-    """Constructor ``i`` of each recognizer ``(i, -1)`` and accessor ``(i, j)`` of
-    ``sort``. Building every declaration to compare it, once per use, was slow."""
-    positions = {}
-    for i in range(sort.num_constructors()):
-        positions[sort.recognizer(i)] = (i, -1)
-        for j in range(sort.constructor(i).arity()):
-            positions[sort.accessor(i, j)] = (i, j)
-    return positions
-
-
 def _eq_name(sort: smt.DatatypeSortRef) -> str:
     """The structural equality function of a datatype, e.g. ``$eq.List``."""
     return f"$eq.{_sort_key(sort)}"
@@ -195,6 +181,24 @@ class _Module:
         self.used_names: set[str] = set()
         self.definitions: list[kd.kernel.Unfolding] = []
         self.datatypes: dict[str, smt.DatatypeSortRef] = {}
+        self.datatype_positions: dict[
+            tuple[int, smt.DatatypeSortRef], dict[smt.FuncDeclRef, tuple[int, int]]
+        ] = {}
+
+    def positions(
+        self, sort: smt.DatatypeSortRef
+    ) -> dict[smt.FuncDeclRef, tuple[int, int]]:
+        """Cache the positions of recognizers and accessors for this compilation."""
+        # Z3 AST IDs used by sort equality are local to a context.
+        key = (id(sort.ctx), sort)
+        if key not in self.datatype_positions:
+            positions = {}
+            for i in range(sort.num_constructors()):
+                positions[sort.recognizer(i)] = (i, -1)
+                for j in range(sort.constructor(i).arity()):
+                    positions[sort.accessor(i, j)] = (i, j)
+            self.datatype_positions[key] = positions
+        return self.datatype_positions[key]
 
     def fresh_name(self, name: str) -> str:
         """A function identifier based on ``name`` and not used before."""
@@ -262,7 +266,6 @@ class _Function:
         self.params = params
         self.env: dict[int, str] = {}  # term id -> the local holding its value
         self.uses: dict[int, int] = {}  # term id -> number of parents
-        self.children: dict[int, list[smt.ExprRef]] = {}  # term id -> its arguments
         self.locals: list[tuple[str, str]] = []
         self.counter = 0
         for index, param in enumerate(params):
@@ -309,8 +312,7 @@ class _Function:
             self.uses[key] = self.uses.get(key, 0) + 1
             if self.uses[key] == 1:
                 self.module.use_sort(subterm.sort())
-                self.children[key] = subterm.children()
-                todo.extend(self.children[key])
+                todo.extend(subterm.children())
 
     def keep(self, term: smt.ExprRef) -> None:
         """Give ``term`` a local even if it has one parent, because the caller reads it twice."""
@@ -351,10 +353,7 @@ class _Function:
         """Dispatch on the operator of ``term``."""
         if not smt.is_app(term):
             raise NotImplementedError(f"cannot compile {term}")
-        decl = term.decl()
-        kind = decl.kind()
-        key = term.get_id()
-        args = self.children[key] if key in self.children else term.children()
+        decl, kind, args = term.decl(), term.decl().kind(), term.children()
         if kind == z3.Z3_OP_UNINTERPRETED:
             if decl not in kd.kernel.defns:
                 raise NotImplementedError(
@@ -489,7 +488,7 @@ class _Function:
         if kind == z3.Z3_OP_DT_UPDATE_FIELD:
             # z3: a value built by the field's constructor, with that field
             # replaced; a value built by another constructor, unchanged.
-            i, j = _positions(sort)[decl.params()[0]]
+            i, j = self.module.positions(sort)[decl.params()[0]]
             struct = _struct(sort, sort.constructor(i))
             self.keep(args[0])
             value = self.expr(args[0])  # always runs: later uses read its local
@@ -505,7 +504,7 @@ class _Function:
                 f"(if (result {wasm_type(sort)}) (ref.test (ref {struct}) {value})"
                 f" (then (struct.new {struct} {' '.join(fields)})) (else {self.expr(args[0])}))"
             )
-        i, j = _positions(sort)[decl]
+        i, j = self.module.positions(sort)[decl]
         struct = _struct(sort, sort.constructor(i))
         if j < 0:
             return f"(ref.test (ref {struct}) {self.expr(args[0])})"
