@@ -43,7 +43,7 @@ def run_verus(args: list[str]) -> subprocess.CompletedProcess:
     )
 
 
-# There is already one in printer.py
+# There is already one in kdrag.printers.rust
 # @dataclass
 # class Module:
 #    name : str

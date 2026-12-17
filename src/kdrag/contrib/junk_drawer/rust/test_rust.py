@@ -1,7 +1,7 @@
 
 from importlib import import_module
 from kdrag.contrib.junk_drawer.rust import initialize
-from kdrag.contrib.junk_drawer.rust.printer import init_proj, compile_rust
+from kdrag.printers.rust import init_proj, compile_rust
 import shutil
 import pytest
 
