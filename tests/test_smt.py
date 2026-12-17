@@ -73,3 +73,13 @@ def test_sort_predicates_in_another_context():
     assert smt.is_int_sort(smt.IntSort(ctx))
     assert smt.is_real_sort(smt.RealSort(ctx))
     assert smt.is_bool_sort(smt.BoolSort(ctx))
+
+
+def test_function_in_another_context():
+    # AST ids are per context, so the main-context decl cache must not answer for another one.
+    ctx = smt.Context()
+    x = smt.Int("x", ctx)
+    for i in range(100):
+        f = smt.Function(f"f{i}", smt.IntSort(ctx), smt.IntSort(ctx))
+        assert f.ctx is ctx
+        assert f(x).decl().ctx is ctx
