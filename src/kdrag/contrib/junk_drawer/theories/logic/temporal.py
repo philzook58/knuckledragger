@@ -1,7 +1,7 @@
 from collections.abc import Sequence
 
 import kdrag as kd
-from kdrag import NewType, QExists, QForAll, define, prove
+from kdrag import NewType, define, prove
 import kdrag.smt as smt
 from kdrag.smt import (  # noqa: F401
     ArraySort,
@@ -9,6 +9,7 @@ from kdrag.smt import (  # noqa: F401
     BoolVal,
     Const,
     Consts,
+    Exists,
     ForAll,
     FreshInt,
     IntSort,
@@ -242,7 +243,7 @@ def Always(x: smt.DatatypeRef, vs=None) -> smt.DatatypeRef:
     t = FreshInt("t")
     dt = FreshInt("dt")
     S = x.sort()
-    return S(Lambda([t], QForAll([dt], dt >= 0, x.val[t + dt])))
+    return S(Lambda([t], ForAll([dt], dt >= 0, x.val[t + dt])))
 
 
 def G(x, vs=None):
@@ -254,7 +255,7 @@ def Eventually(x):
     t = FreshInt("t")
     dt = FreshInt("dt")
     S = x.sort()
-    return S(Lambda([t], QExists([dt], dt >= 0, x.val[t + dt])))
+    return S(Lambda([t], Exists([dt], dt >= 0, x.val[t + dt])))
 
 
 def F(x):
