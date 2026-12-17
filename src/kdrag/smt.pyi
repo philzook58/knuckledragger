@@ -162,6 +162,7 @@ class Z3PPObject:
 
 class AstRef(Z3PPObject):
     """AST are Direct Acyclic Graphs (DAGs) used to represent sorts, declarations and expressions."""
+    ctx: Context
     def __init__(self, ast, ctx=...) -> None: ...
     def __del__(self):  # -> None:
         ...
