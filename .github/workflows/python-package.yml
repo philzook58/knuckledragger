@@ -85,15 +85,13 @@ jobs:
       - name: Install the project
         run: |
           uv sync --locked --all-extras --dev
-          uv pip install -e .[dev,yosys,pypcode,rust,solvers]
+          uv pip install -e .[dev,yosys,pypcode,solvers]
       - name: Run ty
         run: |
           uvx ty check
       - uses: cachix/install-nix-action@v31
         with:
           nix_path: nixpkgs=channel:nixos-unstable
-      - name: Set up Rust
-        uses: actions-rust-lang/setup-rust-toolchain@v1
       - name: Set up Lean
         run: | 
             curl https://elan.lean-lang.org/elan-init.sh -sSf | sh -s -- -y
@@ -105,13 +103,7 @@ jobs:
           sudo apt install -y default-jre libcurl4-openssl-dev
           #python -m pip install --upgrade pip
           #python -m pip install ruff pytest cvc5
-          #python -m pip install -e .[dev,yosys,pypcode,rust]
           SKIP_PROVER9=1 SKIP_GAPPA=1 bash ./src/kdrag/solvers/install.sh
-      #- name: Build kdragrs
-      #  run: |
-      #    cd rust/kdragrs
-      #    maturin develop
-      #    cd ../..
       - name: Lint with Ruff
         run: |
           uv run ruff check --output-format=github .

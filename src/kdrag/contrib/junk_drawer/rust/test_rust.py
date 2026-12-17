@@ -1,13 +1,15 @@
 
-from kdrag.printers.rust import init_proj, compile_rust, default_dir
+from importlib import import_module
+from kdrag.contrib.junk_drawer.rust import initialize
+from kdrag.contrib.junk_drawer.rust.printer import init_proj, compile_rust
 import shutil
 import pytest
 
-import os
 # https://github.com/prove-rs/z3.rs/tree/master/z3-sys
 import z3
 
 # Doesn't seem to work.
+# import os
 # s.environ.get('LD_LIBRARY_PATH', '') + ':' + 
 #os.environ['LD_LIBRARY_PATH'] = os.path.join(os.path.dirname(z3.__file__), 'lib')
 #os.environ["Z3_LIBRARY_PATH_OVERRIDE"] = so_path = os.path.join(os.path.dirname(z3.__file__), "lib")
@@ -24,9 +26,8 @@ print(os.path.join(os.path.dirname(z3.__file__), "lib"))
 
 @pytest.mark.slow
 def test_id():
-    from kdrag.contrib.rust import initialize
     initialize()
-    import kdragrs
+    kdragrs = import_module("kdragrs")
     x = z3.Int('x')
     #serial = x.serialize()
     x1 = kdragrs.my_id(x + 1)
@@ -34,10 +35,9 @@ def test_id():
 
 @pytest.mark.slow
 def test_rust():
-    from kdrag.contrib.rust import initialize
     initialize()
 
-    import kdragrs
+    import_module("kdragrs")
     try:
         shutil.rmtree("/tmp/kdrag_rust")
     except FileNotFoundError:

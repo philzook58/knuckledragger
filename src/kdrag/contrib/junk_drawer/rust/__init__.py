@@ -1,3 +1,9 @@
+"""Archived Rust and Verus experiments.
+
+To run the Rust integration tests with Cargo installed:
+    uv run --group rust pytest -m slow src/kdrag/contrib/junk_drawer/rust/test_rust.py
+"""
+
 import shutil
 import subprocess
 import os
