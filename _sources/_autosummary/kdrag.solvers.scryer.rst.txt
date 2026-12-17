@@ -1,0 +1,34 @@
+kdrag.solvers.scryer
+====================
+
+.. automodule:: kdrag.solvers.scryer
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      from_scryer
+      in_term
+      subterms
+      to_scryer_str
+      to_term
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+

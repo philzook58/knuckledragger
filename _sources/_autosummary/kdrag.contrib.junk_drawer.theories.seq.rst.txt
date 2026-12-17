@@ -1,0 +1,36 @@
+kdrag.contrib.junk\_drawer.theories.seq
+=======================================
+
+.. automodule:: kdrag.contrib.junk_drawer.theories.seq
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      Cons
+      Nil
+      Seq
+      Unit
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.contrib.junk_drawer.theories.seq
+
+
+
+

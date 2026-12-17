@@ -1,0 +1,32 @@
+kdrag.printers.verilog
+======================
+
+.. automodule:: kdrag.printers.verilog
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      to_verilog
+      verilog_decl
+      verilog_of_expr
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+

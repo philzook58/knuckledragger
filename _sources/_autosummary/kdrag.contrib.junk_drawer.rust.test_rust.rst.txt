@@ -1,0 +1,31 @@
+kdrag.contrib.junk\_drawer.rust.test\_rust
+==========================================
+
+.. automodule:: kdrag.contrib.junk_drawer.rust.test_rust
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      test_id
+      test_rust
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+

@@ -1,0 +1,65 @@
+kdrag.contrib.pcode2
+====================
+
+.. automodule:: kdrag.contrib.pcode2
+
+   
+   
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      StateRef
+      Requires
+      Ensures
+      Invariant
+      Exit
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      reflect
+   
+   
+
+   
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      Block
+      Instruction
+      Program
+   
+   
+
+   
+   
+   .. rubric:: Exceptions
+
+   .. autosummary::
+   
+      UnsupportedPcode
+   
+   
+
+
+
+
+.. rubric:: Modules
+
+.. autosummary::
+   :toctree:
+   :recursive:
+
+   abi
+   binary
+   memory
+   proof
+

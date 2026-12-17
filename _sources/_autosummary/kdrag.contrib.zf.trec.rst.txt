@@ -1,0 +1,30 @@
+kdrag.contrib.zf.trec
+=====================
+
+.. automodule:: kdrag.contrib.zf.trec
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      unique_value
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+

@@ -1,0 +1,30 @@
+kdrag.solvers.datalog
+=====================
+
+.. automodule:: kdrag.solvers.datalog
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      Datalog
+   
+   
+
+   
+   
+   
+
+
+
+

@@ -1,0 +1,30 @@
+kdrag.solvers.aprove
+====================
+
+.. automodule:: kdrag.solvers.aprove
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      run_aprove
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+

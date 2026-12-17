@@ -1,0 +1,68 @@
+kdrag.contrib.pcode
+===================
+
+.. automodule:: kdrag.contrib.pcode
+
+   
+   
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      MemSorts
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      executeBinary
+      executeCBranch
+      executeLoad
+      executePopcount
+      executeSignExtend
+      executeStore
+      executeSubpiece
+      executeUnary
+      executeZeroExtend
+      pc_of_addr
+      pretty_insn
+      pretty_op
+      test_pcode
+      varnode_eq
+      varnode_hash
+   
+   
+
+   
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      BinaryContext
+      CachedArray
+      MemState
+      SimState
+   
+   
+
+   
+   
+   
+
+
+
+
+.. rubric:: Modules
+
+.. autosummary::
+   :toctree:
+   :recursive:
+
+   asmspec
+   bitvec
+

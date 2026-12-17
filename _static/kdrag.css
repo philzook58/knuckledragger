@@ -1,0 +1,39 @@
+/* Lighter API pages than the theme's boxed defaults. */
+
+/* Inline code: plain text color, no bordered chip. */
+.rst-content code.literal {
+  color: inherit;
+  background: #f3f4f5;
+  border: 0;
+  border-radius: 3px;
+}
+
+/* Signatures: a rule above the name instead of a blue or gray box. */
+html.writer-html5 .rst-content dl[class]:not(.option-list):not(.field-list):not(.footnote):not(.citation):not(.glossary):not(.simple) > dt,
+html.writer-html5 .rst-content dl[class]:not(.option-list):not(.field-list):not(.footnote):not(.citation):not(.glossary):not(.simple) dl:not(.option-list):not(.field-list):not(.footnote):not(.citation):not(.glossary):not(.simple) > dt {
+  display: block;
+  margin: 24px 0 6px;
+  padding: 6px 0 0;
+  background: none;
+  border: 0;
+  border-top: 1px solid #e1e4e5;
+  color: #404040;
+}
+
+/* Summary tables: plain rows that wrap, not a bordered, striped, scrolling box. */
+.rst-content table.autosummary,
+.rst-content table.autosummary td {
+  border: 0;
+}
+
+.rst-content table.autosummary:not(.field-list) tr:nth-child(n) td {
+  padding: 2px 16px 2px 0;
+  background: none;
+  white-space: normal;
+}
+
+.rst-content table.autosummary code.literal {
+  padding: 0;
+  background: none;
+  font-size: 90%;
+}

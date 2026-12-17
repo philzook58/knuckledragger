@@ -1,0 +1,27 @@
+kdrag.real.rset
+===============
+
+.. automodule:: kdrag.real.rset
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.real.rset
+
+
+
+

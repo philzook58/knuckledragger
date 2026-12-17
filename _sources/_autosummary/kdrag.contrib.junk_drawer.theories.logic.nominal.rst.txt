@@ -1,0 +1,33 @@
+kdrag.contrib.junk\_drawer.theories.logic.nominal
+=================================================
+
+.. automodule:: kdrag.contrib.junk_drawer.theories.logic.nominal
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      test
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.contrib.junk_drawer.theories.logic.nominal
+
+
+
+

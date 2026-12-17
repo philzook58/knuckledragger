@@ -1,0 +1,39 @@
+kdrag.contrib.junk\_drawer.theories.algebra.filter
+==================================================
+
+.. automodule:: kdrag.contrib.junk_drawer.theories.algebra.filter
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      Filter
+   
+   
+
+   
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      FilterMod
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.contrib.junk_drawer.theories.algebra.filter
+
+
+
+

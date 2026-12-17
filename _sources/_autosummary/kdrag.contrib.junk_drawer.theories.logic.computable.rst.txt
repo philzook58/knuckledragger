@@ -1,0 +1,27 @@
+kdrag.contrib.junk\_drawer.theories.logic.computable
+====================================================
+
+.. automodule:: kdrag.contrib.junk_drawer.theories.logic.computable
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.contrib.junk_drawer.theories.logic.computable
+
+
+
+
