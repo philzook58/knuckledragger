@@ -435,24 +435,36 @@ def make_unfolding(pf: Proof) -> Unfolding:
     assert isinstance(pf, Proof)
     thm = pf.thm
     if isinstance(thm, smt.QuantifierRef) and thm.is_forall():
-        vs, body = open_binder(thm)
+        vs = [
+            smt.FreshConst(thm.var_sort(i), prefix=thm.var_name(i).split("!")[0])
+            for i in range(thm.num_vars())
+        ]
+        eq = thm.body()
     else:
         vs = []  # also support constant definitions x = body without forall
-        body = thm
-    assert smt.is_eq(body)
-    lhs, rhs = body.children()
+        eq = thm
+    assert smt.is_eq(eq)
+    lhs, rhs = eq.arg(0), eq.arg(1)
     f = lhs.decl()
-    assert all(a.eq(v) for a, v in zip(lhs.children(), vs))
-
+    # The quantifier numbers its variables from the last binder: argument i is Var(n - 1 - i).
+    n = len(vs)
+    assert lhs.num_args() == n and all(
+        smt.is_var(lhs.arg(i)) and smt.get_var_index(lhs.arg(i)) == n - 1 - i
+        for i in range(n)
+    )
+    # substitute_funs numbers the arguments from the first, so reverse the indices.
+    template = rhs
+    if n > 1:
+        template = smt.substitute_vars(
+            rhs, *[smt.Var(n - 1 - j, v.sort()) for j, v in enumerate(reversed(vs))]
+        )
     return Unfolding(
         name=f.name(),
         decl=f,
         args=vs,
-        body=rhs,
+        body=smt.substitute_vars(rhs, *reversed(vs)),
         ax=pf,
-        _subst_fun_body=smt.substitute(
-            rhs, *[(a, smt.Var(n, a.sort())) for n, a in enumerate(vs)]
-        ),
+        _subst_fun_body=template,
     )
 
 
@@ -486,8 +498,9 @@ def define(
     if len(args) == 0:
         def_ax = axiom(smt.Eq(f(), body), by="definition")
     else:
+        app = f(*args)
         def_ax = axiom(
-            smt.RawForAll(args, smt.Eq(f(*args), body), patterns=[f(*args)]),
+            smt.RawForAll(args, smt.Eq(app, body), patterns=[app]),
             by="definition",
         )
     defn = make_unfolding(def_ax)
