@@ -30,6 +30,8 @@ Representation:
   runs as a loop.
 """
 
+from functools import lru_cache
+
 import z3
 
 import kdrag as kd
@@ -38,6 +40,13 @@ import kdrag.smt as smt
 
 def wasm_type(sort: smt.SortRef) -> str:
     """The wasm value type that holds values of ``sort``."""
+    return _wasm_type(sort.ctx, sort)
+
+
+# Knuckledragger hashes sorts and declarations by Z3 AST ID. Include the
+# context in each key because different contexts can reuse the same IDs.
+@lru_cache(maxsize=256)
+def _wasm_type(_ctx: smt.Context, sort: smt.SortRef) -> str:
     if sort == smt.BoolSort():
         return "i32"
     if sort == smt.IntSort():
@@ -51,6 +60,11 @@ def wasm_type(sort: smt.SortRef) -> str:
 
 def bit_width(sort: smt.SortRef) -> int:
     """The number of meaningful low bits in the wasm value of ``sort``."""
+    return _bit_width(sort.ctx, sort)
+
+
+@lru_cache(maxsize=256)
+def _bit_width(_ctx: smt.Context, sort: smt.SortRef) -> int:
     if sort == smt.BoolSort():
         return 1
     if sort == smt.IntSort():
@@ -88,6 +102,11 @@ def _identifier(name: str) -> str:
 def _sort_key(sort: smt.SortRef) -> str:
     """A name for ``sort`` in WAT identifiers: a datatype's escaped name, or for a
     built-in sort one starting with ``.``, which escaped names never contain."""
+    return _sort_key_in_context(sort.ctx, sort)
+
+
+@lru_cache(maxsize=256)
+def _sort_key_in_context(_ctx: smt.Context, sort: smt.SortRef) -> str:
     if isinstance(sort, smt.DatatypeSortRef):
         return _escape(sort.name())
     if sort == smt.BoolSort():
@@ -106,6 +125,13 @@ def _type_name(sort: smt.SortRef) -> str:
 
 def _struct(sort: smt.DatatypeSortRef, constructor: smt.FuncDeclRef) -> str:
     """The struct type of one constructor of a datatype, e.g. ``$List.Cons``."""
+    return _struct_in_context(sort.ctx, sort, constructor)
+
+
+@lru_cache(maxsize=256)
+def _struct_in_context(
+    _ctx: smt.Context, sort: smt.DatatypeSortRef, constructor: smt.FuncDeclRef
+) -> str:
     return f"{_type_name(sort)}.{_escape(constructor.name())}"
 
 
