@@ -162,6 +162,49 @@ def cos_series_error(l):
     )
 
 
+@Theorem(
+    ForAll(
+        x,
+        real.abs(x) <= 1,
+        real.abs(cos_series(x) - (1 - x * x / 2)) <= x * x * (x * x) * 5 / 96,
+    )
+)
+def cos_bound(l):
+    """Mathlib `Real.cos_bound`: the error of 1 - x^2/2 is the tail from the x^4 term."""
+    x = l.fix()
+    l.intro()
+    terms = cos_terms(x)
+    r = RealVal("1/30")
+    l.have(x * x <= 1, by=[real.abs.defn(x)])
+    # from the x^4 term on, each term is at most 1/30 of the previous one
+    l.have(ForAll(n, n >= 2, real.abs(terms[n + 1]) <= r * real.abs(terms[n])))
+    index = l.fix()
+    l.intro()
+    l.have(x * x / (ToReal(2 * index + 1) * ToReal(2 * index + 2)) <= r, by=[])
+    l.auto(by=[abs_cos_terms_succ(x, index), real.abs_pos(terms[index])])
+    # the partial sum up to x^2 is 1 - x^2/2, and the first omitted term is x^4/24
+    l.have(terms[1] == -(x * x) / 2, by=[cos_terms_succ(x, 0), cos_terms_zero(x)])
+    l.have(
+        cumsum(terms)[2] == 1 - x * x / 2,
+        by=[
+            cumsum_succ(terms, 1),
+            cumsum_succ(terms, 0),
+            cumsum.defn(terms),
+            cos_terms_zero(x),
+        ],
+    )
+    l.have(
+        real.abs(terms[2]) == x * x * (x * x) / 24,
+        by=[abs_cos_terms_succ(x, 1), real.abs.defn(terms[1]), real.abs_pos(terms[2])],
+    )
+    l.auto(
+        by=[
+            has_sum_cos_terms(x),
+            has_sum_error_of_geometric_decay(terms, r, 2, cos_series(x)),
+        ]
+    )
+
+
 @Theorem(cos_series(0) == 1)
 def cos_series_zero(l):
     l.auto(by=[cos_series_error(0), real.abs.defn(0), real.abs.defn(cos_series(0) - 1)])

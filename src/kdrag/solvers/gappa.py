@@ -1,7 +1,11 @@
 import kdrag.smt as smt
+import os
+import re
+import shutil
 import subprocess
+import tempfile
+from fractions import Fraction
 import kdrag.solvers as solvers
-# import kdrag.real as real
 
 
 """
@@ -32,8 +36,14 @@ def gappa_of_bool(e: smt.BoolRef):
         decl = e.decl()
         dname = decl.name()
         children = map(gappa_of_real, e.children())
-        if dname == "<=" or dname == "<" or dname == ">=" or dname == ">":
+        if dname in ("<=", "<", ">=", ">"):
+            # Gappa wants the constant on the right: c <= e becomes e >= c
             lhs, rhs = children
+            if isinstance(e.arg(0), smt.RatNumRef) and not isinstance(
+                e.arg(1), smt.RatNumRef
+            ):
+                flip = {"<=": ">=", "<": ">", ">=": "<=", ">": "<"}[dname]
+                return f"({rhs} {flip} {lhs})"
             # rhs of gappa ineq has to be a constant.
             # We get stronger inferences if we use that form
             if isinstance(e.arg(1), smt.RatNumRef):
@@ -51,6 +61,10 @@ def gappa_of_bool(e: smt.BoolRef):
         raise ValueError("Unsupported expression for Gappa: " + str(e))
 
 
+rounding_ops: dict[str, str] = {}
+"""Names of uninterpreted real functions to print as Gappa rounding operators, e.g. `float<24,-149,ne>`."""
+
+
 def gappa_of_real(e: smt.ArithRef):
     assert smt.is_real(e)
     if isinstance(e, smt.RatNumRef):
@@ -62,12 +76,15 @@ def gappa_of_real(e: smt.ArithRef):
         decl = e.decl()
         dname = decl.name()
         nargs = decl.arity()
-        children = map(gappa_of_real, e.children())
+        children = list(map(gappa_of_real, e.children()))
         if dname == "+":  # could refactor + and * into same case.
             return "(" + " + ".join(children) + ")"
-        elif dname == "-" and e.decl().num_:  # is_sub
-            x, y = children
-            return f"({x} - {y})"
+        elif dname in rounding_ops:
+            return f"{rounding_ops[dname]}({children[0]})"
+        elif dname == "-" and nargs == 1:
+            return f"(-{children[0]})"
+        elif dname == "-":
+            return "(" + " - ".join(children) + ")"
         elif dname == "*":
             return "(" + " * ".join(children) + ")"
         elif dname == "/":
@@ -89,23 +106,55 @@ def gappa_of_real(e: smt.ArithRef):
         raise ValueError("Unsupported expression for Gappa: " + str(e))
 
 
-class GappaSolver(solvers.BaseSolver):
-    def check(self):
-        with open("/tmp/gappa.g", "w") as fp:
-            fp.write("{" + gappa_of_bool(smt.And(self.adds)) + "}")
-            fp.flush()
-        self.res = subprocess.run(
-            [solvers.binpath("gappa/src/gappa"), "/tmp/gappa.g"], capture_output=True
+def gappa_bin() -> str:
+    """The bundled gappa build if present, else `gappa` on the PATH."""
+    local = solvers.binpath("gappa/src/gappa")
+    if os.path.exists(local):
+        return local
+    path = shutil.which("gappa")
+    if path is None:
+        raise FileNotFoundError(
+            "gappa not found; see https://gappa.gitlabpages.inria.fr/gappa/"
         )
+    return path
+
+
+def parse_dyadic(s: str) -> Fraction:
+    """
+    Parse Gappa's number syntax `m`, `mbe` (m * 2^e), or a decimal.
+
+    >>> parse_dyadic("-259407338536540557b-110")
+    Fraction(-259407338536540557, 1298074214633706907132624082305024)
+    >>> parse_dyadic("4"), parse_dyadic("0.25")
+    (Fraction(4, 1), Fraction(1, 4))
+    """
+    if "b" in s:
+        m, e = s.split("b")
+        return Fraction(int(m)) * Fraction(2) ** int(e)
+    return Fraction(s)
+
+
+class GappaSolver(solvers.BaseSolver):
+    def _run(self, problem: str) -> subprocess.CompletedProcess:
+        with tempfile.TemporaryDirectory(prefix="kdrag-gappa-") as directory:
+            filename = os.path.join(directory, "problem.g")
+            with open(filename, "w") as fp:
+                fp.write(problem)
+            return subprocess.run(
+                [gappa_bin(), filename], capture_output=True, text=True
+            )
+
+    def check(self):
+        self.res = self._run("{" + gappa_of_bool(smt.And(self.adds)) + "}")
         return self.res
 
-    def bound(self, e: smt.ExprRef):
-        with open("/tmp/gappa.g", "w") as fp:
-            fp.write(
-                f"{{ {gappa_of_bool(smt.And(self.adds))} -> {gappa_of_real(e)} in ?}}"
-            )
-            fp.flush()
-        self.res = subprocess.run(
-            [solvers.binpath("gappa/src/gappa"), "/tmp/gappa.g"], capture_output=True
+    def bound(self, e: smt.ArithRef) -> tuple[Fraction, Fraction]:
+        """Ask Gappa for an enclosure [lo, hi] of `e` under the added hypotheses."""
+        self.res = self._run(
+            f"{{ {gappa_of_bool(smt.And(self.adds))} -> {gappa_of_real(e)} in ? }}"
         )
-        return self.res
+        out = self.res.stdout + self.res.stderr
+        m = re.search(r"in \[([^ ,{]+)(?: \{[^}]*\})?, ([^ \]{]+)", out)
+        if m is None:
+            raise ValueError("Gappa did not produce a bound", out)
+        return parse_dyadic(m.group(1)), parse_dyadic(m.group(2))
