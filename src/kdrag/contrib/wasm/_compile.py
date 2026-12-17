@@ -248,6 +248,7 @@ class _Function:
         self.params = params
         self.env: dict[int, str] = {}  # term id -> the local holding its value
         self.uses: dict[int, int] = {}  # term id -> number of parents
+        self.children: dict[int, list[smt.ExprRef]] = {}  # term id -> its arguments
         self.locals: list[tuple[str, str]] = []
         self.counter = 0
         for index, param in enumerate(params):
@@ -294,7 +295,8 @@ class _Function:
             self.uses[key] = self.uses.get(key, 0) + 1
             if self.uses[key] == 1:
                 self.module.use_sort(subterm.sort())
-                todo.extend(subterm.children())
+                self.children[key] = subterm.children()
+                todo.extend(self.children[key])
 
     def keep(self, term: smt.ExprRef) -> None:
         """Give ``term`` a local even if it has one parent, because the caller reads it twice."""
@@ -335,7 +337,10 @@ class _Function:
         """Dispatch on the operator of ``term``."""
         if not smt.is_app(term):
             raise NotImplementedError(f"cannot compile {term}")
-        decl, kind, args = term.decl(), term.decl().kind(), term.children()
+        decl = term.decl()
+        kind = decl.kind()
+        key = term.get_id()
+        args = self.children[key] if key in self.children else term.children()
         if kind == z3.Z3_OP_UNINTERPRETED:
             if decl not in kd.kernel.defns:
                 raise NotImplementedError(
