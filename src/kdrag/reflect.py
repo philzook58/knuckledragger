@@ -457,18 +457,17 @@ def _lookup(name: str, globals=None, locals=None):
 """
 
 
+Compat = Literal["py", "z3"] | None
+
+
+@dataclass
 class Env:
     globals: dict[str, object]
-    locals: dict[str, object]
-    path_cond: list[smt.BoolRef]
+    compat: Compat = None
 
 
 class Return:
     value: smt.ExprRef
-
-
-# Is it really worth doing this or should I just use eval?
-Compat = Literal["py", "z3"] | None
 
 
 def _is_int(x: object) -> bool:
@@ -504,7 +503,7 @@ def _int_div(op: ast.operator, l, r, compat: Compat) -> smt.ArithRef:
 # Question: How often should we require the expected result to be an expression?
 # integer is useful, referring to sorts is useful.
 # expected_sort=? parameter? If expected to be a sort, force it.
-def _reflect_expr(expr: ast.expr, globals, locals, compat: Compat = None) -> object:
+def _reflect_expr(expr: ast.expr, env: Env, locals) -> object:
     def rec(expr: ast.expr) -> object:
         match expr:
             case ast.Constant(value, kind=None):
@@ -530,7 +529,7 @@ def _reflect_expr(expr: ast.expr, globals, locals, compat: Compat = None) -> obj
                     case ast.Div() | ast.Mod() | ast.FloorDiv() if _is_int(
                         l
                     ) or _is_int(r):
-                        return _int_div(op, l, r, compat)
+                        return _int_div(op, l, r, env.compat)
                     case ast.Div():
                         return l / r  # type: ignore[ty:unsupported-operator]
                     case ast.Mod():
@@ -596,7 +595,7 @@ def _reflect_expr(expr: ast.expr, globals, locals, compat: Compat = None) -> obj
                 return smt.If(rec(test), rec(body), rec(orelse))
             case ast.Name(id_, _ctx):
                 return eval(
-                    id_, globals, locals
+                    id_, env.globals, locals
                 )  # eval is a little better because it also looks up builtins
                 # should be pre parsed so that injection is impossible?
                 # return _lookup(id_, locals=locals, globals=globals)
@@ -652,10 +651,7 @@ def _reflect_expr(expr: ast.expr, globals, locals, compat: Compat = None) -> obj
                     v = smt.FreshConst(sort, prefix=name)
                     new_locals = {**locals, name: v}
                     cond = smt.And(
-                        *[
-                            _reflect_expr(if_, globals, new_locals, compat)
-                            for if_ in comprehension.ifs
-                        ]
+                        *[_reflect_expr(if_, env, new_locals) for if_ in comprehension.ifs]
                     )
                     return smt.Lambda([v], cond)
                 else:
@@ -695,9 +691,7 @@ def expr(expr: str, globals=None, locals=None, compat: Compat = None) -> smt.Exp
     """
     if globals is None:
         globals = _calling_scope()
-    res = _reflect_expr(
-        ast.parse(expr, mode="eval").body, globals=globals, locals=locals, compat=compat
-    )
+    res = _reflect_expr(ast.parse(expr, mode="eval").body, Env(globals, compat), locals)
     if isinstance(res, int):
         return smt.IntVal(res)
     else:
@@ -707,7 +701,7 @@ def expr(expr: str, globals=None, locals=None, compat: Compat = None) -> smt.Exp
 def _reflect_pattern(
     subject: object,
     pattern0: ast.pattern,
-    globals: dict[str, object] | None,
+    env: Env,
     locals: dict[str, object],
 ) -> tuple[list[smt.BoolRef], dict[str, object]]:
     todo = [(subject, pattern0)]
@@ -762,7 +756,7 @@ def _reflect_pattern(
                 assert isinstance(
                     subject, smt.ExprRef
                 ), "Expected an SMT expression as scrutinee"
-                v = smt._py2expr(_reflect_expr(value, globals=globals, locals=locals))
+                v = smt._py2expr(_reflect_expr(value, env, locals))
                 path_cond.append(smt.Eq(subject, v))
             case _:
                 # MatchOr
@@ -840,10 +834,9 @@ def merge_branches(
 def _reflect_stmts(
     stmts: list[ast.stmt],
     pfs: list[kd.kernel.Proof],
-    globals=None,
+    env: Env,
     locals=None,
     path_cond=[],
-    compat: Compat = None,
 ) -> smt.ExprRef | dict[str, object]:
     """
     Turn a list of python statements into a z3 Expression.
@@ -871,9 +864,7 @@ def _reflect_stmts(
                 value=value,
             ):
                 # TODO: nested attributes?
-                value = _reflect_expr(
-                    value, globals=globals, locals=locals, compat=compat
-                )
+                value = _reflect_expr(value, env, locals)
                 assignee = locals[id_]
                 if not isinstance(assignee, smt.DatatypeRef):
                     # Could possibly try to make a copy?
@@ -887,12 +878,8 @@ def _reflect_stmts(
                 ],
                 value=value,
             ):
-                value = _reflect_expr(
-                    value, globals=globals, locals=locals, compat=compat
-                )
-                slice = _reflect_expr(
-                    slice, globals=globals, locals=locals, compat=compat
-                )
+                value = _reflect_expr(value, env, locals)
+                slice = _reflect_expr(slice, env, locals)
                 assignee = locals[id_]
                 if isinstance(assignee, smt.ArrayRef):
                     locals = {**locals, id_: smt.Store(assignee, slice, value)}
@@ -922,9 +909,7 @@ def _reflect_stmts(
                         f"Cannot assign to subscript of non-array expression {assignee} in {ast.unparse(stmt)}"
                     )
             case ast.Assign(targets=[target], value=value):
-                value = _reflect_expr(
-                    value, globals=globals, locals=locals, compat=compat
-                )
+                value = _reflect_expr(value, env, locals)
                 todo = [(target, value)]
                 match_env = {}
                 # a little matching loop
@@ -953,7 +938,7 @@ def _reflect_stmts(
                 case ast.Assign(targets=[ast.Tuple(elts=[])], value=value):
                     assert False
                     # () = proof_expr
-                    value = _reflect_expr(value, globals=globals, locals=locals, compat=compat)
+                    value = _reflect_expr(value, env, locals)
                     if isinstance(value, kd.Proof):
                         path_cond.append(value.thm)
                         pfs.append(value)
@@ -969,7 +954,7 @@ def _reflect_stmts(
                 # Simple completely unrolled as definition time for loops
                 # Could enhance supported targets
                 # A much bigger lift would be to support converting the for to an auxiliary definition
-                it = _reflect_expr(iter, globals=globals, locals=locals, compat=compat)
+                it = _reflect_expr(iter, env, locals)
                 if not isinstance(it, Iterable):
                     raise ValueError(
                         f"Line {stmt.lineno}: For loop iter must be an iterable. Got {it} of type {type(it)}, from {ast.unparse(stmt)}"
@@ -979,10 +964,9 @@ def _reflect_stmts(
                     res = _reflect_stmts(
                         body,
                         pfs,
-                        globals=globals,
+                        env,
                         locals=locals,
                         path_cond=path_cond,  # Is this right? Should path_cond be changing?
-                        compat=compat,
                     )
                     assert isinstance(res, dict) and not isinstance(
                         res, smt.ExprRef
@@ -990,7 +974,7 @@ def _reflect_stmts(
                     locals = res
             case ast.Assert(test, _msg):
                 # For debug sanity assertions
-                test = _reflect_expr(test, globals, locals, compat=compat)
+                test = _reflect_expr(test, env, locals)
                 s = smt.Solver()
                 s.add(smt.And(path_cond))
                 s.add(smt.Not(test))
@@ -1006,7 +990,7 @@ def _reflect_stmts(
                     )
                 # possibly return an undef here.
             case ast.If(test, body, orelse):
-                test = _reflect_expr(test, globals, locals, compat=compat)
+                test = _reflect_expr(test, env, locals)
                 if not isinstance(test, smt.BoolRef):
                     raise ValueError(
                         f"Line {stmt.lineno} If condition must be a boolean expression. Got {test} of type {type(test)}, from {ast.unparse(stmt)}"
@@ -1014,10 +998,9 @@ def _reflect_stmts(
                 body = _reflect_stmts(
                     body,
                     pfs,
-                    globals=globals,
+                    env,
                     locals=locals,
                     path_cond=path_cond + [test],
-                    compat=compat,
                 )
                 if len(orelse) == 0:
                     # No else given. Coverage checking.
@@ -1030,10 +1013,9 @@ def _reflect_stmts(
                     orelse = _reflect_stmts(
                         orelse,
                         pfs,
-                        globals=globals,
+                        env,
                         locals=locals,
                         path_cond=path_cond + [smt.Not(test)],
-                        compat=compat,
                     )
                     res = merge_branches(test, body, orelse)
                     if isinstance(res, dict) and not isinstance(res, smt.ExprRef):
@@ -1042,18 +1024,16 @@ def _reflect_stmts(
                         return res
             case ast.Match(subject, cases):
                 # TODO: Possibly prune impossible branches
-                subject = _reflect_expr(subject, globals, locals, compat=compat)
+                subject = _reflect_expr(subject, env, locals)
                 conds, bodies = [], []
                 prev_case_fails = []  # to accumulate the conditions for previous cases failing
                 for case in cases:
                     cond, new_locals = _reflect_pattern(
-                        subject, case.pattern, globals, locals
+                        subject, case.pattern, env, locals
                     )
                     body_locals = {**locals, **new_locals}
                     if case.guard is not None:
-                        g = _reflect_expr(
-                            case.guard, globals, body_locals, compat=compat
-                        )
+                        g = _reflect_expr(case.guard, env, body_locals)
                         assert isinstance(
                             g, smt.BoolRef
                         ), f"Line {stmt.lineno} Guard must be a boolean expression"
@@ -1061,10 +1041,9 @@ def _reflect_stmts(
                     body = _reflect_stmts(
                         case.body,
                         pfs,
-                        globals=globals,
+                        env,
                         locals=body_locals,
                         path_cond=path_cond + prev_case_fails + cond,
-                        compat=compat,
                     )
                     prev_case_fails.append(smt.Not(smt.And(cond)))
                     if len(cond) == 0:
@@ -1092,7 +1071,7 @@ def _reflect_stmts(
                     raise ValueError(
                         f"Line {stmt.lineno} Return statement must be last statement in block"
                     )
-                ret = _reflect_expr(value, globals, locals, compat=compat)
+                ret = _reflect_expr(value, env, locals)
                 # We know we should be returning an expression. In fact we know which type.
                 if isinstance(ret, tuple):
                     if len(ret) == 0:
@@ -1123,7 +1102,7 @@ def ensures(e: smt.BoolRef):
     raise ValueError("ensures should only be called at end of function", e)
 
 
-def _sort_of_annotation(ann, globals={}, locals={}) -> smt.SortRef | smt.FuncRef:
+def _sort_of_annotation(ann, env: Env, locals) -> smt.SortRef | smt.FuncRef:
     match ann:
         case ast.Constant(value) if isinstance(value, str):
             assert isinstance(value, str)
@@ -1137,9 +1116,9 @@ def _sort_of_annotation(ann, globals={}, locals={}) -> smt.SortRef | smt.FuncRef
             else:
                 raise ValueError(f"Invalid annotation string wit multiple '#': {value}")
             return _sort_of_annotation(
-                ast.parse(new_str, mode="eval").body, globals, locals
+                ast.parse(new_str, mode="eval").body, env, locals
             )
-    s = _reflect_expr(ann, globals, locals)
+    s = _reflect_expr(ann, env, locals)
     if isinstance(s, (type, types.GenericAlias)):
         return sort_of_type(s)
     if (
@@ -1296,12 +1275,13 @@ def reflect(f=None, globals=None, by=[], compat: Compat = None) -> smt.FuncDeclR
     locals = {}
     if globals is None:
         globals = _calling_scope()
+    env = Env(globals, compat)
     # infer arguments from type annotations.
     args = []
     path_cond: list[smt.BoolRef] = []
     # We add arguments to locals in order to support dependent types.
     for arg in fun.args.args:
-        arg_sort = _sort_of_annotation(arg.annotation, globals=globals, locals=locals)
+        arg_sort = _sort_of_annotation(arg.annotation, env, locals)
         v = smt.Const(arg.arg, arg_sort)
         if not isinstance(arg_sort, smt.SortRef):
             cond = arg_sort(v)
@@ -1319,7 +1299,7 @@ def reflect(f=None, globals=None, by=[], compat: Compat = None) -> smt.FuncDeclR
     # ]
     if fun.returns is None:
         raise ValueError(f"Function {fun.name} must have a return type annotation")
-    ret_sort = _sort_of_annotation(fun.returns, globals=globals, locals=locals)
+    ret_sort = _sort_of_annotation(fun.returns, env, locals)
     # insert self name into locals so that recursive calls work.
     z3fun = smt.Function(
         fun.name,
@@ -1337,13 +1317,13 @@ def reflect(f=None, globals=None, by=[], compat: Compat = None) -> smt.FuncDeclR
         match stmt:
             case ast.Expr(value=ast.Call(func=ast.Name(id="requires"), args=[arg])):
                 # maybe check that eval(func) is kd.reflect.requires?
-                pre = _reflect_expr(arg, globals=globals, locals=locals, compat=compat)
+                pre = _reflect_expr(arg, env, locals)
                 assert isinstance(
                     pre, smt.BoolRef
                 ), f"Precondition must be a boolean expression, got {pre}"
                 requires.append(pre)
             case ast.Expr(value=ast.Call(func=ast.Name(id="ensures"), args=[arg])):
-                post = _reflect_expr(arg, globals=globals, locals=locals, compat=compat)
+                post = _reflect_expr(arg, env, locals)
                 ensures.append(post)
             case _:
                 break
@@ -1352,9 +1332,7 @@ def reflect(f=None, globals=None, by=[], compat: Compat = None) -> smt.FuncDeclR
     path_cond.extend(requires)
     body = body[n:]
     pfs = []  # pfs are accumulated mutationally by `() = myproof` statements`
-    body = _reflect_stmts(
-        body, pfs, globals=globals, locals=locals, path_cond=path_cond, compat=compat
-    )
+    body = _reflect_stmts(body, pfs, env, locals=locals, path_cond=path_cond)
     if not isinstance(body, smt.ExprRef):
         if isinstance(body, int):
             body = smt.IntVal(body)
@@ -1365,7 +1343,7 @@ def reflect(f=None, globals=None, by=[], compat: Compat = None) -> smt.FuncDeclR
     # Check that types work out.
     if z3fun.range() != body.sort():
         raise ValueError(
-            f"Function {fun.name} has return type {_sort_of_annotation(fun.returns, globals=globals, locals=locals)} but body evaluates to {body.sort()}"
+            f"Function {fun.name} has return type {_sort_of_annotation(fun.returns, env, locals)} but body evaluates to {body.sort()}"
         )
     z3fun1 = kd.define(fun.name, args, body) if args else kd.define_const(fun.name, body)
     decl = z3fun1.decl() if isinstance(z3fun1, smt.ExprRef) else z3fun1
@@ -1418,6 +1396,7 @@ def datatype(s: str, locals=None, globals=None) -> smt.DatatypeSortRef:
     if not isinstance(type_alias, ast.TypeAlias):
         raise ValueError(f"Expected a single type alias, got {ast.unparse(body[0])}")
     dt = kd.Inductive(type_alias.name.id)
+    env = Env(globals)
     todo = [type_alias.value]
     while todo:
         match todo.pop():
@@ -1432,7 +1411,7 @@ def datatype(s: str, locals=None, globals=None) -> smt.DatatypeSortRef:
                     *[
                         (
                             f"{name}_{n}",
-                            _reflect_expr(arg, locals=locals, globals=globals),
+                            _reflect_expr(arg, env, locals),
                         )
                         for n, arg in enumerate(args)
                     ],
@@ -1443,7 +1422,7 @@ def datatype(s: str, locals=None, globals=None) -> smt.DatatypeSortRef:
                     *[
                         (
                             kw.arg,
-                            _reflect_expr(kw.value, locals=locals, globals=globals),
+                            _reflect_expr(kw.value, env, locals),
                         )
                         for kw in keywords
                     ],
