@@ -408,6 +408,16 @@ def test_datatype_accessors_in_separate_contexts():
         assert WasmFunction([], read)() == fields
 
 
+def test_scalar_arguments_and_results_in_another_context():
+    ctx = smt.Context()
+    x = smt.Int("x", ctx)
+    flag = smt.Bool("flag", ctx)
+    signed = WasmFunction([x, flag], smt.If(flag, x, -x))
+    assert signed(-5, True) == -5
+    assert signed(-5, False) == 5
+    assert WasmFunction([flag], smt.Not(flag))(False) is True
+
+
 def test_mutual_datatypes():
     Rose = smt.Datatype("Rose_wasm")
     Forest = smt.Datatype("Forest_wasm")

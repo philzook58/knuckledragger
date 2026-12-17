@@ -76,10 +76,18 @@ def test_sort_predicates_in_another_context():
 
 
 def test_function_in_another_context():
-    # AST ids are per context, so the main-context decl cache must not answer for another one.
     ctx = smt.Context()
     x = smt.Int("x", ctx)
     for i in range(100):
         f = smt.Function(f"f{i}", smt.IntSort(ctx), smt.IntSort(ctx))
         assert f.ctx is ctx
         assert f(x).decl().ctx is ctx
+
+
+def test_sorts_and_declarations_from_different_contexts_compare_unequal():
+    a, b = smt.Context(), smt.Context()
+    left_sort, right_sort = smt.IntSort(a), smt.IntSort(b)
+    left = smt.Function("same_name", left_sort, left_sort)
+    right = smt.Function("same_name", right_sort, right_sort)
+    assert len({left_sort, right_sort}) == 2
+    assert len({left, right}) == 2

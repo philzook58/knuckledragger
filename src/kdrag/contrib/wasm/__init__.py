@@ -111,9 +111,9 @@ class WasmFunction:
 def _to_wasm(value: int | bool, sort: smt.SortRef) -> int:
     """The wasm argument for a Python value of ``sort``."""
     typ = wasm_type(sort)
-    if sort == smt.BoolSort():
+    if sort == smt.BoolSort(sort.ctx):
         return int(bool(value))
-    if sort == smt.IntSort():
+    if sort == smt.IntSort(sort.ctx):
         if not -(1 << 63) <= value < (1 << 63):
             raise WasmTrap(f"{value} does not fit in i64")
         return int(value)
@@ -124,9 +124,9 @@ def _to_wasm(value: int | bool, sort: smt.SortRef) -> int:
 
 def _of_wasm(result: int, sort: smt.SortRef) -> int | bool:
     """The Python value of a wasm result of ``sort``."""
-    if sort == smt.BoolSort():
+    if sort == smt.BoolSort(sort.ctx):
         return result != 0
-    if sort == smt.IntSort():
+    if sort == smt.IntSort(sort.ctx):
         return result
     return result % (1 << bit_width(sort))
 

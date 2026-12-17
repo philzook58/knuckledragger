@@ -38,9 +38,9 @@ import kdrag.smt as smt
 
 def wasm_type(sort: smt.SortRef) -> str:
     """The wasm value type that holds values of ``sort``."""
-    if sort == smt.BoolSort():
+    if sort == smt.BoolSort(sort.ctx):
         return "i32"
-    if sort == smt.IntSort():
+    if sort == smt.IntSort(sort.ctx):
         return "i64"
     if isinstance(sort, smt.BitVecSortRef) and sort.size() <= 64:
         return "i32" if sort.size() <= 32 else "i64"
@@ -51,9 +51,9 @@ def wasm_type(sort: smt.SortRef) -> str:
 
 def bit_width(sort: smt.SortRef) -> int:
     """The number of meaningful low bits in the wasm value of ``sort``."""
-    if sort == smt.BoolSort():
+    if sort == smt.BoolSort(sort.ctx):
         return 1
-    if sort == smt.IntSort():
+    if sort == smt.IntSort(sort.ctx):
         return 64
     assert isinstance(sort, smt.BitVecSortRef)
     return sort.size()
@@ -90,9 +90,9 @@ def _sort_key(sort: smt.SortRef) -> str:
     built-in sort one starting with ``.``, which escaped names never contain."""
     if isinstance(sort, smt.DatatypeSortRef):
         return _escape(sort.name())
-    if sort == smt.BoolSort():
+    if sort == smt.BoolSort(sort.ctx):
         return ".bool"
-    if sort == smt.IntSort():
+    if sort == smt.IntSort(sort.ctx):
         return ".int"
     if isinstance(sort, smt.BitVecSortRef):
         return f".bv{sort.size()}"
@@ -371,11 +371,11 @@ class _Function:
         if kind in _DATATYPE_OPS:
             return self.datatype(term, kind, args)
         sort = term.sort()
-        if sort == smt.BoolSort():
+        if sort == smt.BoolSort(sort.ctx):
             return self.boolean(term, kind, args, tail)
         if isinstance(sort, smt.BitVecSortRef):
             return self.bitvec(term, kind, args)
-        if sort == smt.IntSort():
+        if sort == smt.IntSort(sort.ctx):
             return self.integer(term, kind, args)
         raise NotImplementedError(f"cannot compile {term} of sort {sort}")
 
