@@ -7,10 +7,10 @@ import kdrag as kd
 import typing
 import fractions
 import functools
-from typing import Callable, no_type_check, Iterable
+from typing import Callable, no_type_check, Iterable, Mapping
 from collections import namedtuple
 import operator
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 import ast
 import inspect
 import textwrap
@@ -455,23 +455,98 @@ def _lookup(name: str, globals=None, locals=None):
     raise ValueError(f"Could not find {name} in global or local environment")
 """
 
-
-class Env:
-    globals: dict[str, object]
-    locals: dict[str, object]
-    path_cond: list[smt.BoolRef]
-
-
 class Return:
     value: smt.ExprRef
 
 
-# Is it really worth doing this or should I just use eval?
-# Question: How often should we require the expected result to be an expression?
-# integer is useful, referring to sorts is useful.
-# expected_sort=? parameter? If expected to be a sort, force it.
-def _reflect_expr(expr: ast.expr, globals, locals) -> object:
-    def rec(expr: ast.expr) -> object:
+def coverage_check(
+    stmt: ast.stmt,
+    everything: smt.BoolRef,
+    path_cond: list[smt.BoolRef],
+    locals: dict[str, object],
+):
+    s = smt.Solver()
+    s.add(smt.And(path_cond))
+    s.add(smt.Not(everything))
+    if s.check() == smt.sat:
+        model = s.model()
+        raise AssertionError(
+            f"Line {stmt.lineno}: Cases of if/match are not exhaustive. Counterexample: ",
+            ast.unparse(stmt),
+            {
+                k: model.eval(v) if isinstance(v, smt.ExprRef) else v
+                for k, v in locals.items()
+            },
+            model,
+        )
+
+
+def merge_branches(
+    test: smt.BoolRef,
+    body: dict[str, object] | smt.ExprRef,
+    orelse: dict[str, object] | smt.ExprRef,
+) -> smt.ExprRef | dict[str, object]:
+    if (
+        isinstance(body, dict)
+        and isinstance(orelse, dict)
+        and not isinstance(body, smt.ExprRef)
+        and not isinstance(orelse, smt.ExprRef)
+    ):  # type checker seems to need these?
+        # merge the new contexts
+        locals = {}
+        # We drop non shared keys. Better to error? But locals are useful.
+        shared_keys: set[str] = set(body.keys()) & set(orelse.keys())
+        for k in shared_keys:
+            v, v1 = body[k], orelse[k]
+            if v is v1:  # unmodified stuff
+                locals[k] = v
+            else:
+                # TODO: perhaps merge by SymUnion here?
+                v, v1 = smt._py2expr(v), smt._py2expr(v1)
+                locals[k] = smt.If(test, v, v1)
+        return locals
+    elif isinstance(body, dict) or isinstance(orelse, dict):
+        raise ValueError(
+            "One branch returns and the other does not. Cannot merge", test
+        )
+    else:
+        body, orelse = smt._py2expr(body), smt._py2expr(orelse)
+        """
+        if stmt_num != len(stmts) - 1:
+            raise ValueError(
+                "Return statement must be last statement in block",
+                ast.unparse(stmt),
+            )
+        """
+        return smt.If(test, body, orelse)
+
+
+@dataclass
+class _Evaluator:
+    """Evaluation scope for reflected Python syntax.
+
+    Branches extend the path conditions without changing the outer scope.
+    All branches contribute to the same list of proofs for the contract.
+    """
+
+    globals: dict[str, object]
+    locals: Mapping[str, object] | None = None
+    path_cond: list[smt.BoolRef] = field(default_factory=list)
+    proofs: list[kd.kernel.Proof] = field(default_factory=list)
+
+    def expr(self, expr: ast.expr) -> object:
+        try:
+            return self._expr(expr)
+        except Exception as e:
+            raise ValueError(
+                "Error reflecting expression",
+                ast.unparse(expr),
+                ast.dump(expr),
+                self.locals,
+            ) from e
+
+    def _expr(self, expr: ast.expr) -> object:
+        rec = self._expr
         match expr:
             case ast.Constant(value, kind=None):
                 return value
@@ -558,7 +633,7 @@ def _reflect_expr(expr: ast.expr, globals, locals) -> object:
                 return smt.If(rec(test), rec(body), rec(orelse))
             case ast.Name(id_, _ctx):
                 return eval(
-                    id_, globals, locals
+                    id_, self.globals, self.locals
                 )  # eval is a little better because it also looks up builtins
                 # should be pre parsed so that injection is impossible?
                 # return _lookup(id_, locals=locals, globals=globals)
@@ -612,13 +687,8 @@ def _reflect_expr(expr: ast.expr, globals, locals) -> object:
                         sort = doms[0]
                     """
                     v = smt.FreshConst(sort, prefix=name)
-                    new_locals = {**locals, name: v}
-                    cond = smt.And(
-                        *[
-                            _reflect_expr(if_, globals, new_locals)
-                            for if_ in comprehension.ifs
-                        ]
-                    )
+                    scope = replace(self, locals={**(self.locals or {}), name: v})
+                    cond = smt.And(*map(scope.expr, comprehension.ifs))
                     return smt.Lambda([v], cond)
                 else:
                     raise NotImplementedError(
@@ -634,12 +704,319 @@ def _reflect_expr(expr: ast.expr, globals, locals) -> object:
                     "Could not interpret expression", ast.unparse(x), ast.dump(x)
                 )
 
-    try:
-        return rec(expr)
-    except Exception as e:
-        raise ValueError(
-            "Error reflecting expression", ast.unparse(expr), ast.dump(expr), locals
-        ) from e
+    def pattern(
+        self,
+        subject: object,
+        pattern0: ast.pattern,
+    ) -> tuple[list[smt.BoolRef], dict[str, object]]:
+        todo = [(subject, pattern0)]
+        path_cond = []
+        match_env = {}
+        while todo:
+            subject, pattern = todo.pop()
+            match pattern:
+                case ast.MatchClass(
+                    cls=ast.Name(id=constr_name),
+                    patterns=patterns,
+                    kwd_attrs=kwd_attrs,
+                    kwd_patterns=kwd_patterns,
+                ):
+                    assert (
+                        not kwd_attrs and not kwd_patterns
+                    ), "Keyword patterns not supported yet"
+                    assert isinstance(
+                        subject, smt.ExprRef
+                    ), "Expected an SMT expression as scrutinee"
+                    sort = subject.sort()
+                    assert isinstance(sort, smt.DatatypeSortRef), "Expected a datatype sort"
+                    for nconstr in range(sort.num_constructors()):
+                        constr = sort.constructor(nconstr)
+                        if constr_name == constr.name():
+                            path_cond.append(sort.recognizer(nconstr)(subject))
+                            if len(patterns) != constr.arity():
+                                raise ValueError(
+                                    "Constructor arity does not match pattern",
+                                    ast.unparse(pattern0),
+                                )
+                            for nfield, pattern in enumerate(patterns):
+                                todo.append(
+                                    (sort.accessor(nconstr, nfield)(subject), pattern)
+                                )
+                            break
+                    else:
+                        raise ValueError(
+                            f"Constructor {constr_name} not found in sort {sort}"
+                        )
+                case ast.MatchAs(pattern=p, name=v):
+                    if p is not None:
+                        todo.append((subject, p))
+                    if v is not None:
+                        if v in match_env:
+                            raise ValueError(
+                                f"Duplicate variable name in pattern: {v} {ast.unparse(pattern0)}"
+                            )
+                        else:
+                            match_env[v] = subject
+                case ast.MatchValue(value):
+                    assert isinstance(
+                        subject, smt.ExprRef
+                    ), "Expected an SMT expression as scrutinee"
+                    v = smt._py2expr(self.expr(value))
+                    path_cond.append(smt.Eq(subject, v))
+                case _:
+                    # MatchOr
+                    # MatchMapping
+                    # MatchStar
+                    # MatchSingleton
+                    # matchSequence
+                    raise NotImplementedError(f"Unsupported pattern: {ast.dump(pattern)}")
+        return path_cond, match_env
+    def stmts(self, stmts: list[ast.stmt]) -> smt.ExprRef | dict[str, object]:
+        """
+        Evaluate a block, returning an expression or its locals on fallthrough.
+
+        This is a "purely functional" subset of python, with assignment treated roughly as a `let`.
+
+        It is possible to model more of python but that is not what this function is for. It works for a subset of python for which
+        the behavior of the mathematical language of Knuckledragger and python coincide.
+
+        """
+        assert len(stmts) > 0, "Must have at least one statement"
+        # Assignments replace local bindings. Keep the caller's scope for other branches.
+        env = replace(self)
+        assert isinstance(env.locals, dict)
+        for stmt_num, stmt in enumerate(stmts):
+            # Todo: bounded for and while
+            match stmt:
+                case ast.Pass():
+                    continue
+                case ast.Assign(
+                    targets=[
+                        ast.Attribute(value=ast.Name(id_), attr=attr, ctx=ast.Store())
+                    ],
+                    value=value,
+                ):
+                    # TODO: nested attributes?
+                    value = env.expr(value)
+                    assignee = env.locals[id_]
+                    if not isinstance(assignee, smt.DatatypeRef):
+                        # Could possibly try to make a copy?
+                        raise ValueError(
+                            f"Cannot assign to attribute of non-expression {assignee} in {ast.unparse(stmt)}"
+                        )
+                    env.locals = {**env.locals, id_: assignee._replace(**{attr: value})}
+                case ast.Assign(
+                    targets=[
+                        ast.Subscript(value=ast.Name(id_), slice=slice, ctx=ast.Store())
+                    ],
+                    value=value,
+                ):
+                    value = env.expr(value)
+                    slice = env.expr(slice)
+                    assignee = env.locals[id_]
+                    if isinstance(assignee, smt.ArrayRef):
+                        env.locals = {**env.locals, id_: smt.Store(assignee, slice, value)}
+                    elif isinstance(assignee, smt.SeqRef):
+                        # Check if access is valid
+                        value = smt._py2expr(value)
+                        slice = smt._py2expr(slice)
+                        s = smt.Solver()
+                        s.add(smt.And(env.path_cond))
+                        s.add(smt.Not(smt.And(slice >= 0, slice < smt.Length(assignee))))
+                        res = s.check()
+                        if res == smt.sat:
+                            model = s.model()
+                            raise AssertionError(
+                                f"Line {stmt.lineno}: Subscript out of bounds in assignment to sequence. Counterexample: ",
+                                ast.unparse(stmt),
+                                {
+                                    k: model.eval(v) if isinstance(v, smt.ExprRef) else v
+                                    for k, v in env.locals.items()
+                                },
+                                model,
+                            )
+                        else:
+                            env.locals = {
+                                **env.locals,
+                                id_: kd.SeqStore(assignee, slice, value),
+                            }
+                    else:
+                        raise ValueError(
+                            f"Cannot assign to subscript of non-array expression {assignee} in {ast.unparse(stmt)}"
+                        )
+                case ast.Assign(targets=[target], value=value):
+                    value = env.expr(value)
+                    todo = [(target, value)]
+                    match_env = {}
+                    # a little matching loop
+                    while todo:
+                        target, value = todo.pop()
+                        match target:
+                            case ast.Name(id_):
+                                match_env[id_] = value
+                            case ast.Tuple(elts=[]):
+                                if isinstance(value, kd.Proof):
+                                    env.path_cond.append(value.thm)
+                                    env.proofs.append(value)
+                                else:
+                                    raise ValueError(
+                                        "Can only assign to empty tuple for proofs",
+                                        ast.unparse(stmt),
+                                    )
+                            case ast.Tuple(elts=elts):
+                                todo.extend(zip(elts, value))  # type: ignore[ty:invalid-argument-type]
+                            case _:
+                                raise NotImplementedError(
+                                    "Unsupported assignment target", ast.unparse(target)
+                                )
+                    env.locals = {**env.locals, **match_env}
+                case ast.Expr(value=ast.Call(func=ast.Name(id="print"))):
+                    # For debug printing
+                    print("print at line", stmt.lineno, env.locals, env.path_cond)
+                case ast.For(target=ast.Name(id_), iter=iter, body=body, orelse=[]):
+                    # Simple completely unrolled as definition time for loops
+                    # Could enhance supported targets
+                    # A much bigger lift would be to support converting the for to an auxiliary definition
+                    it = env.expr(iter)
+                    if not isinstance(it, Iterable):
+                        raise ValueError(
+                            f"Line {stmt.lineno}: For loop iter must be an iterable. Got {it} of type {type(it)}, from {ast.unparse(stmt)}"
+                        )
+                    for v in it:
+                        env.locals = {**env.locals, id_: v}
+                        res = env.stmts(body)
+                        assert isinstance(res, dict) and not isinstance(
+                            res, smt.ExprRef
+                        ), "For loop body cannot return"
+                        env.locals = res
+                case ast.Assert(test, _msg):
+                    # For debug sanity assertions
+                    test = env.expr(test)
+                    s = smt.Solver()
+                    s.add(smt.And(env.path_cond))
+                    s.add(smt.Not(test))
+                    if s.check() == smt.sat:
+                        model = s.model()
+                        raise AssertionError(
+                            f"Assertion failed (line no {stmt.lineno}): {ast.unparse(stmt)}",
+                            {
+                                k: model.eval(v) if isinstance(v, smt.ExprRef) else v
+                                for k, v in env.locals.items()
+                            },
+                            model,
+                        )
+                    # possibly return an undef here.
+                case ast.If(test, body, orelse):
+                    test = env.expr(test)
+                    if not isinstance(test, smt.BoolRef):
+                        raise ValueError(
+                            f"Line {stmt.lineno} If condition must be a boolean expression. Got {test} of type {type(test)}, from {ast.unparse(stmt)}"
+                        )
+                    body = replace(env, path_cond=env.path_cond + [test]).stmts(body)
+                    if len(orelse) == 0:
+                        # No else given. Coverage checking.
+                        coverage_check(stmt, test, env.path_cond, env.locals)
+                        if isinstance(body, dict) and not isinstance(body, smt.ExprRef):
+                            env.locals = body
+                        else:
+                            return body
+                    else:
+                        orelse = replace(
+                            env, path_cond=env.path_cond + [smt.Not(test)]
+                        ).stmts(orelse)
+                        res = merge_branches(test, body, orelse)
+                        if isinstance(res, dict) and not isinstance(res, smt.ExprRef):
+                            env.locals = res
+                        else:
+                            return res
+                case ast.Match(subject, cases):
+                    # TODO: Possibly prune impossible branches
+                    subject = env.expr(subject)
+                    conds, bodies = [], []
+                    prev_case_fails = []  # to accumulate the conditions for previous cases failing
+                    for case in cases:
+                        cond, new_locals = env.pattern(subject, case.pattern)
+                        case_env = replace(env, locals={**env.locals, **new_locals})
+                        if case.guard is not None:
+                            g = case_env.expr(case.guard)
+                            assert isinstance(
+                                g, smt.BoolRef
+                            ), f"Line {stmt.lineno} Guard must be a boolean expression"
+                            cond.append(g)
+                        body = replace(
+                            case_env, path_cond=env.path_cond + prev_case_fails + cond
+                        ).stmts(case.body)
+                        prev_case_fails.append(smt.Not(smt.And(cond)))
+                        if len(cond) == 0:
+                            conds.append(smt.BoolVal(True))
+                        elif len(cond) == 1:
+                            conds.append(cond[0])
+                        else:
+                            conds.append(smt.And(cond))
+                        bodies.append(body)
+                    coverage_check(stmt, smt.Or(conds), env.path_cond, env.locals)
+                    # Build If expression innermost expression first
+                    bodies.reverse()
+                    conds.reverse()
+                    acc = bodies[0]
+                    for c, b in zip(conds[1:], bodies[1:]):
+                        acc = merge_branches(c, b, acc)
+                    if isinstance(acc, dict) and not isinstance(acc, smt.ExprRef):
+                        env.locals = acc
+                    else:
+                        return acc
+                case ast.Return(value=value):
+                    if value is None:
+                        raise ValueError(f"Line {stmt.lineno}: Returning None not allowed")
+                    if stmt_num != len(stmts) - 1:
+                        raise ValueError(
+                            f"Line {stmt.lineno} Return statement must be last statement in block"
+                        )
+                    ret = env.expr(value)
+                    # We know we should be returning an expression. In fact we know which type.
+                    if isinstance(ret, tuple):
+                        if len(ret) == 0:
+                            return kd.Unit.tt
+                        else:
+                            # TODO: deep tuple conversion
+                            return kd.tuple_(*[smt._py2expr(r) for r in ret])
+                    else:
+                        return smt._py2expr(ret)
+                case _:
+                    raise ValueError(
+                        f"Line {stmt.lineno}: Unsupported Statement",
+                        ast.unparse(stmt),
+                        ast.dump(stmt),
+                    )
+        return env.locals
+
+    def sort_of_annotation(self, ann) -> smt.SortRef | smt.FuncRef:
+        match ann:
+            case ast.Constant(value) if isinstance(value, str):
+                assert isinstance(value, str)
+                # support annotations of the form "smt.ExprRef # kd.Vec"
+                split = value.split("#")
+                if len(split) == 1:
+                    new_str = value
+                elif len(split) == 2:
+                    # is it ok to just ignore the first piece?
+                    new_str = textwrap.dedent(split[1])
+                else:
+                    raise ValueError(f"Invalid annotation string wit multiple '#': {value}")
+                return self.sort_of_annotation(ast.parse(new_str, mode="eval").body)
+        s = self.expr(ann)
+        if isinstance(s, (type, types.GenericAlias)):
+            return sort_of_type(s)
+        if (
+            isinstance(s, smt.SortRef)
+            or isinstance(s, smt.ArraySortRef)
+            or (isinstance(s, smt.QuantifierRef) and s.is_lambda())
+        ):
+            return s
+        elif isinstance(s, smt.BoolRef):
+            return kd.Pf(s)
+        else:
+            raise ValueError(f"{ast.unparse(ann)} is not a supported type or sort")
 
 
 def expr(expr: str, globals=None, locals=None) -> smt.ExprRef:
@@ -657,405 +1034,11 @@ def expr(expr: str, globals=None, locals=None) -> smt.ExprRef:
     """
     if globals is None:
         globals = _calling_scope()
-    res = _reflect_expr(
-        ast.parse(expr, mode="eval").body, globals=globals, locals=locals
-    )
+    res = _Evaluator(globals, locals).expr(ast.parse(expr, mode="eval").body)
     if isinstance(res, int):
         return smt.IntVal(res)
     else:
         return smt._py2expr(res)
-
-
-def _reflect_pattern(
-    subject: object,
-    pattern0: ast.pattern,
-    globals: dict[str, object] | None,
-    locals: dict[str, object],
-) -> tuple[list[smt.BoolRef], dict[str, object]]:
-    todo = [(subject, pattern0)]
-    path_cond = []
-    match_env = {}
-    while todo:
-        subject, pattern = todo.pop()
-        match pattern:
-            case ast.MatchClass(
-                cls=ast.Name(id=constr_name),
-                patterns=patterns,
-                kwd_attrs=kwd_attrs,
-                kwd_patterns=kwd_patterns,
-            ):
-                assert (
-                    not kwd_attrs and not kwd_patterns
-                ), "Keyword patterns not supported yet"
-                assert isinstance(
-                    subject, smt.ExprRef
-                ), "Expected an SMT expression as scrutinee"
-                sort = subject.sort()
-                assert isinstance(sort, smt.DatatypeSortRef), "Expected a datatype sort"
-                for nconstr in range(sort.num_constructors()):
-                    constr = sort.constructor(nconstr)
-                    if constr_name == constr.name():
-                        path_cond.append(sort.recognizer(nconstr)(subject))
-                        if len(patterns) != constr.arity():
-                            raise ValueError(
-                                "Constructor arity does not match pattern",
-                                ast.unparse(pattern0),
-                            )
-                        for nfield, pattern in enumerate(patterns):
-                            todo.append(
-                                (sort.accessor(nconstr, nfield)(subject), pattern)
-                            )
-                        break
-                else:
-                    raise ValueError(
-                        f"Constructor {constr_name} not found in sort {sort}"
-                    )
-            case ast.MatchAs(pattern=p, name=v):
-                if p is not None:
-                    todo.append((subject, p))
-                if v is not None:
-                    if v in match_env:
-                        raise ValueError(
-                            f"Duplicate variable name in pattern: {v} {ast.unparse(pattern0)}"
-                        )
-                    else:
-                        match_env[v] = subject
-            case ast.MatchValue(value):
-                assert isinstance(
-                    subject, smt.ExprRef
-                ), "Expected an SMT expression as scrutinee"
-                v = smt._py2expr(_reflect_expr(value, globals=globals, locals=locals))
-                path_cond.append(smt.Eq(subject, v))
-            case _:
-                # MatchOr
-                # MatchMapping
-                # MatchStar
-                # MatchSingleton
-                # matchSequence
-                raise NotImplementedError(f"Unsupported pattern: {ast.dump(pattern)}")
-    return path_cond, match_env
-
-
-def coverage_check(
-    stmt: ast.stmt,
-    everything: smt.BoolRef,
-    path_cond: list[smt.BoolRef],
-    locals: dict[str, object],
-):
-    s = smt.Solver()
-    s.add(smt.And(path_cond))
-    s.add(smt.Not(everything))
-    if s.check() == smt.sat:
-        model = s.model()
-        raise AssertionError(
-            f"Line {stmt.lineno}: Cases of if/match are not exhaustive. Counterexample: ",
-            ast.unparse(stmt),
-            {
-                k: model.eval(v) if isinstance(v, smt.ExprRef) else v
-                for k, v in locals.items()
-            },
-            model,
-        )
-
-
-def merge_branches(
-    test: smt.BoolRef,
-    body: dict[str, object] | smt.ExprRef,
-    orelse: dict[str, object] | smt.ExprRef,
-) -> smt.ExprRef | dict[str, object]:
-    if (
-        isinstance(body, dict)
-        and isinstance(orelse, dict)
-        and not isinstance(body, smt.ExprRef)
-        and not isinstance(orelse, smt.ExprRef)
-    ):  # type checker seems to need these?
-        # merge the new contexts
-        locals = {}
-        # We drop non shared keys. Better to error? But locals are useful.
-        shared_keys: set[str] = set(body.keys()) & set(orelse.keys())
-        for k in shared_keys:
-            v, v1 = body[k], orelse[k]
-            if v is v1:  # unmodified stuff
-                locals[k] = v
-            else:
-                # TODO: perhaps merge by SymUnion here?
-                v, v1 = smt._py2expr(v), smt._py2expr(v1)
-                locals[k] = smt.If(test, v, v1)
-        return locals
-    elif isinstance(body, dict) or isinstance(orelse, dict):
-        raise ValueError(
-            "One branch returns and the other does not. Cannot merge", test
-        )
-    else:
-        body, orelse = smt._py2expr(body), smt._py2expr(orelse)
-        """
-        if stmt_num != len(stmts) - 1:
-            raise ValueError(
-                "Return statement must be last statement in block",
-                ast.unparse(stmt),
-            )
-        """
-        return smt.If(test, body, orelse)
-
-
-# Returing an smt.ExprRef is a `return` and returning the dict is a fallthrough
-def _reflect_stmts(
-    stmts: list[ast.stmt],
-    pfs: list[kd.kernel.Proof],
-    globals=None,
-    locals=None,
-    path_cond=[],
-) -> smt.ExprRef | dict[str, object]:
-    """
-    Turn a list of python statements into a z3 Expression.
-
-    This is a "purely functional" subset of python, with assignment treated roughly as a `let`.
-
-    It is possible to model more of python but that is not what this function is for. It works for a subset of python for which
-    the behavior of the mathematical language of Knuckledragger and python coincide.
-
-    A very restricted subset of python statements are allowed.
-    for loops, while loops are not allowed.
-    """
-    assert len(stmts) > 0, "Must have at least one statement"
-    if locals is None:
-        locals: dict[str, object] = {}
-    for stmt_num, stmt in enumerate(stmts):
-        # Todo: bounded for and while
-        match stmt:
-            case ast.Pass():
-                continue
-            case ast.Assign(
-                targets=[
-                    ast.Attribute(value=ast.Name(id_), attr=attr, ctx=ast.Store())
-                ],
-                value=value,
-            ):
-                # TODO: nested attributes?
-                value = _reflect_expr(value, globals=globals, locals=locals)
-                assignee = locals[id_]
-                if not isinstance(assignee, smt.DatatypeRef):
-                    # Could possibly try to make a copy?
-                    raise ValueError(
-                        f"Cannot assign to attribute of non-expression {assignee} in {ast.unparse(stmt)}"
-                    )
-                locals = {**locals, id_: assignee._replace(**{attr: value})}
-            case ast.Assign(
-                targets=[
-                    ast.Subscript(value=ast.Name(id_), slice=slice, ctx=ast.Store())
-                ],
-                value=value,
-            ):
-                value = _reflect_expr(value, globals=globals, locals=locals)
-                slice = _reflect_expr(slice, globals=globals, locals=locals)
-                assignee = locals[id_]
-                if isinstance(assignee, smt.ArrayRef):
-                    locals = {**locals, id_: smt.Store(assignee, slice, value)}
-                elif isinstance(assignee, smt.SeqRef):
-                    # Check if access is valid
-                    value = smt._py2expr(value)
-                    slice = smt._py2expr(slice)
-                    s = smt.Solver()
-                    s.add(smt.And(path_cond))
-                    s.add(smt.Not(smt.And(slice >= 0, slice < smt.Length(assignee))))
-                    res = s.check()
-                    if res == smt.sat:
-                        model = s.model()
-                        raise AssertionError(
-                            f"Line {stmt.lineno}: Subscript out of bounds in assignment to sequence. Counterexample: ",
-                            ast.unparse(stmt),
-                            {
-                                k: model.eval(v) if isinstance(v, smt.ExprRef) else v
-                                for k, v in locals.items()
-                            },
-                            model,
-                        )
-                    else:
-                        locals = {**locals, id_: kd.SeqStore(assignee, slice, value)}
-                else:
-                    raise ValueError(
-                        f"Cannot assign to subscript of non-array expression {assignee} in {ast.unparse(stmt)}"
-                    )
-            case ast.Assign(targets=[target], value=value):
-                value = _reflect_expr(value, globals=globals, locals=locals)
-                todo = [(target, value)]
-                match_env = {}
-                # a little matching loop
-                while todo:
-                    target, value = todo.pop()
-                    match target:
-                        case ast.Name(id_):
-                            match_env[id_] = value
-                        case ast.Tuple(elts=[]):
-                            if isinstance(value, kd.Proof):
-                                path_cond.append(value.thm)
-                                pfs.append(value)
-                            else:
-                                raise ValueError(
-                                    "Can only assign to empty tuple for proofs",
-                                    ast.unparse(stmt),
-                                )
-                        case ast.Tuple(elts=elts):
-                            todo.extend(zip(elts, value))  # type: ignore[ty:invalid-argument-type]
-                        case _:
-                            raise NotImplementedError(
-                                "Unsupported assignment target", ast.unparse(target)
-                            )
-                locals = {**locals, **match_env}
-                """
-                case ast.Assign(targets=[ast.Tuple(elts=[])], value=value):
-                    assert False
-                    # () = proof_expr
-                    value = _reflect_expr(value, globals=globals, locals=locals)
-                    if isinstance(value, kd.Proof):
-                        path_cond.append(value.thm)
-                        pfs.append(value)
-                    else:
-                        raise ValueError(
-                            "Can only assign to empty tuple for proofs", ast.unparse(stmt)
-                        )
-                """
-            case ast.Expr(value=ast.Call(func=ast.Name(id="print"))):
-                # For debug printing
-                print("print at line", stmt.lineno, locals, path_cond)
-            case ast.For(target=ast.Name(id_), iter=iter, body=body, orelse=[]):
-                # Simple completely unrolled as definition time for loops
-                # Could enhance supported targets
-                # A much bigger lift would be to support converting the for to an auxiliary definition
-                it = _reflect_expr(iter, globals=globals, locals=locals)
-                if not isinstance(it, Iterable):
-                    raise ValueError(
-                        f"Line {stmt.lineno}: For loop iter must be an iterable. Got {it} of type {type(it)}, from {ast.unparse(stmt)}"
-                    )
-                for v in it:
-                    locals = {**locals, id_: v}
-                    res = _reflect_stmts(
-                        body,
-                        pfs,
-                        globals=globals,
-                        locals=locals,
-                        path_cond=path_cond,  # Is this right? Should path_cond be changing?
-                    )
-                    assert isinstance(res, dict) and not isinstance(
-                        res, smt.ExprRef
-                    ), "For loop body cannot return"
-                    locals = res
-            case ast.Assert(test, _msg):
-                # For debug sanity assertions
-                test = _reflect_expr(test, globals, locals)
-                s = smt.Solver()
-                s.add(smt.And(path_cond))
-                s.add(smt.Not(test))
-                if s.check() == smt.sat:
-                    model = s.model()
-                    raise AssertionError(
-                        f"Assertion failed (line no {stmt.lineno}): {ast.unparse(stmt)}",
-                        {
-                            k: model.eval(v) if isinstance(v, smt.ExprRef) else v
-                            for k, v in locals.items()
-                        },
-                        model,
-                    )
-                # possibly return an undef here.
-            case ast.If(test, body, orelse):
-                test = _reflect_expr(test, globals, locals)
-                if not isinstance(test, smt.BoolRef):
-                    raise ValueError(
-                        f"Line {stmt.lineno} If condition must be a boolean expression. Got {test} of type {type(test)}, from {ast.unparse(stmt)}"
-                    )
-                body = _reflect_stmts(
-                    body,
-                    pfs,
-                    globals=globals,
-                    locals=locals,
-                    path_cond=path_cond + [test],
-                )
-                if len(orelse) == 0:
-                    # No else given. Coverage checking.
-                    coverage_check(stmt, test, path_cond, locals)
-                    if isinstance(body, dict) and not isinstance(body, smt.ExprRef):
-                        locals = body
-                    else:
-                        return body
-                else:
-                    orelse = _reflect_stmts(
-                        orelse,
-                        pfs,
-                        globals=globals,
-                        locals=locals,
-                        path_cond=path_cond + [smt.Not(test)],
-                    )
-                    res = merge_branches(test, body, orelse)
-                    if isinstance(res, dict) and not isinstance(res, smt.ExprRef):
-                        locals = res
-                    else:
-                        return res
-            case ast.Match(subject, cases):
-                # TODO: Possibly prune impossible branches
-                subject = _reflect_expr(subject, globals, locals)
-                conds, bodies = [], []
-                prev_case_fails = []  # to accumulate the conditions for previous cases failing
-                for case in cases:
-                    cond, new_locals = _reflect_pattern(
-                        subject, case.pattern, globals, locals
-                    )
-                    body_locals = {**locals, **new_locals}
-                    if case.guard is not None:
-                        g = _reflect_expr(case.guard, globals, body_locals)
-                        assert isinstance(
-                            g, smt.BoolRef
-                        ), f"Line {stmt.lineno} Guard must be a boolean expression"
-                        cond.append(g)
-                    body = _reflect_stmts(
-                        case.body,
-                        pfs,
-                        globals=globals,
-                        locals=body_locals,
-                        path_cond=path_cond + prev_case_fails + cond,
-                    )
-                    prev_case_fails.append(smt.Not(smt.And(cond)))
-                    if len(cond) == 0:
-                        conds.append(smt.BoolVal(True))
-                    elif len(cond) == 1:
-                        conds.append(cond[0])
-                    else:
-                        conds.append(smt.And(cond))
-                    bodies.append(body)
-                coverage_check(stmt, smt.Or(conds), path_cond, locals)
-                # Build If expression innermost expression first
-                bodies.reverse()
-                conds.reverse()
-                acc = bodies[0]
-                for c, b in zip(conds[1:], bodies[1:]):
-                    acc = merge_branches(c, b, acc)
-                if isinstance(acc, dict) and not isinstance(acc, smt.ExprRef):
-                    locals = acc
-                else:
-                    return acc
-            case ast.Return(value=value):
-                if value is None:
-                    raise ValueError(f"Line {stmt.lineno}: Returning None not allowed")
-                if stmt_num != len(stmts) - 1:
-                    raise ValueError(
-                        f"Line {stmt.lineno} Return statement must be last statement in block"
-                    )
-                ret = _reflect_expr(value, globals, locals)
-                # We know we should be returning an expression. In fact we know which type.
-                if isinstance(ret, tuple):
-                    if len(ret) == 0:
-                        return kd.Unit.tt
-                    else:
-                        # TODO: deep tuple conversion
-                        return kd.tuple_(*[smt._py2expr(r) for r in ret])
-                else:
-                    return smt._py2expr(ret)
-            case _:
-                raise ValueError(
-                    f"Line {stmt.lineno}: Unsupported Statement",
-                    ast.unparse(stmt),
-                    ast.dump(stmt),
-                )
-    return locals
 
 
 _contracts: dict[smt.FuncDeclRef, kd.kernel.Proof] = {}
@@ -1068,37 +1051,6 @@ def requires(e: smt.BoolRef):
 
 def ensures(e: smt.BoolRef):
     raise ValueError("ensures should only be called at end of function", e)
-
-
-def _sort_of_annotation(ann, globals={}, locals={}) -> smt.SortRef | smt.FuncRef:
-    match ann:
-        case ast.Constant(value) if isinstance(value, str):
-            assert isinstance(value, str)
-            # support annotations of the form "smt.ExprRef # kd.Vec"
-            split = value.split("#")
-            if len(split) == 1:
-                new_str = value
-            elif len(split) == 2:
-                # is it ok to just ignore the first piece?
-                new_str = textwrap.dedent(split[1])
-            else:
-                raise ValueError(f"Invalid annotation string wit multiple '#': {value}")
-            return _sort_of_annotation(
-                ast.parse(new_str, mode="eval").body, globals, locals
-            )
-    s = _reflect_expr(ann, globals, locals)
-    if isinstance(s, (type, types.GenericAlias)):
-        return sort_of_type(s)
-    if (
-        isinstance(s, smt.SortRef)
-        or isinstance(s, smt.ArraySortRef)
-        or (isinstance(s, smt.QuantifierRef) and s.is_lambda())
-    ):
-        return s
-    elif isinstance(s, smt.BoolRef):
-        return kd.Pf(s)
-    else:
-        raise ValueError(f"{ast.unparse(ann)} is not a supported type or sort")
 
 
 def _calling_scope() -> dict:
@@ -1240,28 +1192,23 @@ def reflect(f, globals=None, by=[]) -> smt.FuncDeclRef:
         globals = _calling_scope()
     # infer arguments from type annotations.
     args = []
-    path_cond: list[smt.BoolRef] = []
+    evaluator = _Evaluator(globals, locals)
     # We add arguments to locals in order to support dependent types.
     for arg in fun.args.args:
-        arg_sort = _sort_of_annotation(arg.annotation, globals=globals, locals=locals)
+        arg_sort = evaluator.sort_of_annotation(arg.annotation)
         v = smt.Const(arg.arg, arg_sort)
         if not isinstance(arg_sort, smt.SortRef):
             cond = arg_sort(v)
             assert isinstance(
                 cond, smt.BoolRef
             ), f"Argument annotation {arg.annotation} must evaluate to a sort or a predicate, got {cond}"
-            path_cond.append(cond)
+            evaluator.path_cond.append(cond)
         args.append(v)
         locals[v.decl().name()] = v
 
-    # args = [
-    #    smt.Const(
-    #        arg.arg, _sort_of_annotation(arg.annotation, locals=locals, globals=globals)
-    #    )
-    # ]
     if fun.returns is None:
         raise ValueError(f"Function {fun.name} must have a return type annotation")
-    ret_sort = _sort_of_annotation(fun.returns, globals=globals, locals=locals)
+    ret_sort = evaluator.sort_of_annotation(fun.returns)
     # insert self name into locals so that recursive calls work.
     z3fun = smt.Function(
         fun.name,
@@ -1279,24 +1226,20 @@ def reflect(f, globals=None, by=[]) -> smt.FuncDeclRef:
         match stmt:
             case ast.Expr(value=ast.Call(func=ast.Name(id="requires"), args=[arg])):
                 # maybe check that eval(func) is kd.reflect.requires?
-                pre = _reflect_expr(arg, globals=globals, locals=locals)
+                pre = evaluator.expr(arg)
                 assert isinstance(
                     pre, smt.BoolRef
                 ), f"Precondition must be a boolean expression, got {pre}"
                 requires.append(pre)
             case ast.Expr(value=ast.Call(func=ast.Name(id="ensures"), args=[arg])):
-                post = _reflect_expr(arg, globals=globals, locals=locals)
+                post = evaluator.expr(arg)
                 ensures.append(post)
             case _:
                 break
     else:
         n = len(body)
-    path_cond.extend(requires)
-    body = body[n:]
-    pfs = []  # pfs are accumulated mutationally by `() = myproof` statements`
-    body = _reflect_stmts(
-        body, pfs, globals=globals, locals=locals, path_cond=path_cond
-    )
+    evaluator.path_cond.extend(requires)
+    body = evaluator.stmts(body[n:])
     if not isinstance(body, smt.ExprRef):
         if isinstance(body, int):
             body = smt.IntVal(body)
@@ -1307,7 +1250,7 @@ def reflect(f, globals=None, by=[]) -> smt.FuncDeclRef:
     # Check that types work out.
     if z3fun.range() != body.sort():
         raise ValueError(
-            f"Function {fun.name} has return type {_sort_of_annotation(fun.returns, globals=globals, locals=locals)} but body evaluates to {body.sort()}"
+            f"Function {fun.name} has return type {evaluator.sort_of_annotation(fun.returns)} but body evaluates to {body.sort()}"
         )
     z3fun1 = kd.define(fun.name, args, body) if args else kd.define_const(fun.name, body)
     decl = z3fun1.decl() if isinstance(z3fun1, smt.ExprRef) else z3fun1
@@ -1320,7 +1263,7 @@ def reflect(f, globals=None, by=[]) -> smt.FuncDeclRef:
             thm = smt.ForAll(args, thm, patterns=[decl(*args)])
         # Contracts of previously reflected functions called in the statement
         called = [_contracts[d] for d in kd.utils.decls(thm) if d in _contracts]
-        contract = kd.prove(thm, by=[z3fun1.defn] + by + pfs + called)
+        contract = kd.prove(thm, by=[z3fun1.defn] + by + evaluator.proofs + called)
         _contracts[decl] = contract
         setattr(z3fun1, "contract", contract)
     # This should never fail.
@@ -1360,6 +1303,7 @@ def datatype(s: str, locals=None, globals=None) -> smt.DatatypeSortRef:
     if not isinstance(type_alias, ast.TypeAlias):
         raise ValueError(f"Expected a single type alias, got {ast.unparse(body[0])}")
     dt = kd.Inductive(type_alias.name.id)
+    evaluator = _Evaluator(globals, locals)
     todo = [type_alias.value]
     while todo:
         match todo.pop():
@@ -1374,7 +1318,7 @@ def datatype(s: str, locals=None, globals=None) -> smt.DatatypeSortRef:
                     *[
                         (
                             f"{name}_{n}",
-                            _reflect_expr(arg, locals=locals, globals=globals),
+                            evaluator.expr(arg),
                         )
                         for n, arg in enumerate(args)
                     ],
@@ -1385,7 +1329,7 @@ def datatype(s: str, locals=None, globals=None) -> smt.DatatypeSortRef:
                     *[
                         (
                             kw.arg,
-                            _reflect_expr(kw.value, locals=locals, globals=globals),
+                            evaluator.expr(kw.value),
                         )
                         for kw in keywords
                     ],

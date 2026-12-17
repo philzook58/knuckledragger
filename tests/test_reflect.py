@@ -86,6 +86,23 @@ def test_reflect_unreachable_match_case_does_not_trip_assert():
     assert repeated_case.defn.thm.body().eq(expected.body())
 
 
+def test_reflect_sibling_branches_have_separate_locals():
+    @reflect
+    def branch_locals(x: int) -> int:
+        y = x
+        if x > 0:
+            y = x + 1
+        else:
+            y = y - 1
+        return y
+
+    x = smt.Int("x")
+    kd.prove(
+        branch_locals(x) == smt.If(x > 0, x + 1, x - 1),
+        by=[branch_locals.defn],
+    )
+
+
 class C:
     K = 4
 
