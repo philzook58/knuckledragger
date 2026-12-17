@@ -57,7 +57,7 @@ def quantifier_call(self, *args):
     if self.num_vars() != len(args):
         raise TypeError("Wrong number of arguments", self, args)
     terms = [
-        arg if isinstance(arg, smt.ExprRef) else self.var_sort(i).cast(arg)
+        arg if isinstance(arg, smt.ExprRef) else cast(self.var_sort(i), arg)
         for i, arg in enumerate(args)
     ]
     return smt.substitute_body(self, *terms)

@@ -7,6 +7,7 @@ import kdrag.smt as smt
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Sequence
 from . import config
+from .cast import cast
 import tempfile
 import time
 
@@ -90,17 +91,11 @@ class Proof(Judgement):
                 subargs = []
                 for j, arg in enumerate(args[n : n + i]):
                     sort = acc.thm.var_sort(j)
-                    # TODO: Use the general casting mechanism in kdrag.cast
-                    # once it handles Python string literals.
+                    # Python literals are cast; expressions must already have the sort.
                     try:
-                        if isinstance(arg, str) and sort.eq(
-                            smt.StringSort(ctx=sort.ctx)
-                        ):
-                            term = smt.StringVal(arg, ctx=sort.ctx)
-                        elif isinstance(arg, smt.ExprRef):
-                            term = arg
-                        else:
-                            term = sort.cast(arg)
+                        term = (
+                            arg if isinstance(arg, smt.ExprRef) else cast(sort, arg)
+                        )
                     except (smt.Z3Exception, TypeError, ValueError) as error:
                         raise TypeError(
                             f"Proof argument {n + j + 1} for bound variable "
