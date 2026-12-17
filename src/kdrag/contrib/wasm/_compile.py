@@ -181,6 +181,24 @@ class _Module:
         self.used_names: set[str] = set()
         self.definitions: list[kd.kernel.Unfolding] = []
         self.datatypes: dict[str, smt.DatatypeSortRef] = {}
+        self.datatype_positions: dict[
+            tuple[int, smt.DatatypeSortRef], dict[smt.FuncDeclRef, tuple[int, int]]
+        ] = {}
+
+    def positions(
+        self, sort: smt.DatatypeSortRef
+    ) -> dict[smt.FuncDeclRef, tuple[int, int]]:
+        """Cache the positions of recognizers and accessors for this compilation."""
+        # Z3 AST IDs used by sort equality are local to a context.
+        key = (id(sort.ctx), sort)
+        if key not in self.datatype_positions:
+            positions = {}
+            for i in range(sort.num_constructors()):
+                positions[sort.recognizer(i)] = (i, -1)
+                for j in range(sort.constructor(i).arity()):
+                    positions[sort.accessor(i, j)] = (i, j)
+            self.datatype_positions[key] = positions
+        return self.datatype_positions[key]
 
     def fresh_name(self, name: str) -> str:
         """A function identifier based on ``name`` and not used before."""
@@ -470,13 +488,7 @@ class _Function:
         if kind == z3.Z3_OP_DT_UPDATE_FIELD:
             # z3: a value built by the field's constructor, with that field
             # replaced; a value built by another constructor, unchanged.
-            accessor = decl.params()[0]
-            i, j = next(
-                (i, j)
-                for i in range(sort.num_constructors())
-                for j in range(sort.constructor(i).arity())
-                if sort.accessor(i, j).eq(accessor)
-            )
+            i, j = self.module.positions(sort)[decl.params()[0]]
             struct = _struct(sort, sort.constructor(i))
             self.keep(args[0])
             value = self.expr(args[0])  # always runs: later uses read its local
@@ -492,15 +504,13 @@ class _Function:
                 f"(if (result {wasm_type(sort)}) (ref.test (ref {struct}) {value})"
                 f" (then (struct.new {struct} {' '.join(fields)})) (else {self.expr(args[0])}))"
             )
-        for i in range(sort.num_constructors()):
-            constructor = sort.constructor(i)
-            struct = _struct(sort, constructor)
-            if kind != z3.Z3_OP_DT_ACCESSOR and sort.recognizer(i).eq(decl):
-                return f"(ref.test (ref {struct}) {self.expr(args[0])})"
-            for j in range(constructor.arity()):
-                if kind == z3.Z3_OP_DT_ACCESSOR and sort.accessor(i, j).eq(decl):
-                    return f"(struct.get {struct} {j} (ref.cast (ref {struct}) {self.expr(args[0])}))"
-        raise NotImplementedError(f"cannot compile {term}")
+        i, j = self.module.positions(sort)[decl]
+        struct = _struct(sort, sort.constructor(i))
+        if j < 0:
+            return f"(ref.test (ref {struct}) {self.expr(args[0])})"
+        return (
+            f"(struct.get {struct} {j} (ref.cast (ref {struct}) {self.expr(args[0])}))"
+        )
 
     def bitvec(self, term: smt.ExprRef, kind: int, args: list[smt.ExprRef]) -> str:
         """Compile a ``BitVec`` term."""
