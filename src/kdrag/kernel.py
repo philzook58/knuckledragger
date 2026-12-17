@@ -919,7 +919,6 @@ def Inductive(name: str, ctx=None, auto_fresh=False) -> smt.Datatype:
                 names.add(n)
         kd.notation.induct.register(dt, induct_inductive)
         _datatypes[name] = dt
-        smt.sort_registry[dt.get_id()] = dt
         return dt
 
     old_declare = dt.declare
