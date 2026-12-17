@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Add `kd.define_indrel(name, xs, body, mono_by=[])`: the least relation `f` with `f(xs) == body(f)`, where `body` is a Python function of the relation. It is called once, on an array, and z3 proves the rules monotone (`mono_by` gives hints); the fixed point equation is then registered as `f.defn` and Rocq-style rule induction is asserted. Rules that mention `f` other than through their argument, including through `Map` or an earlier definition, are rejected.
 - Add `kd.Fun(thm, lambda x, y, goal: ...)`, a term-style ∀-introduction like Lean's `fun`: each parameter but the last opens one binder, the last receives the remaining goal, and the lambda returns its proof. It replaces the unexported `tactics.forallI`.
 - Add term-style methods on statements: `thm.by(l1, l2)` for `prove(thm, by=[l1, l2])`, `thm.exact(pf)` for `exact(thm, pf)`, and `thm.fun(cb)` for `Fun(thm, cb)`, also usable as a decorator.
 
