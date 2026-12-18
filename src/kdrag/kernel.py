@@ -200,6 +200,8 @@ def prove(
         else:
             s = solver()
         smt.set_timeout(s, timeout)
+        # Keep exactly the premises sent to the solver, even for a generator.
+        reason: list[object] = ["prove"]
         for p in by:
             if not isinstance(p, Proof):
                 raise LemmaError("In by reasons:", p, "is not a Proof object")
@@ -213,6 +215,7 @@ def prove(
                     fvs,
                 )
             s.add(p.thm)
+            reason.append(p)
         s.add(smt.Not(thm))
         if dump:
             print(s.sexpr())
@@ -230,8 +233,6 @@ def prove(
                     smtfile.write(s.sexpr())
             raise SolverFailure("prove", thm, res, smtfile.name)
         else:
-            reason: list[object] = ["prove"]
-            reason.extend(by)
             return Proof(fvs, thm, reason, False)
 
 
@@ -674,7 +675,7 @@ def instan(ts: Sequence[smt.ExprRef], pf: Proof) -> Proof:
 
     body = smt.substitute_body(pf.thm, *ts)
     assert isinstance(body, smt.BoolRef)
-    return axiom(body, by=[pf])
+    return axiom(body, by=["instan", pf, tuple(ts)])
 
 
 def specialize(ts: Sequence[smt.ExprRef], thm: smt.BoolRef) -> Proof:
@@ -687,7 +688,7 @@ def specialize(ts: Sequence[smt.ExprRef], thm: smt.BoolRef) -> Proof:
 
     return axiom(
         smt.Implies(thm, smt.substitute_body(thm, *ts)),
-        by=["forall_elim"],
+        by=["forall_elim", tuple(ts)],
     )
 
 
@@ -702,7 +703,7 @@ def forget(ts: Sequence[smt.ExprRef], thm: smt.QuantifierRef) -> Proof:
     assert smt.is_quantifier(thm) and thm.is_exists()
     return axiom(
         smt.Implies(smt.substitute_body(thm, *ts), thm),
-        by=["exists_intro"],
+        by=["exists_intro", tuple(ts)],
     )
 
 
@@ -722,7 +723,7 @@ def obtain(thm: smt.QuantifierRef) -> tuple[list[smt.ExprRef], Proof]:
     skolems = hashed_const(thm, "obtain")
     return skolems, axiom(
         smt.Implies(thm, smt.substitute_body(thm, *skolems)),
-        by=["obtain"],
+        by=["obtain", tuple(skolems)],
     )
 
 
@@ -768,7 +769,7 @@ def herb(thm: smt.QuantifierRef, prefixes=None) -> tuple[list[smt.ExprRef], Proo
     herbs = hashed_const(thm, "herb", prefixes)
     return herbs, axiom(
         smt.Implies(smt.substitute_body(thm, *herbs), thm),
-        by=["herbrand"],
+        by=["herbrand", tuple(herbs)],
     )
 
 
