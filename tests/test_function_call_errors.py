@@ -53,3 +53,43 @@ def test_valid_coercions_and_implicit_arguments_are_preserved():
     g = Function("diagnostic_implicit", IntSort(), RealSort(), BoolSort())
     g.implicits = ["index", None]
     assert g(42).arg(1).sort() == RealSort()
+
+
+def test_function_keyword_metadata_belongs_to_the_returned_wrapper():
+    integer, real, boolean = IntSort(), RealSort(), BoolSort()
+    f = Function("constructor_keywords", real, boolean, index=integer)
+    term = f(42, index=2)
+    assert f.range() == boolean
+    assert f.domain(1) == integer
+    assert term.eq(f(42, 2))
+
+    plain_decls = (
+        term.decl(),
+        Function("constructor_keywords", real, integer, boolean),
+    )
+    for decl in plain_decls:
+        assert decl.eq(f)
+        assert decl(*term.children()).eq(term)
+        with pytest.raises(AssertionError, match="Keyword arguments not supported"):
+            decl(42, index=2)
+
+    with pytest.raises(TypeError, match="Missing required keyword arguments.*index"):
+        f(42)
+    with pytest.raises(TypeError, match="Unexpected keyword arguments.*indx"):
+        f(42, indx=2)
+    with pytest.raises(TypeError, match="positional arguments.*expected 1, got 2"):
+        f(42, 2, index=2)
+
+
+def test_function_accepts_multiple_keyword_sorts_in_declaration_order():
+    integer, real, boolean = IntSort(), RealSort(), BoolSort()
+    f = Function("multiple_keywords", [boolean], name=integer, self=real)
+
+    assert f.domain(0) == integer
+    assert f.domain(1) == real
+    assert f(self=2, name=1).eq(f(1, 2))
+
+    with pytest.raises(TypeError, match="Missing required keyword arguments.*self"):
+        f(name=1)
+    with pytest.raises(TypeError, match="positional return sort"):
+        Function("missing_return_sort", index=integer)

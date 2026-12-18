@@ -21,6 +21,7 @@ if solver is None or solver == Z3SOLVER:
     solver = "z3"
     import z3
     from z3 import *
+    from z3.z3 import _get_args
 
     _py2expr = z3.z3._py2expr
 
@@ -122,6 +123,7 @@ if solver is None or solver == Z3SOLVER:
     Z3Solver = Solver
 elif solver == VAMPIRESOLVER:
     from z3 import *
+    from z3.z3 import _get_args
     from kdrag.solvers import VampireSolver
 
     Z3Solver = Solver
@@ -131,6 +133,7 @@ elif solver == VAMPIRESOLVER:
 elif solver == CVC5SOLVER:
     import cvc5
     from cvc5.pythonic import *
+    from cvc5.pythonic.cvc5_pythonic import _get_args
 
     Z3PPObject = object
     FuncDecl = FuncDeclRef
@@ -411,10 +414,38 @@ FuncDeclRef.subdomain = None
 FuncDeclRef.subrange = None
 
 FuncDeclRef.implicits: Optional[Sequence[Optional[str]]] = None
+FuncDeclRef._keyword_names: tuple[str, ...] = ()
 old_call = FuncDeclRef.__call__
+_backend_function = Function
 
 
-def new_call(self: FuncDeclRef, *args, **kwargs):
+def Function(name, /, *sig, **keyword_sorts: SortRef) -> FuncDeclRef:
+    """Declare an uninterpreted function with named arguments.
+
+    The last positional sort is the return sort. Keyword sorts add domain
+    slots after the positional inputs, in declaration order. A call must
+    supply every input, either entirely by position or with all named
+    inputs supplied by keyword. The names belong to the returned Python
+    declaration, so a declaration recovered from an expression takes
+    positional arguments.
+
+    >>> I = IntSort()
+    >>> f = Function("f", I, I, I, index=I)
+    >>> f(1, 2, index=3)
+    f(1, 2, 3)
+    """
+    if not keyword_sorts:
+        return _backend_function(name, *sig)
+    sig = _get_args(sig)
+    if not sig:
+        raise TypeError("Function requires a positional return sort")
+    *domains, range_sort = sig
+    decl = _backend_function(name, *domains, *keyword_sorts.values(), range_sort)
+    decl._keyword_names = tuple(keyword_sorts)
+    return decl
+
+
+def new_call(self: FuncDeclRef, /, *args, **kwargs):
     """
     Implicit arguments are enabled.
     If you add an field of keyword names to a FuncDeclRef, you can leave them out and they
@@ -435,7 +466,22 @@ def new_call(self: FuncDeclRef, *args, **kwargs):
                 f"Arguments {args} do not satisfy subdomain requirement {required} for {self}"
             )
 
-    if self.implicits is None or len(args) == self.arity():
+    keyword_names = self._keyword_names
+    if keyword_names and (kwargs or len(args) != self.arity()):
+        if unexpected := kwargs.keys() - keyword_names:
+            names = ", ".join(sorted(unexpected))
+            raise TypeError(f"Unexpected keyword arguments for {self}: {names}")
+        positional_count = self.arity() - len(keyword_names)
+        if len(args) != positional_count:
+            raise TypeError(
+                f"Wrong number of positional arguments for {self}: "
+                f"expected {positional_count}, got {len(args)}"
+            )
+        if missing := [name for name in keyword_names if name not in kwargs]:
+            names = ", ".join(missing)
+            raise TypeError(f"Missing required keyword arguments for {self}: {names}")
+        new_args = (*args, *(kwargs[name] for name in keyword_names))
+    elif self.implicits is None or len(args) == self.arity():
         assert len(kwargs) == 0, "Keyword arguments not supported for this function"
         new_args = args
     else:
