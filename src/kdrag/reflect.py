@@ -506,6 +506,8 @@ def _reflect_expr(expr: ast.expr, globals, locals) -> object:
                         return ~x  # type: ignore[ty:unsupported-operator]
                     case _:
                         raise NotImplementedError(f"UnaryOp {op}")
+            case ast.BinOp(op=ast.Div()):
+                raise ValueError("Reflection does not support `/`. Use `//` for integer division.")
             case ast.BinOp(left=left, op=op, right=right):
                 l, r = rec(left), rec(right)
                 match op:
@@ -515,15 +517,11 @@ def _reflect_expr(expr: ast.expr, globals, locals) -> object:
                         return l - r  # type: ignore[ty:unsupported-operator]
                     case ast.Mult():
                         return l * r  # type: ignore[ty:unsupported-operator]
-                    case ast.Div() | ast.Mod() | ast.FloorDiv() if (
+                    case ast.Mod() | ast.FloorDiv() if (
                         _is_int(l) and (isinstance(r, int) or _is_int(r))
                         or _is_int(r) and isinstance(l, int)
                     ):
-                        if isinstance(op, ast.Div):
-                            raise ValueError("Use `//` to divide symbolic integers")
                         return _int_divmod(op, l, r)
-                    case ast.Div():
-                        return l / r  # type: ignore[ty:unsupported-operator]
                     case ast.Mod():
                         return l % r  # type: ignore[ty:unsupported-operator]
                     case ast.Pow():
@@ -674,7 +672,7 @@ def _reflect_expr(expr: ast.expr, globals, locals) -> object:
 def expr(expr: str, globals=None, locals=None) -> smt.ExprRef:
     """
     Turn a string of a python expression into a z3 expressions.
-    Integer `//` and `%` follow Python. Use `//` to divide symbolic integers.
+    Integer `//` and `%` follow Python. Reflection rejects `/`.
     Globals are inferred to be current scope if not given.
 
     >>> expr("x + 1", globals={"x": smt.Int("x")})
@@ -1144,7 +1142,7 @@ def reflect(f, globals=None, by=[]) -> smt.FuncDeclRef:
     """
     Reflect a function definition by injecting the parameters and recursive self call into the local environment.
     Uses type annotations to do so.
-    Integer `//` and `%` follow Python. Use `//` to divide symbolic integers.
+    Integer `//` and `%` follow Python. Reflection rejects `/`.
 
     Only handles a purely functional subset of python.
     Simple assignment is handled as a `let` who's scope extends to the end of it's subbranch.

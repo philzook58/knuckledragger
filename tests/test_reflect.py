@@ -172,7 +172,7 @@ def test_python_div_mod():
     assert smt.simplify(kd.reflect.expr("7 % b")).eq(smt.IntVal(-1))
 
 
-def test_symbolic_integer_slash_is_rejected():
+def test_reflection_rejects_slash():
     def int_slash(a: int, b: int) -> int:
         return a / b
 
@@ -181,9 +181,8 @@ def test_symbolic_integer_slash_is_rejected():
     assert "Use `//`" in str(e.value.__cause__)
 
     x = smt.Int("x")
-    with pytest.raises(ValueError) as e:
-        kd.reflect.expr("x / -2")
-    assert "Use `//`" in str(e.value.__cause__)
-
     y = smt.Real("y")
-    assert kd.reflect.expr("x / y").eq(x / y)
+    for source in ("x / -2", "y / 2", "x / y", "1 / 2"):
+        with pytest.raises(ValueError) as e:
+            kd.reflect.expr(source)
+        assert "Reflection does not support `/`" in str(e.value.__cause__)
