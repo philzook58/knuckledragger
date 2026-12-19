@@ -525,9 +525,261 @@ def test_accessor_of_wrong_constructor_traps():
         WasmFunction([], IntList.head(IntList.Nil))()
 
 
-def test_datatypes_stay_inside_wasm():
+def test_heap_values_stay_inside_wasm():
     l = smt.Const("l", IntList)
-    with pytest.raises(NotImplementedError, match="cannot cross the wasm boundary"):
-        WasmFunction([l], IntList.is_Nil(l))
-    with pytest.raises(NotImplementedError, match="cannot cross the wasm boundary"):
-        WasmFunction([], int_list([1]))
+    s = smt.Unit(smt.IntVal(1))
+    f = smt.Const("f", IntFun)
+    for params, body in [
+        ([l], IntList.is_Nil(l)),
+        ([], int_list([1])),
+        ([], s),
+        ([f], f[1]),
+        ([], smt.K(smt.IntSort(), smt.IntVal(1))),
+    ]:
+        with pytest.raises(NotImplementedError, match="cannot cross the wasm boundary"):
+            WasmFunction(params, body)
+
+
+# Sequences: Wasm GC arrays.
+
+
+def seq_of(xs: list[smt.ExprRef], sort: smt.SortRef) -> smt.SeqRef:
+    if not xs:
+        return smt.Empty(smt.SeqSort(sort))
+    if len(xs) == 1:
+        return smt.Unit(xs[0])
+    return smt.Concat(*(smt.Unit(x) for x in xs))
+
+
+def test_sequence_names_do_not_collide():
+    # A datatype named like a sequence sort, and a function named like the index helper.
+    Lookalike = kd.Inductive("Seq(Int)")
+    Lookalike.declare("mk", ("v", smt.IntSort()))
+    Lookalike = Lookalike.create()
+    n = smt.Int("n")
+    index = kd.define("index", [n], n + 1)
+    s = seq_of([smt.IntVal(v) for v in (5, 6, 7)], smt.IntSort())
+    goal = smt.And(
+        Lookalike.v(Lookalike.mk(4)) + smt.Length(s) == 7,
+        s[index(0)] == 6,
+    )
+    assert WasmFunction([], goal)() is True
+    assert WasmFunction([], smt.Length(smt.Concat(s, s)))() == 6
+
+
+def test_simplified_nth_traps_out_of_range():
+    # simplify writes s[i] with z3's internal seq.nth_i and seq.nth_u.
+    i = smt.Int("i")
+    s = seq_of([smt.IntVal(v) for v in [7, 8, 9]], smt.IntSort())
+    term = smt.simplify(s[i])
+    assert "seq.nth_u" in str(term)
+    function = WasmFunction([i], term)
+    assert [function(k) for k in range(3)] == [7, 8, 9]
+    for k in (-1, 3):
+        with pytest.raises(WasmTrap):
+            function(k)
+
+
+def test_sequence_ops_match_z3():
+    # Offsets and lengths are runtime arguments, including z3's total extract and at
+    # on negative and past-the-end ones. Results are observed through Length and
+    # Nth against z3, not through the compiled ==, which could share a bug.
+    i, n, k = smt.Ints("i n k")
+    rng = random.Random(0)
+    offsets = (-1, 0, 2, 5)
+    for sort, value in [
+        (smt.IntSort(), smt.IntVal),
+        (smt.BitVecSort(8), lambda v: smt.BitVecVal(v, 8)),
+    ]:
+        seqs = [
+            seq_of([value(rng.randrange(3)) for _ in range(m)], sort) for m in range(5)
+        ]
+        for s in seqs:
+            terms = [s.at(i), smt.SubSeq(s, i, n), smt.Concat(smt.SubSeq(s, i, n), s)]
+            terms += [smt.Concat(s, t) for t in seqs]
+            for term in terms:
+                length = WasmFunction([i, n], smt.Length(term))
+                nth = WasmFunction([i, n, k], term[k])
+                for a in offsets:
+                    for b in offsets:
+                        expected = smt.simplify(
+                            smt.substitute(term, (i, smt.IntVal(a)), (n, smt.IntVal(b)))
+                        )
+                        size = smt.simplify(smt.Length(expected)).as_long()
+                        assert length(a, b) == size, (term, a, b)
+                        elements = [smt.simplify(expected[c]) for c in range(size)]
+                        assert [nth(a, b, c) for c in range(size)] == [
+                            e.as_long() for e in elements
+                        ], (term, a, b)
+            for t in seqs:
+                expected = smt.is_true(smt.simplify(s == t))
+                assert WasmFunction([], s == t)() is expected, (s, t)
+
+
+def test_sequence_nth():
+    s = seq_of([smt.IntVal(v) for v in (5, 6, 7)], smt.IntSort())
+    assert [WasmFunction([], s[i])() for i in range(3)] == [5, 6, 7]
+    # z3 leaves Nth out of range unspecified: it traps.
+    for i in [-1, 3, 2**32]:
+        with pytest.raises(WasmTrap):
+            WasmFunction([], s[i])()
+
+
+def test_nested_sequences():
+    inner = [
+        seq_of([smt.IntVal(v) for v in xs], smt.IntSort()) for xs in ([1], [], [1, 2])
+    ]
+    outer = seq_of(inner, inner[0].sort())
+    other = seq_of(inner[::-1], inner[0].sort())
+    assert WasmFunction([], outer == outer)() is True
+    assert WasmFunction([], outer == other)() is False
+    assert WasmFunction([], smt.Length(outer[2]))() == 2
+
+
+def test_strings_are_not_compiled():
+    with pytest.raises(NotImplementedError):
+        WasmFunction([], smt.Length(smt.StringVal("ab")))
+
+
+# Function values: defunctionalized into structs.
+
+IntFun = smt.ArraySort(smt.IntSort(), smt.IntSort())
+
+
+def test_functions_match_z3():
+    # Closures capture variables, compose, and nest; Store and K are function values too.
+    f, g = smt.Consts("f g", IntFun)
+    h = smt.Const("h", smt.ArraySort(smt.IntSort(), IntFun))
+    l = smt.Const("l", IntList)
+    x, k, acc, m = smt.Ints("x k acc m")
+    lmap = smt.Function("map_wasm", IntFun, IntList, IntList)
+    lmap = kd.define(
+        "map_wasm",
+        [f, l],
+        smt.If(
+            IntList.is_Nil(l),
+            IntList.Nil,
+            IntList.Cons(f[IntList.head(l)], lmap(f, IntList.tail(l))),
+        ),
+    )
+    fold = smt.Function("fold_wasm", h.sort(), smt.IntSort(), IntList, smt.IntSort())
+    fold = kd.define(
+        "fold_wasm",
+        [h, acc, l],
+        smt.If(
+            IntList.is_Nil(l),
+            acc,
+            fold(h, h[acc][IntList.head(l)], IntList.tail(l)),
+        ),
+    )
+    adder = kd.define("adder_wasm", [k], smt.Lambda([x], x + k))
+    compose = kd.define("compose_wasm", [f, g], smt.Lambda([x], f[g[x]]))
+    plus = smt.Lambda([acc], smt.Lambda([x], acc + x))
+    xs = int_list([1, 2, 3, 4])
+    table = smt.Store(smt.Store(smt.K(smt.IntSort(), m), 2, 100), 3, 7)
+    cases = [
+        (fold(plus, 0, lmap(adder(m), xs)), lambda m: 10 + 4 * m),
+        (fold(plus, 0, lmap(compose(adder(m), adder(1)), xs)), lambda m: 14 + 4 * m),
+        (fold(plus, 0, lmap(table, xs)), lambda m: 107 + 2 * m),
+    ]
+    defns = [lmap.defn, fold.defn, adder.defn, compose.defn]
+    for term, expected in cases:
+        function = WasmFunction([m], term)
+        for value in [0, 5, -2]:
+            assert function(value) == expected(value)
+            kd.prove(
+                smt.substitute(term, (m, smt.IntVal(value))) == expected(value),
+                by=defns,
+            )
+    native_decide(fold(plus, 0, lmap(adder(3), xs)) == 22)
+
+
+def test_function_names_do_not_collide():
+    # A datatype named like a function sort, and functions named like the helpers.
+    Lookalike = kd.Inductive("Array(Int, Int)")
+    Lookalike.declare("mk", ("v", smt.IntSort()))
+    Lookalike = Lookalike.create()
+    n = smt.Int("n")
+    lam0 = kd.define("lam0", [n], n + 1)
+    apply = kd.define("apply", [n], n + 2)
+    succ = smt.Lambda(n, n + 1)
+    goal = smt.And(
+        Lookalike.v(Lookalike.mk(4)) == succ[3],
+        lam0(1) + apply(1) == 5,
+        smt.Store(succ, 0, 7)[0] == 7,
+    )
+    assert WasmFunction([], goal)() is True
+
+
+def test_function_equality_is_partial():
+    # A function value is equal to itself; otherwise == traps (not decidable).
+    x = smt.Int("x")
+    succ = smt.Lambda(x, x + 1)
+    assert native_decide(succ == succ)
+    with pytest.raises(WasmTrap):
+        WasmFunction([], smt.Lambda(x, x) == smt.Lambda(x, x + 0))()
+    # Inside a datatype the same holds: a shared function field compares equal.
+    Fn = smt.Datatype("FnPair_wasm")
+    Fn.declare("pair", ("fun", IntFun), ("n", smt.IntSort()))
+    Fn = Fn.create()
+    p = Fn.pair(succ, x)
+    assert WasmFunction([x], Fn.n(p) + Fn.fun(p)[x])(3) == 7
+    assert WasmFunction([x], Fn.pair(succ, x) == Fn.pair(succ, x + 0))(3) is True
+    with pytest.raises(WasmTrap):
+        WasmFunction([x], p == Fn.pair(smt.K(smt.IntSort(), x), x))(3)
+
+
+def test_functions_of_functions():
+    # Store's key comparison is function equality here.
+    f = smt.Const("f", IntFun)
+    x = smt.Int("x")
+    apply3 = smt.Lambda(f, f[3])
+    succ = smt.Lambda(x, x + 1)
+    assert native_decide(apply3[succ] == 4)
+    g = smt.K(IntFun, 0)
+    assert native_decide(smt.Store(g, succ, 7)[succ] == 7)
+
+
+def test_long_store_chain():
+    # 100000 Stores built by a tail call, read through $apply as a loop; keys
+    # never stored fall through to K.
+    n = smt.Int("n")
+    a = smt.Const("a", IntFun)
+    fill = smt.Function("fill_wasm", smt.IntSort(), IntFun, IntFun)
+    fill = kd.define(
+        "fill_wasm", [n, a], smt.If(n == 0, a, fill(n - 1, smt.Store(a, n, n * n)))
+    )
+    big = fill(100_000, smt.K(smt.IntSort(), smt.IntVal(0)))
+    assert native_decide(big[1] == 1)
+    assert native_decide(big[100_000] == 10_000_000_000)
+    assert native_decide(big[-1] == 0)
+
+
+def test_store_over_a_closure():
+    # Keys not stored still run the captured lambda.
+    x, y = smt.Ints("x y")
+    f = smt.Store(smt.Lambda(x, x + y), 0, 100)
+    function = WasmFunction([y, x], f[x])
+    assert [function(10, k) for k in (-1, 0, 1, 5)] == [9, 100, 11, 15]
+
+
+def test_multi_index_arrays_are_not_compiled():
+    x, y = smt.Ints("x y")
+    with pytest.raises(NotImplementedError, match="multi-index"):
+        WasmFunction([], smt.Lambda([x, y], x + y)[1, 2])
+
+
+def test_sequences_and_functions_compose():
+    # Sequences of functions, functions keyed by sequences, and nested captures.
+    x, y, m = smt.Ints("x y m")
+    funs = seq_of([smt.Lambda([x], x + m), smt.Lambda([x], x * m)], IntFun)
+    assert WasmFunction([m, x], funs[0][x] + funs[1][x])(3, 4) == 19
+
+    s1 = seq_of([smt.IntVal(1), smt.IntVal(2)], smt.IntSort())
+    s2 = seq_of([smt.IntVal(1), smt.IntVal(2)], smt.IntSort())
+    s3 = seq_of([smt.IntVal(3)], smt.IntSort())
+    tbl = smt.Store(smt.K(s1.sort(), smt.IntVal(0)), s1, smt.IntVal(42))
+    assert native_decide(smt.And(tbl[s2] == 42, tbl[s3] == 0))
+
+    nested = smt.Lambda([x], smt.Lambda([y], x + y + m))
+    assert WasmFunction([m], nested[10][20])(5) == 35
