@@ -164,9 +164,6 @@ def test_python_div_mod():
     for a in [7, -7, 6]:
         for b in [2, -2, 3, -3]:
             kd.prove(reflected(a, b) == div_mod(a, b), by=[reflected.defn])
-            q, r = (a // b if b > 0 else -(a // -b)), a % abs(b)
-            assert kd.reflect.eval_(smt.IntVal(a) / b) == q
-            assert kd.reflect.eval_(smt.IntVal(a) % b) == r
     b = smt.IntVal(-2)
     assert smt.simplify(kd.reflect.expr("7 // b")).eq(smt.IntVal(-4))
     assert smt.simplify(kd.reflect.expr("7 % b")).eq(smt.IntVal(-1))

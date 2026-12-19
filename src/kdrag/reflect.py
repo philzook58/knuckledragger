@@ -344,12 +344,11 @@ def eval_(e: smt.ExprRef, globals={}, locals={}, default=__default_error):
             elif smt.is_div(e):
                 return children[0] / children[1]
             elif smt.is_idiv(e):
-                a, b = children
-                return a // b if b > 0 else -(a // -b)
+                return children[0] // children[1]
             elif smt.is_power(e):
                 return children[0] ** children[1]
             elif smt.is_mod(e):
-                return children[0] % abs(children[1])
+                return children[0] % children[1]
             else:
                 # we could raise error, or just return the expression itself (object | ExprRef) semantics
                 return default(e)
@@ -497,32 +496,29 @@ def _reflect_expr(expr: ast.expr, globals, locals) -> object:
                     case ast.Mult():
                         return l * r  # type: ignore[ty:unsupported-operator]
                     case ast.Mod() | ast.FloorDiv():
-                        l_int = isinstance(l, smt.ArithRef) and l.is_int()
-                        r_int = isinstance(r, smt.ArithRef) and r.is_int()
                         is_mod = isinstance(op, ast.Mod)
-                        if not (
-                            l_int and (r_int or isinstance(r, int))
-                            or r_int and isinstance(l, int)
+                        if (
+                            isinstance(l, int) and isinstance(r, smt.ArithRef) and r.is_int()
                         ):
-                            if is_mod:
-                                return l % r  # type: ignore[ty:unsupported-operator]
-                            return l // r  # type: ignore[ty:unsupported-operator]
-                        if isinstance(l, int):
                             l = smt.IntVal(int(l))
-                        if isinstance(r, smt.IntNumRef):
-                            r = r.as_long()
-                        assert isinstance(l, smt.ArithRef)
-                        assert isinstance(r, (int, smt.ArithRef))
-                        if isinstance(r, int) and r >= 0:
-                            return l % r if is_mod else l / r
-                        # Negate a negative divisor before applying Z3's operators.
+                        if isinstance(l, smt.ArithRef) and l.is_int() and (
+                            isinstance(r, int) or isinstance(r, smt.ArithRef) and r.is_int()
+                        ):
+                            divide = operator.mod if is_mod else operator.truediv
+                            if isinstance(r, smt.IntNumRef):
+                                r = r.as_long()
+                            if isinstance(r, int) and r >= 0:
+                                return divide(l, r)
+                            # Z3 agrees with Python when the divisor is positive.
+                            negative = divide(-l, -r)
+                            if is_mod:
+                                negative = -negative
+                            return negative if isinstance(r, int) else smt.If(
+                                r >= 0, divide(l, r), negative
+                            )
                         if is_mod:
-                            positive, negative = l % r, -((-l) % (-r))
-                        else:
-                            positive, negative = l / r, (-l) / (-r)
-                        if isinstance(r, int):
-                            return negative
-                        return smt.If(r >= 0, positive, negative)
+                            return l % r  # type: ignore[ty:unsupported-operator]
+                        return l // r  # type: ignore[ty:unsupported-operator]
                     case ast.Pow():
                         return l**r  # type: ignore[ty:unsupported-operator]
                     case ast.LShift():
