@@ -153,3 +153,34 @@ def test_subscript():
     y = smt.Const("y", T)
     kd.prove(g8904(y)[0] == 42, by=[g8904.defn])
     kd.prove(g8904(y)[1] == 43, by=[g8904.defn])
+
+
+def div_mod(x: int, y: int) -> int:
+    return 10 * (x // y) + x % y
+
+
+def test_python_div_mod():
+    reflected = reflect(div_mod)
+    for a in [7, -7, 6]:
+        for b in [2, -2, 3, -3]:
+            kd.prove(reflected(a, b) == div_mod(a, b), by=[reflected.defn])
+    for source, expected in (("7 // -2", -4), ("7 % -2", -1)):
+        term = kd.reflect.expr(source)
+        assert smt.is_if(term)
+        assert smt.simplify(term).eq(smt.IntVal(expected))
+
+
+def test_reflection_rejects_slash():
+    def int_slash(a: int, b: int) -> int:
+        return a / b
+
+    with pytest.raises(ValueError) as e:
+        reflect(int_slash)
+    assert "Use `//`" in str(e.value.__cause__)
+
+    x = smt.Int("x")
+    y = smt.Real("y")
+    for source in ("x / -2", "y / 2", "x / y", "1 / 2"):
+        with pytest.raises(ValueError) as e:
+            kd.reflect.expr(source)
+        assert "Reflection does not support `/`" in str(e.value.__cause__)

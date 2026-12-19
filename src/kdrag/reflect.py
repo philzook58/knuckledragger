@@ -484,6 +484,8 @@ def _reflect_expr(expr: ast.expr, globals, locals) -> object:
                         return ~x  # type: ignore[ty:unsupported-operator]
                     case _:
                         raise NotImplementedError(f"UnaryOp {op}")
+            case ast.BinOp(op=ast.Div()):
+                raise ValueError("Reflection does not support `/`. Use `//` for integer division.")
             case ast.BinOp(left=left, op=op, right=right):
                 l, r = rec(left), rec(right)
                 match op:
@@ -493,10 +495,12 @@ def _reflect_expr(expr: ast.expr, globals, locals) -> object:
                         return l - r  # type: ignore[ty:unsupported-operator]
                     case ast.Mult():
                         return l * r  # type: ignore[ty:unsupported-operator]
-                    case ast.Div():
-                        return l / r  # type: ignore[ty:unsupported-operator]
+                    case ast.FloorDiv():
+                        l, r = smt._py2expr(l), smt._py2expr(r)
+                        return smt.If(r >= 0, l / r, (-l) / (-r))
                     case ast.Mod():
-                        return l % r  # type: ignore[ty:unsupported-operator]
+                        l, r = smt._py2expr(l), smt._py2expr(r)
+                        return smt.If(r >= 0, l % r, -((-l) % (-r)))
                     case ast.Pow():
                         return l**r  # type: ignore[ty:unsupported-operator]
                     case ast.LShift():
@@ -509,8 +513,6 @@ def _reflect_expr(expr: ast.expr, globals, locals) -> object:
                         return l ^ r  # type: ignore[ty:unsupported-operator]
                     case ast.BitAnd():
                         return l & r  # type: ignore[ty:unsupported-operator]
-                    case ast.FloorDiv():
-                        return l // r  # type: ignore[ty:unsupported-operator]
                     case _:
                         raise NotImplementedError(f"Binary operator {op}")
             case ast.BoolOp(op=ast.And(), values=values):
@@ -645,6 +647,7 @@ def _reflect_expr(expr: ast.expr, globals, locals) -> object:
 def expr(expr: str, globals=None, locals=None) -> smt.ExprRef:
     """
     Turn a string of a python expression into a z3 expressions.
+    Integer `//` and `%` follow Python. Reflection rejects `/`.
     Globals are inferred to be current scope if not given.
 
     >>> expr("x + 1", globals={"x": smt.Int("x")})
@@ -1114,6 +1117,7 @@ def reflect(f, globals=None, by=[]) -> smt.FuncDeclRef:
     """
     Reflect a function definition by injecting the parameters and recursive self call into the local environment.
     Uses type annotations to do so.
+    Integer `//` and `%` follow Python. Reflection rejects `/`.
 
     Only handles a purely functional subset of python.
     Simple assignment is handled as a `let` who's scope extends to the end of it's subbranch.
