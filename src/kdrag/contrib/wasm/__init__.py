@@ -1,8 +1,9 @@
 """Compile Knuckledragger terms to WebAssembly and run them with wasmtime.
 
-Terms over ``Bool``, ``BitVec(w <= 64)`` and ``Int`` compile, as do calls to
-functions introduced with ``kd.define`` (recursive ones included; see
-``_compile`` for the representation).
+Terms over ``Bool``, ``BitVec(w <= 64)``, ``Int``, algebraic datatypes,
+sequences and function values (``Array``) compile, as do calls to functions
+introduced with ``kd.define`` (recursive ones included; see ``_compile`` for
+the representation). Arguments and results must be scalars.
 
 >>> import kdrag as kd
 >>> from kdrag import smt
@@ -31,6 +32,24 @@ kdrag.contrib.wasm.WasmTrap: ...
 
 >>> native_decide(sum_to(100_000, 0) == 5000050000).reason[0]
 'native_decide'
+
+Function equality in Wasm returns true for the same closure reference and
+traps for distinct references. This also applies when a lookup compares its
+key against a stored function key. Here Z3 can determine that the keys differ
+and returns the default value, while Wasm traps during the comparison.
+
+>>> x = smt.Int("x")
+>>> f = smt.Lambda(x, x + 1)
+>>> g = smt.Lambda(x, x + 2)
+>>> table = smt.Store(smt.K(f.sort(), smt.IntVal(0)), f, 42)
+>>> WasmFunction([], table[f])()
+42
+>>> smt.simplify(table[g])
+0
+>>> WasmFunction([], table[g])()
+Traceback (most recent call last):
+...
+kdrag.contrib.wasm.WasmTrap: ...
 """
 
 import hashlib
@@ -41,7 +60,7 @@ import wasmtime
 
 import kdrag as kd
 import kdrag.smt as smt
-from kdrag.contrib.wasm._compile import bit_width, compile_module, wasm_type
+from kdrag.contrib.wasm._compile import _is_heap, bit_width, compile_module, wasm_type
 
 __all__ = ["WasmFunction", "WasmTrap", "native_decide"]
 
@@ -75,7 +94,7 @@ class WasmFunction:
         self.params = list(params)
         self.body = body
         for sort in [param.sort() for param in self.params] + [body.sort()]:
-            if isinstance(sort, smt.DatatypeSortRef):
+            if _is_heap(sort):
                 # wasmtime-py 47 cannot pass a GC reference: anyref fails, externref arrives as None.
                 raise NotImplementedError(
                     f"{sort} values cannot cross the wasm boundary, only Bool, BitVec and Int"
