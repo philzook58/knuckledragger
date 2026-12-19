@@ -32,6 +32,24 @@ kdrag.contrib.wasm.WasmTrap: ...
 
 >>> native_decide(sum_to(100_000, 0) == 5000050000).reason[0]
 'native_decide'
+
+Function equality in Wasm returns true for the same closure reference and
+traps for distinct references. This also applies when a lookup compares its
+key against a stored function key. Here Z3 can determine that the keys differ
+and returns the default value, while Wasm traps during the comparison.
+
+>>> x = smt.Int("x")
+>>> f = smt.Lambda(x, x + 1)
+>>> g = smt.Lambda(x, x + 2)
+>>> table = smt.Store(smt.K(f.sort(), smt.IntVal(0)), f, 42)
+>>> WasmFunction([], table[f])()
+42
+>>> smt.simplify(table[g])
+0
+>>> WasmFunction([], table[g])()
+Traceback (most recent call last):
+...
+kdrag.contrib.wasm.WasmTrap: ...
 """
 
 import hashlib

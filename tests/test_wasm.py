@@ -776,7 +776,8 @@ def test_sequences_and_functions_compose():
     assert WasmFunction([m, x], funs[0][x] + funs[1][x])(3, 4) == 19
 
     s1 = seq_of([smt.IntVal(1), smt.IntVal(2)], smt.IntSort())
-    s2 = seq_of([smt.IntVal(1), smt.IntVal(2)], smt.IntSort())
+    # Extract copies the elements into a separate Wasm array.
+    s2 = smt.SubSeq(s1, 0, 2)
     s3 = seq_of([smt.IntVal(3)], smt.IntSort())
     tbl = smt.Store(smt.K(s1.sort(), smt.IntVal(0)), s1, smt.IntVal(42))
     assert native_decide(smt.And(tbl[s2] == 42, tbl[s3] == 0))
