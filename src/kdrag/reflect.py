@@ -495,30 +495,12 @@ def _reflect_expr(expr: ast.expr, globals, locals) -> object:
                         return l - r  # type: ignore[ty:unsupported-operator]
                     case ast.Mult():
                         return l * r  # type: ignore[ty:unsupported-operator]
-                    case ast.Mod() | ast.FloorDiv():
-                        is_mod = isinstance(op, ast.Mod)
-                        if (
-                            isinstance(l, int) and isinstance(r, smt.ArithRef) and r.is_int()
-                        ):
-                            l = smt.IntVal(int(l))
-                        if isinstance(l, smt.ArithRef) and l.is_int() and (
-                            isinstance(r, int) or isinstance(r, smt.ArithRef) and r.is_int()
-                        ):
-                            divide = operator.mod if is_mod else operator.truediv
-                            if isinstance(r, smt.IntNumRef):
-                                r = r.as_long()
-                            if isinstance(r, int) and r >= 0:
-                                return divide(l, r)
-                            # Z3 agrees with Python when the divisor is positive.
-                            negative = divide(-l, -r)
-                            if is_mod:
-                                negative = -negative
-                            return negative if isinstance(r, int) else smt.If(
-                                r >= 0, divide(l, r), negative
-                            )
-                        if is_mod:
-                            return l % r  # type: ignore[ty:unsupported-operator]
-                        return l // r  # type: ignore[ty:unsupported-operator]
+                    case ast.FloorDiv():
+                        l, r = smt._py2expr(l), smt._py2expr(r)
+                        return smt.If(r >= 0, l / r, (-l) / (-r))
+                    case ast.Mod():
+                        l, r = smt._py2expr(l), smt._py2expr(r)
+                        return smt.If(r >= 0, l % r, -((-l) % (-r)))
                     case ast.Pow():
                         return l**r  # type: ignore[ty:unsupported-operator]
                     case ast.LShift():

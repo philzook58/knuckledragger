@@ -164,9 +164,10 @@ def test_python_div_mod():
     for a in [7, -7, 6]:
         for b in [2, -2, 3, -3]:
             kd.prove(reflected(a, b) == div_mod(a, b), by=[reflected.defn])
-    b = smt.IntVal(-2)
-    assert smt.simplify(kd.reflect.expr("7 // b")).eq(smt.IntVal(-4))
-    assert smt.simplify(kd.reflect.expr("7 % b")).eq(smt.IntVal(-1))
+    for source, expected in (("7 // -2", -4), ("7 % -2", -1)):
+        term = kd.reflect.expr(source)
+        assert smt.is_if(term)
+        assert smt.simplify(term).eq(smt.IntVal(expected))
 
 
 def test_reflection_rejects_slash():
