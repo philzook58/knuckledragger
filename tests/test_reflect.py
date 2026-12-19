@@ -172,20 +172,18 @@ def test_python_div_mod():
     assert smt.simplify(kd.reflect.expr("7 % b")).eq(smt.IntVal(-1))
 
 
-def test_integer_slash_requires_flag():
-    x = smt.Int("x")
-    with pytest.raises(ValueError) as e:
-        kd.reflect.expr("x / 2")
-    assert "allow_int_div=True" in str(e.value.__cause__)
-    assert kd.reflect.expr("x / -2", allow_int_div=True).eq(x / -2)
-    y = smt.Real("y")
-    assert kd.reflect.expr("x / y").eq(x / y)
-
-    @reflect(allow_int_div=True)
+def test_symbolic_integer_slash_is_rejected():
     def int_slash(a: int, b: int) -> int:
         return a / b
 
-    kd.prove(int_slash(7, -2) == -3, by=[int_slash.defn])
-    for op in ("//", "%"):
-        source = f"x {op} -2"
-        assert kd.reflect.expr(source, allow_int_div=True).eq(kd.reflect.expr(source))
+    with pytest.raises(ValueError) as e:
+        reflect(int_slash)
+    assert "Use `//`" in str(e.value.__cause__)
+
+    x = smt.Int("x")
+    with pytest.raises(ValueError) as e:
+        kd.reflect.expr("x / -2")
+    assert "Use `//`" in str(e.value.__cause__)
+
+    y = smt.Real("y")
+    assert kd.reflect.expr("x / y").eq(x / y)
