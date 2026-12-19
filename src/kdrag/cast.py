@@ -1,3 +1,6 @@
+from collections.abc import Callable
+from typing import cast as typing_cast
+
 import kdrag.smt as smt
 
 
@@ -8,6 +11,13 @@ def cast(s: smt.SortRef, e: object) -> smt.ExprRef:
     """Convert to an expected sort, honoring registered casts first.
 
     Lists cast to sequences recursively, including empty and nested lists.
+    A callable casts to a lambda by applying it to fresh symbolic arguments.
+    It must support symbolic arguments without testing their Python truth values.
+
+    >>> sort = smt.ArraySort(smt.IntSort(), smt.IntSort(), smt.IntSort())
+    >>> f = cast(sort, lambda x, y: x + y)
+    >>> smt.simplify(smt.Select(f, 19, 23))
+    42
     """
     if isinstance(e, smt.ExprRef):
         s1 = e.sort()
@@ -20,6 +30,14 @@ def cast(s: smt.SortRef, e: object) -> smt.ExprRef:
     coerce = cast_table.get(key)
     if coerce is not None:
         return coerce(e)
+    elif (
+        isinstance(s, smt.ArraySortRef)
+        and callable(e)
+        and not isinstance(e, smt.ExprRef)
+    ):
+        function = typing_cast(Callable[..., object], e)
+        args = [smt.FreshConst(domain) for domain in smt.domains(s)]
+        return smt.Lambda(args, cast(s.range(), function(*args)))
     elif isinstance(s, smt.SeqSortRef) and isinstance(e, list):
         element_sort = s.basis()
         units = []

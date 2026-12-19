@@ -6,7 +6,7 @@ Return-position conditionals become ``if`` statements. Real terms, division,
 modulo, powers, quantifiers, and extensional array operations are outside
 this fragment.
 
->>> from kdrag import define, reflect, smt
+>>> from kdrag import define, smt
 >>> x = smt.Int("x")
 >>> magnitude = define("magnitude", x, smt.If(x < 0, -x, x))
 >>> source = emit_module(magnitude)
@@ -18,7 +18,7 @@ def magnitude(x: int) -> int:
         return x
 >>> namespace = {}
 >>> exec(source, namespace)
->>> reflect.reify(smt.IntSort(), namespace["magnitude"](-42))
+>>> cast(smt.IntSort(), namespace["magnitude"](-42))
 42
 
 >>> y = smt.Int("y")
@@ -28,7 +28,8 @@ def magnitude(x: int) -> int:
 """
 
 import ast
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
+from graphlib import CycleError, TopologicalSorter
 import keyword
 import re
 import textwrap
@@ -37,12 +38,17 @@ import z3
 
 import kdrag as kd
 import kdrag.smt as smt
+from kdrag.cast import cast
 
-__all__ = ["emit_func", "emit_module"]
+__all__ = ["emit_func", "emit_module", "roundtrip"]
 
 
-_SCALARS = {z3.Z3_INT_SORT: "int", z3.Z3_BOOL_SORT: "bool"}
-_RESERVED = set(_SCALARS.values()) | {"Callable", "__debug__", "__builtins__"}
+_SCALARS = {z3.Z3_INT_SORT: int, z3.Z3_BOOL_SORT: bool}
+_RESERVED = {t.__name__ for t in _SCALARS.values()} | {
+    "Callable",
+    "__debug__",
+    "__builtins__",
+}
 _ARITHMETIC = {z3.Z3_OP_ADD: ast.Add, z3.Z3_OP_SUB: ast.Sub, z3.Z3_OP_MUL: ast.Mult}
 _COMPARISONS = {
     z3.Z3_OP_EQ: ast.Eq,
@@ -81,22 +87,64 @@ def _arguments(args: list[ast.arg]) -> ast.arguments:
     )
 
 
+def _apply(function: Callable | smt.ExprRef, *args: object) -> object:
+    if isinstance(function, smt.ExprRef):
+        sort = function.sort()
+        if not isinstance(sort, smt.ArraySortRef):
+            raise TypeError(f"Expected an SMT function, got {sort}")
+        domains = smt.domains(sort)
+        return smt.Select(
+            function, *(cast(s, x) for s, x in zip(domains, args, strict=True))
+        )
+    return function(*args)
+
+
+def _choose(
+    test: bool | smt.BoolRef, yes: Callable[[], object], no: Callable[[], object]
+) -> object:
+    if test is True or smt.is_true(test):
+        return yes()
+    if test is False or smt.is_false(test):
+        return no()
+    left, right = yes(), no()
+    if (
+        callable(left)
+        and callable(right)
+        and not (isinstance(left, smt.ExprRef) and isinstance(right, smt.ExprRef))
+    ):
+        # A Python closure has no Z3 sort yet. Defer the conditional until
+        # the selected function is applied or cast with its expected sort.
+        return lambda *args: _choose(
+            test, lambda: _apply(left, *args), lambda: _apply(right, *args)
+        )
+    return smt.If(test, left, right)
+
+
 class _Printer:
-    def __init__(self, functions: dict[smt.FuncDeclRef, str], used: set[str]):
+    def __init__(
+        self, functions: dict[smt.FuncDeclRef, str], used: set[str], residual: bool
+    ):
         self.functions = functions
         self.used = used
+        self.residual = residual
         self.uses_callable = False
 
     def annotation(self, sort: smt.SortRef) -> str:
         scalar = _SCALARS.get(sort.kind())
         if scalar is not None:
-            return scalar
+            return scalar.__name__
         if isinstance(sort, smt.ArraySortRef):
             self.uses_callable = True
             arity = z3.Z3_get_array_arity(sort.ctx_ref(), sort.as_ast())
             domains = ", ".join(self.annotation(sort.domain_n(i)) for i in range(arity))
             return f"Callable[[{domains}], {self.annotation(sort.range())}]"
         raise NotImplementedError(f"Unsupported Python sort: {sort}")
+
+    def conditional(self, test: ast.expr, yes: ast.expr, no: ast.expr) -> ast.expr:
+        if self.residual:
+            thunks = [ast.Lambda(_arguments([]), branch) for branch in (yes, no)]
+            return ast.Call(_name("_kd_choose"), [test, *thunks], [])
+        return ast.IfExp(test, yes, no)
 
     def expr(
         self,
@@ -132,19 +180,38 @@ class _Printer:
         if kind in (z3.Z3_OP_TRUE, z3.Z3_OP_FALSE):
             return ast.Constant(kind == z3.Z3_OP_TRUE)
         if kind == z3.Z3_OP_SELECT:
+            if self.residual:
+                return ast.Call(_name("_kd_apply"), args, [])
             return ast.Call(args[0], args[1:], [])
         if kind == z3.Z3_OP_ITE:
-            return ast.IfExp(*args)
+            return self.conditional(*args)
         if kind == z3.Z3_OP_UMINUS:
             return ast.UnaryOp(ast.USub(), args[0])
         if kind == z3.Z3_OP_NOT:
+            if self.residual:
+                return self.conditional(
+                    args[0], ast.Constant(False), ast.Constant(True)
+                )
             return ast.UnaryOp(ast.Not(), args[0])
         if kind == z3.Z3_OP_IMPLIES:
+            if self.residual:
+                return self.conditional(args[0], args[1], ast.Constant(True))
             return ast.BoolOp(ast.Or(), [ast.UnaryOp(ast.Not(), args[0]), args[1]])
         if kind in (z3.Z3_OP_AND, z3.Z3_OP_OR):
+            conjunction = kind == z3.Z3_OP_AND
             if len(args) < 2:
-                return args[0] if args else ast.Constant(kind == z3.Z3_OP_AND)
-            return ast.BoolOp(ast.And() if kind == z3.Z3_OP_AND else ast.Or(), args)
+                return args[0] if args else ast.Constant(conjunction)
+            if self.residual:
+                result = args[-1]
+                for arg in reversed(args[:-1]):
+                    yes, no = (
+                        (result, ast.Constant(False))
+                        if conjunction
+                        else (ast.Constant(True), result)
+                    )
+                    result = self.conditional(arg, yes, no)
+                return result
+            return ast.BoolOp(ast.And() if conjunction else ast.Or(), args)
         if kind in _ARITHMETIC:
             result = args[0]
             for arg in args[1:]:
@@ -159,7 +226,7 @@ class _Printer:
         raise NotImplementedError(f"Unsupported Python operation {decl.name()}: {term}")
 
     def returns(self, term: smt.ExprRef, params: dict[smt.ExprRef, str]) -> ast.stmt:
-        if smt.is_if(term):
+        if not self.residual and smt.is_if(term):
             test, yes, no = term.children()
             return ast.If(
                 self.expr(test, params),
@@ -195,8 +262,13 @@ class _Printer:
 def _emit(
     definitions: Sequence[smt.FuncDeclRef],
     entry: tuple[str, Sequence[smt.ExprRef], smt.ExprRef] | None = None,
+    *,
+    residual: bool = False,
 ) -> str:
     used = _RESERVED.copy()
+    graph: TopologicalSorter[str] | None = TopologicalSorter() if residual else None
+    if residual:
+        used.update(("_kd_apply", "_kd_choose"))
     functions: dict[smt.FuncDeclRef, str] = {}
     bodies: list[tuple[str, Sequence[smt.ExprRef], smt.ExprRef]] = []
     if entry is not None:
@@ -217,13 +289,25 @@ def _emit(
         add(decl)
     # Adding a definition appends its body to this worklist. Allocate every
     # global name before printing parameters so no local shadows a callee.
-    for _, args, body in bodies:
+    for name, args, body in bodies:
         params = {arg.decl() for arg in args if smt.is_const(arg)}
-        for decl in sorted(kd.utils.defined_decls(body), key=lambda decl: decl.sexpr()):
-            if decl not in params:
-                add(decl)
+        callees = sorted(
+            set(kd.utils.defined_decls(body)) - params, key=lambda decl: decl.sexpr()
+        )
+        for decl in callees:
+            add(decl)
+        if graph is not None:
+            graph.add(name, *(functions[decl] for decl in callees))
 
-    printer = _Printer(functions, used)
+    if graph is not None:
+        try:
+            graph.prepare()
+        except CycleError as exc:
+            raise NotImplementedError(
+                "Round-tripping recursive definitions is unsupported"
+            ) from exc
+
+    printer = _Printer(functions, used, residual)
     blocks = [printer.function(name, args, body) for name, args, body in bodies]
     if printer.uses_callable:
         blocks.insert(0, "from collections.abc import Callable")
@@ -255,3 +339,47 @@ def emit_module(*definitions: smt.FuncDeclRef | smt.ExprRef) -> str:
                 f"Expected a function declaration or defined constant: {definition}"
             )
     return _emit(decls)
+
+
+def roundtrip(
+    term: smt.ExprRef,
+    bindings: Mapping[smt.ExprRef, int | bool | smt.ExprRef] | None = None,
+) -> smt.ExprRef:
+    """Run generated Python and cast the result back to the sort of ``term``.
+
+    Bind free constants to concrete values or same-sort SMT terms. Symbolic
+    conditions residualize as SMT conditionals. Recursive definitions are
+    unsupported because symbolic branches may unfold both arms.
+
+    >>> roundtrip((smt.IntVal(3) + 4) * 6)
+    42
+    >>> x = smt.Int("x")
+    >>> roundtrip(x + smt.IntVal(3) * 4, {x: x})
+    x + 12
+    >>> term = smt.Lambda(x, smt.If(x == 0, 1, 2))
+    >>> kd.prove(smt.Eq(roundtrip(term), term))
+    |= ...
+    >>> p = smt.Bool("p")
+    >>> term = smt.If(p, smt.Lambda(x, x), smt.Lambda(x, x + 1))
+    >>> kd.prove(smt.Eq(roundtrip(term, {p: p}), term))
+    |= ...
+    """
+    bindings = {} if bindings is None else bindings
+    for param, value in bindings.items():
+        sort = param.sort()
+        if isinstance(value, smt.ExprRef):
+            matches = value.sort().eq(sort)
+        else:
+            matches = type(value) is _SCALARS.get(sort.kind())
+        if not matches:
+            raise TypeError(
+                f"Expected a value of sort {sort} for {param}, got {value!r}"
+            )
+
+    namespace: dict[str, Callable[..., object]] = {
+        "_kd_apply": _apply,
+        "_kd_choose": _choose,
+    }
+    source = _emit((), ("_kd_entry", tuple(bindings), term), residual=True)
+    exec(source, namespace)
+    return cast(term.sort(), namespace["_kd_entry"](*bindings.values()))
