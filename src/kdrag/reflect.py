@@ -467,27 +467,6 @@ class Return:
     value: smt.ExprRef
 
 
-def _is_int(x: object) -> bool:
-    return isinstance(x, smt.ArithRef) and x.is_int()
-
-
-def _int_divmod(op: ast.operator, l, r) -> smt.ArithRef:
-    if isinstance(l, int):
-        l = smt.IntVal(int(l))
-    if smt.is_int_value(r):
-        r = r.as_long()
-    # Z3 agrees with Python for positive divisors.
-    if isinstance(r, int) and r >= 0:
-        return l % r if isinstance(op, ast.Mod) else l / r
-    if isinstance(op, ast.Mod):
-        positive, negative = l % r, -((-l) % (-r))
-    else:
-        positive, negative = l / r, (-l) / (-r)
-    if isinstance(r, int):
-        return negative
-    return smt.If(r >= 0, positive, negative)
-
-
 # Is it really worth doing this or should I just use eval?
 # Question: How often should we require the expected result to be an expression?
 # integer is useful, referring to sorts is useful.
@@ -517,13 +496,33 @@ def _reflect_expr(expr: ast.expr, globals, locals) -> object:
                         return l - r  # type: ignore[ty:unsupported-operator]
                     case ast.Mult():
                         return l * r  # type: ignore[ty:unsupported-operator]
-                    case ast.Mod() | ast.FloorDiv() if (
-                        _is_int(l) and (isinstance(r, int) or _is_int(r))
-                        or _is_int(r) and isinstance(l, int)
-                    ):
-                        return _int_divmod(op, l, r)
-                    case ast.Mod():
-                        return l % r  # type: ignore[ty:unsupported-operator]
+                    case ast.Mod() | ast.FloorDiv():
+                        l_int = isinstance(l, smt.ArithRef) and l.is_int()
+                        r_int = isinstance(r, smt.ArithRef) and r.is_int()
+                        is_mod = isinstance(op, ast.Mod)
+                        if not (
+                            l_int and (r_int or isinstance(r, int))
+                            or r_int and isinstance(l, int)
+                        ):
+                            if is_mod:
+                                return l % r  # type: ignore[ty:unsupported-operator]
+                            return l // r  # type: ignore[ty:unsupported-operator]
+                        if isinstance(l, int):
+                            l = smt.IntVal(int(l))
+                        if isinstance(r, smt.IntNumRef):
+                            r = r.as_long()
+                        assert isinstance(l, smt.ArithRef)
+                        assert isinstance(r, (int, smt.ArithRef))
+                        if isinstance(r, int) and r >= 0:
+                            return l % r if is_mod else l / r
+                        # Negate a negative divisor before applying Z3's operators.
+                        if is_mod:
+                            positive, negative = l % r, -((-l) % (-r))
+                        else:
+                            positive, negative = l / r, (-l) / (-r)
+                        if isinstance(r, int):
+                            return negative
+                        return smt.If(r >= 0, positive, negative)
                     case ast.Pow():
                         return l**r  # type: ignore[ty:unsupported-operator]
                     case ast.LShift():
@@ -536,8 +535,6 @@ def _reflect_expr(expr: ast.expr, globals, locals) -> object:
                         return l ^ r  # type: ignore[ty:unsupported-operator]
                     case ast.BitAnd():
                         return l & r  # type: ignore[ty:unsupported-operator]
-                    case ast.FloorDiv():
-                        return l // r  # type: ignore[ty:unsupported-operator]
                     case _:
                         raise NotImplementedError(f"Binary operator {op}")
             case ast.BoolOp(op=ast.And(), values=values):
