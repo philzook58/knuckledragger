@@ -159,34 +159,33 @@ def div_mod(x: int, y: int) -> int:
     return 10 * (x // y) + x % y
 
 
-def div_mod_z3(x: int, y: int) -> int:
-    return 10 * (x // y) + x % y
-
-
-def test_div_mod_compat():
-    py = reflect(div_mod, compat="py")
-    z3 = reflect(div_mod_z3, compat="z3")
+def test_python_div_mod():
+    reflected = reflect(div_mod)
     for a in [7, -7, 6]:
         for b in [2, -2, 3, -3]:
-            # Euclidean division: 0 <= a % b < |b|
+            kd.prove(reflected(a, b) == div_mod(a, b), by=[reflected.defn])
             q, r = (a // b if b > 0 else -(a // -b)), a % abs(b)
-            kd.prove(py(a, b) == div_mod(a, b), by=[py.defn])
-            kd.prove(z3(a, b) == 10 * q + r, by=[z3.defn])
             assert kd.reflect.eval_(smt.IntVal(a) / b) == q
             assert kd.reflect.eval_(smt.IntVal(a) % b) == r
-    with pytest.raises(ValueError) as e:
-        reflect(div_mod)
-    assert "differs between Python" in str(e.value.__cause__)
+    b = smt.IntVal(-2)
+    assert smt.simplify(kd.reflect.expr("7 // b")).eq(smt.IntVal(-4))
+    assert smt.simplify(kd.reflect.expr("7 % b")).eq(smt.IntVal(-1))
 
 
-def test_div_mod_positive_literal():
-    @reflect
-    def half(x: int) -> int:
-        return x // 2 + x % 2
-
+def test_integer_slash_requires_flag():
     x = smt.Int("x")
-    kd.prove(smt.ForAll([x], half(x) == x / 2 + x % 2), by=[half.defn])
     with pytest.raises(ValueError) as e:
-        kd.reflect.expr("x / 2", globals={"x": x}, compat="py")
-    assert "float division" in str(e.value.__cause__)
-    assert kd.reflect.expr("x / 2", globals={"x": x}, compat="z3").eq(x / 2)
+        kd.reflect.expr("x / 2")
+    assert "allow_int_div=True" in str(e.value.__cause__)
+    assert kd.reflect.expr("x / -2", allow_int_div=True).eq(x / -2)
+    y = smt.Real("y")
+    assert kd.reflect.expr("x / y").eq(x / y)
+
+    @reflect(allow_int_div=True)
+    def int_slash(a: int, b: int) -> int:
+        return a / b
+
+    kd.prove(int_slash(7, -2) == -3, by=[int_slash.defn])
+    for op in ("//", "%"):
+        source = f"x {op} -2"
+        assert kd.reflect.expr(source, allow_int_div=True).eq(kd.reflect.expr(source))

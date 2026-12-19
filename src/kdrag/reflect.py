@@ -7,7 +7,7 @@ import kdrag as kd
 import typing
 import fractions
 import functools
-from typing import Callable, Literal, no_type_check, Iterable
+from typing import Callable, no_type_check, Iterable
 from collections import namedtuple
 import operator
 from dataclasses import dataclass
@@ -457,13 +457,10 @@ def _lookup(name: str, globals=None, locals=None):
 """
 
 
-Compat = Literal["py", "z3"] | None
-
-
 @dataclass
 class Env:
     globals: dict[str, object]
-    compat: Compat = None
+    allow_int_div: bool = False
 
 
 class Return:
@@ -474,30 +471,28 @@ def _is_int(x: object) -> bool:
     return isinstance(x, smt.ArithRef) and x.is_int()
 
 
-def _int_div(op: ast.operator, l, r, compat: Compat) -> smt.ArithRef:
-    """
-    `/`, `//` and `%` on z3 integers.
-    Python's floor division and z3's Euclidean `div` and `mod` differ on negative divisors.
-    `compat` picks which one `//` and `%` mean; by default only positive literal divisors, where they agree, are accepted.
-    """
-    is_mod = isinstance(op, ast.Mod)
-    if compat == "z3":
-        return l % r if is_mod else l / r
+def _int_divmod(op: ast.operator, l, r, allow_int_div: bool) -> smt.ArithRef:
+    if isinstance(l, int):
+        l = smt.IntVal(int(l))
     if isinstance(op, ast.Div):
+        if allow_int_div:
+            return l / r
         raise ValueError(
-            "`/` on integers is float division in Python. Use `//`, or reflect(compat='z3') for z3's `/`"
+            "Use `//` for integer division or allow_int_div=True for Z3's `/`"
         )
-    if compat == "py":
-        if is_mod:
-            return smt.If(r >= 0, l % r, -((-l) % (-r)))
-        return smt.If(r >= 0, l / r, (-l) / (-r))
-    if (isinstance(r, int) and r > 0) or (smt.is_int_value(r) and r.as_long() > 0):
-        return l % r if is_mod else l / r
-    sym = "%" if is_mod else "//"
-    raise ValueError(
-        f"`{sym}` by {r} differs between Python (floor) and z3 (Euclidean) when the divisor is negative. "
-        "Use reflect(compat='py') or reflect(compat='z3') to pick one"
-    )
+
+    if smt.is_int_value(r):
+        r = r.as_long()
+    # Z3 agrees with Python for positive divisors.
+    if isinstance(r, int) and r >= 0:
+        return l % r if isinstance(op, ast.Mod) else l / r
+    if isinstance(op, ast.Mod):
+        positive, negative = l % r, -((-l) % (-r))
+    else:
+        positive, negative = l / r, (-l) / (-r)
+    if isinstance(r, int):
+        return negative
+    return smt.If(r >= 0, positive, negative)
 
 
 # Question: How often should we require the expected result to be an expression?
@@ -526,10 +521,11 @@ def _reflect_expr(expr: ast.expr, env: Env, locals) -> object:
                         return l - r  # type: ignore[ty:unsupported-operator]
                     case ast.Mult():
                         return l * r  # type: ignore[ty:unsupported-operator]
-                    case ast.Div() | ast.Mod() | ast.FloorDiv() if _is_int(
-                        l
-                    ) or _is_int(r):
-                        return _int_div(op, l, r, env.compat)
+                    case ast.Div() | ast.Mod() | ast.FloorDiv() if (
+                        _is_int(l) and (isinstance(r, int) or _is_int(r))
+                        or _is_int(r) and isinstance(l, int)
+                    ):
+                        return _int_divmod(op, l, r, env.allow_int_div)
                     case ast.Div():
                         return l / r  # type: ignore[ty:unsupported-operator]
                     case ast.Mod():
@@ -676,9 +672,11 @@ def _reflect_expr(expr: ast.expr, env: Env, locals) -> object:
         ) from e
 
 
-def expr(expr: str, globals=None, locals=None, compat: Compat = None) -> smt.ExprRef:
+def expr(expr: str, globals=None, locals=None, allow_int_div: bool = False) -> smt.ExprRef:
     """
     Turn a string of a python expression into a z3 expressions.
+    Integer `//` and `%` follow Python. Pass `allow_int_div=True` to use
+    Z3 integer division with `/`.
     Globals are inferred to be current scope if not given.
 
     >>> expr("x + 1", globals={"x": smt.Int("x")})
@@ -691,7 +689,8 @@ def expr(expr: str, globals=None, locals=None, compat: Compat = None) -> smt.Exp
     """
     if globals is None:
         globals = _calling_scope()
-    res = _reflect_expr(ast.parse(expr, mode="eval").body, Env(globals, compat), locals)
+    env = Env(globals, allow_int_div)
+    res = _reflect_expr(ast.parse(expr, mode="eval").body, env, locals)
     if isinstance(res, int):
         return smt.IntVal(res)
     else:
@@ -1142,13 +1141,13 @@ def _calling_scope() -> dict:
     return {**frame.f_globals, **frame.f_locals}
 
 
-def reflect(f=None, globals=None, by=[], compat: Compat = None) -> smt.FuncDeclRef:
+def reflect(f=None, globals=None, by=[], allow_int_div: bool = False) -> smt.FuncDeclRef:
     """
     Reflect a function definition by injecting the parameters and recursive self call into the local environment.
     Uses type annotations to do so.
 
-    `//` and `%` on integers mean Python's floor division with `compat="py"` and z3's Euclidean `div` and `mod` with `compat="z3"`.
-    By default they are only accepted for positive literal divisors, where the two agree.
+    Integer `//` and `%` follow Python. Pass `allow_int_div=True` to use
+    Z3 integer division with `/`.
 
     Only handles a purely functional subset of python.
     Simple assignment is handled as a `let` who's scope extends to the end of it's subbranch.
@@ -1266,7 +1265,7 @@ def reflect(f=None, globals=None, by=[], compat: Compat = None) -> smt.FuncDeclR
     ...     return x
     """
     if f is None:
-        return functools.partial(reflect, globals=globals, by=by, compat=compat)  # type: ignore[ty:invalid-explicit-return]
+        return functools.partial(reflect, globals=globals, by=by, allow_int_div=allow_int_div)  # type: ignore[ty:invalid-explicit-return]
     module = ast.parse(textwrap.dedent(inspect.getsource(f)))
     assert isinstance(module, ast.Module) and len(module.body) == 1
     fun = module.body[0]
@@ -1275,7 +1274,7 @@ def reflect(f=None, globals=None, by=[], compat: Compat = None) -> smt.FuncDeclR
     locals = {}
     if globals is None:
         globals = _calling_scope()
-    env = Env(globals, compat)
+    env = Env(globals, allow_int_div)
     # infer arguments from type annotations.
     args = []
     path_cond: list[smt.BoolRef] = []
