@@ -1067,13 +1067,13 @@ wheels = [
 
 [[package]]
 name = "kdrag-cbmc"
-version = "0.1.0"
+version = "0.2.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/05/e1/99cd9298b75d4d7400a83ed2589eccae0f2389e3df5f2f795bbaa4675ea6/kdrag_cbmc-0.1.0.tar.gz", hash = "sha256:4e491778f3270d48dea8a6e91c18773fb8577627a06f91115d972c806afcb65c", size = 102951, upload-time = "2026-12-09T22:23:00.514Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/dc/3b/6b22a2cda35f92c8de71794b048b0573af5caba6fcf19186530184cf2d3a/kdrag_cbmc-0.2.0.tar.gz", hash = "sha256:56775cc4c7ff5502ffd17cf6534d807cf7b10d08c45f19fd970bc7c85948067c", size = 115816, upload-time = "2026-12-20T04:56:31.246Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/f9/df/0aeb0898548ef17015a8b724fc0c1e724f9b0ff2802dad6f6f11a6600eab/kdrag_cbmc-0.1.0-cp312-abi3-macosx_11_0_arm64.whl", hash = "sha256:8822b88ff3b1d6730e72140d56c8cb574cdd25ec8f58fdb85c9825510d43ce62", size = 5592941, upload-time = "2026-12-09T22:22:54.981Z" },
-    { url = "https://files.pythonhosted.org/packages/2b/32/d91e4613c8286f67e3932f49e5f0d84da9dec0ab564180ac5ee67459e1f9/kdrag_cbmc-0.1.0-cp312-abi3-manylinux_2_26_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:688fbe30df04632fd2035cb6914af936b54ce3bce0fb7f2c4a390aa5fa10d5a9", size = 8065530, upload-time = "2026-12-09T22:22:56.705Z" },
-    { url = "https://files.pythonhosted.org/packages/0a/ff/8d42d2bb312edf83dbb45d6ea7a460faabbca4eb747a138595e2708104e6/kdrag_cbmc-0.1.0-cp312-abi3-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:85b5587c9d7c4b4830dec716b20c9aed638b2e5f696abe839b1cbc6103c3fb4d", size = 9015089, upload-time = "2026-12-09T22:22:58.78Z" },
+    { url = "https://files.pythonhosted.org/packages/bb/87/b0f96063431d2ce9d16ac9e651825a1d61b0e2128685c977b84d532613b7/kdrag_cbmc-0.2.0-cp312-abi3-macosx_11_0_arm64.whl", hash = "sha256:8747ba9bfa4b0488884410c3e5e60bd79a61824b5544018021776145da308277", size = 9088431, upload-time = "2026-12-20T04:56:24.99Z" },
+    { url = "https://files.pythonhosted.org/packages/27/a9/5dcf4dfc14a63d8bc06bdb904d87764d80990bbaaec98e66afa0b8e0b959/kdrag_cbmc-0.2.0-cp312-abi3-manylinux_2_26_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:22a01955ca954ae24b9500cb6076e94aa687ded8c618f4b32fe694c1d2bda977", size = 12608047, upload-time = "2026-12-20T04:56:27.37Z" },
+    { url = "https://files.pythonhosted.org/packages/e7/f3/feb9e79003e4a4d7a6890541f09ca6e1d8dd63181fbcaa8d707d9cb0fdbb/kdrag_cbmc-0.2.0-cp312-abi3-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:3efdbfe1837cfb29af72a5ef86c73c0a388fd5f518f9abc1696c1dbfa597935a", size = 14092930, upload-time = "2026-12-20T04:56:29.376Z" },
 ]
 
 [[package]]
@@ -1281,7 +1281,7 @@ requires-dist = [
     { name = "graphviz", specifier = ">=0.20.3" },
     { name = "hypothesis", marker = "extra == 'dev'", specifier = ">=6.124.1" },
     { name = "jupyter", marker = "extra == 'dev'" },
-    { name = "kdrag-cbmc", marker = "(platform_machine == 'arm64' and sys_platform == 'darwin' and extra == 'solvers') or (sys_platform == 'linux' and extra == 'solvers')", specifier = ">=0.1.0" },
+    { name = "kdrag-cbmc", marker = "(platform_machine == 'arm64' and sys_platform == 'darwin' and extra == 'solvers') or (sys_platform == 'linux' and extra == 'solvers')", specifier = ">=0.2.0" },
     { name = "kdrag-eprover", marker = "extra == 'solvers'", specifier = ">=3.5.1" },
     { name = "kdrag-scryer", marker = "extra == 'solvers'", specifier = ">=0.2.2" },
     { name = "kdrag-vampire", marker = "extra == 'solvers'", specifier = ">=5.1.0" },
