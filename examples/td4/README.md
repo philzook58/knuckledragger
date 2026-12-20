@@ -28,7 +28,7 @@ With Icarus and cocotb 2.x installed, run a deterministic replay of
 rising edge settles and checks the five state fields against Python.
 
 ```bash
-python examples/td4/simulate.py
+python examples/td4/simulate.py --replay 5190f0 000000
 ```
 
 To replay a different program, pass `--replay ROM_HEX SWITCH_HEX`. A ROM
@@ -49,3 +49,17 @@ holds the updated packed state in bits 16:0, and A, B, PC, OUT from most
 to least significant in bits 32:17. Call with reset low to initialize
 the packed state, then reuse the updated state on each released step.
 The modules require Wasm GC for internal records.
+
+## Differential fuzzing
+
+The simulator runner also accepts `--sim both` to check the same test cases
+in Icarus and Verilator. It uses cocotb 2.x, with a compatibility path for
+cocotb 1.9.2 on Verilator 5.022–5.035. Install Hypothesis for generated
+programs. The runner prints the first mismatching state and a `--replay`
+command, and Hypothesis can shrink failing ROM and switch inputs.
+If you have exported the Wasm modules, pass `--wasm-dir build/td4-wasm`
+to compare their visible outputs against the same Python reference.
+
+```bash
+python examples/td4/simulate.py --sim both --seed 20261219 --wasm-dir build/td4-wasm
+```
