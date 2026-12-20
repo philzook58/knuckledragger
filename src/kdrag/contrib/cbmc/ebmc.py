@@ -10,21 +10,21 @@ zero and wraps after nine on the rising clock edge:
 >>> from kdrag.contrib.cbmc import ebmc
 >>> with NamedTemporaryFile(mode="w", suffix=".v") as source:
 ...     _ = source.write('''
-... module counter(input clk, output reg [3:0] count);
+... module mod10_counter(input clk, output reg [3:0] count);
 ...     initial count = 4'd0;
 ...     always @(posedge clk)
 ...         count <= count == 4'd9 ? 4'd0 : count + 4'd1;
 ... endmodule
 ... ''')
 ...     source.flush()
-...     system = cp.get_transition_system([source.name], top="counter")
+...     system = cp.get_transition_system([source.name], top="mod10_counter")
 >>> model = ebmc.reflect(system)
 
 The four-bit count is unsigned. Prove that the initial frame is in range
 and that a sampled transition preserves the range:
 
 >>> before, after = smt.Consts("before after", model.Frame)
->>> count = model.signals["counter.count"]
+>>> count = model.signals["mod10_counter.count"]
 >>> def in_range(frame):
 ...     return smt.ULE(count(frame), 9)
 >>> base = kd.prove(
@@ -37,6 +37,10 @@ and that a sampled transition preserves the range:
 ...     )),
 ...     unfold=[model.step],
 ... )
+
+By induction on the tick, these two facts imply that every frame of every
+run starting from ``model.init`` is in range. See ``examples/verilog/counter.py``
+for a quantified trace statement and its induction proof.
 """
 
 from __future__ import annotations
