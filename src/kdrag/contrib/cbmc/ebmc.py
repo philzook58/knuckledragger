@@ -25,9 +25,9 @@ class Model:
     ``step(before, after)`` includes the combinational constraints on both frames.
     Signal names are relative to EBMC's elaborated root, e.g. ``counter.value``.
 
-    Nondeterministic choices (such as out-of-range bit selects) are stored as
-    hidden ``$choice.*`` fields on the frame datatype, so frame equality
-    includes them and transitions from one fixed ``before`` frame share them.
+    Hidden ``$choice.*`` fields hold choices such as out-of-range bit selects.
+    Each frame has its own choices, and evaluations within that frame share
+    them. Full frame equality compares these fields along with the signals.
     """
 
     Frame: smt.DatatypeSortRef
