@@ -3,22 +3,21 @@
 With ``kdrag-cbmc`` 0.2.0 or later, elaborate a Verilog counter that starts at
 zero and wraps after nine on the rising clock edge:
 
->>> from pathlib import Path
->>> from tempfile import TemporaryDirectory
+>>> from tempfile import NamedTemporaryFile
 >>> import cbmcpy as cp
 >>> import kdrag as kd
 >>> from kdrag import smt
 >>> from kdrag.contrib.cbmc import ebmc
->>> with TemporaryDirectory() as directory:
-...     source = Path(directory) / "counter.v"
-...     _ = source.write_text('''
+>>> with NamedTemporaryFile(mode="w", suffix=".v", encoding="utf-8") as source:
+...     _ = source.write('''
 ... module counter(input clk, output reg [3:0] count);
 ...     initial count = 4'd0;
 ...     always @(posedge clk)
 ...         count <= count == 4'd9 ? 4'd0 : count + 4'd1;
 ... endmodule
-... ''', encoding="utf-8")
-...     system = cp.get_transition_system([str(source)], top="counter")
+... ''')
+...     source.flush()
+...     system = cp.get_transition_system([source.name], top="counter")
 >>> model = ebmc.reflect(system)
 
 The four-bit count is unsigned. Prove that the initial frame is in range
