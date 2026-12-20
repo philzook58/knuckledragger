@@ -169,6 +169,16 @@ are written this way, with `saved_caller` and `finish_meets_spec`.
 - `indexed_byte_access` says byte `i` of a valid range is at `p + i`.
 - `indexed_byte_bound` gives the bound CBMC's bounds check needs.
 
+## EBMC transition systems
+
+`kdrag.contrib.cbmc.ebmc.reflect(system)` takes an elaborated
+`cbmcpy.transition_systemt` and defines `init(frame)`, `invar(frame)`, and
+`step(before, after)` over an SMT frame datatype. Each frame holds the
+registers, inputs, and wires. `step` constrains the wires in both frames.
+The reflection covers a fragment of EBMC's two-state Boolean and bitvector
+IR. The [TD4 example](../../../../examples/td4/README.md) uses it to prove
+that two designs simulate the same instruction interpreter.
+
 ## Coverage
 
 Fixed-width integers, fixed arrays, packed structs and unions, globals,
@@ -182,3 +192,10 @@ model.
 
 The tests compare concrete reflected executions with GCC and Clang at
 `-O0` and `-O2`, and assertion outcomes with CBMC 6.11.0.
+
+Run the EBMC integration test against a wheel that exposes
+`cbmcpy.get_transition_system`:
+
+```bash
+python -m pytest examples/ebmc/test_reflect_ebmc.py
+```

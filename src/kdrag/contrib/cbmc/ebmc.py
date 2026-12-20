@@ -1,0 +1,245 @@
+"""Reflect EBMC's word-level hardware transition relation into SMT."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from functools import reduce
+from itertools import count
+from operator import add, and_, or_, xor
+from typing import TYPE_CHECKING
+
+import kdrag as kd
+from kdrag import smt
+
+from . import _resize
+
+if TYPE_CHECKING:
+    import cbmcpy as cp
+
+
+@dataclass(frozen=True)
+class Model:
+    """A frame contains state, input and wire values for one EBMC time step.
+
+    ``init(frame)`` includes the initial and combinational constraints.
+    ``step(before, after)`` includes the combinational constraints on both frames.
+    Signal names are relative to EBMC's elaborated root, e.g. ``counter.value``.
+    """
+
+    Frame: smt.DatatypeSortRef
+    signals: dict[str, smt.FuncDeclRef]
+    init: smt.FuncDeclRef
+    invar: smt.FuncDeclRef
+    step: smt.FuncDeclRef
+
+
+_namespaces = count()
+
+
+def reflect(system: cp.transition_systemt, *, namespace: str = "ebmc") -> Model:
+    """Reflect the Boolean and bitvector part of an elaborated design.
+
+    Pass the result of ``cbmcpy.get_transition_system``. Testbench properties
+    and environmental constraints are supplied separately in the proof.
+    """
+    import cbmcpy as cp
+
+    lower = _Lowering(cp)
+    root = system.main_symbol.name + "."
+    # Make even unused input ports available to a driver.
+    for port in system.inputs():
+        signal = system.symbol_table[port.identifier()]
+        lower.signal(signal.name, signal.type)
+    relation = system.trans_expr
+    initial = lower.term(relation.init())
+    invariant = lower.term(relation.invar())
+    transition = lower.term(relation.trans(), allow_next=True)
+
+    prefix = f"{namespace}.{next(_namespaces)}"
+    slots = list(lower.current)
+    frame = kd.Struct(
+        f"{prefix}.Frame",
+        *((name.removeprefix(root), lower.current[name].sort()) for name in slots),
+    )
+    accessors = {name: frame.accessor(0, i) for i, name in enumerate(slots)}
+    signals = {
+        name.removeprefix(root): accessors[name]
+        for name in slots
+        if not name.startswith("$choice.")
+    }
+    before, after = smt.Consts("before after", frame)
+
+    def at_frame(expr: smt.ExprRef, value: smt.ExprRef) -> smt.ExprRef:
+        return smt.substitute(
+            expr,
+            *((term, accessors[name](value)) for name, term in lower.current.items()),
+        )
+
+    transition = smt.substitute(
+        at_frame(transition, before),
+        *((term, accessors[name](after)) for name, term in lower.following.items()),
+    )
+    here, there = at_frame(invariant, before), at_frame(invariant, after)
+    return Model(
+        frame,
+        signals,
+        kd.define(f"{prefix}.init", before, smt.And(at_frame(initial, before), here)),
+        kd.define(f"{prefix}.invar", before, here),
+        kd.define(f"{prefix}.step", [before, after], smt.And(here, transition, there)),
+    )
+
+
+class _Lowering:
+    def __init__(self, cp):
+        self.cp = cp
+        self.current: dict[str, smt.ExprRef] = {}
+        self.following: dict[str, smt.ExprRef] = {}
+        self.choices: dict[cp.exprt, str] = {}
+        self.terms: dict[tuple[cp.exprt, bool], smt.ExprRef] = {}
+
+    def sort(self, typ: cp.typet) -> smt.SortRef:
+        cp = self.cp
+        match typ.id():
+            case cp.ID_bool:
+                return smt.BoolSort()
+            case cp.ID_signedbv | cp.ID_unsignedbv | cp.ID_bv:
+                return smt.BitVecSort(typ.get_size_t(cp.ID_width))
+            case cp.ID_integer:
+                return smt.IntSort()
+            case _:
+                raise NotImplementedError(f"EBMC type {typ.id()}")
+
+    def signal(
+        self, name: str, typ: cp.typet, *, following: bool = False
+    ) -> smt.ExprRef:
+        sort = self.sort(typ)
+        if name not in self.current:
+            self.current[name] = smt.FreshConst(sort, "signal")
+        if self.current[name].sort() != sort:
+            raise ValueError(f"EBMC signal {name} has inconsistent types")
+        if not following:
+            return self.current[name]
+        if name not in self.following:
+            self.following[name] = smt.FreshConst(sort, "next_signal")
+        return self.following[name]
+
+    def choice(self, expr: cp.exprt) -> smt.ExprRef:
+        if expr not in self.choices:
+            self.choices[expr] = f"$choice.{len(self.choices)}"
+        return self.signal(self.choices[expr], expr.type())
+
+    def term(self, expr: cp.exprt, allow_next: bool = False) -> smt.ExprRef:
+        key = (expr, allow_next)
+        if key not in self.terms:
+            self.terms[key] = self.convert(expr, allow_next)
+        return self.terms[key]
+
+    def convert(self, expr: cp.exprt, allow_next: bool) -> smt.ExprRef:
+        cp = self.cp
+        op, typ, args = expr.id(), expr.type(), expr.operands()
+        if op in (cp.ID_symbol, cp.ID_next_symbol):
+            following = op == cp.ID_next_symbol
+            if following and not allow_next:
+                raise ValueError(
+                    "next-state symbol outside the EBMC transition relation"
+                )
+            return self.signal(expr.get(cp.ID_identifier), typ, following=following)
+        if op == cp.ID_nondet_symbol:
+            return self.choice(expr)
+        if op == cp.ID_constant:
+            sort = self.sort(typ)
+            value = expr.get(cp.ID_value)
+            if sort == smt.BoolSort():
+                return smt.BoolVal(value == cp.ID_true)
+            number = cp.numeric_cast(expr)
+            if number is None and isinstance(sort, smt.BitVecSortRef):
+                number = cp.bvrep2integer(
+                    value, sort.size(), typ.id() == cp.ID_signedbv
+                )
+            if number is not None:
+                return sort.cast(number)
+            raise NotImplementedError(f"EBMC constant {expr.pretty()}")
+
+        values = [self.term(arg, allow_next) for arg in args]
+        match op:
+            case cp.ID_equal:
+                return smt.Eq(*values)
+            case cp.ID_notequal:
+                return smt.Not(smt.Eq(*values))
+            case cp.ID_and:
+                return smt.And(*values)
+            case cp.ID_or:
+                return smt.Or(*values)
+            case cp.ID_not:
+                return smt.Not(values[0])
+            case cp.ID_if:
+                return smt.If(*values)
+            case cp.ID_plus | cp.ID_bitand | cp.ID_bitor | cp.ID_bitxor:
+                operators = {
+                    cp.ID_plus: add,
+                    cp.ID_bitand: and_,
+                    cp.ID_bitor: or_,
+                    cp.ID_bitxor: xor,
+                }
+                return reduce(operators[op], values)
+            case cp.ID_bitnot:
+                return ~values[0]
+            case cp.ID_typecast:
+                return self.cast(values[0], args[0].type(), typ)
+            case cp.ID_concatenation:
+                return smt.Concat(
+                    *(
+                        self.cast(value, arg.type(), cp.unsignedbv_typet(1))
+                        if smt.is_bool(value)
+                        else value
+                        for value, arg in zip(values, args)
+                    )
+                )
+            case cp.ID_extractbit | cp.ID_extractbits:
+                return self.extract(expr, args, values)
+        raise NotImplementedError(f"EBMC expression {op} of type {typ.id()}")
+
+    def cast(self, value: smt.ExprRef, src: cp.typet, dst: cp.typet) -> smt.ExprRef:
+        target = self.sort(dst)
+        signed = src.id() == self.cp.ID_signedbv
+        if value.sort() == target:
+            return value
+        if target == smt.BoolSort():
+            return smt.Distinct(value, 0)
+        if isinstance(target, smt.BitVecSortRef):
+            if smt.is_bool(value):
+                return smt.If(value, target.cast(1), target.cast(0))
+            if isinstance(value, smt.BitVecRef):
+                return _resize(value, target.size(), signed)
+            if smt.is_int(value):
+                return smt.Int2BV(value, target.size())
+        if target == smt.IntSort() and isinstance(value, smt.BitVecRef):
+            return smt.BV2Int(value, is_signed=signed)
+        raise NotImplementedError(f"EBMC cast from {src} to {dst}")
+
+    def extract(
+        self, expr: cp.exprt, args: list[cp.exprt], values: list[smt.ExprRef]
+    ) -> smt.ExprRef:
+        source, index = values
+        assert isinstance(source, smt.BitVecRef)
+        offset = self.cp.numeric_cast(args[1])
+        if expr.id() == self.cp.ID_extractbits:
+            width = expr.type().get_size_t(self.cp.ID_width)
+            if offset is None or not 0 <= offset <= source.size() - width:
+                raise NotImplementedError(f"EBMC slice {expr.pretty()}")
+            return smt.Extract(offset + width - 1, offset, source)
+        if offset is not None and 0 <= offset < source.size():
+            return smt.Extract(offset, offset, source) == 1
+
+        # EBMC's bit select can produce an arbitrary bit outside the vector.
+        value = self.choice(expr)
+        if offset is None:
+            if isinstance(index, smt.BitVecRef):
+                index = _resize(
+                    index,
+                    max(index.size(), source.size().bit_length()),
+                    args[1].type().id() == self.cp.ID_signedbv,
+                )
+            for bit in range(source.size()):
+                value = smt.If(index == bit, smt.Extract(bit, bit, source) == 1, value)
+        return value
