@@ -1,6 +1,6 @@
 """Proof lemmas for the reflected block and finite-trace definitions."""
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from functools import cache
 from itertools import count
@@ -86,6 +86,7 @@ def _block_cases(
     after: StateRef,
     by: Callable[[Function, Block], list[kd.Proof]],
     timeout: int = 5000,
+    blocks: Iterable[Block] | None = None,
 ) -> list[kd.Proof]:
     """Prove ``claim`` separately at each block of ``function``.
 
@@ -101,7 +102,7 @@ def _block_cases(
         _step_at(program, function, None, pc)(before, event, after)
         for pc in (RETURNED_PC, STOPPED_PC)
     ]
-    for block in function.blocks.values():
+    for block in function.blocks.values() if blocks is None else blocks:
         guard = smt.And(function.recognizer(frame), function.pc(frame) == block.pc)
         try:
             cases.append(
@@ -307,7 +308,8 @@ def prove_invariant(
         """Like ``own``, plus the invariant at every place the block can go."""
         out = own(fn, block, hints)
         for target, pc in targets(fn, block):
-            out.append(at_stack[target].defn(stack(after)))
+            if target in at_stack:
+                out.append(at_stack[target].defn(stack(after)))
             if (target, pc) in at_pc:
                 out.append(at_pc[target, pc].defn(after))
         return out
@@ -333,10 +335,31 @@ def prove_invariant(
     cases = []
     for name in names:
         fn = program.functions[name]
+        reachable_blocks = [
+            block for block in fn.blocks.values() if (name, block.pc) in at_pc
+        ]
         cases += _block_cases(
-            program, fn, safe, before, event, after, own_safe, timeout
+            program,
+            fn,
+            safe,
+            before,
+            event,
+            after,
+            own_safe,
+            timeout,
+            blocks=reachable_blocks,
         )
-        cases += _block_cases(program, fn, keeps, before, event, after, where, timeout)
+        cases += _block_cases(
+            program,
+            fn,
+            keeps,
+            before,
+            event,
+            after,
+            where,
+            timeout,
+            blocks=reachable_blocks,
+        )
     preserve.auto(by=cases, timeout=timeout)
     step = preserve.qed()
     # The start state is some function's entry.
@@ -346,12 +369,12 @@ def prove_invariant(
         if fn.name in invariants
         if smt.simplify(frame(start)).decl() == fn.constructor
     ]
+    initial_by = [at_stack[first.name].defn(stack(start))]
+    if (first.name, first.entry_pc) in at_pc:
+        initial_by.append(at_pc[first.name, first.entry_pc].defn(start))
     initial = kd.prove(
         invariant(start),
-        by=[
-            at_pc[first.name, first.entry_pc].defn(start),
-            at_stack[first.name].defn(stack(start)),
-        ],
+        by=initial_by,
         timeout=timeout,
     )
     reachable = _reachable_invariant(program, start, invariant, initial, step)

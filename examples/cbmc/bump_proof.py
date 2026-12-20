@@ -43,14 +43,17 @@ def prove_bump(program: Program, statement: BoolRef) -> kd.Proof:
     # The contract's *p < INT_MAX, which the wrapper assumes.
     no_overflow = old < BitVecVal(2**31 - 1, 32)
 
-    # p's object keeps its size and (until the write) its bytes, CBMC's
-    # dead/freed trackers are unchanged, and p's object is older than every
-    # object allocated so far.
+    # p's object keeps its size and (until the write) its bytes, p's object
+    # stays alive and unfreed, and p's object is older than every object
+    # allocated so far.
     def unchanged(world: WorldRef, value: ExprRef) -> BoolRef:
         """``w`` agrees with the initial world on p's object, and *p is ``value``."""
         return And(
             size(world)[obj] == size(initial_world)[obj],
-            dead(world) == dead(initial_world),
+            Implies(
+                obj != program.pointer_object(dead(initial_world)),
+                obj != program.pointer_object(dead(world)),
+            ),
             freed(world) == freed(initial_world),
             Implies(UGE(next_object(world), 2), ULT(obj, next_object(world))),
             load_bytes(program, world, p, 4) == value,
@@ -127,7 +130,11 @@ def prove_bump(program: Program, statement: BoolRef) -> kd.Proof:
                 original.locals["bump::p"](frame) == p,
             ),
             **{pc: running for pc in body[:-1]},
-            body[-1]: And(unchanged(world, old + 1), rw_ok(world)),
+            body[-1]: And(
+                unchanged(world, old + 1),
+                rw_ok(world),
+                program.pointer_object(original.addresses["bump::p"](frame)) != obj,
+            ),
         }
 
     def called(stack: SeqRef) -> BoolRef:

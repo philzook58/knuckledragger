@@ -54,12 +54,14 @@ every available body is reflected.
   Event `-1` means object IDs ran out. A
   failing assertion still advances, so a later `assume` cannot hide it.
 
-`trace`, `reach`, and `no_fail` are definitions over
+`trace`, `reach`, `no_fail`, and `no_stop` are definitions over
 `step`. `program.meets_spec` states AutoCorres-style `validNF` (partial
 correctness without failure) for a direct call. Under `requires`, the call has no failure, and every top-level
 return satisfies `ensures(return_value, final_world)`. Running out of
-object IDs stops execution without failing, as it is a tool limit in CBMC.
-Quantify symbolic inputs yourself:
+object IDs (`2**object_bits - 2` monotonic allocations) stops execution at
+`STOPPED_PC` with `STOPPED_EVENT` without failing; use `program.no_stop` (or a
+larger `object_bits`) to rule out capacity truncation in code that allocates in
+a loop. Quantify symbolic inputs yourself:
 
 ```python
 from kdrag.smt import BitVec, ForAll
@@ -130,7 +132,9 @@ That rests on:
 - **CBMC's model of C**: objects plus offsets with 8 object-ID bits,
   little-endian layout, and library bodies only where linked
   (`cbmcpy.link_to_library`). Running out of object IDs stops a run
-  without failing.
+  without failing (unlike CBMC, which aborts with an error), so any code
+  reached only after `2**object_bits - 2` allocations is vacuously
+  covered by `meets_spec` unless `program.no_stop` is also proved.
 - **Partial correctness.** Runs that never return satisfy `Q` vacuously.
 - **The reflection matching CBMC.** This is tested, not proved: concrete
   traces are compared with native gcc and clang `-O2` runs, and failing
