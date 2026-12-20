@@ -199,8 +199,9 @@ An out-of-range single-bit select allows either value in each frame. For some
 negative signed indices, EBMC 6.4's native SAT backend aliases the index to an
 in-range bit, so a reflected counterexample can differ from a native replay.
 
-Run the EBMC integration tests with `kdrag-cbmc` 0.2.0 or later:
+The EBMC integration tests run in the regular test suite with `kdrag-cbmc`
+0.2.0 or later. To run them on their own:
 
 ```bash
-python -m pytest examples/ebmc/test_reflect_ebmc.py
+python -m pytest tests/test_ebmc_reflect.py
 ```

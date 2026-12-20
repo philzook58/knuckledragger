@@ -1,17 +1,11 @@
 from pathlib import Path
 
+import cbmcpy as cp
 import pytest
 
 import kdrag as kd
 from kdrag import smt
 from kdrag.contrib.cbmc import ebmc
-
-cp = pytest.importorskip("cbmcpy")
-if not hasattr(cp, "get_transition_system"):
-    pytest.skip(
-        "requires a cbmcpy wheel with get_transition_system",
-        allow_module_level=True,
-    )
 
 
 def test_reflect_ebmc_frames(tmp_path: Path):
