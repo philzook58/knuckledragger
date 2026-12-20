@@ -156,6 +156,16 @@ def test_faults():
     kd.prove(smt.ForAll([s], fault(s)), by=[fault.defn])
 
 
+def test_extra_registers_are_whole_registers():
+    # mov eax, 1; ret: an EAX field would alias RAX and never be written
+    code = bytes.fromhex("b801000000c3")
+    p = reflect(code, X86, [BASE], base=BASE, name="extra.eax", registers=["EAX"])
+    assert "EAX" not in p.registers and "RAX" in p.registers
+    assert p.subregisters["EAX"] == ("RAX", 0, 32)
+    with pytest.raises(KeyError):
+        reflect(code, X86, [BASE], base=BASE, name="extra.bad", registers=["XAX"])
+
+
 def test_memory_space_is_named_by_the_language():
     # The 6502's memory space is "RAM", not "ram": LDA $10; STA $11; RTS.
     p = reflect(bytes.fromhex("a510851160"), MOS6502, [0x200], base=0x200, name="m6502")

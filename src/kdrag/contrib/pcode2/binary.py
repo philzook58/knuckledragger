@@ -34,6 +34,7 @@ def load_binary(
     obj = loader.main_object
     if langid is None:
         arch = obj.arch.name
+        # archinfo's ArchPcode (RISC-V, for one) is named by its language ID
         langid = arch if ":" in arch else _LANGIDS.get(arch)
         if langid is None:
             raise NotImplementedError(f"no SLEIGH language for {arch}; pass langid")

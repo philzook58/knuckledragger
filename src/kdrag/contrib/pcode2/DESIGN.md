@@ -9,14 +9,11 @@ queries per block.
 **Functional, not relational.** Each instruction and block is a function
 `State → State` plus a fault predicate, and the program is `next(s)`, which
 stutters on halted states. P-code is deterministic, so a function is the
-honest model, and substitution is what z3 is good at. The first version had
-a relational `step(s, t)` with traces over sequences, as `contrib.cbmc`
-does. `next` and `run(n, s)` made the code shorter and the proofs faster:
-the invariant lifts to every `run(n, s0)` by plain induction on `n`
-(over every state it holds at, since `run` is tail-recursive: it takes its
-first step first, so compiled code loops),
-`meets_spec` has no `∃ trace`, and the one-cut `count64` went from 1.9 s to
-1.3 s.
+honest model, and substitution is what z3 is good at. Compared with a
+relational `step(s, t)` over traces, as in `contrib.cbmc`, the invariant
+lifts to every `run(n, s0)` by plain induction on `n` (over every state it
+holds at, since `run` takes its first step first), and `meets_spec` has no
+`∃ trace`.
 
 Nondeterminism (MMIO reads, interrupts, a `CALLOTHER` that havocs its
 outputs) would become an input argument, `next(s, input)`, rather than a

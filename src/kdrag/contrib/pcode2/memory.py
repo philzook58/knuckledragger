@@ -3,8 +3,8 @@
 Memory is an array from addresses to bytes. ``load64(mem, a)`` and
 ``store64(mem, a, v)`` are definitions, so goals show them folded, like
 s2n-bignum's ``read (memory :> bytes64 a) s``. ``lemmas`` supplies the
-read-over-write lemmas a proof usually needs, and ``prove_meets_spec`` passes
-them by default.
+read-over-write lemmas a proof usually needs, and ``prove_meets_spec`` retries
+a failed query with them.
 """
 
 from functools import cache

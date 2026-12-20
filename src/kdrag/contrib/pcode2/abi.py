@@ -79,7 +79,7 @@ def contract(
     """
     abi = ABIS[program.langid]
     sp = program[abi.sp]
-    saved = [program[r] for r in abi.callee_saved if r in program.registers]
+    saved = [program[r] for r in abi.callee_saved]  # reflect gives them fields
 
     def called(s0: StateRef) -> smt.BoolRef:
         aligned = [] if abi.link is None else [program[abi.link](s0) & 1 == 0]
