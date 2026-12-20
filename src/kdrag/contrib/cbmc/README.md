@@ -169,7 +169,7 @@ are written this way, with `saved_caller` and `finish_meets_spec`.
 - `indexed_byte_access` says byte `i` of a valid range is at `p + i`.
 - `indexed_byte_bound` gives the bound CBMC's bounds check needs.
 
-## Coverage
+## CBMC GOTO coverage
 
 Fixed-width integers, fixed arrays, packed structs and unions, globals,
 direct calls, and little-endian object memory. Pass `object_bits` to
@@ -182,3 +182,26 @@ model.
 
 The tests compare concrete reflected executions with GCC and Clang at
 `-O0` and `-O2`, and assertion outcomes with CBMC 6.11.0.
+
+## EBMC transition systems
+
+`kdrag.contrib.cbmc.ebmc.reflect(system)` takes an elaborated
+`cbmcpy.transition_systemt` and defines `init(frame)`, `invar(frame)`, and
+`step(before, after)` over an SMT frame datatype. Each frame holds the
+registers, inputs, and wires. `step` constrains the wires in both frames.
+
+The EBMC reflector covers a two-state Boolean and bitvector fragment, including
+packed Verilog vectors and their bit selects and constant slices. Verilog
+memories and unpacked arrays are outside this fragment. Supply clock discipline,
+RTL assertions, and assumptions separately when stating a proof.
+
+An out-of-range single-bit select allows either value in each frame. For some
+negative signed indices, EBMC 6.4's native SAT backend aliases the index to an
+in-range bit, so a reflected counterexample can differ from a native replay.
+
+The EBMC integration tests run in the regular test suite with `kdrag-cbmc`
+0.2.0 or later. To run them on their own:
+
+```bash
+python -m pytest tests/test_ebmc_reflect.py
+```
