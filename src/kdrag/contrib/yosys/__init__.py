@@ -20,41 +20,6 @@ from kdrag import smt
 from . import _smt2
 
 
-def call_yosys_functional(mod_name, verilog_filename):
-    # TODO: Maybe I need to do the /tmp/ shell game to avoid issues with yosys sandboxing
-    directory, filename = os.path.split(verilog_filename)
-    # clues about yosys processing for formal
-    # https://github.com/YosysHQ/sby/blob/9675d158cea5b5289ef062297bff283788214a3b/sbysrc/sby_core.py#L1000
-    yosys_command = f"""
-    read_verilog -formal {filename};
-    #hierarchy; 
-    #proc; 
-    #opt; 
-    #memory -nordff -nomap; 
-    #opt -fast;
-
-    prep -top {mod_name};
-
-    #clk2fflogic;
-    
-    
-    async2sync;
-    formalff -setundef -clk2ff -hierarchy; # -ff2anyinit not supported in functional smt?
-    opt_clean;
-
-    #dffunmap; 
-    
-    write_functional_smt2 functional_{mod_name}.smt2
-    """
-    subprocess.run(
-        ["yowasp-yosys", "-p", yosys_command],
-        cwd=directory,
-        check=True,
-        capture_output=True,
-    )
-    return open(os.path.join(directory, f"functional_{mod_name}.smt2"), "r").read()
-
-
 def _run_yosys(
     filepath: str | Path,
     *sources: str | Path,
@@ -98,13 +63,17 @@ def _run_yosys(
     return result.stdout
 
 
+_flatten_all = (
+    "setattr -mod -unset keep_hierarchy",
+    "setattr -unset keep_hierarchy",
+    "flatten",
+)
+
 # Inspect a flattened copy so two child instances driven by different parent
 # nets cannot look like one clock merely because their ports have the same name.
 _clock_snapshot = (
     "design -push-copy",
-    "setattr -mod -unset keep_hierarchy",
-    "setattr -unset keep_hierarchy",
-    "flatten",
+    *_flatten_all,
     "write_json",
     "design -pop",
 )
@@ -141,6 +110,36 @@ def _checked_smt2(output: str) -> str:
                 f"Yosys model {name!r} requires one shared input clock with one edge"
             )
     return output[end:].lstrip()
+
+
+def call_yosys_functional(
+    mod_name: str,
+    verilog_filename: str | Path,
+    *sources: str | Path,
+    executable: str | Path | None = None,
+) -> str:
+    """Export a sampled, single-clock circuit as a functional SMT model."""
+    return _checked_smt2(
+        _run_yosys(
+            verilog_filename,
+            *sources,
+            top=mod_name,
+            flatten=True,
+            executable=executable,
+            passes=(
+                *_flatten_all,
+                "async2sync",
+                "write_json",
+                "formalff -setundef -clk2ff -hierarchy",
+                "opt_clean",
+                # Discard undriven padding without assigning live bits a value.
+                "splitnets -driver",
+                "opt_clean -purge",
+                "check -assert",
+                "write_functional_smt2",
+            ),
+        )
+    )
 
 
 def read_yosys_relational(
@@ -183,46 +182,57 @@ class VerilogModule:
 
     """
 
-    input_sort: smt.SortRef
-    output_sort: smt.SortRef
-    state_sort: smt.SortRef
+    input_sort: smt.DatatypeSortRef
+    output_sort: smt.DatatypeSortRef
+    state_sort: smt.DatatypeSortRef
     init_constrs: list[smt.ExprRef]
     trans_fun: smt.FuncDeclRef
 
     @classmethod
-    def from_file(cls, mod_name, verilog_filename):
-        smt2 = call_yosys_functional(mod_name, verilog_filename)
-        initial_constraints = smt.parse_smt2_string(smt2)
-        module_semantics = smt.Function(
-            "module_semantics", smt.BoolSort(), smt.BoolSort()
+    def from_file(
+        cls,
+        mod_name: str,
+        verilog_filename: str | Path,
+        *sources: str | Path,
+        executable: str | Path | None = None,
+    ):
+        smt2 = call_yosys_functional(
+            mod_name, verilog_filename, *sources, executable=executable
         )
-        smt2 = (
-            smt2
-            + f"""(assert (module_semantics  
-        (exists 
-            ((inputs {mod_name}_Inputs) 
-             (state {mod_name}_State)
-             (out (Pair {mod_name}_Outputs {mod_name}_State))) 
-            (= out ({mod_name} inputs state)))))"""
+        probe = smt.FreshFunction(smt.BoolSort(), smt.BoolSort())
+        query = f"""
+        (assert ({probe.name()}
+          (exists ((|kdrag.inputs| {mod_name}_Inputs)
+                   (|kdrag.state| {mod_name}_State)
+                   (|kdrag.result| (Pair {mod_name}_Outputs {mod_name}_State)))
+            (= |kdrag.result| ({mod_name} |kdrag.inputs| |kdrag.state|)))))
+        """
+        *initial_constraints, semantics = smt.parse_smt2_string(
+            smt2 + query, decls={probe.name(): probe}
         )
-        constrs = smt.parse_smt2_string(
-            smt2, decls={"module_semantics": module_semantics}
+        assert smt.is_app(semantics) and semantics.decl() == probe
+        binder = semantics.arg(0)
+        assert isinstance(binder, smt.QuantifierRef)
+        (opened_inputs, opened_state, result), equation = kd.utils.open_binder(binder)
+        assert smt.is_eq(equation) and result.eq(equation.arg(0))
+        pair_sort = result.sort()
+        assert isinstance(pair_sort, smt.DatatypeSortRef)
+        input_sort, state_sort = opened_inputs.sort(), opened_state.sort()
+        output_sort = pair_sort.accessor(0, 0).range()
+        assert isinstance(input_sort, smt.DatatypeSortRef)
+        assert isinstance(state_sort, smt.DatatypeSortRef)
+        assert isinstance(output_sort, smt.DatatypeSortRef)
+        inputs = smt.Const("inputs", input_sort)
+        state = smt.Const("state", state_sort)
+        body = smt.substitute(
+            equation.arg(1), (opened_inputs, inputs), (opened_state, state)
         )
-        assert len(constrs) == len(initial_constraints) + 1
-        mod_sem = constrs[-1]
-        assert smt.is_app(mod_sem) and mod_sem.decl() == module_semantics
-        (inputs, state, outs), out_eq_body = kd.utils.open_binder_unhygienic(
-            mod_sem.arg(0)
-        )
-        assert smt.is_eq(out_eq_body) and outs.eq(out_eq_body.arg(0))
-        body = out_eq_body.arg(1)
-        trans_fun = kd.define(mod_name, [inputs, state], body)
-        return VerilogModule(
-            input_sort=inputs.sort(),
-            output_sort=outs.sort(),
-            state_sort=state.sort(),
+        return cls(
+            input_sort=input_sort,
+            output_sort=output_sort,
+            state_sort=state_sort,
             init_constrs=initial_constraints,
-            trans_fun=trans_fun,
+            trans_fun=kd.define(mod_name, [inputs, state], body),
         )
 
 
