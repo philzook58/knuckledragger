@@ -1,4 +1,44 @@
-"""Reflect EBMC's word-level hardware transition relation into SMT."""
+"""Reflect EBMC's word-level hardware transition relation into SMT.
+
+With ``kdrag-cbmc`` 0.2.0 or later, elaborate a Verilog counter that starts at
+zero and wraps after nine on the rising clock edge:
+
+>>> from pathlib import Path
+>>> from tempfile import TemporaryDirectory
+>>> import cbmcpy as cp
+>>> import kdrag as kd
+>>> from kdrag import smt
+>>> from kdrag.contrib.cbmc import ebmc
+>>> with TemporaryDirectory() as directory:
+...     source = Path(directory) / "counter.v"
+...     _ = source.write_text('''
+... module counter(input clk, output reg [3:0] count);
+...     initial count = 4'd0;
+...     always @(posedge clk)
+...         count <= count == 4'd9 ? 4'd0 : count + 4'd1;
+... endmodule
+... ''', encoding="utf-8")
+...     system = cp.get_transition_system([str(source)], top="counter")
+>>> model = ebmc.reflect(system)
+
+The four-bit count is unsigned. Prove that the initial frame is in range
+and that a sampled transition preserves the range:
+
+>>> before, after = smt.Consts("before after", model.Frame)
+>>> count = model.signals["counter.count"]
+>>> def in_range(frame):
+...     return smt.ULE(count(frame), 9)
+>>> base = kd.prove(
+...     smt.ForAll(before, smt.Implies(model.init(before), in_range(before))),
+...     unfold=[model.init],
+... )
+>>> preserve = kd.prove(
+...     smt.ForAll([before, after], smt.Implies(
+...         smt.And(model.step(before, after), in_range(before)), in_range(after)
+...     )),
+...     unfold=[model.step],
+... )
+"""
 
 from __future__ import annotations
 
