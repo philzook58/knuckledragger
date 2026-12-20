@@ -22,13 +22,14 @@ def build(
 ) -> Program:
     """See ``reflect``."""
     image = {base: code} if isinstance(code, bytes) else dict(code)
+    registers = tuple(registers)
     symbols = dict(symbols)
     entries = [symbols[e] if isinstance(e, str) else e for e in entries]
     key = (
         tuple(sorted(image.items())),
         langid,
         tuple(entries),
-        tuple(registers),
+        registers,
         tuple(sorted(symbols.items())),
     )
     if name in _reflected:
@@ -40,8 +41,15 @@ def build(
 
     # Decode everything reachable, and find the registers it uses.
     # The calling convention's registers get fields, so contracts can name them.
+    # A field is a whole register: an extra name such as EAX becomes RAX.
+    extra = set()
+    for reg in registers:
+        v = lifter.ctx.registers.get(reg)
+        if v is None:
+            raise KeyError(f"{langid} has no register {reg}")
+        extra.add(lifter.canonical(v.offset, v.size)[0])
     abi_regs = abi.registers(langid)
-    decoded, todo, used = {}, list(entries), {lifter.pc_name, *registers, *abi_regs}
+    decoded, todo, used = {}, list(entries), {lifter.pc_name, *extra, *abi_regs}
     # For errors: the instruction an address was first reached from.
     reached_from: dict[int, int] = {}
     while todo:
@@ -110,8 +118,7 @@ def build(
             writes = {n for n, v in zip(accessors, values) if not v.eq(fields_s[n])}
             if not final.mem.eq(mem_s):
                 writes.add("mem")
-            if writes:
-                body = state_constructor(*values, final.mem)
+            body = state_constructor(*values, final.mem)
         exec_ = kd.define(f"{name}.insn_{addr:x}", [s], body)
         fault = (
             kd.define(f"{name}.fault_{addr:x}", [s], smt.Or(*faults))

@@ -98,6 +98,7 @@ _BINARY = {
     OpCode.INT_SREM: smt.SRem,
 }
 _DIVISION = {OpCode.INT_DIV, OpCode.INT_REM, OpCode.INT_SDIV, OpCode.INT_SREM}
+_QUOTIENT = {OpCode.INT_DIV: False, OpCode.INT_SDIV: True}  # signed?
 _COMPARE = {
     OpCode.INT_EQUAL: lambda x, y: x == y,
     OpCode.INT_NOTEQUAL: lambda x, y: x != y,
@@ -190,6 +191,9 @@ class Lifter:
         if pc is None:
             raise UnsupportedPcode(f"{langid}: no programcounter in the pspec")
         self.pc_name = pc.attrib["register"]
+        # x86 DIV and IDIV divide at double width and keep the low half, and
+        # the CPU raises #DE when the quotient does not fit (SLEIGH ignores it).
+        self.quotient_overflow_faults = langid.startswith("x86:")
         self.image = image
         regs = self.ctx.registers.items()
         self.by_size = sorted(regs, key=lambda kv: (-kv[1].size, kv[1].offset, kv[0]))
@@ -320,6 +324,8 @@ class Lifter:
         """
         pending: dict[int, list] = {0: [(smt.BoolVal(True), env0)]}
         exits, faults = [], []
+        # unique offsets holding a quotient, and whether it is signed
+        quotients: dict[int, bool] = {}
         for i, op in enumerate(ops):
             if i not in pending:
                 continue
@@ -333,6 +339,8 @@ class Lifter:
                 else []
             )
             out = op.output
+            if out is not None and out.space.name == "unique":
+                quotients.pop(out.offset, None)
             if code in _BRANCHES:
                 target = op.inputs[0]
                 cond = (
@@ -370,6 +378,8 @@ class Lifter:
                 x, y = (as_bv(a, 8 * out.size) for a in inputs)
                 if code in _DIVISION:
                     faults.append(conjoin(path, y == 0))
+                if code in _QUOTIENT and out.space.name == "unique":
+                    quotients[out.offset] = _QUOTIENT[code]
                 self.write(env, out, _BINARY[code](x, y))
             elif code in _COMPARE:
                 x, y = inputs
@@ -407,6 +417,17 @@ class Lifter:
             elif code == OpCode.SUBPIECE:
                 x = as_bv(inputs[0], 8 * op.inputs[0].size)
                 lo = 8 * op.inputs[1].offset
+                src = op.inputs[0]
+                if (
+                    self.quotient_overflow_faults
+                    and lo == 0
+                    and out.size < src.size
+                    and src.space.name == "unique"
+                    and src.offset in quotients
+                ):
+                    low = smt.Extract(8 * out.size - 1, 0, x)
+                    fits = resize(low, x.size(), quotients[src.offset]) == x
+                    faults.append(conjoin(path, smt.Not(fits)))
                 if lo >= 8 * op.inputs[0].size:
                     self.write(env, out, smt.BitVecVal(0, 8 * out.size))
                 else:

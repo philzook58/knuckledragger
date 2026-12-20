@@ -45,8 +45,9 @@ The definitions, for a program named ``name``:
   whole register each (``EAX`` is a slice of the ``RAX`` field), and
   ``mem``, a byte array. The program counter register's field is the PC.
 - ``name.insn_<addr>(s)``: the state after the instruction at ``addr``.
-  ``name.fault_<addr>(s)``: p-code is undefined there (division by zero,
-  or a ``CALLOTHER`` such as ``syscall``).
+  ``name.fault_<addr>(s)``: the instruction faults (division by zero, an
+  x86 quotient too wide for its register, or a ``CALLOTHER`` such as
+  ``syscall``).
 - ``name.block_<addr>(s)``: the instructions of a basic block, composed.
 - ``name.next(s)``: the state after the block at ``s``'s PC. A state halts
   when its PC is not at a block, or the block faults; then ``next(s) = s``.
@@ -94,8 +95,8 @@ class Instruction:
     exec: smt.FuncDeclRef
     """``insn_<addr>(s: State) -> State``: the state after the instruction."""
     fault: smt.FuncDeclRef | None
-    """``fault_<addr>(s: State) -> Bool``: p-code is undefined here (division
-    by zero, ``CALLOTHER``). ``None`` if it cannot fault."""
+    """``fault_<addr>(s: State) -> Bool``: the instruction faults here (division
+    by zero, x86 quotient overflow, ``CALLOTHER``). ``None`` if it cannot fault."""
     targets: tuple[int, ...]
     """Constant branch and call targets."""
     falls_through: bool
@@ -233,12 +234,12 @@ class Program:
             smt.BitVecVal(registers.get(n, 0), f.range().size())
             for n, f in self.registers.items()
         ]
-        memory = smt.K(smt.BitVecSort(self.addr_bits), smt.BitVecVal(0, 8))
+        array = smt.K(smt.BitVecSort(self.addr_bits), smt.BitVecVal(0, 8))
         for base, data in mem.items():
             for i, byte in enumerate(data):
                 addr = smt.BitVecVal(base + i, self.addr_bits)
-                memory = smt.Store(memory, addr, smt.BitVecVal(byte, 8))
-        return self.State.constructor(0)(*values, memory)
+                array = smt.Store(array, addr, smt.BitVecVal(byte, 8))
+        return self.State.constructor(0)(*values, array)
 
     def execute(self, state: StateRef, fuel: int = 1000) -> StateRef:
         """Run a concrete state by unfolding definitions until it halts.
@@ -323,7 +324,8 @@ def reflect(
     ``code`` is either bytes loaded at ``base`` or a map from load addresses
     to bytes. Constant branch and call targets inside ``code`` are followed,
     and so is the return site after a call. ``registers`` adds fields beyond
-    the registers the code touches, for stating that they are preserved.
+    the registers the code touches, for stating that they are preserved;
+    a sub-register name such as ``EAX`` adds its whole register.
     Run ``python -m pypcode --list`` for language IDs, such as
     ``x86:LE:64:default`` or ``RISCV:LE:64:default``.
 
