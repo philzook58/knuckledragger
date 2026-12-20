@@ -156,6 +156,24 @@ class VerilogModule:
 
 
 _rel_namespaces = count()
+_smt_token = re.compile(r';[^\n]*|"(?:[^"]|"")*"|\|([^|]*)\||([^\s();|"]+)')
+
+
+def _namespace_yosys_smt2(text: str, prefix: str) -> str:
+    # Yosys quotes its generated symbols. Rename them before Z3 sees any
+    # datatype declarations, including declarations for child modules.
+    names = {
+        name
+        for token in _smt_token.finditer(text)
+        if (name := token.group(1)) is not None
+    }
+
+    def rename(token: re.Match[str]) -> str:
+        quoted, bare = token.groups()
+        name = bare if quoted is None else quoted
+        return f"|{prefix}.smt.{name}|" if name in names else token[0]
+
+    return _smt_token.sub(rename, text)
 
 
 @dataclass
@@ -197,7 +215,7 @@ class VerilogModuleRel:
 
     @classmethod
     def from_smt2(cls, name: str, wire_names: list[str], text: str):
-        """Import Yosys definitions with their original bound state sort."""
+        """Import Yosys definitions with a fresh state sort for this model."""
         if any("|" in symbol or "\\" in symbol for symbol in [name, *wire_names]):
             raise ValueError(
                 "Yosys SMT symbols cannot contain vertical bars or backslashes"
@@ -218,7 +236,11 @@ class VerilogModuleRel:
         # Parse one binder so its state sort and the parameters in every
         # imported body come from the same SMT-LIB declaration.
         query = f"(assert (forall ((s |{name}_s|) (n |{name}_s|)) ({probe.name()} {' '.join(exprs)})))"
-        parsed = smt.parse_smt2_string(f"{text}\n{query}", decls={probe.name(): probe})
+        prefix = f"yosys.{name}.{next(_rel_namespaces)}"
+        parsed = smt.parse_smt2_string(
+            _namespace_yosys_smt2(f"{text}\n{query}", prefix),
+            decls={probe.name(): probe},
+        )
         if len(parsed) != 1:
             raise ValueError(
                 "expected Yosys SMT definitions without top-level assertions"
@@ -229,7 +251,6 @@ class VerilogModuleRel:
         is_initial, initial, here, there, transition, asserts, assumes, *accessors = (
             body.children()
         )
-        prefix = f"yosys.{name}.{next(_rel_namespaces)}"
 
         def define(label, term):
             return kd.define(f"{prefix}.{label}", st, term)
@@ -243,7 +264,7 @@ class VerilogModuleRel:
             asserts=define("a", asserts),
             assumes=define("u", assumes),
             wires={
-                wire: define(f"wire {wire}", accessor.arg(0))
+                wire: define(f"wire.{wire}", accessor.arg(0))
                 for wire, accessor in zip(wire_names, accessors, strict=True)
             },
             invar=define("h", here),

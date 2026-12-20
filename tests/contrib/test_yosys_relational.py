@@ -94,3 +94,49 @@ endmodule
     )
     top, modules = yosys.smt_metadata(exported)
     assert top == "top" and modules["top"].cells["u"] == "reset_flop"
+
+
+@pytest.mark.slow
+def test_relational_imports_have_independent_state_sorts(tmp_path: Path):
+    if shutil.which("yosys") is None and shutil.which("yowasp-yosys") is None:
+        pytest.skip("requires yosys or yowasp-yosys")
+    source = tmp_path / "counter.v"
+    source.write_text(
+        "module counter(input clk, output reg q);\n"
+        "    initial q = 0;\n"
+        "    always @(posedge clk) q <= ~q;\n"
+        "endmodule\n",
+        encoding="utf-8",
+    )
+    first = yosys.VerilogModuleRel.from_file("counter", ["q"], source)
+    repeated = yosys.VerilogModuleRel.from_file("counter", ["q"], source)
+    first_constructor = first.state_sort.constructor(0)
+
+    source.write_text(
+        "module counter(input clk, output reg [1:0] q);\n"
+        "    initial q = 0;\n"
+        "    always @(posedge clk) q <= q + 2'd1;\n"
+        "endmodule\n",
+        encoding="utf-8",
+    )
+    wider = yosys.VerilogModuleRel.from_file("counter", ["q"], source)
+
+    assert not first.state_sort.eq(repeated.state_sort)
+    assert not first.state_sort.eq(wider.state_sort)
+    assert first.state_sort.constructor(0).eq(first_constructor)
+    assert first.wires["q"].name().endswith(".wire.q")
+
+    solver = smt.Solver()
+    for design, expected in ((first, True), (repeated, True), (wider, 1)):
+        before, after = (
+            smt.FreshConst(design.state_sort),
+            smt.FreshConst(design.state_sort),
+        )
+        solver.add(
+            kd.rewrite.unfold(
+                smt.And(design.initial(before), design.step(before, after))
+            )
+        )
+        solver.add(kd.rewrite.unfold(design.wires["q"](after)) == expected)
+    assert solver.check() == smt.sat
+    assert smt.parse_smt2_string(solver.to_smt2())
