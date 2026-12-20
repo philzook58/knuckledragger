@@ -86,7 +86,16 @@ def _choose_constants(
     )
     cached = _constant_choices.get(names)
     if cached is None:
-        decls, spec = kd.define_choice(names, [], ex)
+        try:
+            decls, spec = kd.define_choice(names, [], ex)
+        except kd.kernel.ChoiceNameError:
+            # Different prefix lists can overlap. Allocate the whole tuple
+            # together, since independently selected components may disagree.
+            fresh_names = [
+                smt.FreshConst(ex.var_sort(i), prefix=name).decl().name()
+                for i, name in enumerate(names)
+            ]
+            decls, spec = kd.define_choice(fresh_names, [], ex)
         cs = tuple(decl() for decl in decls)
         _constant_choices[names] = cs, spec
     else:

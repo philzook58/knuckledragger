@@ -592,3 +592,13 @@ def test_choice_replay_with_alpha_equivalent_binders():
     (c,), spec = kd.kernel.obtain(ex)
     (d,), _ = kd.kernel.obtain(ex)
     assert c.eq(d) and spec.thm.arg(0).eq(ex)
+
+
+def test_choice_replay_with_overlapping_prefixes():
+    x, y = smt.Ints("choice_x choice_y")
+    ex = smt.ForAll([x, y], x != y)
+    first, _ = kd.kernel.herb(ex, prefixes="overlap first")
+    second, _ = kd.kernel.herb(ex, prefixes="overlap second")
+    replay, _ = kd.kernel.herb(ex, prefixes="overlap second")
+    assert set(first).isdisjoint(second)
+    assert all(a.eq(b) for a, b in zip(second, replay))

@@ -724,6 +724,10 @@ def alpha_convert(pf: Proof, thm: smt.BoolRef) -> Proof:
     return Proof(pf.fvs, thm, ["alpha_convert", pf])
 
 
+class ChoiceNameError(ValueError):
+    """A proposed choice name would alias a symbol."""
+
+
 def define_choice(
     names: str | Sequence[str],
     args: Sequence[smt.ExprRef],
@@ -750,7 +754,7 @@ def define_choice(
         raise ValueError("Expected one distinct name per existential binder", names)
     for name in names:
         if name in __reserved_decls or name in _used_names:
-            raise ValueError("Choice name is already in use", name)
+            raise ChoiceNameError("Choice name is already in use", name)
 
     args = tuple(args)
     if not all(
@@ -775,7 +779,7 @@ def define_choice(
         elif smt.is_app(term):
             name = _uninterpreted_name(term.decl())
             if name in names:
-                raise ValueError("Choice name occurs in its specification", name)
+                raise ChoiceNameError("Choice name occurs in its specification", name)
             todo.extend((arg, depth) for arg in term.children())
 
     domains = [arg.sort() for arg in args]
