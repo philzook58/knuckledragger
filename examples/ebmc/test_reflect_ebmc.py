@@ -43,3 +43,28 @@ endmodule
     solver.add(kd.rewrite.unfold(model.step(before, after)), idx(before) == 7)
     assert solver.check(q(after)) == smt.sat
     assert solver.check(smt.Not(q(after))) == smt.sat
+
+
+def test_reflect_signed_dynamic_bit_select(tmp_path: Path):
+    source = tmp_path / "signed_select.sv"
+    source.write_text(
+        """\
+module lookup(input signed [1:0] idx, input [2:0] bits, output wire selected);
+    assign selected = bits[idx];
+endmodule
+""",
+        encoding="utf-8",
+    )
+    model = ebmc.reflect(cp.get_transition_system([str(source)], top="lookup"))
+    frame = smt.FreshConst(model.Frame)
+    idx = model.signals["lookup.idx"](frame)
+    bits = model.signals["lookup.bits"](frame)
+    selected = model.signals["lookup.selected"](frame)
+    solver = smt.Solver()
+    solver.add(kd.rewrite.unfold(model.invar(frame)), bits == 0b010)
+
+    # -2 is out of range, even though its two-bit encoding also encodes 2.
+    assert solver.check(idx == -2, selected) == smt.sat
+    assert solver.check(idx == -2, smt.Not(selected)) == smt.sat
+    assert solver.check(idx == 1, selected) == smt.sat
+    assert solver.check(idx == 1, smt.Not(selected)) == smt.unsat

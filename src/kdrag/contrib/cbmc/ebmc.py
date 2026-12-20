@@ -235,11 +235,10 @@ class _Lowering:
         value = self.choice(expr)
         if offset is None:
             if isinstance(index, smt.BitVecRef):
-                index = _resize(
-                    index,
-                    max(index.size(), source.size().bit_length()),
-                    args[1].type().id() == self.cp.ID_signedbv,
-                )
+                signed = args[1].type().id() == self.cp.ID_signedbv
+                # Leave room for the sign bit when comparing against a valid offset.
+                min_width = (source.size() - 1).bit_length() + int(signed)
+                index = _resize(index, max(index.size(), min_width), signed)
             for bit in range(source.size()):
                 value = smt.If(index == bit, smt.Extract(bit, bit, source) == 1, value)
         return value
