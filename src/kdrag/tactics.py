@@ -62,19 +62,43 @@ def Fun(thm: smt.BoolRef, cb: Callable[..., kd.kernel.Proof]) -> kd.kernel.Proof
     return worker(thm, [p.name for p in params[:-1]])
 
 
-def _choice_names(ex: smt.QuantifierRef, prefixes: str | None = None) -> list[str]:
-    # Candidate names only. The kernel checks that they are unused.
-    names = (
-        [ex.var_name(i).split("!")[0] for i in range(ex.num_vars())]
+_constant_choices: dict[tuple[str, ...], tuple[tuple[smt.ExprRef, ...], kd.kernel.Proof]] = {}
+
+
+def _choose_constants(
+    q: smt.QuantifierRef,
+    ex: smt.QuantifierRef,
+    tag: str,
+    prefixes: str | None = None,
+) -> tuple[list[smt.ExprRef], kd.kernel.Proof]:
+    # Preserve formula-derived names so replay can reuse a choice.
+    bases = (
+        [q.var_name(i).split("!")[0] for i in range(q.num_vars())]
         if prefixes is None
         else prefixes.split()
     )
-    if len(names) != ex.num_vars():
-        raise ValueError("Expected one prefix per binder", names)
-    return [
-        smt.FreshConst(ex.var_sort(i), prefix=prefix).decl().name()
-        for i, prefix in enumerate(names)
-    ]
+    if len(bases) != q.num_vars():
+        raise ValueError("Expected one prefix per binder", bases)
+    suffix = f"{tag}{q.hash():08x}"
+    names = tuple(
+        f"{base}!{suffix}" if len(bases) == 1 else f"{base}!{suffix}_{i}"
+        for i, base in enumerate(bases)
+    )
+    cached = _constant_choices.get(names)
+    if cached is None:
+        decls, spec = kd.define_choice(names, [], ex)
+        cs = tuple(decl() for decl in decls)
+        _constant_choices[names] = cs, spec
+    else:
+        cs, spec = cached
+        old_ex = spec.thm.arg(0)
+        if not old_ex.eq(ex):
+            if not kd.utils.alpha_eq(old_ex, ex):
+                raise ValueError("Hash collision for choice constants", names, old_ex, ex)
+            spec = kd.kernel.alpha_convert(
+                spec, smt.Implies(ex, smt.substitute_body(ex, *cs))
+            )
+    return list(cs), spec
 
 
 def choose_fun(
@@ -83,13 +107,18 @@ def choose_fun(
     """Pick witnesses of an existential as functions of its parameters."""
     if not isinstance(ex, smt.QuantifierRef) or not ex.is_exists():
         raise ValueError("Expected an existential formula", ex)
-    return kd.define_choice(_choice_names(ex), vs, ex)
+    names = [
+        smt.FreshConst(ex.var_sort(i), prefix="f").decl().name()
+        for i in range(ex.num_vars())
+    ]
+    return kd.define_choice(names, vs, ex)
 
 
 def obtain(thm: smt.QuantifierRef) -> tuple[list[smt.ExprRef], kd.kernel.Proof]:
     """Pick constants witnessing an existential whenever it holds."""
-    decls, spec = choose_fun([], thm)
-    return [decl() for decl in decls], spec
+    if not isinstance(thm, smt.QuantifierRef) or not thm.is_exists():
+        raise ValueError("Expected an existential formula", thm)
+    return _choose_constants(thm, thm, "obtain")
 
 
 def choose(pf: kd.kernel.Proof) -> tuple[list[smt.FuncDeclRef], kd.kernel.Proof]:
@@ -107,7 +136,8 @@ def choose(pf: kd.kernel.Proof) -> tuple[list[smt.FuncDeclRef], kd.kernel.Proof]
     # Instantiate both premises at the counterexample. This reduces the
     # derivation to modus ponens even if P itself contains hard quantifiers.
     cs, generalize = herb(smt.RawForAll(args, selected))
-    return decls, generalize(spec(*cs)(pf(*cs)))
+    witness = spec(*cs)(pf(*cs))
+    return decls, generalize(witness)
 
 
 @cache
@@ -131,13 +161,9 @@ def herb(
     """Pick counterexample constants and derive `P(cs) -> ForAll(xs, P(xs))`."""
     if not isinstance(thm, smt.QuantifierRef) or not thm.is_forall():
         raise ValueError("Expected a universal formula", thm)
-    args = kd.kernel.fresh_const(thm)
-    counterexample = smt.update_body(
-        smt.RawExists(args, smt.BoolVal(True, ctx=thm.ctx)), smt.Not(thm.body())
-    )
-    dual = kd.kernel.forall_dual(thm, counterexample)
-    decls, spec = kd.define_choice(_choice_names(thm, prefixes), [], counterexample)
-    cs = [decl() for decl in decls]
+    dual = kd.kernel.forall_dual(thm)
+    counterexample = dual.thm.arg(0)
+    cs, spec = _choose_constants(thm, counterexample, "herb", prefixes)
     instance = smt.substitute_body(thm, *cs)
     return cs, _counterexample_rule()(instance, thm, counterexample, spec, dual)
 

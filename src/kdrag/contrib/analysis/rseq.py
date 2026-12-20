@@ -30,7 +30,7 @@ from kdrag.smt import (
     is_select,
     is_sub,
 )
-from kdrag.tactics import ProofState, herb
+from kdrag.tactics import ProofState
 from kdrag.utils import alpha_eq, occurs
 import kdrag.real as real
 from kdrag.real.rseq import (
@@ -470,7 +470,7 @@ def lim_lemma(e: ExprRef, n: Optional[ExprRef] = None) -> Proof:
     if not ls:
         _, lemmas, concl = build(None)
         return prove(concl, by=lemmas + eqs)
-    cs, herb_lemma = herb(ForAll(ls, concl))
+    cs, herb_lemma = kernel.herb(ForAll(ls, concl))
     supply = iter(cs)
     _, lemmas, body = build(lambda: next(supply))
     # Chaining the instantiated lemmas is propositional.

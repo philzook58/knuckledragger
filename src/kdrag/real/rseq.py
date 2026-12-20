@@ -643,7 +643,7 @@ is_conv = define("is_conv", [a], Exists([y], has_lim(a, y)))
 
 # skolemize and define
 _lim_exists = ForAll(A, Exists(y, Implies(is_conv(A), has_lim(A, y)))).by(is_conv.defn)
-(sk,), _pf = kd.tactics.choose(_lim_exists)
+(sk,), _pf = kd.kernel.choose(_lim_exists)
 lim = define("lim", [A], sk(A))
 lim_defn = ForAll(A, Implies(is_conv(A), has_lim(A, lim(A)))).by(lim.defn, _pf)
 

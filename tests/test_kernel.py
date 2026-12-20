@@ -565,11 +565,10 @@ def test_define_choice_checks_freshness():
 def test_derived_choice_tactics():
     x, y = smt.Ints("choice_x choice_y")
     all_x = smt.ForAll(x, x * x >= 0)
-    (a,), herb = kd.tactics.herb(all_x, prefixes="counterexample")
+    (a,), herb = kd.kernel.herb(all_x, prefixes="counterexample")
     (b,), _ = kd.tactics.herb(all_x, prefixes="counterexample")
-    assert a.decl().name().startswith("counterexample!")
-    assert not a.eq(b)
-    assert kd.kernel.is_declared(a)
+    assert a.decl().name().startswith("counterexample!herb")
+    assert a.eq(b) and kd.kernel.is_declared(a)
     assert herb.thm.eq(smt.Implies(a * a >= 0, all_x))
 
     ex = smt.Exists(y, y == 3)
@@ -578,3 +577,18 @@ def test_derived_choice_tactics():
 
     (f,), chosen = kd.tactics.choose(kd.prove(smt.ForAll(x, smt.Exists(y, y == x + 1))))
     kd.prove(f(3) == 4, by=[chosen(3)])
+
+
+def test_choice_replay_with_alpha_equivalent_binders():
+    x, y, z, w = smt.Ints("choice_x choice_y choice_z choice_w")
+    all_x = smt.ForAll(x, smt.Exists(z, x + z > 0))
+    all_y = smt.ForAll(y, smt.Exists(w, y + w > 0))
+    (a,), _ = kd.kernel.herb(all_x, prefixes="replay")
+    (b,), herb = kd.kernel.herb(all_y, prefixes="replay")
+    assert a.eq(b)
+    assert herb.thm.eq(smt.Implies(smt.Exists(w, b + w > 0), all_y))
+
+    ex = smt.Exists(x, x > 0)
+    (c,), spec = kd.kernel.obtain(ex)
+    (d,), _ = kd.kernel.obtain(ex)
+    assert c.eq(d) and spec.thm.arg(0).eq(ex)

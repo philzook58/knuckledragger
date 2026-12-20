@@ -87,7 +87,7 @@ def int_recursion(sort: SortRef) -> Proof:
         l.specialize(second_step, j)
         l.auto()
 
-    (selected,), selected_valid = kd.tactics.choose(exists_prefix)
+    (selected,), selected_valid = kd.kernel.choose(exists_prefix)
 
     @Theorem(
         ForAll(

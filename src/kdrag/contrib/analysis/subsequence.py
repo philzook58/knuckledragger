@@ -184,8 +184,8 @@ def _exists_next_index(l):
     l.auto()
 
 
-(_next_index,), _next_index_spec = kd.tactics.choose(_exists_next_index)
-(_indices,), _indices_spec = kd.tactics.choose(int_recursion(IntSort()))
+(_next_index,), _next_index_spec = kd.kernel.choose(_exists_next_index)
+(_indices,), _indices_spec = kd.kernel.choose(int_recursion(IntSort()))
 
 
 @Theorem(

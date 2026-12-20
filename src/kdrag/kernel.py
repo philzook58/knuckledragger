@@ -700,22 +700,28 @@ def forget(ts: Sequence[smt.ExprRef], thm: smt.QuantifierRef) -> Proof:
     )
 
 
-def forall_dual(
-    universal: smt.QuantifierRef, existential: smt.QuantifierRef
-) -> Proof:
-    """Relate a universal to the existential of its negated body."""
-    if (
-        not universal.is_forall()
-        or not existential.is_exists()
-        or universal.num_vars() != existential.num_vars()
-        or any(
-            not universal.var_sort(i).eq(existential.var_sort(i))
-            for i in range(universal.num_vars())
-        )
-        or not smt.Not(universal.body()).eq(existential.body())
-    ):
-        raise ValueError("Expected dual quantifiers", universal, existential)
+def forall_dual(universal: smt.QuantifierRef) -> Proof:
+    """The existential of the negated body is the negation of the universal."""
+    if not isinstance(universal, smt.QuantifierRef) or not universal.is_forall():
+        raise ValueError("Expected a universal formula", universal)
+    args = [
+        smt.Const(f"x{i}", universal.var_sort(i))
+        for i in range(universal.num_vars())
+    ]
+    existential = smt.update_body(
+        smt.RawExists(args, smt.BoolVal(True, ctx=universal.ctx)),
+        smt.Not(universal.body()),
+    )
     return axiom(smt.Eq(existential, smt.Not(universal)), by=["forall_dual"])
+
+
+def alpha_convert(pf: Proof, thm: smt.BoolRef) -> Proof:
+    """Change binder names in a theorem, preserving its proof context."""
+    if pf.thm.eq(thm):
+        return pf
+    if not kd.utils.alpha_eq(pf.thm, thm):
+        raise ValueError("Expected an alpha-equivalent theorem", pf.thm, thm)
+    return Proof(pf.fvs, thm, ["alpha_convert", pf])
 
 
 def define_choice(
@@ -783,6 +789,21 @@ def define_choice(
     __reserved_decls.update(zip(names, decls))
     _choice_names.update(names)
     return decls, spec
+
+
+# Compatibility entry points. The implementations only compose kernel rules.
+def obtain(thm: smt.QuantifierRef) -> tuple[list[smt.ExprRef], Proof]:
+    return kd.tactics.obtain(thm)
+
+
+def choose(pf: Proof) -> tuple[list[smt.FuncDeclRef], Proof]:
+    return kd.tactics.choose(pf)
+
+
+def herb(
+    thm: smt.QuantifierRef, prefixes: str | None = None
+) -> tuple[list[smt.ExprRef], Proof]:
+    return kd.tactics.herb(thm, prefixes)
 
 
 def ext(domain: Sequence[smt.SortRef], range_: smt.SortRef) -> Proof:
