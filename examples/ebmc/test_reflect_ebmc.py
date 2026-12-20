@@ -1,10 +1,17 @@
 from pathlib import Path
 
-import cbmcpy as cp
+import pytest
 
 import kdrag as kd
 from kdrag import smt
 from kdrag.contrib.cbmc import ebmc
+
+cp = pytest.importorskip("cbmcpy")
+if not hasattr(cp, "get_transition_system"):
+    pytest.skip(
+        "requires a cbmcpy wheel with get_transition_system",
+        allow_module_level=True,
+    )
 
 
 def test_reflect_ebmc_frames(tmp_path: Path):
@@ -68,3 +75,78 @@ endmodule
     assert solver.check(idx == -2, smt.Not(selected)) == smt.sat
     assert solver.check(idx == 1, selected) == smt.sat
     assert solver.check(idx == 1, smt.Not(selected)) == smt.unsat
+
+
+def test_reflect_bool_xor_singleton_concat_and_slices(tmp_path: Path):
+    source = tmp_path / "ops.sv"
+    source.write_text(
+        """\
+module ops(
+    input a,
+    input b,
+    input [3:0] x,
+    output wire xored,
+    output wire [0:0] one_bool,
+    output wire [3:0] one_vec,
+    output wire [2:0] hi,
+    output wire bit2
+);
+    assign xored = a ^ b;
+    assign one_bool = {a};
+    assign one_vec = {x};
+    assign hi = x[3:1];
+    assign bit2 = x[2:2];
+endmodule
+""",
+        encoding="utf-8",
+    )
+    model = ebmc.reflect(cp.get_transition_system([str(source)], top="ops"))
+    frame = smt.FreshConst(model.Frame)
+    a = model.signals["ops.a"](frame)
+    b = model.signals["ops.b"](frame)
+    x = model.signals["ops.x"](frame)
+    kd.prove(
+        smt.ForAll(
+            frame,
+            model.invar(frame),
+            smt.And(
+                model.signals["ops.xored"](frame) == smt.Xor(a, b),
+                model.signals["ops.one_bool"](frame)
+                == smt.If(a, smt.BitVecVal(1, 1), smt.BitVecVal(0, 1)),
+                model.signals["ops.one_vec"](frame) == x,
+                model.signals["ops.hi"](frame) == smt.Extract(3, 1, x),
+                model.signals["ops.bit2"](frame) == (smt.Extract(2, 2, x) == 1),
+            ),
+        ),
+        unfold=[model.invar],
+    )
+
+
+def test_reflect_independent_frames_and_invalid_constants(tmp_path: Path):
+    source = tmp_path / "inv.sv"
+    source.write_text(
+        "module inv(input a, output wire b); assign b = ~a; endmodule\n",
+        encoding="utf-8",
+    )
+    system = cp.get_transition_system([str(source)], top="inv")
+    first = ebmc.reflect(system)
+    second = ebmc.reflect(system)
+    assert not first.Frame.eq(second.Frame)
+
+    f1 = smt.FreshConst(first.Frame)
+    f2 = smt.FreshConst(second.Frame)
+    solver = smt.Solver()
+    solver.add(
+        f1 == first.Frame.constructor(0)(True, False),
+        f2 == second.Frame.constructor(0)(False, True),
+        kd.rewrite.unfold(first.invar(f1)),
+        kd.rewrite.unfold(second.invar(f2)),
+    )
+    assert solver.check() == smt.sat
+    reparsed = smt.Solver()
+    reparsed.add(smt.parse_smt2_string(solver.to_smt2()))
+    assert reparsed.check() == smt.sat
+
+    lower = ebmc._Lowering(cp)
+    with pytest.raises(NotImplementedError):
+        lower.term(cp.constant_exprt("unknown", cp.bool_typet()))

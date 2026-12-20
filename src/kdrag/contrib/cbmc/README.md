@@ -176,8 +176,7 @@ are written this way, with `saved_caller` and `finish_meets_spec`.
 `step(before, after)` over an SMT frame datatype. Each frame holds the
 registers, inputs, and wires. `step` constrains the wires in both frames.
 The reflection covers a fragment of EBMC's two-state Boolean and bitvector
-IR. The [TD4 example](../../../../examples/td4/README.md) uses it to prove
-that two designs simulate the same instruction interpreter.
+IR.
 
 ## Coverage
 
