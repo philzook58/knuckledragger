@@ -8,7 +8,7 @@ zero and wraps after nine on the rising clock edge:
 >>> import kdrag as kd
 >>> from kdrag import smt
 >>> from kdrag.contrib.cbmc import ebmc
->>> with NamedTemporaryFile(mode="w", suffix=".v", encoding="utf-8") as source:
+>>> with NamedTemporaryFile(mode="w", suffix=".v") as source:
 ...     _ = source.write('''
 ... module counter(input clk, output reg [3:0] count);
 ...     initial count = 4'd0;
