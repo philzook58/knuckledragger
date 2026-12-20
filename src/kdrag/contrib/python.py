@@ -1,4 +1,4 @@
-"""Print Knuckledragger terms as standalone Python source.
+"""Run Knuckledragger terms directly or print them as standalone Python source.
 
 ``Int`` and ``Bool`` use ``int`` and ``bool``. Arrays in function position
 are callables, with SMT lambda and select written as Python lambda and call.
@@ -20,6 +20,8 @@ def magnitude(x: int) -> int:
 >>> exec(source, namespace)
 >>> cast(smt.IntSort(), namespace["magnitude"](-42))
 42
+>>> evaluate(magnitude(smt.IntVal(-42)))
+42
 
 >>> y = smt.Int("y")
 >>> exec(emit_func("shift", [x], smt.Lambda([y], x + y)), namespace)
@@ -29,10 +31,13 @@ def magnitude(x: int) -> int:
 
 import ast
 from collections.abc import Callable, Mapping, Sequence
+from functools import reduce
 from graphlib import CycleError, TopologicalSorter
 import keyword
+import operator
 import re
 import textwrap
+from typing import Any
 
 import z3
 
@@ -40,7 +45,7 @@ import kdrag as kd
 import kdrag.smt as smt
 from kdrag.cast import cast
 
-__all__ = ["emit_func", "emit_module", "roundtrip"]
+__all__ = ["emit_func", "emit_module", "evaluate", "roundtrip"]
 
 
 _SCALARS = {z3.Z3_INT_SORT: int, z3.Z3_BOOL_SORT: bool}
@@ -49,17 +54,54 @@ _RESERVED = {t.__name__ for t in _SCALARS.values()} | {
     "__debug__",
     "__builtins__",
 }
-_ARITHMETIC = {z3.Z3_OP_ADD: ast.Add, z3.Z3_OP_SUB: ast.Sub, z3.Z3_OP_MUL: ast.Mult}
-_COMPARISONS = {
-    z3.Z3_OP_EQ: ast.Eq,
-    z3.Z3_OP_IFF: ast.Eq,
-    z3.Z3_OP_DISTINCT: ast.NotEq,
-    z3.Z3_OP_XOR: ast.NotEq,
-    z3.Z3_OP_LT: ast.Lt,
-    z3.Z3_OP_LE: ast.LtE,
-    z3.Z3_OP_GT: ast.Gt,
-    z3.Z3_OP_GE: ast.GtE,
+_ARITHMETIC = {
+    z3.Z3_OP_ADD: (ast.Add, operator.add),
+    z3.Z3_OP_SUB: (ast.Sub, operator.sub),
+    z3.Z3_OP_MUL: (ast.Mult, operator.mul),
 }
+_COMPARISONS = {
+    z3.Z3_OP_EQ: (ast.Eq, operator.eq),
+    z3.Z3_OP_IFF: (ast.Eq, operator.eq),
+    z3.Z3_OP_DISTINCT: (ast.NotEq, operator.ne),
+    z3.Z3_OP_XOR: (ast.NotEq, operator.ne),
+    z3.Z3_OP_LT: (ast.Lt, operator.lt),
+    z3.Z3_OP_LE: (ast.LtE, operator.le),
+    z3.Z3_OP_GT: (ast.Gt, operator.gt),
+    z3.Z3_OP_GE: (ast.GtE, operator.ge),
+}
+
+
+def _comparison(kind: int, children: Sequence[smt.ExprRef]) -> bool:
+    return (
+        kind in _COMPARISONS
+        and len(children) == 2
+        and all(child.sort().kind() in _SCALARS for child in children)
+    )
+
+
+def _annotation(sort: smt.SortRef) -> str:
+    scalar = _SCALARS.get(sort.kind())
+    if scalar is not None:
+        return scalar.__name__
+    if isinstance(sort, smt.ArraySortRef):
+        domains = ", ".join(_annotation(domain) for domain in smt.domains(sort))
+        return f"Callable[[{domains}], {_annotation(sort.range())}]"
+    raise NotImplementedError(f"Unsupported Python sort: {sort}")
+
+
+def _check_params(args: Sequence[smt.ExprRef], body: smt.ExprRef) -> None:
+    seen = set()
+    for arg in args:
+        if (
+            arg.ctx_ref() != body.ctx_ref()
+            or not smt.is_const(arg)
+            or not smt.is_uninterp(arg)
+            or arg in seen
+        ):
+            raise ValueError(
+                f"Expected a distinct parameter constant in the body's context: {arg}"
+            )
+        seen.add(arg)
 
 
 def _fresh_name(symbol: str, used: set[str]) -> str:
@@ -130,15 +172,9 @@ class _Printer:
         self.uses_callable = False
 
     def annotation(self, sort: smt.SortRef) -> str:
-        scalar = _SCALARS.get(sort.kind())
-        if scalar is not None:
-            return scalar.__name__
         if isinstance(sort, smt.ArraySortRef):
             self.uses_callable = True
-            arity = z3.Z3_get_array_arity(sort.ctx_ref(), sort.as_ast())
-            domains = ", ".join(self.annotation(sort.domain_n(i)) for i in range(arity))
-            return f"Callable[[{domains}], {self.annotation(sort.range())}]"
-        raise NotImplementedError(f"Unsupported Python sort: {sort}")
+        return _annotation(sort)
 
     def conditional(self, test: ast.expr, yes: ast.expr, no: ast.expr) -> ast.expr:
         if self.residual:
@@ -213,16 +249,14 @@ class _Printer:
                 return result
             return ast.BoolOp(ast.And() if conjunction else ast.Or(), args)
         if kind in _ARITHMETIC:
+            op, _ = _ARITHMETIC[kind]
             result = args[0]
             for arg in args[1:]:
-                result = ast.BinOp(result, _ARITHMETIC[kind](), arg)
+                result = ast.BinOp(result, op(), arg)
             return result
-        if (
-            kind in _COMPARISONS
-            and len(args) == 2
-            and all(child.sort().kind() in _SCALARS for child in children)
-        ):
-            return ast.Compare(args[0], [_COMPARISONS[kind]()], [args[1]])
+        if _comparison(kind, children):
+            op, _ = _COMPARISONS[kind]
+            return ast.Compare(args[0], [op()], [args[1]])
         raise NotImplementedError(f"Unsupported Python operation {decl.name()}: {term}")
 
     def returns(self, term: smt.ExprRef, params: dict[smt.ExprRef, str]) -> ast.stmt:
@@ -238,19 +272,11 @@ class _Printer:
     def function(
         self, name: str, args: Sequence[smt.ExprRef], body: smt.ExprRef
     ) -> str:
-        params: dict[smt.ExprRef, str] = {}
+        _check_params(args, body)
         used = self.used.copy()
-        for arg in args:
-            if (
-                arg.ctx_ref() != body.ctx_ref()
-                or not smt.is_const(arg)
-                or not smt.is_uninterp(arg)
-                or arg in params
-            ):
-                raise ValueError(
-                    f"Expected a distinct parameter constant in the body's context: {arg}"
-                )
-            params[arg] = _fresh_name(arg.decl().name().split("!")[0], used)
+        params = {
+            arg: _fresh_name(arg.decl().name().split("!")[0], used) for arg in args
+        }
         signature = ", ".join(
             f"{param}: {self.annotation(arg.sort())}" for arg, param in params.items()
         )
@@ -339,6 +365,93 @@ def emit_module(*definitions: smt.FuncDeclRef | smt.ExprRef) -> str:
                 f"Expected a function declaration or defined constant: {definition}"
             )
     return _emit(decls)
+
+
+def evaluate(
+    term: smt.ExprRef, bindings: Mapping[smt.ExprRef, object] | None = None
+) -> object:
+    """Evaluate the printer's concrete fragment with Python values.
+
+    Bind free constants to ``int``, ``bool``, or callables according to their
+    sorts. Lambdas close over their lexical environment. Conditionals and
+    boolean operators evaluate only the branches that Python would take.
+    """
+    env = {} if bindings is None else dict(bindings)
+    _check_params(tuple(env), term)
+    _annotation(term.sort())
+    for param in env:
+        _annotation(param.sort())
+
+    def visit(
+        expr: smt.ExprRef,
+        env: dict[smt.ExprRef, object],
+        bound: tuple[object, ...] = (),
+    ) -> Any:
+        if isinstance(expr, smt.QuantifierRef) and expr.is_lambda():
+            body = expr.body()
+            arity = expr.num_vars()
+
+            def closure(*args: object) -> object:
+                if len(args) != arity:
+                    raise TypeError(
+                        f"Lambda expects {arity} arguments, got {len(args)}"
+                    )
+                return visit(body, env, (*reversed(args), *bound))
+
+            return closure
+        if smt.is_var(expr):
+            index = smt.get_var_index(expr)
+            if index >= len(bound):
+                raise ValueError(f"Unbound variable: {expr}")
+            return bound[index]
+        if expr in env:
+            return env[expr]
+        if isinstance(expr, smt.IntNumRef):
+            return expr.as_long()
+        if not smt.is_app(expr):
+            raise NotImplementedError(f"Unsupported Python expression: {expr}")
+
+        decl = expr.decl()
+        kind = decl.kind()
+        children = expr.children()
+        if kind in (z3.Z3_OP_TRUE, z3.Z3_OP_FALSE):
+            return kind == z3.Z3_OP_TRUE
+        if kind == z3.Z3_OP_ITE:
+            test, yes, no = children
+            return visit(yes if visit(test, env, bound) else no, env, bound)
+        if kind == z3.Z3_OP_NOT:
+            return not visit(children[0], env, bound)
+        if kind == z3.Z3_OP_IMPLIES:
+            return not visit(children[0], env, bound) or visit(children[1], env, bound)
+        if kind in (z3.Z3_OP_AND, z3.Z3_OP_OR):
+            conjunction = kind == z3.Z3_OP_AND
+            for child in children[:-1]:
+                value = visit(child, env, bound)
+                if bool(value) != conjunction:
+                    return value
+            return visit(children[-1], env, bound) if children else conjunction
+
+        values = (visit(child, env, bound) for child in children)
+        definition = kd.kernel.defns.get(decl)
+        if definition is not None:
+            return visit(
+                definition.body, dict(zip(definition.args, values, strict=True))
+            )
+        if kind == z3.Z3_OP_SELECT:
+            function, *args = values
+            return function(*args)
+        if kind == z3.Z3_OP_UMINUS:
+            return operator.neg(next(values))
+        if kind in _ARITHMETIC:
+            _, op = _ARITHMETIC[kind]
+            return reduce(op, values)
+        if _comparison(kind, children):
+            _, op = _COMPARISONS[kind]
+            left, right = values
+            return op(left, right)
+        raise NotImplementedError(f"Unsupported Python operation {decl.name()}: {expr}")
+
+    return visit(term, env)
 
 
 def roundtrip(
