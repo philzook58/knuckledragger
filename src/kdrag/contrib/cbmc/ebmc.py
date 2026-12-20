@@ -248,6 +248,7 @@ class _Lowering:
     def extract(
         self, expr: cp.exprt, args: list[cp.exprt], values: list[smt.ExprRef]
     ) -> smt.ExprRef:
+        """Lower constant slices to bitvectors and bit selects to Booleans."""
         source, index = values
         assert isinstance(source, smt.BitVecRef)
         offset = self.const_int(args[1])
@@ -262,7 +263,7 @@ class _Lowering:
         if offset is not None and 0 <= offset < source.size():
             return smt.Extract(offset, offset, source) == 1
 
-        # EBMC's bit select can produce an arbitrary bit outside the vector.
+        # Use a per-frame choice when the index is outside the vector.
         value = self.choice(expr)
         if offset is None:
             if smt.is_bool(index):
