@@ -31,10 +31,10 @@ class Model:
     """
 
     Frame: smt.DatatypeSortRef
-    signals: dict[str, smt.FuncDeclRef]
-    init: smt.FuncDeclRef
-    invar: smt.FuncDeclRef
-    step: smt.FuncDeclRef
+    signals: dict[str, smt.FuncDeclRef]  # Frame -> signal sort for each accessor
+    init: smt.FuncDeclRef  # Frame -> Bool
+    invar: smt.FuncDeclRef  # Frame -> Bool
+    step: smt.FuncDeclRef  # (Frame, Frame) -> Bool
 
 
 _namespaces = count()
