@@ -47,6 +47,21 @@ def overflows(op, x, y):
     return wide != smt.SignExt(1, op(x, y))
 
 
+def quotient_fits(a: Any, b: Any, bits: int, signed: bool) -> smt.BoolRef:
+    """Whether ``a / b`` (truncating toward zero, ``b != 0``) fits in ``bits`` bits.
+
+    Avoids dividing at double width, which z3 is slow to bit-blast.
+    """
+    if not signed:
+        return smt.ULT(smt.ZeroExt(bits, a), smt.Concat(b, smt.BitVecVal(0, bits)))
+    wa, wb = smt.SignExt(bits, a), smt.SignExt(bits, b)
+    abs_a = smt.If(wa < 0, -wa, wa)
+    abs_b = smt.If(wb < 0, -wb, wb)
+    shifted = abs_b << (bits - 1)
+    limit = smt.If((wa < 0) == (wb < 0), shifted, shifted + abs_b)
+    return smt.ULT(abs_a, limit)
+
+
 @cache
 def count_bits(kind: str, n: int, bits: int) -> smt.FuncDeclRef:
     """``popcount`` or ``lzcount`` of an ``n``-bit vector, as a ``bits``-bit result."""
@@ -324,8 +339,8 @@ class Lifter:
         """
         pending: dict[int, list] = {0: [(smt.BoolVal(True), env0)]}
         exits, faults = [], []
-        # unique offsets holding a quotient, and whether it is signed
-        quotients: dict[int, bool] = {}
+        # unique offsets holding a quotient: (dividend, divisor, signed)
+        quotients: dict[int, tuple[Any, Any, bool]] = {}
         for i, op in enumerate(ops):
             if i not in pending:
                 continue
@@ -379,7 +394,7 @@ class Lifter:
                 if code in _DIVISION:
                     faults.append(conjoin(path, y == 0))
                 if code in _QUOTIENT and out.space.name == "unique":
-                    quotients[out.offset] = _QUOTIENT[code]
+                    quotients[out.offset] = (x, y, _QUOTIENT[code])
                 self.write(env, out, _BINARY[code](x, y))
             elif code in _COMPARE:
                 x, y = inputs
@@ -425,9 +440,12 @@ class Lifter:
                     and src.space.name == "unique"
                     and src.offset in quotients
                 ):
-                    low = smt.Extract(8 * out.size - 1, 0, x)
-                    fits = resize(low, x.size(), quotients[src.offset]) == x
-                    faults.append(conjoin(path, smt.Not(fits)))
+                    a, b, signed = quotients[src.offset]
+                    faults.append(
+                        conjoin(
+                            path, smt.Not(quotient_fits(a, b, 8 * out.size, signed))
+                        )
+                    )
                 if lo >= 8 * op.inputs[0].size:
                     self.write(env, out, smt.BitVecVal(0, 8 * out.size))
                 else:
