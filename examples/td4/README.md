@@ -33,3 +33,19 @@ python examples/td4/simulate.py
 
 To replay a different program, pass `--replay ROM_HEX SWITCH_HEX`. A ROM
 instruction uses two hex digits, and each switch sample uses one hex digit.
+
+## Execute in Wasm
+
+[`wasm.py`](wasm.py) compiles the functional Yosys model and compares the
+result against Python on the counting program and a carry-dependent jump.
+Pass `--output-dir` to save each standalone Wasm module.
+
+```bash
+python examples/td4/wasm.py --output-dir build/td4-wasm
+```
+
+Each module exports `main(state, insn, switches, notreset)`. The result
+holds the updated packed state in bits 16:0, and A, B, PC, OUT from most
+to least significant in bits 32:17. Call with reset low to initialize
+the packed state, then reuse the updated state on each released step.
+The modules require Wasm GC for internal records.
