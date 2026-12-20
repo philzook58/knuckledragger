@@ -24,6 +24,10 @@ class Model:
     ``init(frame)`` includes the initial and combinational constraints.
     ``step(before, after)`` includes the combinational constraints on both frames.
     Signal names are relative to EBMC's elaborated root, e.g. ``counter.value``.
+
+    Nondeterministic choices (such as out-of-range bit selects) are stored as
+    hidden ``$choice.*`` fields on the frame datatype, so frame equality
+    includes them and transitions from one fixed ``before`` frame share them.
     """
 
     Frame: smt.DatatypeSortRef
@@ -39,8 +43,10 @@ _namespaces = count()
 def reflect(system: cp.transition_systemt, *, namespace: str = "ebmc") -> Model:
     """Reflect the Boolean and bitvector part of an elaborated design.
 
-    Pass the result of ``cbmcpy.get_transition_system``. Testbench properties
-    and environmental constraints are supplied separately in the proof.
+    Pass the result of ``cbmcpy.get_transition_system``. Clock discipline,
+    in-RTL ``assert``/``assume`` statements, testbench properties, and
+    environmental constraints are not enforced by ``trans_expr`` and must be
+    supplied separately in the proof.
     """
     import cbmcpy as cp
 
@@ -134,6 +140,21 @@ class _Lowering:
             self.terms[key] = self.convert(expr, allow_next)
         return self.terms[key]
 
+    def const_int(self, expr: cp.exprt) -> int | None:
+        if expr.id() != self.cp.ID_constant:
+            return None
+        number = self.cp.numeric_cast(expr)
+        if number is not None:
+            return number
+        typ = expr.type()
+        if typ.id() in (self.cp.ID_signedbv, self.cp.ID_unsignedbv, self.cp.ID_bv):
+            return self.cp.bvrep2integer(
+                expr.get(self.cp.ID_value),
+                typ.get_size_t(self.cp.ID_width),
+                typ.id() == self.cp.ID_signedbv,
+            )
+        return None
+
     def convert(self, expr: cp.exprt, allow_next: bool) -> smt.ExprRef:
         cp = self.cp
         op, typ, args = expr.id(), expr.type(), expr.operands()
@@ -150,12 +171,12 @@ class _Lowering:
             sort = self.sort(typ)
             value = expr.get(cp.ID_value)
             if sort == smt.BoolSort():
-                return smt.BoolVal(value == cp.ID_true)
-            number = cp.numeric_cast(expr)
-            if number is None and isinstance(sort, smt.BitVecSortRef):
-                number = cp.bvrep2integer(
-                    value, sort.size(), typ.id() == cp.ID_signedbv
-                )
+                if value == cp.ID_true:
+                    return smt.BoolVal(True)
+                if value == cp.ID_false:
+                    return smt.BoolVal(False)
+                raise NotImplementedError(f"EBMC constant {expr.pretty()}")
+            number = self.const_int(expr)
             if number is not None:
                 return sort.cast(number)
             raise NotImplementedError(f"EBMC constant {expr.pretty()}")
@@ -170,6 +191,10 @@ class _Lowering:
                 return smt.And(*values)
             case cp.ID_or:
                 return smt.Or(*values)
+            case cp.ID_xor:
+                return reduce(smt.Xor, values)
+            case cp.ID_implies:
+                return smt.Implies(*values)
             case cp.ID_not:
                 return smt.Not(values[0])
             case cp.ID_if:
@@ -187,14 +212,17 @@ class _Lowering:
             case cp.ID_typecast:
                 return self.cast(values[0], args[0].type(), typ)
             case cp.ID_concatenation:
-                return smt.Concat(
-                    *(
-                        self.cast(value, arg.type(), cp.unsignedbv_typet(1))
-                        if smt.is_bool(value)
-                        else value
-                        for value, arg in zip(values, args)
+                parts = [
+                    self.cast(value, arg.type(), cp.unsignedbv_typet(1))
+                    if smt.is_bool(value)
+                    else value
+                    for value, arg in zip(values, args)
+                ]
+                if not parts:
+                    raise NotImplementedError(
+                        f"empty EBMC concatenation {expr.pretty()}"
                     )
-                )
+                return parts[0] if len(parts) == 1 else smt.Concat(*parts)
             case cp.ID_extractbit | cp.ID_extractbits:
                 return self.extract(expr, args, values)
         raise NotImplementedError(f"EBMC expression {op} of type {typ.id()}")
@@ -222,10 +250,13 @@ class _Lowering:
     ) -> smt.ExprRef:
         source, index = values
         assert isinstance(source, smt.BitVecRef)
-        offset = self.cp.numeric_cast(args[1])
+        offset = self.const_int(args[1])
         if expr.id() == self.cp.ID_extractbits:
-            width = expr.type().get_size_t(self.cp.ID_width)
-            if offset is None or not 0 <= offset <= source.size() - width:
+            result_sort = self.sort(expr.type())
+            if not isinstance(result_sort, smt.BitVecSortRef):
+                raise NotImplementedError(f"EBMC slice {expr.pretty()}")
+            width = result_sort.size()
+            if offset is None or width <= 0 or not 0 <= offset <= source.size() - width:
                 raise NotImplementedError(f"EBMC slice {expr.pretty()}")
             return smt.Extract(offset + width - 1, offset, source)
         if offset is not None and 0 <= offset < source.size():
@@ -234,11 +265,15 @@ class _Lowering:
         # EBMC's bit select can produce an arbitrary bit outside the vector.
         value = self.choice(expr)
         if offset is None:
+            if smt.is_bool(index):
+                index = self.cast(index, args[1].type(), self.cp.unsignedbv_typet(1))
             if isinstance(index, smt.BitVecRef):
                 signed = args[1].type().id() == self.cp.ID_signedbv
                 # Leave room for the sign bit when comparing against a valid offset.
                 min_width = (source.size() - 1).bit_length() + int(signed)
                 index = _resize(index, max(index.size(), min_width), signed)
+            elif not smt.is_int(index):
+                raise NotImplementedError(f"EBMC bit-select index {args[1].pretty()}")
             for bit in range(source.size()):
                 value = smt.If(index == bit, smt.Extract(bit, bit, source) == 1, value)
         return value
