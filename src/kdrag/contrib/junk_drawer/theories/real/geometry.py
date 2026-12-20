@@ -47,7 +47,7 @@ def _is_line1(l):
     l.auto(by=[is_line.defn(A)])
 
 
-(lp1, lp2), lp_defn = kd.kernel.choose(_is_line1)
+(lp1, lp2), lp_defn = kd.tactics.choose(_is_line1)
 
 is_perp = define("is_perp", [A, B], vec2.dot(lp1(A) - lp2(A), lp1(B) - lp2(B)) == 0)
 is_parallel = define(
@@ -129,7 +129,7 @@ def _is_dir1(l):
     l.auto(by=[is_dir.defn(A)])
 
 
-(unit,), unit_defn = kd.kernel.choose(_is_dir1)
+(unit,), unit_defn = kd.tactics.choose(_is_dir1)
 
 # is_dir_dir = prove(ForAll([p], p != origin, is_dir(dir(p))), by=[is_dir.defn, dir.defn])
 
@@ -180,7 +180,7 @@ def _is_dir1(l):
 #     ),
 #     by=[is_seg.defn],
 # )
-# (endp1, endp2), sp_defn = kd.kernel.choose(_is_seg1)
+# (endp1, endp2), sp_defn = kd.tactics.choose(_is_seg1)
 
 
 # is_line(A) is_line(B) -> is_parallel -> exists point in intersection
@@ -271,6 +271,6 @@ circle = define("circle", [c, p], Lambda([q], vec2.norm2(p - c) == vec2.norm2(q 
 
 
 is_circle = define("is_circle", [A], Exists([c, q], ForAll(p, circle(c, q)[p] == A[p])))
-# center, circp = kd.kernel.choose
+# center, circp = kd.tactics.choose
 
 # convex = kd.define("convex", [A], kd.QForAll([p, q], A(p), A(q), A(vec.Vec2(smul(0.5, p + q)))))

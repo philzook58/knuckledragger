@@ -1,6 +1,7 @@
 """Sine constructed from its power series."""
 
-from kdrag import Theorem, define, kernel, prove
+from kdrag import Theorem, define, prove
+from kdrag.tactics import choose
 from kdrag.contrib.analysis.deriv import (
     cont_at_of_has_deriv_at,
     has_deriv_at,
@@ -132,7 +133,7 @@ def exists_has_sum_sin_terms(l):
     )
 
 
-(_sine,), _sine_spec = kernel.choose(exists_has_sum_sin_terms)
+(_sine,), _sine_spec = choose(exists_has_sum_sin_terms)
 sin_series = define("analysis.sin_series", x, _sine(x))
 has_sum_sin_terms = prove(
     ForAll(x, has_sum(sin_terms(x), sin_series(x))),

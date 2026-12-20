@@ -32,7 +32,7 @@ is_contraction = define(
     And(c >= 0, c < 1, ForAll([x, y], real.abs(f[x] - f[y]) <= c * real.abs(x - y))),
 )
 
-(_iterate,), _iterate_spec = kd.kernel.choose(int_recursion(real.R))
+(_iterate,), _iterate_spec = kd.tactics.choose(int_recursion(real.R))
 
 
 def _orbit_step(f):

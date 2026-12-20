@@ -52,7 +52,7 @@ C = Const("C", ArraySort(IntSort(), rseq.RSeq))
 D = Const("D", ArraySort(IntSort(), real.RFun))
 
 _factorial_exists = int_recursion(real.R)(Lambda([n, v], ToReal(n + 1) * v), RealVal(1))
-(_factorial,), _factorial_choice = kd.kernel.obtain(_factorial_exists.thm)
+(_factorial,), _factorial_choice = kd.tactics.obtain(_factorial_exists.thm)
 factorial = cast(ArrayRef, define_const("analysis.factorial", _factorial))
 _factorial_facts = kd.kernel.modus(_factorial_choice, _factorial_exists)
 _factorial_recurrence = prove(

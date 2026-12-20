@@ -42,6 +42,7 @@ class Proof(Judgement):
             raise ValueError(
                 self.thm, "was called with admit=True but config.admit_enabled=False"
             )
+        _remember_symbols(self.thm, *self.fvs)
 
     def __hash__(self) -> int:
         return hash(self.thm)
@@ -250,9 +251,40 @@ def axiom(thm: smt.BoolRef, fvs=frozenset(), by=["axiom"]) -> Proof:
     return Proof(fvs, thm, by)
 
 
-# __predefined_decls # TODO: Actually put list of predefined stuff here.
-
 __reserved_decls: dict[str, smt.FuncDeclRef] = {}
+_choice_names: set[str] = set()
+_used_names: set[str] = set()
+_seen_terms: dict[tuple[smt.Context, int], smt.ExprRef] = {}
+
+
+def _uninterpreted_name(decl: smt.FuncDeclRef) -> str | None:
+    if decl.kind() == smt.Z3_OP_UNINTERPRETED:
+        return decl.name()
+    if decl.kind() in (smt.Z3_OP_AS_ARRAY, smt.Z3_OP_ARRAY_MAP):
+        return _uninterpreted_name(decl.params()[0])
+    return None
+
+
+def _remember_symbols(*terms: smt.ExprRef) -> None:
+    # Raw SMT constructors can alias named declarations. Remember the symbols
+    # of admitted formulas, even when their callers bypassed declare().
+    if len(_seen_terms) >= 8192:
+        _seen_terms.clear()
+    todo = list(terms)
+    while todo:
+        t = todo.pop()
+        key = (t.ctx, t.get_id())
+        if key in _seen_terms:
+            continue
+        # Keep the AST alive while using its id as a cache key.
+        _seen_terms[key] = t
+        if smt.is_app(t):
+            name = _uninterpreted_name(t.decl())
+            if name is not None:
+                _used_names.add(name)
+            todo.extend(t.children())
+        elif smt.is_quantifier(t):
+            todo.append(t.body())
 
 
 def declare(name: str, *sorts: smt.SortRef) -> smt.FuncDeclRef:
@@ -293,7 +325,8 @@ def is_declared(e: smt.ExprRef | smt.FuncDeclRef) -> bool:
         decl = e
     else:
         raise TypeError("Expected ExprRef or FuncDeclRef", e)
-    return __reserved_decls.get(decl.name()) == decl
+    reserved = __reserved_decls.get(decl.name())
+    return reserved is not None and reserved.eq(decl)
 
 
 @dataclass(frozen=True)
@@ -355,47 +388,6 @@ def fresh_const(q: smt.QuantifierRef, prefixes=None) -> list[smt.ExprRef]:
             smt.FreshConst(q.var_sort(i), prefix=prefixes[i])
             for i in range(q.num_vars())
         ]
-
-
-_hashed_consts: dict[str, tuple[smt.QuantifierRef, int]] = {}
-"""
-Name of each constant made by `hashed_const`, with the formula and binder it was made for.
-Reusing a name for a formula that is not alpha equivalent is a hash collision.
-"""
-
-
-def hashed_const(
-    q: smt.QuantifierRef, tag: str, prefixes=None
-) -> list[smt.ExprRef]:
-    """
-    Constants for the binders of `q`, named `x!{tag}{hash}` by z3's structural hash of `q`.
-    The hash ignores binder names and AST ids, so the same formula gets the same
-    constants in every run, and alpha equivalent formulas share them.
-    Raise on a hash collision between formulas that are not alpha equivalent.
-
-    >>> x, y = smt.Ints("x y")
-    >>> cs = hashed_const(smt.ForAll([x], x > 0), "herb")
-    >>> cs
-    [x!herb...]
-    >>> hashed_const(smt.ForAll([y], y > 0), "herb", "x")[0].eq(cs[0])
-    True
-    """
-    names = (
-        [q.var_name(i).split("!")[0] for i in range(q.num_vars())]
-        if prefixes is None
-        else prefixes.split()
-    )
-    assert len(names) == q.num_vars()
-    # z3's structural hash: names, sorts and structure, but not binder names or AST ids
-    h = format(q.hash(), "08x")
-    cs = []
-    for i, base in enumerate(names):
-        name = f"{base}!{tag}{h}" if q.num_vars() == 1 else f"{base}!{tag}{h}_{i}"
-        prev = _hashed_consts.setdefault(name, (q, i))
-        if prev[1] != i or not (prev[0].eq(q) or kd.utils.alpha_eq(prev[0], q)):
-            raise ValueError("Hash collision for fresh constant", name, prev[0], q)
-        cs.append(smt.Const(name, q.var_sort(i)))
-    return cs
 
 
 # TODO: deduplicate open_binder vs fresh consts?
@@ -479,6 +471,8 @@ def define(
     if isinstance(args, smt.ExprRef):
         args = [args]
     sorts = [arg.sort() for arg in args] + [body.sort()]
+    if name in _choice_names:
+        raise ValueError("Cannot redefine a choice declaration", name)
     f = smt.Function(name, *sorts)
     # TODO: enable this. Currently it causes to many libraries to break
     # f = declare(name, *sorts)
@@ -706,70 +700,89 @@ def forget(ts: Sequence[smt.ExprRef], thm: smt.QuantifierRef) -> Proof:
     )
 
 
-def obtain(thm: smt.QuantifierRef) -> tuple[list[smt.ExprRef], Proof]:
+def forall_dual(
+    universal: smt.QuantifierRef, existential: smt.QuantifierRef
+) -> Proof:
+    """Relate a universal to the existential of its negated body."""
+    if (
+        not universal.is_forall()
+        or not existential.is_exists()
+        or universal.num_vars() != existential.num_vars()
+        or any(
+            not universal.var_sort(i).eq(existential.var_sort(i))
+            for i in range(universal.num_vars())
+        )
+        or not smt.Not(universal.body()).eq(existential.body())
+    ):
+        raise ValueError("Expected dual quantifiers", universal, existential)
+    return axiom(smt.Eq(existential, smt.Not(universal)), by=["forall_dual"])
+
+
+def define_choice(
+    names: str | Sequence[str],
+    args: Sequence[smt.ExprRef],
+    ex: smt.QuantifierRef,
+) -> tuple[list[smt.FuncDeclRef], Proof]:
+    """Introduce one named function per existential binder, picking a joint witness.
+
+    The specification is `ForAll(args, ex -> P(f0(args), ...))`. For inputs
+    where no witness exists the choice is unconstrained. An empty parameter
+    list introduces constants. A string names a single witness.
+
+    >>> x, y = smt.Ints("x y")
+    >>> fs, spec = define_choice("choice.sqrt", [x], smt.Exists(y, y*y == x))
+    >>> spec
+    |= ForAll(x, Implies(Exists(y, y*y == x),
+                         choice.sqrt(x)*choice.sqrt(x) == x))
     """
-    Skolemize an existential quantifier.
-    `exists xs, P(xs) -> P(cs)` for fresh cs
-    https://en.wikipedia.org/wiki/Existential_instantiation
+    if not isinstance(ex, smt.QuantifierRef) or not ex.is_exists():
+        raise ValueError("Expected an existential formula", ex)
+    names = (names,) if isinstance(names, str) else tuple(names)
+    if any(not isinstance(name, str) or not name for name in names):
+        raise ValueError("Expected nonempty choice names", names)
+    if len(names) != ex.num_vars() or len(set(names)) != len(names):
+        raise ValueError("Expected one distinct name per existential binder", names)
+    for name in names:
+        if name in __reserved_decls or name in _used_names:
+            raise ValueError("Choice name is already in use", name)
 
-    >>> x = smt.Int("x")
-    >>> obtain(smt.Exists([x], x >= 0))
-    ([x!...], |=  Implies(Exists(x, x >= 0), x!... >= 0))
-    """
-    # TODO: Hmm. Maybe we don't need to have a Proof? Lessen this to thm.
-    assert smt.is_quantifier(thm) and thm.is_exists()
-    # Named by the formula: reusing one for an identical formula repeats the same lemma
-    skolems = hashed_const(thm, "obtain")
-    return skolems, axiom(
-        smt.Implies(thm, smt.substitute_body(thm, *skolems)),
-        by=["obtain"],
-    )
+    args = tuple(args)
+    if not all(
+        smt.is_const(arg) and arg.decl().kind() == smt.Z3_OP_UNINTERPRETED
+        for arg in args
+    ) or len(set(args)) != len(args):
+        raise ValueError("Expected distinct constant parameters", args)
 
+    # Loose de Bruijn variables would introduce dependencies outside args.
+    todo = [(ex, 0), *((arg, 0) for arg in args)]
+    seen = set()
+    while todo:
+        term, depth = todo.pop()
+        key = (term.get_id(), depth)
+        if key in seen:
+            continue
+        seen.add(key)
+        if smt.is_var(term) and smt.get_var_index(term) >= depth:
+            raise ValueError("Loose bound variable in choice formula", ex)
+        if smt.is_quantifier(term):
+            todo.append((term.body(), depth + term.num_vars()))
+        elif smt.is_app(term):
+            name = _uninterpreted_name(term.decl())
+            if name in names:
+                raise ValueError("Choice name occurs in its specification", name)
+            todo.extend((arg, depth) for arg in term.children())
 
-def choose(pf: Proof) -> tuple[list[smt.FuncDeclRef], Proof]:
-    """
-    Convert a theorem of the form `|= forall xs, exists y0 y1... , P(xs, y0, y1, ...)` to `|= forall xs, P(xs, f0(xs), f1(xs), ...)`.
-
-    >>> x,y,z = smt.Ints("x y z")
-    >>> pf = kd.prove(smt.ForAll([x], smt.Exists([y], y >= x)))
-    >>> choose(pf)
-    ([f!...], |= ForAll(x!..., f!...(x!...) >= x!...))
-    """
-    assert isinstance(pf, Proof)
-    thm = pf.thm
-    assert (
-        isinstance(thm, smt.QuantifierRef) and thm.is_forall()
-    ), "Only support forall exists theorems"
-    avs, body = open_binder(thm)
-    assert (
-        isinstance(body, smt.QuantifierRef) and body.is_exists()
-    ), "Only support forall exists theorems"
-    evs, inner = open_binder(body)
-    skolems = [smt.FreshFunction(*[v.sort() for v in avs], ev.sort()) for ev in evs]
-    ts = [skolem(*avs) for skolem in skolems]
-    return skolems, axiom(
-        smt.ForAll(avs, smt.substitute(inner, *zip(evs, ts))),
-        by=["skolemize", skolems, pf],
-    )
-
-
-def herb(thm: smt.QuantifierRef, prefixes=None) -> tuple[list[smt.ExprRef], Proof]:
-    """
-    Herbrandize a theorem.
-    It is sufficient to prove a theorem for fresh consts to prove a universal.
-    Note: Perhaps lambdaized form is better? Return vars and lamda that could receive `|= P[vars]`
-
-    >>> x = smt.Int("x")
-    >>> herb(smt.ForAll([x], x >= x))
-    ([x!...], |=  Implies(x!... >= x!..., ForAll(x, x >= x)))
-    """
-    assert smt.is_quantifier(thm) and thm.is_forall()
-    # Named by the formula, like ε x. ¬P(x): the lemma for a formula is always the same lemma
-    herbs = hashed_const(thm, "herb", prefixes)
-    return herbs, axiom(
-        smt.Implies(smt.substitute_body(thm, *herbs), thm),
-        by=["herbrand"],
-    )
+    domains = [arg.sort() for arg in args]
+    decls = [
+        smt.Function(name, *domains, ex.var_sort(i)) for i, name in enumerate(names)
+    ]
+    selected = smt.substitute_body(ex, *(decl(*args) for decl in decls))
+    guard = smt.Implies(ex, selected)
+    thm = smt.RawForAll(list(args), guard) if args else guard
+    spec = axiom(thm, by=["define_choice", tuple(decls), args, ex])
+    __reserved_decls.update(zip(names, decls))
+    _choice_names.update(names)
+    return decls, spec
 
 
 def ext(domain: Sequence[smt.SortRef], range_: smt.SortRef) -> Proof:

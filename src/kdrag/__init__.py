@@ -32,7 +32,9 @@ vprove = tactics.vprove
 axiom = kernel.axiom
 
 
+declare = kernel.declare
 define = kernel.define
+define_choice = kernel.define_choice
 
 
 trigger = kernel.trigger

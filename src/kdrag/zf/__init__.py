@@ -109,7 +109,7 @@ def not_emp_exists_elem(l):
 
 
 pf1 = ForAll(a, Exists([x], Implies(a != emp, elem(x, a)))).by(emp_exists_elem)
-(skolem,), elem_pick0 = kd.kernel.choose(pf1)
+(skolem,), elem_pick0 = kd.tactics.choose(pf1)
 # Note that pick(emp) is undefined. You will not be able to prove anything about it.
 pick = define("pick", [a], skolem(a))
 

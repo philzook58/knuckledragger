@@ -1,6 +1,7 @@
 """Cosine constructed from its power series."""
 
-from kdrag import Theorem, define, kernel, prove
+from kdrag import Theorem, define, prove
+from kdrag.tactics import choose
 from kdrag.contrib.analysis.deriv import (
     cont_at_of_has_deriv_at,
     has_deriv_at,
@@ -126,7 +127,7 @@ def exists_has_sum_cos_terms(l):
     )
 
 
-(_cosine,), _cosine_spec = kernel.choose(exists_has_sum_cos_terms)
+(_cosine,), _cosine_spec = choose(exists_has_sum_cos_terms)
 cos_series = define("analysis.cos_series", x, _cosine(x))
 has_sum_cos_terms = prove(
     ForAll(x, has_sum(cos_terms(x), cos_series(x))),

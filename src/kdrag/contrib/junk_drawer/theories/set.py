@@ -444,7 +444,7 @@ def Choose(A: smt.FuncRef, auto=False) -> tuple[list[smt.ExprRef], kd.Proof]:
     """
     # TODO: maybe discharge the existential too?
     xs = [FreshConst(sort) for sort in domains(A)]
-    return kd.kernel.obtain(Exists(xs, A(*xs)))
+    return kd.tactics.obtain(Exists(xs, A(*xs)))
 
 
 def Closed(S: smt.ArrayRef, f: smt.FuncDeclRef) -> smt.BoolRef:
