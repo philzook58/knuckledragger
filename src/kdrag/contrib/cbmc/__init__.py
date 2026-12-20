@@ -205,6 +205,7 @@ class Program:
     _trace: smt.FuncDeclRef
     reach: smt.FuncDeclRef
     no_fail: smt.FuncDeclRef
+    no_stop: smt.FuncDeclRef
     memory_ops: dict[str, smt.FuncDeclRef] = field(default_factory=dict)
 
     def pointer_object(self, pointer: smt.ExprRef) -> smt.ExprRef:
@@ -255,8 +256,11 @@ class Program:
         top-level return satisfies ``ensures(return_value, final_world)``
         (``None`` for void). Like AutoCorres ``validNF``, this is partial
         correctness: it says nothing about calls that never return. Running
-        out of object IDs stops execution without failing, as in CBMC, where
-        it is a tool limit. Quantify symbolic inputs outside this call.
+        out of object IDs (``2**object_bits - 2`` allocations) stops
+        execution at ``STOPPED_PC`` with ``STOPPED_EVENT`` without failing;
+        combine with :attr:`no_stop` if the function allocates in a loop and
+        you want to rule out capacity truncation. Quantify symbolic inputs
+        outside this call.
 
         For a function checked with CBMC's ``code_contractst`` the C
         contract is already in the program as assumptions and assertions,
@@ -413,5 +417,15 @@ def cbmc_properties(
             text=True,
             timeout=timeout,
         )
-    messages = json.loads(run.stdout)
+    messages = json.loads(run.stdout) if run.stdout.strip() else []
+    errors = [
+        message.get("messageText", "").strip()
+        for message in messages
+        if message.get("messageType") == "ERROR"
+    ]
+    if run.returncode not in (0, 10) or errors:
+        detail = (
+            "; ".join(errors) or run.stderr.strip() or f"exit status {run.returncode}"
+        )
+        raise RuntimeError(f"cbmc failed: {detail}")
     return [p for message in messages for p in message.get("result", [])]
