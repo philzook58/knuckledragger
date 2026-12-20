@@ -309,21 +309,37 @@ class Lowering:
             if not isinstance(v, smt.BitVecRef):
                 raise UnsupportedGoto(f"non-bitvector pointer offset {v}")
             bv_terms.append((v, is_signed))
-        # Fast path for single unsigned byte offset (e.g. char *p + size_t i):
+        # Fast path for single byte offset (e.g. char *p + (ptrdiff_t)i):
         # avoids widening adders and keeps the moved term syntactically matching
         # `pointer_plus` (used by `memory.indexed_byte_access`).
-        if len(bv_terms) == 1 and scale == 1 and not bv_terms[0][1]:
-            v = bv_terms[0][0]
-            v_low = _resize(v, offset_bits, False)
+        if len(bv_terms) == 1 and scale == 1:
+            v, is_signed = bv_terms[0]
+            v_low = _resize(v, offset_bits, is_signed)
             moved_off = off - v_low if subtract else off + v_low
             moved = smt.Concat(self.pointer_object(pointer), moved_off)
-            no_wrap = smt.UGE(off, v_low) if subtract else smt.ULE(off, moved_off)
-            if v.size() > offset_bits:
-                in_range = smt.And(
-                    smt.Extract(v.size() - 1, offset_bits, v) == 0, no_wrap
-                )
+            pos_no_wrap = smt.UGE(off, v_low) if subtract else smt.ULE(off, moved_off)
+            if not is_signed:
+                if v.size() > offset_bits:
+                    in_range = smt.And(
+                        smt.Extract(v.size() - 1, offset_bits, v) == 0, pos_no_wrap
+                    )
+                else:
+                    in_range = pos_no_wrap
             else:
-                in_range = no_wrap
+                neg_no_wrap = (
+                    smt.UGT(moved_off, off) if subtract else smt.ULT(moved_off, off)
+                )
+                if v.size() > offset_bits:
+                    high = smt.Extract(v.size() - 1, offset_bits, v)
+                    in_range = smt.Or(
+                        smt.And(high == 0, pos_no_wrap),
+                        smt.And(
+                            high == smt.BitVecVal(-1, v.size() - offset_bits),
+                            neg_no_wrap,
+                        ),
+                    )
+                else:
+                    in_range = smt.If(v >= 0, pos_no_wrap, neg_no_wrap)
             return smt.If(in_range, moved, self._invalid_oob_pointer())
         delta_low = sum(
             _resize(v, offset_bits, is_signed) * scale for v, is_signed in bv_terms
