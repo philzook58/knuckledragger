@@ -258,7 +258,7 @@ _seen_terms: dict[tuple[smt.Context, int], smt.ExprRef] = {}
 
 
 def _uninterpreted_name(decl: smt.FuncDeclRef) -> str | None:
-    if decl.kind() == smt.Z3_OP_UNINTERPRETED:
+    if smt.is_uninterp(decl):
         return decl.name()
     if decl.kind() in (smt.Z3_OP_AS_ARRAY, smt.Z3_OP_ARRAY_MAP):
         return _uninterpreted_name(decl.params()[0])
@@ -283,7 +283,7 @@ def _remember_symbols(*terms: smt.ExprRef) -> None:
             if name is not None:
                 _used_names.add(name)
             todo.extend(t.children())
-        elif smt.is_quantifier(t):
+        elif isinstance(t, smt.QuantifierRef):
             todo.append(t.body())
 
 
@@ -758,7 +758,7 @@ def define_choice(
 
     args = tuple(args)
     if not all(
-        smt.is_const(arg) and arg.decl().kind() == smt.Z3_OP_UNINTERPRETED
+        smt.is_const(arg) and smt.is_uninterp(arg)
         for arg in args
     ) or len(set(args)) != len(args):
         raise ValueError("Expected distinct constant parameters", args)
@@ -774,7 +774,7 @@ def define_choice(
         seen.add(key)
         if smt.is_var(term) and smt.get_var_index(term) >= depth:
             raise ValueError("Loose bound variable in choice formula", ex)
-        if smt.is_quantifier(term):
+        if isinstance(term, smt.QuantifierRef):
             todo.append((term.body(), depth + term.num_vars()))
         elif smt.is_app(term):
             name = _uninterpreted_name(term.decl())

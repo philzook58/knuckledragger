@@ -48,6 +48,8 @@ failed: sort mismatch
 """
 if sys.version_info.major >= 3: ...
 Z3_DEBUG = ...
+Z3_OP_ARRAY_MAP: int
+Z3_OP_AS_ARRAY: int
 Z3_OP_DT_UPDATE_FIELD: int
 
 def z3_debug():  # -> bool:
