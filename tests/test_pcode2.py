@@ -142,44 +142,18 @@ def test_x86_auxiliary_carry():
 
 
 def test_faults():
-    # div rcx; ret: #DE on division by zero, or a quotient wider than RAX
+    # div rcx; ret: p-code division by zero is undefined
     p = reflect(bytes.fromhex("48f7f1c3"), X86, [BASE], base=BASE, name="faults.div")
     s = smt.Const("s", p.State)
     fault = p.instructions[BASE].fault
     assert fault is not None
-    RCX, RDX = p["RCX"](s), p["RDX"](s)
-    kd.prove(
-        smt.ForAll([s], fault(s) == smt.Or(RCX == 0, smt.UGE(RDX, RCX))),
-        by=[fault.defn],
-    )
+    kd.prove(smt.ForAll([s], fault(s) == (p["RCX"](s) == 0)), by=[fault.defn])
     # syscall; ret: a CALLOTHER always faults
     p = reflect(bytes.fromhex("0f05c3"), X86, [BASE], base=BASE, name="faults.syscall")
     s = smt.Const("s", p.State)
     fault = p.instructions[BASE].fault
     assert fault is not None
     kd.prove(smt.ForAll([s], fault(s)), by=[fault.defn])
-
-
-@pytest.mark.parametrize(
-    "code, regs, faults",
-    [
-        # div rcx: (RDX:RAX) / RCX does not fit in 64 bits
-        ("48f7f1c3", dict(RDX=1, RAX=0, RCX=1), True),
-        ("48f7f1c3", dict(RDX=1, RAX=0, RCX=2), False),
-        # idiv rcx: 2**63 / 1 does not fit in a signed 64-bit RAX; -2 / 2 does
-        ("48f7f9c3", dict(RDX=0, RAX=2**63, RCX=1), True),
-        ("48f7f9c3", dict(RDX=2**64 - 1, RAX=2**64 - 2, RCX=2), False),
-        # div cl: AX / CL does not fit in AL
-        ("f6f1c3", dict(RAX=0x100, RCX=1), True),
-        ("f6f1c3", dict(RAX=0x100, RCX=2), False),
-    ],
-)
-def test_x86_quotient_overflow_faults(code, regs, faults):
-    p = reflect(bytes.fromhex(code), X86, [BASE], base=BASE, name=f"divov.{code}")
-    ret = 0x5000
-    s = p.state(RIP=BASE, RSP=0x8000, mem={0x8000: ret.to_bytes(8, "little")}, **regs)
-    pc = value(p.pc(p.execute(s)))
-    assert pc == (BASE if faults else ret)
 
 
 def test_extra_registers_are_whole_registers():

@@ -142,7 +142,7 @@ proved, so none of them is trusted. What is trusted:
   x86's auxiliary carry: `afgap64` returns 2 in the model and 18 on the CPU
   (an expected failure in the tests, found by pcode-lean). x86 flags that
   the manual leaves undefined get whatever value SLEIGH picks.
-- **The reflection,** about 700 lines of Python that map p-code ops to z3
+- **The reflection,** about 670 lines of Python that map p-code ops to z3
   terms. Its only validation is native x86 runs of a few routines and
   concrete RISC-V runs, far less than s2n-bignum's randomized
   per-instruction testing against hardware.
@@ -151,11 +151,10 @@ proved, so none of them is trusted. What is trusted:
 - **`meets_spec` itself.** It is partial correctness, and it assumes:
   - the code bytes stay fixed (no `bytes_loaded` yet), so self-modifying
     code and buffer overflows into code are not modeled;
-  - the only faults are division by zero, x86 `DIV`/`IDIV` quotients too
-    wide for their register (which SLEIGH ignores, so the reflection adds
-    them), and `CALLOTHER` (`syscall`, `ud2`,
-    ...), so memory permissions, alignment traps, MMIO, interrupts and
-    concurrency are out.
+  - the only faults are division by zero and `CALLOTHER` (`syscall`, `ud2`,
+    ...), so hardware traps SLEIGH does not emit — x86 `DIV`/`IDIV`
+    quotient overflow (`#DE`), memory permissions, alignment traps, MMIO,
+    interrupts and concurrency — are out.
 
 Integer p-code, little-endian languages, direct and indirect branches,
 calls and flat byte memory are covered. Floating point, big-endian

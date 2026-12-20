@@ -45,9 +45,8 @@ The definitions, for a program named ``name``:
   whole register each (``EAX`` is a slice of the ``RAX`` field), and
   ``mem``, a byte array. The program counter register's field is the PC.
 - ``name.insn_<addr>(s)``: the state after the instruction at ``addr``.
-  ``name.fault_<addr>(s)``: the instruction faults (division by zero, an
-  x86 quotient too wide for its register, or a ``CALLOTHER`` such as
-  ``syscall``).
+  ``name.fault_<addr>(s)``: p-code is undefined there (division by zero,
+  or a ``CALLOTHER`` such as ``syscall``).
 - ``name.block_<addr>(s)``: the instructions of a basic block, composed.
 - ``name.next(s)``: the state after the block at ``s``'s PC. A state halts
   when its PC is not at a block, or the block faults; then ``next(s) = s``.
@@ -95,8 +94,8 @@ class Instruction:
     exec: smt.FuncDeclRef
     """``insn_<addr>(s: State) -> State``: the state after the instruction."""
     fault: smt.FuncDeclRef | None
-    """``fault_<addr>(s: State) -> Bool``: the instruction faults here (division
-    by zero, x86 quotient overflow, ``CALLOTHER``). ``None`` if it cannot fault."""
+    """``fault_<addr>(s: State) -> Bool``: p-code is undefined here (division
+    by zero, ``CALLOTHER``). ``None`` if it cannot fault."""
     targets: tuple[int, ...]
     """Constant branch and call targets."""
     falls_through: bool
