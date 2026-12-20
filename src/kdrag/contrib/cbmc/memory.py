@@ -20,7 +20,11 @@ def load_bytes(
     offset_bits = program.pointer_bits - program.object_bits
     obj, offset = program.pointer_object(pointer), program.pointer_offset(pointer)
     data = [
-        heap[smt.Concat(obj, offset + smt.BitVecVal(i, offset_bits))]
+        heap[
+            pointer
+            if i == 0
+            else smt.Concat(obj, offset + smt.BitVecVal(i, offset_bits))
+        ]
         for i in reversed(range(n))
     ]
     return data[0] if n == 1 else smt.Concat(*data)
@@ -202,18 +206,18 @@ def indexed_byte_access(program: Program) -> kd.Proof:
     """In a valid range, byte ``index`` of ``pointer`` is at ``pointer + index``.
 
     Instantiate with the world, pointer, count and index. Reflected loads
-    address bytes within the object (``pointer_plus``); this equates that
-    with ordinary word addition, as in specs such as ``heap[p + i]``.
+    address bytes within the object (``pointer_offset_add`` / ``pointer_plus``);
+    this proves the offset stays in range (does not overflow the offset field)
+    and equates the moved pointer with ordinary word addition ``pointer + index``.
     """
     if program.step in _access:
         return _access[program.step]
     world = smt.Const("world", program.World)
     pointer, count, index = smt.BitVecs("pointer count index", program.pointer_bits)
-    high = program.pointer_bits - program.object_bits - 1
-    moved = smt.Concat(
-        program.pointer_object(pointer),
-        program.pointer_offset(pointer) + smt.Extract(high, 0, index),
-    )
+    offset_bits = program.pointer_bits - program.object_bits
+    off = program.pointer_offset(pointer)
+    moved_off = off + smt.Extract(offset_bits - 1, 0, index)
+    moved = smt.Concat(program.pointer_object(pointer), moved_off)
     _access[program.step] = kd.prove(
         smt.ForAll(
             [world, pointer, count, index],
@@ -222,7 +226,11 @@ def indexed_byte_access(program: Program) -> kd.Proof:
                     valid_byte_range(program, world, pointer, count),
                     smt.ULT(index, count),
                 ),
-                moved == pointer + index,
+                smt.And(
+                    program.pointer_object(index) == 0,
+                    smt.ULE(off, moved_off),
+                    moved == pointer + index,
+                ),
             ),
         ),
         timeout=10000,
@@ -236,17 +244,19 @@ _bound: dict[smt.FuncDeclRef, kd.Proof] = {}
 def indexed_byte_bound(program: Program) -> kd.Proof:
     """In a valid range, byte ``index`` of ``pointer`` is inside its object.
 
-    Instantiate with the world, pointer, count and index. The conclusion is
-    the offset bound that CBMC's "pointer outside object bounds" check
-    needs, for the byte that reflected loads and stores address.
+    Instantiate with the world, pointer, count and index. The conclusion gives
+    the offset non-overflow facts for ``pointer_offset_add``, the object
+    validity facts, and the offset bound that CBMC's pointer checks need.
     """
     if program.step in _bound:
         return _bound[program.step]
     world = smt.Const("world", program.World)
     pointer, count, index = smt.BitVecs("pointer count index", program.pointer_bits)
-    high = program.pointer_bits - program.object_bits - 1
-    offset = program.pointer_offset(pointer) + smt.Extract(high, 0, index)
-    size = program.World.object_size(world)[program.pointer_object(pointer)]
+    offset_bits = program.pointer_bits - program.object_bits
+    obj = program.pointer_object(pointer)
+    off = program.pointer_offset(pointer)
+    offset = off + smt.Extract(offset_bits - 1, 0, index)
+    size = program.World.object_size(world)[obj]
     _bound[program.step] = kd.prove(
         smt.ForAll(
             [world, pointer, count, index],
@@ -255,7 +265,19 @@ def indexed_byte_bound(program: Program) -> kd.Proof:
                     valid_byte_range(program, world, pointer, count),
                     smt.ULT(index, count),
                 ),
-                smt.ULT(smt.ZeroExt(program.object_bits, offset), size),
+                smt.And(
+                    program.pointer_object(index) == 0,
+                    smt.ULE(off, offset),
+                    smt.UGT(obj, 1),
+                    program.World.live(world)[obj],
+                    smt.ULT(obj, program.World.next_object(world)),
+                    *(
+                        program.pointer_object(program.globals[name](world)) != obj
+                        for name in ("__CPROVER_dead_object", "__CPROVER_deallocated")
+                        if name in program.globals
+                    ),
+                    smt.ULT(smt.ZeroExt(program.object_bits, offset), size),
+                ),
             ),
         ),
         timeout=10000,
