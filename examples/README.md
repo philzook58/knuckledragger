@@ -1,4 +1,6 @@
 The [CBMC examples](cbmc/README.md) prove properties of reflected C programs.
+The [TD4 example](td4/README.md) proves that two Verilog CPUs implement a
+shared Python instruction interpreter.
 
 Continuity and limit lemmas live in
 [real/cont.py](../src/kdrag/real/cont.py).
