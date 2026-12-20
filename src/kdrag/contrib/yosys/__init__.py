@@ -63,13 +63,17 @@ def _run_yosys(
     return result.stdout
 
 
+_flatten_all = (
+    "setattr -mod -unset keep_hierarchy",
+    "setattr -unset keep_hierarchy",
+    "flatten",
+)
+
 # Inspect a flattened copy so two child instances driven by different parent
 # nets cannot look like one clock merely because their ports have the same name.
 _clock_snapshot = (
     "design -push-copy",
-    "setattr -mod -unset keep_hierarchy",
-    "setattr -unset keep_hierarchy",
-    "flatten",
+    *_flatten_all,
     "write_json",
     "design -pop",
 )
@@ -123,8 +127,9 @@ def call_yosys_functional(
             flatten=True,
             executable=executable,
             passes=(
+                *_flatten_all,
                 "async2sync",
-                *_clock_snapshot,
+                "write_json",
                 "formalff -setundef -clk2ff -hierarchy",
                 "opt_clean",
                 # Discard undriven padding without assigning live bits a value.
@@ -197,31 +202,37 @@ class VerilogModule:
         probe = smt.FreshFunction(smt.BoolSort(), smt.BoolSort())
         query = f"""
         (assert ({probe.name()}
-          (exists ((inputs {mod_name}_Inputs)
-                   (state {mod_name}_State)
-                   (result (Pair {mod_name}_Outputs {mod_name}_State)))
-            (= result ({mod_name} inputs state)))))
+          (exists ((|kdrag.inputs| {mod_name}_Inputs)
+                   (|kdrag.state| {mod_name}_State)
+                   (|kdrag.result| (Pair {mod_name}_Outputs {mod_name}_State)))
+            (= |kdrag.result| ({mod_name} |kdrag.inputs| |kdrag.state|)))))
         """
         *initial_constraints, semantics = smt.parse_smt2_string(
             smt2 + query, decls={probe.name(): probe}
         )
+        assert smt.is_app(semantics) and semantics.decl() == probe
         binder = semantics.arg(0)
         assert isinstance(binder, smt.QuantifierRef)
-        (inputs, state, result), equation = kd.utils.open_binder(binder)
+        (opened_inputs, opened_state, result), equation = kd.utils.open_binder(binder)
         assert smt.is_eq(equation) and result.eq(equation.arg(0))
         pair_sort = result.sort()
         assert isinstance(pair_sort, smt.DatatypeSortRef)
-        input_sort, state_sort = inputs.sort(), state.sort()
+        input_sort, state_sort = opened_inputs.sort(), opened_state.sort()
         output_sort = pair_sort.accessor(0, 0).range()
         assert isinstance(input_sort, smt.DatatypeSortRef)
         assert isinstance(state_sort, smt.DatatypeSortRef)
         assert isinstance(output_sort, smt.DatatypeSortRef)
-        return VerilogModule(
+        inputs = smt.Const("inputs", input_sort)
+        state = smt.Const("state", state_sort)
+        body = smt.substitute(
+            equation.arg(1), (opened_inputs, inputs), (opened_state, state)
+        )
+        return cls(
             input_sort=input_sort,
             output_sort=output_sort,
             state_sort=state_sort,
             init_constrs=initial_constraints,
-            trans_fun=kd.define(mod_name, [inputs, state], equation.arg(1)),
+            trans_fun=kd.define(mod_name, [inputs, state], body),
         )
 
 
