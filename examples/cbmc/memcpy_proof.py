@@ -41,7 +41,7 @@ type Copy = tuple[ExprRef, ExprRef, ExprRef, WorldRef]
 
 def copy_lemmas(
     program: Program, valid_copy: FuncDeclRef, copied_world: FuncDeclRef
-) -> tuple[kd.Proof, kd.Proof, kd.Proof, kd.Proof]:
+) -> tuple[kd.Proof, kd.Proof, kd.Proof, kd.Proof, kd.Proof, kd.Proof]:
     """Facts about the model: copying zero bytes, one more byte, and the source."""
     heap = program.World.heap
     world = Const("world", program.World)
@@ -215,7 +215,35 @@ def copy_lemmas(
         ),
         unfold=[copied_world],
     )
-    return zero, step.qed(), source, same
+
+    # Lift indexed_byte_access and indexed_byte_bound through valid_copy so the
+    # loop body cases do not unfold valid_copy's range arithmetic or disjointness.
+    def lift(lemma: kd.Proof) -> kd.Proof:
+        goal = kd.Lemma(
+            ForAll(
+                [world, dst, src, size, count],
+                Implies(
+                    And(valid_copy(world, dst, src, size), ULT(count, size)),
+                    And(
+                        lemma(world, dst, size, count).thm.arg(1),
+                        lemma(world, src, size, count).thm.arg(1),
+                    ),
+                ),
+            )
+        )
+        w1, d1, r1, n1, k1 = goal.fixes()
+        goal.auto(
+            by=[
+                valid_copy.defn(w1, d1, r1, n1),
+                lemma(w1, d1, n1, k1),
+                lemma(w1, r1, n1, k1),
+            ]
+        )
+        return goal.qed()
+
+    byte_access = lift(indexed_byte_access(program))
+    byte_valid = lift(indexed_byte_bound(program))
+    return zero, step.qed(), source, same, byte_access, byte_valid
 
 
 def memcpy_invariants(
@@ -325,10 +353,10 @@ def prove_entry(
     statement: BoolRef,
     valid_copy: FuncDeclRef,
     copied_world: FuncDeclRef,
-    lemmas: tuple[kd.Proof, kd.Proof, kd.Proof, kd.Proof],
+    lemmas: tuple[kd.Proof, kd.Proof, kd.Proof, kd.Proof, kd.Proof, kd.Proof],
 ) -> kd.Proof:
     """Prove one entry point's spec, with memcpy's invariants for each call it makes."""
-    copy_zero, copy_step, read_original, copy_same = lemmas
+    copy_zero, copy_step, read_original, copy_same, byte_access, byte_valid = lemmas
     frame_of, world_of, stack = (
         program.State.frame,
         program.State.world,
@@ -455,13 +483,10 @@ def prove_entry(
         if fn is memcpy and block.pc == body:
             # Byte i of each range is at copy_dst + i and copy_src + i; the copy so far
             # stores byte i next, and has not touched the source.
-            access = indexed_byte_access(program)
             return [
                 copy_step(copy_start, copy_dst, copy_src, i),
                 read_original(copy_start, copy_dst, copy_src, copy_size, i),
-                valid_copy.defn(copy_start, copy_dst, copy_src, copy_size),
-                access(copy_start, copy_dst, copy_size, i),
-                access(copy_start, copy_src, copy_size, i),
+                byte_access(copy_start, copy_dst, copy_src, copy_size, i),
                 *same,
             ]
         if fn is not memcpy and block.callee and len(copies) == 2:
@@ -488,12 +513,7 @@ def prove_entry(
             i_slot(frame),
         )
         copy_start = call(before)[3]
-        bound = indexed_byte_bound(program)
-        return [
-            valid_copy.defn(copy_start, copy_dst, copy_src, copy_size),
-            bound(copy_start, copy_dst, copy_size, i),
-            bound(copy_start, copy_src, copy_size, i),
-        ]
+        return [byte_valid(copy_start, copy_dst, copy_src, copy_size, i)]
 
     invariant: PCInvariant = prove_invariant(
         program,

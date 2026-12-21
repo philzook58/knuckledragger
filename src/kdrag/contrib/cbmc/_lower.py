@@ -256,6 +256,8 @@ class Lowering:
         self, pointer: smt.ExprRef, amount: int | smt.ExprRef
     ) -> smt.ExprRef:
         """``pointer`` moved by ``amount`` bytes within its object."""
+        if isinstance(amount, int) and amount == 0:
+            return pointer
         width = self.reflector.offset_bits
         off = (
             smt.BitVecVal(amount, width)
