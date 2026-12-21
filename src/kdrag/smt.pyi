@@ -483,7 +483,7 @@ class FuncDeclRef(AstRef):
     def params(self):  # -> list[None]:
         ...
     def __call__(
-        self, *args
+        self, /, *args, **kwargs
     ):  # -> PatternRef | QuantifierRef | BoolRef | IntNumRef | ArithRef | RatNumRef | AlgebraicNumRef | BitVecNumRef | BitVecRef | ArrayRef | DatatypeRef | FPNumRef | FPRef | FiniteDomainNumRef | FiniteDomainRef | FPRMRef | SeqRef | CharRef | ReRef | ExprRef:
         """Create a Z3 application expression using the function `self`, and the given arguments.
 
@@ -516,8 +516,11 @@ def is_func_decl(a):  # -> bool:
     """
     ...
 
-def Function(name, *sig):  # -> FuncDeclRef:
-    """Create a new Z3 uninterpreted function with the given sorts.
+def Function(name, /, *sig, **keyword_sorts: SortRef) -> FuncDeclRef:
+    """Declare an uninterpreted function with named arguments.
+
+    Keyword sorts add domain slots before the final positional return sort.
+    Supply all named arguments when calling by keyword.
 
     >>> f = Function('f', IntSort(), IntSort())
     >>> f(f(0))

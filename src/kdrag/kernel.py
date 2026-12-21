@@ -461,7 +461,9 @@ def make_unfolding(pf: Proof) -> Unfolding:
 
 
 def define(
-    name: str, args: smt.ExprRef | list[smt.ExprRef], body: smt.ExprRef
+    name: str,
+    args: smt.ExprRef | Sequence[smt.ExprRef | tuple[str, smt.ExprRef]],
+    body: smt.ExprRef,
 ) -> smt.FuncDeclRef:
     """
     Define a non recursive definition. Useful for shorthand and abstraction. Does not currently defend against ill formed definitions.
@@ -469,25 +471,53 @@ def define(
 
     Args:
         name: The name of the term to define.
-        args: A single argument or a list of arguments (empty for a constant).
+        args: A single variable or a sequence of variables (empty for a constant).
+            Put any named inputs at the end as `(keyword, variable)` pairs.
         body: The definition of the term.
 
     Returns:
         smt.FuncDeclRef: The function declaration, including for zero arguments.
             Apply it with `()` to obtain a constant expression.
+
+    >>> x, d = smt.Ints("x d")
+    >>> offset = define("offset", [x, ("delta", d)], x + d)
+    >>> offset(10, delta=3)
+    offset(10, 3)
     """
     if isinstance(args, smt.ExprRef):
         args = [args]
-    sorts = [arg.sort() for arg in args] + [body.sort()]
-    f = smt.Function(name, *sorts)
+    variables = []
+    positional_sorts = []
+    keyword_sorts: dict[str, smt.SortRef] = {}
+    for arg in args:
+        if isinstance(arg, tuple):
+            if (
+                len(arg) != 2
+                or not isinstance(arg[0], str)
+                or not isinstance(arg[1], smt.ExprRef)
+            ):
+                raise TypeError("Expected a (keyword, variable) pair")
+            keyword, variable = arg
+            if keyword in keyword_sorts:
+                raise ValueError(f"Duplicate keyword argument: {keyword}")
+            keyword_sorts[keyword] = variable.sort()
+        else:
+            if keyword_sorts:
+                raise ValueError("Positional arguments must precede keyword arguments")
+            variable = arg
+            positional_sorts.append(variable.sort())
+        variables.append(variable)
+
+    f = smt.Function(name, *positional_sorts, body.sort(), **keyword_sorts)
     # TODO: enable this. Currently it causes to many libraries to break
     # f = declare(name, *sorts)
     # TODO: Check body only contain fresh_vars in args
-    if len(args) == 0:
+    if not variables:
         def_ax = axiom(smt.Eq(f(), body), by="definition")
     else:
+        application = f(*variables)
         def_ax = axiom(
-            smt.RawForAll(args, smt.Eq(f(*args), body), patterns=[f(*args)]),
+            smt.RawForAll(variables, smt.Eq(application, body), patterns=[application]),
             by="definition",
         )
     defn = make_unfolding(def_ax)

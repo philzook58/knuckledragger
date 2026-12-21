@@ -34,6 +34,29 @@ def test_define_single_argument():
     kd.prove(f(3) == 4, by=[f.defn])
 
 
+def test_define_with_keyword_arguments():
+    x, d, s = smt.Ints("keyword_define_x keyword_define_d keyword_define_s")
+    f = kd.define("keyword_definition", [x, ("delta", d), ("scale", s)], x * s + d)
+
+    term = f(10, scale=2, delta=3)
+    assert term.eq(f(10, 3, 2))
+    assert kd.rewrite.unfold(term).eq(smt.IntVal(10) * 2 + 3)
+    kd.prove(term == 23, by=[f.defn])
+
+    with pytest.raises(TypeError, match="Missing required keyword arguments.*scale"):
+        f(10, delta=3)
+
+
+def test_define_rejects_invalid_keyword_argument_lists():
+    x, y = smt.Ints("invalid_keyword_define_x invalid_keyword_define_y")
+    with pytest.raises(ValueError, match="Duplicate keyword argument: value"):
+        kd.define("duplicate_keyword", [("value", x), ("value", y)], x + y)
+    with pytest.raises(ValueError, match="Positional arguments must precede"):
+        kd.define("misplaced_keyword", [("value", x), y], x + y)
+    with pytest.raises(TypeError, match=r"Expected a \(keyword, variable\) pair"):
+        kd.define("malformed_keyword", [("value", 0)], x)
+
+
 def test_define_nullary():
     f = kd.kernel.define("nullary_definition", [], smt.IntVal(42))
     assert isinstance(f, smt.FuncDeclRef)
