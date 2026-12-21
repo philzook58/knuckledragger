@@ -3,6 +3,61 @@
 ``VerilogModule`` imports a function from inputs and state to outputs and
 updated state. ``VerilogModuleRel`` imports a relation between complete frames,
 with separate initial-state, hierarchy, assumption and assertion predicates.
+
+Import the same modulo-10 counter both ways.
+
+>>> from pathlib import Path
+>>> from tempfile import TemporaryDirectory
+>>> with TemporaryDirectory() as directory:
+...     source = Path(directory) / "counter.v"
+...     _ = source.write_text('''
+... module mod10_counter(input clk, output reg [3:0] count);
+...     initial count = 4'd0;
+...     always @(posedge clk)
+...         count <= count == 4'd9 ? 4'd0 : count + 4'd1;
+... endmodule
+... ''')
+...     functional = VerilogModule.from_file("mod10_counter", source)
+...     relational = VerilogModuleRel.from_file("mod10_counter", ["count"], source)
+
+In the functional model each call returns the current outputs and the next
+state. The clock edge is implicit in the call. Yosys exports initialization
+constraints on the constant ``mod10_counter-initial``.
+
+>>> inputs = smt.Const("inputs", functional.input_sort)
+>>> start = smt.Const("mod10_counter-initial", functional.state_sort)
+>>> state = smt.Const("state", functional.state_sort)
+>>> def count_at(state):
+...     return functional.trans_fun(inputs, state).first.mod10_counter_Outputs_count
+>>> next_state = functional.trans_fun(inputs, state).second
+>>> base = kd.prove(
+...     smt.Implies(smt.And(*functional.init_constrs), smt.ULE(count_at(start), 9)),
+...     unfold=[functional.trans_fun],
+... )
+>>> preserve = kd.prove(
+...     kd.QForAll([inputs, state], smt.ULE(count_at(state), 9),
+...                smt.ULE(count_at(next_state), 9)),
+...     unfold=[functional.trans_fun],
+... )
+
+In the relational model the wire accessor reads the count from a frame and
+``step`` relates two frames.
+
+>>> before, after = smt.Consts("before after", relational.state_sort)
+>>> count = relational.wires["count"]
+>>> base = kd.prove(
+...     kd.QForAll([before], relational.initial(before), smt.ULE(count(before), 9)),
+...     unfold=[relational.initial, count],
+... )
+>>> preserve = kd.prove(
+...     kd.QForAll([before, after], relational.step(before, after),
+...                smt.ULE(count(before), 9), smt.ULE(count(after), 9)),
+...     unfold=[relational.step, count],
+... )
+
+Each base and preservation proof gives the range at every tick by induction.
+See ``examples/verilog/counter.py`` for a trace-level proof using both models
+and EBMC.
 """
 
 import json
