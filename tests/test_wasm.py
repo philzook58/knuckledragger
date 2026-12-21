@@ -763,10 +763,16 @@ def test_store_over_a_closure():
     assert [function(10, k) for k in (-1, 0, 1, 5)] == [9, 100, 11, 15]
 
 
-def test_multi_index_arrays_are_not_compiled():
-    x, y = smt.Ints("x y")
-    with pytest.raises(NotImplementedError, match="multi-index"):
-        WasmFunction([], smt.Lambda([x, y], x + y)[1, 2])
+def test_multi_index_arrays():
+    # One index per parameter: a Store keyed by both indices over a lambda.
+    # (z3's K takes a single domain sort.)
+    x, y, m = smt.Ints("x y m")
+    f = smt.Store(smt.Store(smt.Lambda([x, y], m * x + y), 1, 2, 100), 2, 1, -1)
+    function = WasmFunction([m, x, y], f[x, y] + f[y, x])
+    for args in [(10, 1, 2), (10, 2, 1), (3, 0, 0), (-4, 5, 6)]:
+        values = [smt.IntVal(a) for a in args]
+        expected = smt.simplify(smt.substitute(function.body, *zip([m, x, y], values)))
+        assert function(*args) == expected.as_long()
 
 
 def test_sequences_and_functions_compose():
