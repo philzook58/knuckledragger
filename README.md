@@ -6,12 +6,12 @@ Knuckledragger ([git repo](https://github.com/philzook58/knuckledragger)) is a d
 
 It is shallowly built around z3py and the logic supported is monomorphic higher order logic. The logic is literally z3's flavor of SMTLIB.
 
-Let's get real. Since starting Knuckledragger in early 2024, AI has completely changed the equation. I expect most people to vibe prove. Knuckledragger is perfectly capable of being used like that. It is essentially trivial to prompt your way into what would have previously been considered significant proof developments. See `kdrag.contrib.analysis` and `kdrag.contrib.zf` for such an example. 
+Let's get real. Since starting Knuckledragger in early 2024, AI has completely changed the equation. I expect most people to vibe prove. Knuckledragger is perfectly capable of being used like that. It is essentially trivial to prompt your way into what would have previously been considered notable proof developments. As examples, see `kdrag.contrib.analysis` and `kdrag.contrib.zf`. 
 
 I consider the familiarity and syntactic inflexibility of python (for specs and proofs), the high z3 automation, and the relative simplicity of the logic to be strengths when one is examining AI output.
 
 Some fun goodies in Knuckledragger:
-- `kdrag.contrib.pcode2` Ghidra PCode Semantics for assembly
+- `kdrag.contrib.pcode2` Ghidra P-Code Semantics for assembly
 - `kdrag,contrib.cbmc` CBMC semantics for C
 - `kdrag.contrib.yosys` Yosys and EBMC semantics for Verilog
 - `kdrag.contrib.wasm` wasmtime support for efficient execution of a subset of z3py
