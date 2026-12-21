@@ -151,6 +151,12 @@ A recent summary talk of Knuckledragger was presented at NEPLS 2025
 
 [![Watch the video](https://img.youtube.com/vi/ENwKBC8dN4M/default.jpg)](https://youtu.be/ENwKBC8dN4M)
 
+## Independent proof checks
+
+[Lean certificates](src/kdrag/contrib/certificate/README.md) export selected theorems,
+their explicit assumptions and proofs for checking without Python or Z3.
+The same optional module can replay individual solver calls with cvc5.
+
 ## Blog Posts
 
 - [Knuckledragger Update: Halmos Set Theory, Pretty Printing, and Emotions](https://www.philipzucker.com/knuckle5/)
