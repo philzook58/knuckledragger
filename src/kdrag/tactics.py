@@ -55,37 +55,126 @@ def Fun(thm: smt.BoolRef, cb: Callable[..., kd.kernel.Proof]) -> kd.kernel.Proof
         if k > len(names):
             raise ValueError(f"Need {k} names for the binders of {goal}, got {names}")
         # xs fresh, and |= P(xs) → ∀x. P(x)
-        xs, ab = kd.kernel.herb(goal, " ".join(names[:k]))
+        xs, ab = herb(goal, " ".join(names[:k]))
         vs.extend(xs)
         return kd.kernel.modus(ab, worker(ab.thm.arg(0), names[k:]))
 
     return worker(thm, [p.name for p in params[:-1]])
 
 
+_constant_choices: dict[tuple[str, ...], tuple[tuple[smt.ExprRef, ...], kd.kernel.Proof]] = {}
+
+
+def _choose_constants(
+    q: smt.QuantifierRef,
+    ex: smt.QuantifierRef,
+    tag: str,
+    prefixes: str | None = None,
+) -> tuple[list[smt.ExprRef], kd.kernel.Proof]:
+    # Preserve formula-derived names so replay can reuse a choice.
+    bases = (
+        [q.var_name(i).split("!")[0] for i in range(q.num_vars())]
+        if prefixes is None
+        else prefixes.split()
+    )
+    if len(bases) != q.num_vars():
+        raise ValueError("Expected one prefix per binder", bases)
+    suffix = f"{tag}{q.hash():08x}"
+    names = tuple(
+        f"{base}!{suffix}" if len(bases) == 1 else f"{base}!{suffix}_{i}"
+        for i, base in enumerate(bases)
+    )
+    cached = _constant_choices.get(names)
+    if cached is None:
+        try:
+            decls, spec = kd.define_choice(names, [], ex)
+        except kd.kernel.ChoiceNameError:
+            # Different prefix lists can overlap. Allocate the whole tuple
+            # together, since independently selected components may disagree.
+            fresh_names = [
+                smt.FreshConst(ex.var_sort(i), prefix=name).decl().name()
+                for i, name in enumerate(names)
+            ]
+            decls, spec = kd.define_choice(fresh_names, [], ex)
+        cs = tuple(decl() for decl in decls)
+        _constant_choices[names] = cs, spec
+    else:
+        cs, spec = cached
+        old_ex = spec.thm.arg(0)
+        if not old_ex.eq(ex):
+            if not kd.utils.alpha_eq(old_ex, ex):
+                raise ValueError("Hash collision for choice constants", names, old_ex, ex)
+            spec = kd.kernel.alpha_convert(
+                spec, smt.Implies(ex, smt.substitute_body(ex, *cs))
+            )
+    return list(cs), spec
+
+
 def choose_fun(
     vs: list[smt.ExprRef], ex: smt.QuantifierRef
 ) -> tuple[list[smt.FuncDeclRef], kd.kernel.Proof]:
-    """
-    Choice functions of `vs` that pick a witness of `ex` whenever one exists.
-    Returns `fs` and `|= ForAll(vs, Implies(ex, body[fs(vs)]))`.
+    """Pick witnesses of an existential as functions of its parameters."""
+    if not isinstance(ex, smt.QuantifierRef) or not ex.is_exists():
+        raise ValueError("Expected an existential formula", ex)
+    names = [
+        smt.FreshConst(ex.var_sort(i), prefix="f").decl().name()
+        for i in range(ex.num_vars())
+    ]
+    return kd.define_choice(names, vs, ex)
 
-    >>> x, y = smt.Ints("x y")
-    >>> choose_fun([x], smt.Exists([y], y * y == x))
-    ([f!...], |= ForAll(x!..., ...))
-    """
-    assert isinstance(ex, smt.QuantifierRef) and ex.is_exists()
-    ys = [smt.FreshConst(ex.var_sort(i), prefix=ex.var_name(i)) for i in range(ex.num_vars())]
-    # ∀vs ∃ys. (∃ys. P) → P holds by kernel rules alone: open the ∀ (herb),
-    # take witnesses of the ∃ (obtain), and reintroduce the outer ∃ (forget).
-    goal = smt.ForAll(vs, smt.Exists(ys, smt.Implies(ex, smt.substitute_body(ex, *ys))))
-    _, herb_lemma = kd.kernel.herb(goal)
-    inner = herb_lemma.thm.arg(0)
-    assert isinstance(inner, smt.QuantifierRef)
-    ex_c = inner.body().arg(0)
-    assert isinstance(ex_c, smt.QuantifierRef)
-    ws, obtain_lemma = kd.kernel.obtain(ex_c)
-    witnessed = kd.kernel.modus(kd.kernel.forget(ws, inner), obtain_lemma)
-    return kd.kernel.choose(kd.kernel.modus(herb_lemma, witnessed))
+
+def obtain(thm: smt.QuantifierRef) -> tuple[list[smt.ExprRef], kd.kernel.Proof]:
+    """Pick constants witnessing an existential whenever it holds."""
+    if not isinstance(thm, smt.QuantifierRef) or not thm.is_exists():
+        raise ValueError("Expected an existential formula", thm)
+    return _choose_constants(thm, thm, "obtain")
+
+
+def choose(pf: kd.kernel.Proof) -> tuple[list[smt.FuncDeclRef], kd.kernel.Proof]:
+    """Skolemize a closed forall-exists proof."""
+    if pf.fvs:
+        raise ValueError("Choose requires a closed proof", pf)
+    thm = pf.thm
+    if not isinstance(thm, smt.QuantifierRef) or not thm.is_forall():
+        raise ValueError("Expected a forall-exists theorem", thm)
+    args, ex = kd.kernel.open_binder(thm)
+    if not isinstance(ex, smt.QuantifierRef) or not ex.is_exists():
+        raise ValueError("Expected a forall-exists theorem", thm)
+    decls, spec = choose_fun(args, ex)
+    selected = smt.substitute_body(ex, *(decl(*args) for decl in decls))
+    # Instantiate both premises at the counterexample. This reduces the
+    # derivation to modus ponens even if P itself contains hard quantifiers.
+    cs, generalize = herb(smt.RawForAll(args, selected))
+    witness = spec(*cs)(pf(*cs))
+    return decls, generalize(witness)
+
+
+@cache
+def _counterexample_rule() -> kd.kernel.Proof:
+    p, q, e = smt.Bools("p q e")
+    return kd.kernel.prove(
+        smt.RawForAll(
+            [p, q, e],
+            smt.Implies(
+                smt.Implies(e, smt.Not(p)),
+                smt.Implies(smt.Eq(e, smt.Not(q)), smt.Implies(p, q)),
+            ),
+        ),
+        solver=smt.Z3Solver,
+    )
+
+
+def herb(
+    thm: smt.QuantifierRef, prefixes: str | None = None
+) -> tuple[list[smt.ExprRef], kd.kernel.Proof]:
+    """Pick counterexample constants and derive `P(cs) -> ForAll(xs, P(xs))`."""
+    if not isinstance(thm, smt.QuantifierRef) or not thm.is_forall():
+        raise ValueError("Expected a universal formula", thm)
+    dual = kd.kernel.forall_dual(thm)
+    counterexample = dual.thm.arg(0)
+    cs, spec = _choose_constants(thm, counterexample, "herb", prefixes)
+    instance = smt.substitute_body(thm, *cs)
+    return cs, _counterexample_rule()(instance, thm, counterexample, spec, dual)
 
 
 def skolem(pf: kd.kernel.Proof) -> tuple[list[smt.ExprRef], kd.kernel.Proof]:
@@ -99,7 +188,7 @@ def skolem(pf: kd.kernel.Proof) -> tuple[list[smt.ExprRef], kd.kernel.Proof]:
     """
     thm = pf.thm
     assert isinstance(thm, smt.QuantifierRef)
-    skolems, pfab = kd.kernel.obtain(thm)
+    skolems, pfab = obtain(thm)
     return skolems, kd.kernel.modus(pfab, pf)
 
 
@@ -316,9 +405,7 @@ def subst(
     |= ForAll([y, z], And(z == z, y + 1 == y + 1))
     """
     assert isinstance(pf.thm, smt.QuantifierRef)
-    vs1, ab = kd.kernel.herb(
-        smt.ForAll(vs, smt.substitute_body(pf.thm, *subst))
-    )
+    vs1, ab = herb(smt.ForAll(vs, smt.substitute_body(pf.thm, *subst)))
     a = kd.kernel.instan([smt.substitute(t, *zip(vs, vs1)) for t in subst], pf)
     return kd.kernel.modus(ab, a)
 
@@ -616,8 +703,8 @@ class ProofState:
         goalctx = self.top_goal()
         ctx, goal = goalctx.ctx, goalctx.goal
         if isinstance(goal, smt.QuantifierRef) and goal.is_forall():
+            vs, herb_lemma = herb(goal, prefixes)
             self.pop_goal()
-            vs, herb_lemma = kd.kernel.herb(goal, prefixes)
             # self.add_lemma(herb_lemma)
             newgoal = herb_lemma.thm.arg(0)
 
@@ -1208,8 +1295,8 @@ class ProofState:
         ctx, goal = goalctx.ctx, goalctx.goal
         n, formula = goalctx.ctx_find(n)
         if isinstance(formula, smt.QuantifierRef) and formula.is_exists():
+            fs, obtain_lemma = obtain(formula)
             self.pop_goal()
-            fs, obtain_lemma = kd.kernel.obtain(formula)
             self.add_lemma(obtain_lemma)
             fact = obtain_lemma.thm.arg(1)
             assert isinstance(fact, smt.BoolRef)

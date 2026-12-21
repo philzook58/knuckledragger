@@ -505,26 +505,100 @@ def test_trans_cong_binder():
     assert kd.kernel.cong_binder(q, pf).thm.arg(1).eq(smt.ForAll([x], smt.Exists([x], x > y)))
 
 
-def test_hashed_const_names():
-    x, y = smt.Ints("hashed_x hashed_y")
-    # Alpha equivalent formulas get the same constants; other formulas do not
-    (c,), _ = kd.kernel.herb(smt.ForAll([x], x + 1 > x))
-    (c2,), _ = kd.kernel.herb(smt.ForAll([y], y + 1 > y), prefixes="hashed_x")
-    (d,), _ = kd.kernel.herb(smt.ForAll([x], x + 2 > x))
-    assert c.eq(c2) and not c.eq(d)
-    # obtain and herb never share a name
-    (e,), _ = kd.kernel.obtain(smt.Exists([x], x + 1 > x))
-    assert not e.eq(c)
+def test_define_choice_joint_witness():
+    x, y = smt.Ints("choice_x choice_y")
+    b = smt.Bool("choice_b")
+    ex = smt.Exists([y, b], smt.And(y * y == x, b == (y > 0)))
+    (root, positive), spec = kd.define_choice(
+        ["test_choice.root", "test_choice.positive"], [x], ex
+    )
+    assert kd.kernel.is_declared(root)
+    assert kd.kernel.is_declared(positive)
+    assert spec.thm.eq(
+        smt.RawForAll(
+            [x],
+            smt.Implies(ex, smt.And(root(x) * root(x) == x, positive(x) == (root(x) > 0))),
+        )
+    )
+    kd.prove(root(4) * root(4) == 4, by=[spec(4)])
+    # An empty fiber leaves the specification satisfiable.
+    solver = smt.Z3Solver()
+    solver.add(spec(-1).thm, root(-1) == 0)
+    assert solver.check() == smt.sat
 
 
-def test_hashed_const_collision():
-    x = smt.Int("collide_x")
-    q1, q2 = smt.ForAll([x], x > 1), smt.ForAll([x], x > 2)
-    (c,), _ = kd.kernel.herb(q1)
-    # Pretend q2 hashed to q1's name
-    kd.kernel._hashed_consts[c.decl().name()] = (q2, 0)
-    try:
-        with pytest.raises(ValueError, match="Hash collision"):
-            kd.kernel.herb(q1)
-    finally:
-        kd.kernel._hashed_consts[c.decl().name()] = (q1, 0)
+def test_define_choice_checks_freshness():
+    x = smt.Int("choice_x")
+    ex = smt.Exists(x, x > 0)
+    kd.declare("test_choice.reserved", smt.BoolSort())
+    with pytest.raises(ValueError, match="already in use"):
+        kd.define_choice("test_choice.reserved", [], ex)
+
+    raw = smt.Int("test_choice.prior")
+    kd.axiom(raw == 0)
+    with pytest.raises(ValueError, match="already in use"):
+        kd.define_choice("test_choice.prior", [], ex)
+
+    candidate = smt.Int("test_choice.circular")
+    with pytest.raises(ValueError, match="occurs in its specification"):
+        kd.define_choice("test_choice.circular", [], smt.Exists(x, x == candidate + 1))
+    assert not kd.kernel.is_declared(candidate)
+    kd.define_choice("test_choice.circular", [], ex)
+
+    mapped = smt.Function("test_choice.mapped", smt.IntSort(), smt.IntSort())
+    term = smt.Map(mapped, smt.K(smt.IntSort(), smt.IntVal(0)))[0]
+    kd.axiom(term == 1)
+    y = smt.Int("choice_y")
+    with pytest.raises(ValueError, match="already in use"):
+        kd.define_choice("test_choice.mapped", [x], smt.Exists(y, y > x))
+
+    with pytest.raises(ValueError, match="already in use"):
+        kd.define_choice(
+            ["test_choice.zero", "test_choice.reserved"], [], smt.Exists([x, y], x == y)
+        )
+    (zero,), spec = kd.define_choice("test_choice.zero", [], smt.Exists(x, x == 0))
+    kd.prove(zero() == 0, by=[spec])
+    with pytest.raises(ValueError, match="Cannot redefine"):
+        kd.define("test_choice.zero", [], smt.IntVal(1))
+
+
+def test_derived_choice_tactics():
+    x, y = smt.Ints("choice_x choice_y")
+    all_x = smt.ForAll(x, x * x >= 0)
+    (a,), herb = kd.kernel.herb(all_x, prefixes="counterexample")
+    (b,), _ = kd.tactics.herb(all_x, prefixes="counterexample")
+    assert a.decl().name().startswith("counterexample!herb")
+    assert a.eq(b) and kd.kernel.is_declared(a)
+    assert herb.thm.eq(smt.Implies(a * a >= 0, all_x))
+
+    ex = smt.Exists(y, y == 3)
+    (c,), witness = kd.tactics.skolem(kd.prove(ex))
+    assert kd.kernel.is_declared(c) and witness.thm.eq(c == 3)
+
+    (f,), chosen = kd.tactics.choose(kd.prove(smt.ForAll(x, smt.Exists(y, y == x + 1))))
+    kd.prove(f(3) == 4, by=[chosen(3)])
+
+
+def test_choice_replay_with_alpha_equivalent_binders():
+    x, y, z, w = smt.Ints("choice_x choice_y choice_z choice_w")
+    all_x = smt.ForAll(x, smt.Exists(z, x + z > 0))
+    all_y = smt.ForAll(y, smt.Exists(w, y + w > 0))
+    (a,), _ = kd.kernel.herb(all_x, prefixes="replay")
+    (b,), herb = kd.kernel.herb(all_y, prefixes="replay")
+    assert a.eq(b)
+    assert herb.thm.eq(smt.Implies(smt.Exists(w, b + w > 0), all_y))
+
+    ex = smt.Exists(x, x > 0)
+    (c,), spec = kd.kernel.obtain(ex)
+    (d,), _ = kd.kernel.obtain(ex)
+    assert c.eq(d) and spec.thm.arg(0).eq(ex)
+
+
+def test_choice_replay_with_overlapping_prefixes():
+    x, y = smt.Ints("choice_x choice_y")
+    ex = smt.ForAll([x, y], x != y)
+    first, _ = kd.kernel.herb(ex, prefixes="overlap first")
+    second, _ = kd.kernel.herb(ex, prefixes="overlap second")
+    replay, _ = kd.kernel.herb(ex, prefixes="overlap second")
+    assert set(first).isdisjoint(second)
+    assert all(a.eq(b) for a, b in zip(second, replay))
