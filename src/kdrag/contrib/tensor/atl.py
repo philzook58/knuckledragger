@@ -14,7 +14,7 @@ shape. ATL's constructs are:
 - `e[i]`: access, which is plain `Select`.
 
 These are Python helpers, so z3 sees `Lambda`, `If`, and `finsum` directly. The reshape
-operators (transpose, flatten, split, truncr) are `define`d instead, so they can stay
+operators (transpose, flatten, split, truncr, truncl) are `define`d instead, so they can stay
 folded: in ATL a folded reshape survives to the compiler as a layout directive. They are
 defined once per element sort, because z3 has no usable polymorphism for them.
 """
@@ -156,12 +156,18 @@ def _reshapes(tau: smt.SortRef):
         ),
     )
     truncr = define(f"truncr{r}", [n, v], gen(n, lambda i: v[i]))
+    truncl = define(f"truncl{r}", [k, v, n], gen(n - k, lambda i: v[i + k]))
     w = smt.Const("w", T1)
     concat = define(
         f"concat{r}", [v, n, w, m], gen(n + m, lambda i: If(i < n, v[i], w[i - n]))
     )
     return SimpleNamespace(
-        transpose=transpose, flatten=flatten, split=split, truncr=truncr, concat=concat
+        transpose=transpose,
+        flatten=flatten,
+        split=split,
+        truncr=truncr,
+        truncl=truncl,
+        concat=concat,
     )
 
 
@@ -183,6 +189,11 @@ def split(k, v, n):
 def truncr(n, v):
     """Keep the first `n` entries of the outer dimension."""
     return _reshapes(v.sort().range()).truncr(n, v)
+
+
+def truncl(k, v, n):
+    """Drop the first `k` entries of the outer dimension, of length `n`: NumPy's `v[k:]`."""
+    return _reshapes(v.sort().range()).truncl(k, v, n)
 
 
 def concat(v, n, w, m):

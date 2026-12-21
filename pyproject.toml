@@ -44,6 +44,7 @@ solvers = [
     "passagemath-kissat>=10.8.13; python_version < '3.15'",
     "kdrag-cbmc>=0.2.0; sys_platform == 'linux' or (sys_platform == 'darwin' and platform_machine == 'arm64')",
     "wasmtime>=44.0.0",
+    "numpy>=2.0",  # contrib.tensor.trace
 ]
 
 [build-system]

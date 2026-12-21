@@ -176,6 +176,22 @@ chain of `eq` steps through folded intermediates is the natural kdrag shape. Rob
    scatter-to-gather schedules.
 3. **Strided views (D)** with `denote`. A NumPy-style Python builder that elaborates
    broadcasting. Possibly export the proven rules to an e-graph (microegg).
+4. **NumPy front end: started** (`trace.py`, `flash.py`). Unmodified NumPy code runs on
+   `trace.Sym` through NumPy's override protocols, with symbolic sizes. This replaces
+   the builder in phase 3: broadcasting is elaborated by the tracer. Elementwise fusion
+   comes free (index functions compose), so the rewrites worth proving are algebraic:
+   online softmax, KV caching, split reductions.
+   - Lambda lifting is what makes traced terms usable by z3. Each lambda becomes
+     `lam_h(t1, ..., tk)` over the maximal subterms without the bound variable, one
+     `define` per body. Lemmas instantiated at the subterms a program uses (a block's
+     max, a view `truncl(k, s, n)`) then give the program's own terms, and congruence is
+     first-order.
+   - `flash_row_eq_attention_row`: two-block online softmax (FlashAttention) equals
+     softmax attention for one query row, over the reals, with `exp_add` and `exp_pos`
+     as premises. Lemma statements are traced NumPy too.
+   - Next: n blocks by induction (the block statistics form a monoid and merging
+     respects concatenation), then the matrix version pointwise, then a C backend from
+     the lifted terms.
 
 Metrics per theorem: line count; wall time (a file should run in under 0.5s); stability
 across seeds; how many instantiated definitions `by=` needs; whether the statement reads
