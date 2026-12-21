@@ -106,6 +106,10 @@ exclude = [
     "src/kdrag/solvers/Prover9/*",
 ]
 
+[[tool.ty.overrides]]
+include = ["src/kdrag/contrib/ndarray/pytorch/**"]
+rules = { import-not-found = "ignore" } # torch is opt-in, not a dependency.
+
 [tool.pytest.ini_options]
 norecursedirs = [
     "src/kdrag/contrib/junk_drawer/rust", # Opt-in Rust and Verus tests and doctests.
