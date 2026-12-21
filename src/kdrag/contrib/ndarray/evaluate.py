@@ -36,7 +36,9 @@ class Module:
         self.timer.start()
 
     def __call__(self, name, *args):
-        result = self.exports[name](self.store, *args)
+        f = self.exports[name]
+        assert isinstance(f, wasmtime.Func)
+        result = f(self.store, *args)
         sort = self.sorts[name]
         if sort == smt.BoolSort():
             return bool(result)
