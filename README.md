@@ -9,10 +9,10 @@ It is shallowly built around z3py and the logic supported is monomorphic higher 
 Let's get real. Since starting this in early 2024, AI has completely changed the equation. I expect most people to vibe prove and it is perfectly capable of being use like that. It is essentially trivial to prompt your way into having significant proof developments. See `kdrag.contrib.analysis` for such an example.
 
 Some fun goodies in knuckledragger:
-- Ghidra PCode Semantics for assembly
-- CBMC semantics for C
-- Yosys and EBMC semantics for Verilog
-- wasmtime support for efficient execution of a subset of z3py
+- `kdrag.contrib.pcode2` Ghidra PCode Semantics for assembly
+- `kdrag,contrib.cbmc` CBMC semantics for C
+- `kdrag.contrib.yosys` Yosys and EBMC semantics for Verilog
+- `kdrag.contrib.wasm` wasmtime support for efficient execution of a subset of z3py
 
 <br clear="left"/>
 
