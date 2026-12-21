@@ -14,7 +14,8 @@ import wasmtime
 
 import kdrag as kd
 import kdrag.smt as smt
-from kdrag.contrib.ndarray.frontend import NumPy, ndarray
+from kdrag.contrib.ndarray.frontend import ndarray
+from kdrag.contrib.ndarray.tensor import Tensor
 from kdrag.contrib.wasm import new_engine
 from kdrag.contrib.wasm._compile import compile_module
 
@@ -52,30 +53,37 @@ class Module:
         self.timer.cancel()
 
 
-def closed(np: NumPy, params, term) -> tuple[list[smt.ExprRef], smt.ExprRef]:
-    """An entry computing ``term`` with the program's inputs bound to their data."""
-    if not np.inputs:
+def closed(inputs, params, term) -> tuple[list[smt.ExprRef], smt.ExprRef]:
+    """An entry computing ``term`` with ``inputs``, pairs of a constant and its
+    value, bound to their values."""
+    if not inputs:
         return (params, term)
-    consts, literals = zip(*np.inputs)
+    consts, values = zip(*inputs)
     f = kd.define(f"prog{next(_count)}", list(consts) + params, term)
-    return (params, f(*literals, *params))
+    return (params, f(*values, *params))
 
 
-def evaluate(a: ndarray) -> tuple[tuple[int, ...], list]:
-    """The shape and row-major entries of ``a``, computed in wasm."""
+def evaluate_tensor(t: Tensor, inputs) -> tuple[tuple[int, ...], list]:
+    """The shape and row-major entries of ``t``, computed in wasm with
+    ``inputs`` bound as in ``closed``."""
     entries = {
-        f"dim{k}": closed(a.np, [], d)
-        for k, d in enumerate(a.shape)
+        f"dim{k}": closed(inputs, [], d)
+        for k, d in enumerate(t.shape)
         if not smt.is_int_value(d)
     }
-    ix = [smt.Int(f"ix{k}") for k in range(a.ndim)]
-    entries["elem"] = closed(a.np, ix, a.v.get(tuple(ix)))
+    ix = [smt.Int(f"ix{k}") for k in range(t.ndim)]
+    entries["elem"] = closed(inputs, ix, t.get(tuple(ix)))
     m = Module(entries)
     try:
         dims = tuple(
             d.as_long() if isinstance(d, smt.IntNumRef) else m(f"dim{k}")
-            for k, d in enumerate(a.shape)
+            for k, d in enumerate(t.shape)
         )
         return dims, [m("elem", *idx) for idx in itertools.product(*map(range, dims))]
     finally:
         m.close()
+
+
+def evaluate(a: ndarray) -> tuple[tuple[int, ...], list]:
+    """The shape and row-major entries of ``a``, computed in wasm."""
+    return evaluate_tensor(a.v, a.np.inputs)
