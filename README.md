@@ -182,8 +182,10 @@ A recent summary talk of Knuckledragger was presented at NEPLS 2025
 
 - [Z3](https://github.com/Z3Prover/z3): Knuckledragger has a superset of the capabilities of Z3 since it is built on top of it. Enables rigorous chaining of Z3 calls. Better facilities for higher order and quantifier reasoning.
 - [sympy](https://www.sympy.org/) and sage: More manual manipulation is to be expected, but also more logically sound. Everything is integrated in a cohesive fabric of first order logic.
-- Lean and Coq: No dependent types, larger trusted code base, a higher baseline of automation.
+- Lean and Rocq: No dependent types, larger trusted code base, a higher baseline of automation.
 - [Isabelle](https://isabelle.in.tum.de/) and [HOLpy](https://gitee.com/bhzhan/holpy): Knuckledragger is similar in many respects to the systems. It has a lack of parametric types and weaker higher order reasoning. Knuckledragger is a library, not a framework. Heavy reuse of already existing python things is preferred whenever possible (Jupyter, z3py, sympy, python idioms). It is seamlessly integrated with z3py.
+- [ACL2](https://www.cs.utexas.edu/~moore/acl2/) - ACL2's starting point is a quantifier free equational theory of Lisp. The more I learn about it, the more I realize how they did it right. I think Knuckledragger has more of a notion of proof kernel than ACL2 has and Knuckledragger's logic looks more like a traditional logic with regular quantifiers.
+- F*, Liquid Haskell, Dafny, Verus, Frama-C, Why3 - These are other SMT based systems. Knuckledragger is not a programming language nor a shallow extension to one. Knuckledragger is a library and it is directly manipulating SMTLIB (z3), not translated to SMTLIB. This is highly restrictive, but like a haiku, there is beauty to be found in restriction. This removes a layer of complexity and mangling between the user and the solver.
 
 ## License & Citation
 
