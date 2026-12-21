@@ -6,7 +6,7 @@ Knuckledragger ([git repo](https://github.com/philzook58/knuckledragger)) is a d
 
 It is shallowly built around z3py and the logic supported is monomorphic higher order logic. The logic is literally z3's flavor of SMTLIB.
 
-Let's get real. Since starting this in early 2024, AI has completely changed the equation. I expect most people to vibe prove and it is perfectly capable of being use like that. It is essentially trivial to prompt your way into having significant proof developments. See `kdrag.contrib` for such examples.
+Let's get real. Since starting this in early 2024, AI has completely changed the equation. I expect most people to vibe prove and it is perfectly capable of being use like that. It is essentially trivial to prompt your way into having significant proof developments. See `kdrag.contrib.analysis` for such an example.
 
 Some fun goodies in knuckledragger:
 - Ghidra PCode Semantics for assembly
