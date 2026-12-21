@@ -284,9 +284,8 @@ def sum_append(pf):
 - Keep a quantified induction hypothesis out of long case analyses: prove the cases as a separate lemma, then `l.specialize` the hypothesis at the end (see `countable.bit_eq_code`).
 - To prove an equality of lambdas pointwise, don't instantiate a lemma at the Python constant used as the binder (`finsum_succ(Lambda([i], F[i, j]), n)`): extensionality picks a fresh witness, not `j`. Pass the quantified lemma, or fix `j` in a sub-lemma.
 - z3 rarely finds congruence under a `Lambda` binder: `finsum(Lambda([k], A[x][k]), p) == finsum(Lambda([k], A[i][k]), p)` from `x == i` timed out inside a larger goal. Keep the shared subterm folded (`M[x]` with `M` a named term or definition) so that congruence is first-order, or prove the step separately.
-- z3 cannot use an asserted equality of two lambdas for congruence (`λ1 == λ2` does not give `f(λ1) == f(λ2)`). Lift local equations with a congruence proved over fresh constants, as `contrib.tensor.atl.Schedule` does.
+- z3 cannot use an asserted equality of two lambdas for congruence (`λ1 == λ2` does not give `f(λ1) == f(λ2)`). Lift local equations with a congruence proved over fresh constants: `l.eq(new, at=old)` (`tactics.cong`).
 - Lambdas that differ only in binder names are different z3 terms. Build repeated subprograms once, or name binders deterministically (`atl._lam`).
-- `kd.Calc` wraps each step in `ForAll(vars, ...)`, so lemmas instantiated at those same constants do not help. Use `Calc([], ...)` on fresh variables and `kernel.generalize` at the end.
 - `rw` solves higher-order patterns only when a pattern variable is applied directly (`F[i, j]` with multi-arity `F`), not curried (`F[i][j]`). State lemmas meant for `rw` under binders with multi-arity arrays.
 
 

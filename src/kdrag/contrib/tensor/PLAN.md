@@ -103,7 +103,7 @@ Reshapes as macros over curried arrays, with symbolic `n m p`:
 Finding: folding matters for z3 too, not just for the compiler. With `matmul` kept as a
 subterm, equality goes through first-order congruence on `matmul[x]`. Unfolding it needs
 congruence under the `finsum` lambda binder, which z3 doesn't find. So a derivation as a
-`Calc` chain through folded intermediates is the natural kdrag shape. Robust folding means
+chain of `eq` steps through folded intermediates is the natural kdrag shape. Robust folding means
 `define`d symbols, not Python terms that happen to still contain a beta-redex.
 
 ## Candidates
@@ -143,9 +143,10 @@ congruence under the `finsum` lambda binder, which z3 doesn't find. So a derivat
      `truncr_flatten_split`, all z3 one-liners.
    - Comprehension extraction and `[true]·e = e` need no lemma, because z3 beta-reduces
      and simplifies `If`.
-   - `Schedule`, the counterpart of ATL's `reschedule. rw ... done.`: each step proves a
-     local equation with z3, then lifts it through the folded context. The congruence
-     `x == y -> C[x] == C[y]` is proved for fresh constants and instantiated at the lambdas.
+   - `l.eq(new, at=old)`, the counterpart of ATL's `rw`: each step proves a local
+     equation with z3, then lifts it through the folded context. The congruence
+     `x == y -> C[x] == C[y]` (`tactics.cong`) is proved for fresh constants and
+     instantiated at the lambdas.
    - `pipeline_fused`: ATL's running example (fuse, split off `i = 0`, drop the guard).
    - `matmul_tiled`: Chlipala's example. Tile rows by 4, interchange `ii` and `j` behind a
      folded transpose, tile `j` by 8.
@@ -153,15 +154,13 @@ congruence under the `finsum` lambda binder, which z3 doesn't find. So a derivat
    Findings:
    - z3 can't do congruence through lambda equalities. With `λ1 == λ2` asserted,
      `f(λ1) == f(λ2)` comes back `unknown`; with named constants it's `unsat`. This blocks
-     plain `Calc` steps under folded context. Candidate z3 report.
+     plain equational steps under folded context. Candidate z3 report.
    - Alpha-equivalent lambdas are different z3 terms. `gen` and `sum_` now name binders by
      nesting height (`_i1`, `_i2`, ...), so building the same program twice gives the same
      term.
    - Letting z3 instantiate a rule under a comprehension binder works but is
      seed-dependent: it failed on seed 14. The stable form is ATL's own context lemma:
      prove the step for a fresh `io`, then generalize.
-   - `kd.Calc` quantifies its variables in every step, so `by=` lemmas instantiated at
-     those variables are ignored. Use an open `Calc` plus `kernel.generalize`, or `Schedule`.
    - Built-in `rw` can't run these derivations yet:
      - `pmatch` treats any `v[t]` as a higher-order pattern, even when `t` isn't a bound
        variable. `v[k]` against `V[4]` gives `v := Lambda(k, V[4])`, so folding with a

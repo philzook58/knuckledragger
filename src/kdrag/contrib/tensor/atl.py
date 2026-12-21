@@ -336,12 +336,14 @@ def matmul_tiled(l):
 
     def tile_cols(io, goal):
         cols = _cols(A, B, n, m, p, io)
-        return goal.by(truncr_flatten_split(Ten(1))(cols, m, 8), prove(has_len(cols, m)))
+        return goal.by(
+            truncr_flatten_split(Ten(1))(cols, m, 8), prove(has_len(cols, m))
+        )
 
     io = smt.Int("io")
-    each = ForAll(
-        [io], _cols(A, B, n, m, p, io) == _tile_cols(A, B, n, m, p, io)
-    ).fun(tile_cols)
+    each = ForAll([io], _cols(A, B, n, m, p, io) == _tile_cols(A, B, n, m, p, io)).fun(
+        tile_cols
+    )
     tiled = gen(cn, lambda io: transpose(_tile_cols(A, B, n, m, p, io), m, 4))
     l.eq(tiled, at=swapped, by=[each])
     l.auto()
