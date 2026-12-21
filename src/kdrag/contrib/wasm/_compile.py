@@ -18,6 +18,18 @@ Representation:
 - ``Int`` is an ``i64``. Arithmetic traps on overflow, and ``div``/``mod`` trap
   on a zero divisor (z3 leaves that case unspecified). A trap means "no answer",
   never a wrong one.
+- ``Float32`` and ``Float64`` are ``f32`` and ``f64``. Wasm float arithmetic is
+  IEEE 754 with subnormals and one rounding mode, to nearest with ties to even,
+  so an operation that rounds compiles to one instruction when its rounding
+  mode is ``RNE`` (z3py's default) and is refused otherwise. The exception is
+  ``fp.roundToIntegral``: ``nearest``, ``trunc``, ``ceil`` and ``floor`` cover
+  four modes, and a helper ties away. ``fp.min``/``fp.max`` are helpers, since
+  wasm's ``min``/``max`` propagate NaN. ``=`` compares values: every NaN is the
+  one z3 NaN, and ``+0`` differs from ``-0``. What z3 leaves unspecified traps:
+  ``fp.min``/``fp.max`` of ``+0`` and ``-0``, ``fp.to_sbv``/``fp.to_ubv`` of NaN
+  or out of range, and ``fp.to_ieee_bv`` of NaN, whose bits wasm leaves
+  nondeterministic too. ``fp.rem`` and ``fp.fma`` (no wasm instruction) and
+  ``fp.to_real`` are not compiled.
 - An algebraic datatype is a Wasm GC struct type with a final subtype per
   constructor: constructors are ``struct.new``, recognizers ``ref.test``,
   accessors ``struct.get`` after a ``ref.cast`` that traps on the wrong
@@ -55,9 +67,23 @@ def wasm_type(sort: smt.SortRef) -> str:
         return "i64"
     if isinstance(sort, smt.BitVecSortRef) and sort.size() <= 64:
         return "i32" if sort.size() <= 32 else "i64"
+    if isinstance(sort, smt.FPSortRef):
+        if (sort.ebits(), sort.sbits()) not in _FLOATS:
+            raise NotImplementedError(
+                f"no wasm representation for {sort}: only Float32 and Float64"
+            )
+        return _FLOATS[sort.ebits(), sort.sbits()]
     if _is_heap(sort):
         return f"(ref {_type_name(sort)})"
     raise NotImplementedError(f"no wasm representation for sort {sort}")
+
+
+_FLOATS = {(8, 24): "f32", (11, 53): "f64"}
+
+
+def _bits_type(typ: str) -> str:
+    """The integer type with the bits of float type ``typ``."""
+    return "i32" if typ == "f32" else "i64"
 
 
 def _is_heap(sort: smt.SortRef) -> bool:
@@ -118,6 +144,8 @@ def _sort_key(sort: smt.SortRef) -> str:
         return ".int"
     if isinstance(sort, smt.BitVecSortRef):
         return f".bv{sort.size()}"
+    if isinstance(sort, smt.FPSortRef):
+        return "." + wasm_type(sort)
     raise NotImplementedError(f"no wasm representation for sort {sort}")
 
 
@@ -145,6 +173,10 @@ def _same(sort: smt.SortRef, x: str, y: str, tail: bool = False) -> str:
     """Code comparing two values of ``sort``."""
     if _is_heap(sort):
         return f"({'return_call' if tail else 'call'} {_eq_name(sort)} {x} {y})"
+    if isinstance(sort, smt.FPSortRef):  # not IEEE equality: see $fp.same
+        return (
+            f"({'return_call' if tail else 'call'} $fp.same.{wasm_type(sort)} {x} {y})"
+        )
     return f"({wasm_type(sort)}.eq {x} {y})"
 
 
@@ -328,6 +360,7 @@ class _Module:
         self.used_names: set[str] = set()
         self.definitions: list[kd.kernel.Unfolding] = []
         self.heap_sorts: dict[str, smt.SortRef] = {}
+        self.floats: set[str] = set()  # f32, f64: they need the float helpers
         self.lambdas: dict[tuple[int, tuple[int, ...]], _Lambda] = {}
         self.pending_lambdas: list[_Lambda] = []
         self.datatype_positions: dict[
@@ -368,6 +401,8 @@ class _Module:
 
     def use_sort(self, sort: smt.SortRef) -> None:
         """Record a heap sort, and the sorts it is built from."""
+        if isinstance(sort, smt.FPSortRef):
+            self.floats.add(wasm_type(sort))
         if not _is_heap(sort):
             return
         name = _sort_key(sort)
@@ -414,6 +449,7 @@ class _Module:
                 (variable,), body = kd.utils.open_binder(lam.term)
                 self.add_function(lam.function, lam.captured + [variable], body)
         runtime = _runtime("i32") + _runtime("i64") + _INT_RUNTIME
+        runtime += "".join(_float_runtime(typ) for typ in sorted(self.floats))
         types: list[str] = []
         functions: list[str] = []
         for sort in self.heap_sorts.values():
@@ -570,6 +606,8 @@ class _Function:
             return self.bitvec(term, kind, args)
         if sort == smt.IntSort(sort.ctx):
             return self.integer(term, kind, args)
+        if isinstance(sort, smt.FPSortRef):
+            return self.floating(term, kind, args)
         raise NotImplementedError(f"cannot compile {term} of sort {sort}")
 
     # Bit tricks on the container type.
@@ -662,6 +700,14 @@ class _Function:
             return (
                 f"(i64.{_INT_COMPARE[kind]} {self.expr(args[0])} {self.expr(args[1])})"
             )
+        if kind in _FP_COMPARE:  # IEEE: false on NaN, -0 == +0
+            typ = wasm_type(args[0].sort())
+            return (
+                f"({typ}.{_FP_COMPARE[kind]} {self.expr(args[0])} {self.expr(args[1])})"
+            )
+        if kind in _FP_CLASSIFY:
+            typ = wasm_type(args[0].sort())
+            return f"(call $fp.{_FP_CLASSIFY[kind]}.{typ} {self.expr(args[0])})"
         raise NotImplementedError(f"cannot compile {term}")
 
     def equal(self, a: smt.ExprRef, b: smt.ExprRef, tail: bool = False) -> str:
@@ -825,7 +871,82 @@ class _Function:
             return f"({source}.eq {self.expr(args[0])} ({source}.const {ones}))"
         if kind == z3.Z3_OP_INT2BV:
             return self.mask(self.convert(self.expr(args[0]), "i64", typ), width, typ)
+        if kind in (z3.Z3_OP_FPA_TO_SBV, z3.Z3_OP_FPA_TO_UBV):
+            # Round to an integral float, then check the range in floats, where
+            # its bounds are exact powers of two.
+            source = wasm_type(args[1].sort())
+            rounded = self.round_integral(args[0], args[1])
+            if kind == z3.Z3_OP_FPA_TO_SBV:
+                op, low, high = "sbv", f"-0x1p{width - 1}", f"0x1p{width - 1}"
+            else:
+                op, low, high = "ubv", "0", f"0x1p{width}"
+            code = f"(call $fp.to_{op}.{source} {rounded} ({source}.const {low}) ({source}.const {high}))"
+            return self.mask(self.convert(code, "i64", typ), width, typ)
+        if kind == z3.Z3_OP_FPA_TO_IEEE_BV:
+            return f"(call $fp.bits.{wasm_type(args[0].sort())} {self.expr(args[0])})"
         raise NotImplementedError(f"cannot compile {term}")
+
+    def floating(self, term: smt.ExprRef, kind: int, args: list[smt.ExprRef]) -> str:
+        """Compile a ``Float32`` or ``Float64`` term."""
+        typ = wasm_type(term.sort())
+        bits = _bits_type(typ)
+        if smt.is_fp_value(term):
+            assert isinstance(term, smt.FPNumRef)
+            return f"({typ}.reinterpret_{bits} ({bits}.const {hex(_float_bits(term))}))"
+        if kind in _FP_ROUNDED:
+            _nearest_even(term, args[0])
+            codes = " ".join(self.expr(arg) for arg in args[1:])
+            return f"({typ}.{_FP_ROUNDED[kind]} {codes})"
+        if kind in (z3.Z3_OP_FPA_NEG, z3.Z3_OP_FPA_ABS):
+            op = "neg" if kind == z3.Z3_OP_FPA_NEG else "abs"
+            return f"({typ}.{op} {self.expr(args[0])})"
+        if kind in (z3.Z3_OP_FPA_MIN, z3.Z3_OP_FPA_MAX):
+            op = "min" if kind == z3.Z3_OP_FPA_MIN else "max"
+            return f"(call $fp.{op}.{typ} {self.expr(args[0])} {self.expr(args[1])})"
+        if kind == z3.Z3_OP_FPA_ROUND_TO_INTEGRAL:
+            return self.round_integral(args[0], args[1])
+        if kind == z3.Z3_OP_FPA_TO_FP and len(args) == 1:  # the float with these bits
+            return f"({typ}.reinterpret_{bits} {self.expr(args[0])})"
+        if kind == z3.Z3_OP_FPA_TO_FP and len(args) == 2:
+            rm, source = args
+            if isinstance(source.sort(), smt.FPSortRef):
+                source_type = wasm_type(source.sort())
+                if source_type == typ:  # rounding to its own format is exact
+                    return self.expr(source)
+                if source_type == "f32":  # exact
+                    return f"(f64.promote_f32 {self.expr(source)})"
+                _nearest_even(term, rm)
+                return f"(f32.demote_f64 {self.expr(source)})"
+            if isinstance(source.sort(), smt.BitVecSortRef):
+                _nearest_even(term, rm)
+                code = self.operand(source, signed=True)
+                return f"({typ}.convert_{wasm_type(source.sort())}_s {code})"
+            raise NotImplementedError(
+                f"cannot compile {term}: {source.sort()} has no wasm representation;"
+                " write a float literal with FPVal"
+            )
+        if kind == z3.Z3_OP_FPA_TO_FP_UNSIGNED:
+            _nearest_even(term, args[0])
+            source = wasm_type(args[1].sort())
+            return f"({typ}.convert_{source}_u {self.expr(args[1])})"
+        if kind == z3.Z3_OP_FPA_FP:  # sign, exponent and significand bits
+            code = self.convert(self.expr(args[0]), wasm_type(args[0].sort()), bits)
+            for arg in args[1:]:
+                part = self.convert(self.expr(arg), wasm_type(arg.sort()), bits)
+                code = f"({bits}.or ({bits}.shl {code} ({bits}.const {bit_width(arg.sort())})) {part})"
+            return f"({typ}.reinterpret_{bits} {code})"
+        if kind in (z3.Z3_OP_FPA_REM, z3.Z3_OP_FPA_FMA):
+            raise NotImplementedError(
+                f"cannot compile {term}: wasm has no {term.decl().name()} instruction"
+            )
+        raise NotImplementedError(f"cannot compile {term}")
+
+    def round_integral(self, rm: smt.ExprRef, x: smt.ExprRef) -> str:
+        """``x`` rounded to an integral float in rounding mode ``rm``."""
+        typ, mode = wasm_type(x.sort()), _rounding(rm)
+        if mode == "RNA":
+            return f"(call $fp.round_away.{typ} {self.expr(x)})"
+        return f"({typ}.{_ROUND_TO_INTEGRAL[mode]} {self.expr(x)})"
 
     def integer(self, term: smt.ExprRef, kind: int, args: list[smt.ExprRef]) -> str:
         """Compile an ``Int`` term."""
@@ -1034,3 +1155,133 @@ _SEQUENCE_OPS = (
     z3.Z3_OP_SEQ_AT,
     z3.Z3_OP_SEQ_EXTRACT,
 )
+
+
+def _float_runtime(typ: str) -> str:
+    """Helpers for the float operations that are not one instruction."""
+    bits = _bits_type(typ)
+    min_normal = "0x1p-126" if typ == "f32" else "0x1p-1022"
+    x, y = "(local.get $x)", "(local.get $y)"
+    x_bits, y_bits = (
+        f"({bits}.reinterpret_{typ} {x})",
+        f"({bits}.reinterpret_{typ} {y})",
+    )
+    nan = lambda v: f"({typ}.ne {v} {v})"  # noqa: E731
+    params = f"(param $x {typ}) (param $y {typ})"
+    # fp.min/fp.max: a NaN operand is ignored; of +0 and -0, z3 leaves the
+    # result unspecified, so it traps.
+    extremum = {
+        op: f"""
+  (func $fp.{op}.{typ} {params} (result {typ})
+    (if {nan(x)} (then (return {y})))
+    (if {nan(y)} (then (return {x})))
+    (if (i32.and ({typ}.eq {x} {y}) ({bits}.ne {x_bits} {y_bits})) (then unreachable))
+    (select {x} {y} ({typ}.{cmp} {x} {y})))"""
+        for op, cmp in (("min", "lt"), ("max", "gt"))
+    }
+    classify = {
+        "is_nan": nan(x),
+        "is_inf": f"({typ}.eq ({typ}.abs {x}) ({typ}.const inf))",
+        "is_zero": f"({typ}.eq {x} ({typ}.const 0))",
+        "is_normal": f"(i32.and ({typ}.ge ({typ}.abs {x}) ({typ}.const {min_normal}))"
+        f" ({typ}.lt ({typ}.abs {x}) ({typ}.const inf)))",
+        "is_subnormal": f"(i32.and ({typ}.lt ({typ}.abs {x}) ({typ}.const {min_normal}))"
+        f" ({typ}.ne {x} ({typ}.const 0)))",
+        "is_negative": f"(i32.and ({bits}.lt_s {x_bits} ({bits}.const 0)) ({typ}.eq {x} {x}))",
+        "is_positive": f"(i32.and ({bits}.ge_s {x_bits} ({bits}.const 0)) ({typ}.eq {x} {x}))",
+    }
+    return (
+        f"""
+  (func $fp.same.{typ} {params} (result i32)
+    ;; z3's =: the same value, so NaN = NaN and +0 != -0.
+    (i32.or ({bits}.eq {x_bits} {y_bits}) (i32.and {nan(x)} {nan(y)})))"""
+        + "".join(extremum.values())
+        + "".join(
+            f"\n  (func $fp.{name}.{typ} (param $x {typ}) (result i32) {code})"
+            for name, code in classify.items()
+        )
+        + f"""
+  (func $fp.round_away.{typ} (param $x {typ}) (result {typ}) (local $t {typ})
+    ;; roundToIntegral(RNA): x - trunc(x) is exact, so compare it with 1/2.
+    (local.set $t ({typ}.trunc {x}))
+    (if (result {typ}) ({typ}.ge ({typ}.abs ({typ}.sub {x} (local.get $t))) ({typ}.const 0.5))
+      (then ({typ}.add (local.get $t) ({typ}.copysign ({typ}.const 1) {x})))
+      (else (local.get $t))))
+  (func $fp.to_sbv.{typ} (param $x {typ}) (param $low {typ}) (param $high {typ}) (result i64)
+    ;; x is integral; NaN or outside [low, high) z3 leaves unspecified.
+    (if (i32.eqz (i32.and ({typ}.ge {x} (local.get $low)) ({typ}.lt {x} (local.get $high))))
+      (then unreachable))
+    (i64.trunc_{typ}_s {x}))
+  (func $fp.to_ubv.{typ} (param $x {typ}) (param $low {typ}) (param $high {typ}) (result i64)
+    (if (i32.eqz (i32.and ({typ}.ge {x} (local.get $low)) ({typ}.lt {x} (local.get $high))))
+      (then unreachable))
+    (i64.trunc_{typ}_u {x}))
+  (func $fp.bits.{typ} (param $x {typ}) (result {bits})
+    ;; z3 leaves the bits of NaN unspecified.
+    (if {nan(x)} (then unreachable))
+    {x_bits})"""
+    )
+
+
+def _float_bits(value: smt.FPNumRef) -> int:
+    """The IEEE bits of a float literal. z3 has one NaN: it becomes the quiet NaN."""
+    if value.isNaN():
+        sort = value.sort()
+        assert isinstance(sort, smt.FPSortRef)
+        exponent, fraction = sort.ebits(), sort.sbits() - 1
+        return ((1 << exponent) - 1) << fraction | 1 << (fraction - 1)
+    bits = smt.simplify(smt.fpToIEEEBV(value))
+    assert isinstance(bits, smt.BitVecNumRef)
+    return bits.as_long()
+
+
+_ROUNDING_MODES = {
+    z3.Z3_OP_FPA_RM_NEAREST_TIES_TO_EVEN: "RNE",
+    z3.Z3_OP_FPA_RM_NEAREST_TIES_TO_AWAY: "RNA",
+    z3.Z3_OP_FPA_RM_TOWARD_POSITIVE: "RTP",
+    z3.Z3_OP_FPA_RM_TOWARD_NEGATIVE: "RTN",
+    z3.Z3_OP_FPA_RM_TOWARD_ZERO: "RTZ",
+}
+
+
+def _rounding(rm: smt.ExprRef) -> str:
+    """The name of a rounding-mode literal."""
+    if not smt.is_app(rm) or rm.decl().kind() not in _ROUNDING_MODES:
+        raise NotImplementedError(f"rounding mode {rm} is not a literal such as RNE()")
+    return _ROUNDING_MODES[rm.decl().kind()]
+
+
+def _nearest_even(term: smt.ExprRef, rm: smt.ExprRef) -> None:
+    """Refuse ``term`` unless it rounds to nearest, ties to even: wasm's only mode."""
+    mode = _rounding(rm)
+    if mode != "RNE":
+        raise NotImplementedError(
+            f"cannot compile {term}: wasm float arithmetic rounds to nearest,"
+            f" ties to even (RNE), never {mode}"
+        )
+
+
+_ROUND_TO_INTEGRAL = {"RNE": "nearest", "RTZ": "trunc", "RTP": "ceil", "RTN": "floor"}
+_FP_ROUNDED = {
+    z3.Z3_OP_FPA_ADD: "add",
+    z3.Z3_OP_FPA_SUB: "sub",
+    z3.Z3_OP_FPA_MUL: "mul",
+    z3.Z3_OP_FPA_DIV: "div",
+    z3.Z3_OP_FPA_SQRT: "sqrt",
+}
+_FP_COMPARE = {
+    z3.Z3_OP_FPA_EQ: "eq",
+    z3.Z3_OP_FPA_LT: "lt",
+    z3.Z3_OP_FPA_GT: "gt",
+    z3.Z3_OP_FPA_LE: "le",
+    z3.Z3_OP_FPA_GE: "ge",
+}
+_FP_CLASSIFY = {
+    z3.Z3_OP_FPA_IS_NAN: "is_nan",
+    z3.Z3_OP_FPA_IS_INF: "is_inf",
+    z3.Z3_OP_FPA_IS_ZERO: "is_zero",
+    z3.Z3_OP_FPA_IS_NORMAL: "is_normal",
+    z3.Z3_OP_FPA_IS_SUBNORMAL: "is_subnormal",
+    z3.Z3_OP_FPA_IS_NEGATIVE: "is_negative",
+    z3.Z3_OP_FPA_IS_POSITIVE: "is_positive",
+}
