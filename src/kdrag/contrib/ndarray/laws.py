@@ -13,14 +13,17 @@ import time
 import kdrag as kd
 import kdrag.int  # noqa: F401  (induction on Int)
 import kdrag.smt as smt
-from kdrag.smt import ForAll, Implies, Lambda
+from kdrag.smt import And, ForAll, Implies, Lambda
 from kdrag.contrib.ndarray import tensor
 from kdrag.contrib.ndarray.frontend import NumPy, ndarray
-from kdrag.contrib.ndarray.tensor import IntSort, Tensor, in_box
+from kdrag.contrib.ndarray.tensor import BoolSort, IntSort, Tensor, in_box
 
 fsum = tensor.folds(IntSort)["sum"]
+argmax = tensor.folds(IntSort)["argmax"]
+count = tensor.folds(BoolSort)["count"]
 f, g = smt.Consts("f g", smt.ArraySort(IntSort, IntSort))
-n, k = smt.Ints("n k")
+p = smt.Const("p", smt.ArraySort(IntSort, BoolSort))
+n, m, d, k, c = smt.Ints("n m d k c")
 
 
 @kd.Theorem(
@@ -45,14 +48,94 @@ def sum_congr(l):
     l.auto(by=[fsum.defn])
 
 
-def sums(t: smt.ExprRef) -> list[smt.ExprRef]:
-    """The distinct ``fsum`` applications in ``t`` outside binders, left to right."""
+@kd.Theorem(ForAll([f, n], 1 <= n, And(0 <= argmax(f, n), argmax(f, n) < n)))
+def argmax_range(l):
+    f, n = l.fixes()
+    l.induct(n)
+    l.auto(by=[argmax.defn])
+    l.auto(by=[argmax.defn])
+    l.auto(by=[argmax.defn])
+
+
+@kd.Theorem(ForAll([f, n], 1 <= n, f[argmax(f, n)] >= f[0]))
+def argmax_ge(l):
+    f, n = l.fixes()
+    l.induct(n)
+    l.auto(by=[argmax.defn])
+    l.auto(by=[argmax.defn])
+    l.auto(by=[argmax.defn])
+
+
+@kd.Theorem(
+    ForAll(
+        [f, g, n],
+        ForAll(k, 0 <= k, k < n, f[k] == g[k]),
+        argmax(f, n) == argmax(g, n),
+    )
+)
+def argmax_congr(l):
+    f, g, n = l.fixes()
+    l.induct(n)
+    l.auto(by=[argmax.defn])
+    l.auto(by=[argmax.defn])
+    l.auto(by=[argmax.defn, argmax_range])
+
+
+@kd.Theorem(
+    ForAll(
+        [f, m, d],
+        0 <= d,
+        1 <= m,
+        ForAll(k, m <= k, k < m + d, f[k] <= f[argmax(f, m)]),
+        argmax(f, m + d) == argmax(f, m),
+    )
+)
+def argmax_tail(l):
+    """Entries after ``m`` that do not beat the maximum so far do not move it."""
+    f, m, d = l.fixes()
+    l.intro()
+    # Induction on the number d of entries after m.
+    l.induct(d, using=kdrag.int.induct_nat)
+    l.auto()
+    d = l.fix()
+    l.intros()
+    l.auto(by=[argmax.defn(f, m + d + 1)])
+
+
+@kd.Theorem(
+    ForAll(
+        [f, c, n, m],
+        1 <= m,
+        m <= n,
+        ForAll(k, m <= k, k < n, f[k] == c),
+        f[0] >= c,
+        argmax(f, n) == argmax(f, m),
+    )
+)
+def argmax_masked(l):
+    """Entries from ``m`` on all equal to a value ``f[0]`` reaches do not count."""
+    f, c, n, m = l.fixes()
+    l.intros()
+    l.auto(by=[argmax_tail(f, m, n - m), argmax_ge(f, m)])
+
+
+@kd.Theorem(ForAll([p, n], 0 <= n, And(0 <= count(p, n), count(p, n) <= n)))
+def count_le(l):
+    p, n = l.fixes()
+    l.induct(n)
+    l.auto(by=[count.defn])
+    l.auto(by=[count.defn])
+    l.auto(by=[count.defn])
+
+
+def subterms(t: smt.ExprRef, decl: smt.FuncDeclRef) -> list[smt.ExprRef]:
+    """The distinct applications of ``decl`` in ``t`` outside binders, left to right."""
     out = []
 
     def worker(e):
         if smt.is_quantifier(e):
             return
-        if e.decl() == fsum and not any(e.eq(x) for x in out):
+        if e.decl() == decl and not any(e.eq(x) for x in out):
             out.append(e)
         for child in e.children():
             worker(child)
@@ -106,7 +189,7 @@ def sum_add_distrib_axis(rank: int, axis: int) -> kd.Proof:
         l.ext()
         l.fixes()
     # The sums over a + b, over a's row and over b's row.
-    s_ab, s_a, s_b = sums(l.top_goal().goal)
+    s_ab, s_a, s_b = subterms(l.top_goal().goal, fsum)
     rows = Lambda(k, s_a.arg(0)[k] + s_b.arg(0)[k])
     n = s_ab.arg(1)
     l.auto(
@@ -126,7 +209,7 @@ def transpose_matmul() -> kd.Proof:
     l.ext()
     l.fixes()
     # Both sides sum a[i, k] * b[k, j] over k, under different guards.
-    s1, s2 = sums(l.top_goal().goal)
+    s1, s2 = subterms(l.top_goal().goal, fsum)
     l.auto(by=[sum_congr(s1.arg(0), s2.arg(0), s1.arg(1))])
     return l.qed()
 
