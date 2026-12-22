@@ -80,11 +80,24 @@ def _exists_upper_tail_of_not_is_late_level(l):
     a, t = l.fixes()
     l.unfold(_is_late_level)
     not_late = l.intro()
-    cutoff, _ = l.obtain(Exists(m, Not(Exists(k, k > m, t < a[k]))), by=[])
+    upper_tail = l.goal
+    no_upper_tail = Not(upper_tail)
+    l.cases(upper_tail, no_upper_tail)
+    l.assumption()
+    # Without an upper tail, every cutoff must have a later term above t.
+    l.have(ForAll(m, Exists(k, k > m, t < a[k])))
     l.clear(not_late)
+    cutoff = l.fix()
+    hit = l.goal
+    l.cases(hit, Not(hit))
+    l.assumption()
+    l.have(upper_tail)
+    l.clear(no_upper_tail)
     l.exists(cutoff)
     l.fix()
     l.intro()
+    l.auto()
+    l.auto()
     l.auto()
 
 

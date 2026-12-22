@@ -461,8 +461,8 @@ def _delay_one(F):
 def _has_uniform_lim_on_delay_one(l):
     F, f, A = l.fixes()
     uniform = l.intro()
-    l.unfold(has_uniform_lim_on)
-    l.unfold(rseq.eventually)
+    l.unfold(has_uniform_lim_on, beta=False)
+    l.unfold(rseq.eventually, beta=False)
     eps = l.fix()
     positive = l.intro()
     cutoff, near = l.obtain(
@@ -471,6 +471,7 @@ def _has_uniform_lim_on_delay_one(l):
     l.exists(If(cutoff >= 0, cutoff, IntVal(0)) + 1)
     index = l.fix()
     l.intro()
+    l.beta()
     l.specialize(near, index - 1)
     l.auto()
 
