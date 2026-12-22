@@ -149,7 +149,6 @@ def handlers(out: list):
 
 
 def test_generators():
-    # Local, so that its cached `wasm` is freed before wasmtime-py's own teardown at exit
     @reflect(Int, Int)
     def echo_twice(n):
         x = yield Read()
@@ -207,7 +206,7 @@ def test_generators():
 
 def test_generator_unit():
     @reflect(Int, kd.Unit)
-    def count(n):
+    def count_up(n):
         i = 0
         while i <= n:
             yield Write(i)
@@ -215,10 +214,10 @@ def test_generator_unit():
         return ()
 
     out = []
-    assert count.run(10, handlers=handlers(out), wasm=True) == ()
+    assert count_up.run(10, handlers=handlers(out), wasm=True) == ()
     assert out == list(range(11))
     with pytest.raises(TypeError, match="no handler for Write"):
-        count.run(1, handlers={}, wasm=True)
+        count_up.run(1, handlers={}, wasm=True)
 
 
 def test_generator_disagrees():
