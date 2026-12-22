@@ -5,6 +5,7 @@ widths around the i32/i64 boundaries, on edge values where z3 and wasm disagree
 natively (division by zero, INT_MIN / -1, shifts past the width).
 """
 
+import itertools
 import random
 import threading
 import time
@@ -636,9 +637,62 @@ def test_nested_sequences():
     assert WasmFunction([], smt.Length(outer[2]))() == 2
 
 
-def test_strings_are_not_compiled():
+# Characters and strings: a String is a sequence of code points.
+
+
+def test_char_ops_match_z3():
+    c, d = smt.Consts("c d", smt.CharSort())
+    terms = [
+        c <= d,
+        c < d,
+        c == d,
+        c.is_digit(),
+        c.to_int(),
+        c.to_bv(),
+        smt.CharFromBv(c.to_bv() ^ 1),
+    ]
+    values = ["\x00", "/", "0", "9", ":", "a", "\u0663", "\ud800", "\U0001f600", "\U0002ffff"]
+    for term in terms:
+        function = WasmFunction([c, d], term)
+        for x, y in itertools.product(values, repeat=2):
+            goal = smt.substitute(term, (c, smt.CharVal(x)), (d, smt.CharVal(y)))
+            result = function(x, y)
+            if term.sort() == smt.CharSort():
+                result = ord(result)
+                goal = goal.to_int()
+            kd.prove(goal == result)  # simplify leaves char.to_bv alone
+
+
+def test_char_range():
+    # z3 proves that no Char is above 0x2FFFF, yet accepts larger constants.
+    x = smt.BitVec("x", 18)
+    from_bv = WasmFunction([x], smt.CharFromBv(x))
+    assert from_bv(0x2FFFF) == "\U0002ffff"
+    with pytest.raises(WasmTrap):
+        from_bv(0x30000)
     with pytest.raises(NotImplementedError):
-        WasmFunction([], smt.Length(smt.StringVal("ab")))
+        WasmFunction([], smt.CharVal(0x30000))
+    c = smt.Const("c", smt.CharSort())
+    with pytest.raises(ValueError):
+        WasmFunction([c], c)("\U00030000")
+
+
+def test_strings():
+    # Literals with escapes, quotes, NUL, and text that looks like z3's own escapes.
+    i = smt.Int("i")
+    for text in ["", "a", 'q"\\n\n\x00', "h\u00e9\u4e2d\U0001f600", "\\u{41}"]:
+        literal = smt.StringVal(text.replace("\\", "\\u{5c}"))
+        assert WasmFunction([], smt.Length(literal))() == len(text)
+        nth = WasmFunction([i], literal[i])
+        assert "".join(nth(k) for k in range(len(text))) == text
+    hello = smt.StringVal("hello")
+    assert WasmFunction([], hello + " w" == "hello w")() is True
+    assert WasmFunction([], hello == "hellO")() is False
+    assert WasmFunction([], smt.SubSeq(hello, 1, 3) == "ell")() is True
+    # A String is a Seq(Char), whichever way it was built.
+    assert WasmFunction([], smt.Unit(smt.CharVal("h")) + "ello" == hello)() is True
+    with pytest.raises(NotImplementedError):
+        WasmFunction([], smt.IndexOf(hello, "l"))
 
 
 # Function values: defunctionalized into structs.

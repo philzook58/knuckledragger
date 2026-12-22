@@ -15,6 +15,8 @@ Representation:
 - ``BitVec(w)`` is an ``i32`` (w <= 32) or ``i64`` (w <= 64) whose bits above
   ``w`` are zero. Every operation masks its result back to ``w`` bits; signed
   operations sign-extend their operands first.
+- ``Char`` is an ``i32`` holding a code point, at most ``0x2FFFF`` as in
+  SMT-LIB. ``String`` is the sequence of them; a literal is a data segment.
 - ``Int`` is an ``i64``. Arithmetic traps on overflow, and ``div``/``mod`` trap
   on a zero divisor (z3 leaves that case unspecified). A trap means "no answer",
   never a wrong one.
@@ -39,6 +41,7 @@ Representation:
   runs as a loop.
 """
 
+import ctypes
 from dataclasses import dataclass
 
 import z3
@@ -55,6 +58,8 @@ def wasm_type(sort: smt.SortRef) -> str:
         return "i64"
     if isinstance(sort, smt.BitVecSortRef) and sort.size() <= 64:
         return "i32" if sort.size() <= 32 else "i64"
+    if isinstance(sort, smt.CharSortRef):
+        return "i32"
     if _is_heap(sort):
         return f"(ref {_type_name(sort)})"
     raise NotImplementedError(f"no wasm representation for sort {sort}")
@@ -71,8 +76,13 @@ def bit_width(sort: smt.SortRef) -> int:
         return 1
     if sort == smt.IntSort(sort.ctx):
         return 64
+    if isinstance(sort, smt.CharSortRef):
+        return 18
     assert isinstance(sort, smt.BitVecSortRef)
     return sort.size()
+
+
+MAX_CHAR = 0x2FFFF
 
 
 def _container_bits(typ: str) -> int:
@@ -118,6 +128,8 @@ def _sort_key(sort: smt.SortRef) -> str:
         return ".int"
     if isinstance(sort, smt.BitVecSortRef):
         return f".bv{sort.size()}"
+    if isinstance(sort, smt.CharSortRef):
+        return ".char"
     raise NotImplementedError(f"no wasm representation for sort {sort}")
 
 
@@ -308,6 +320,21 @@ def _array_types(sort: smt.ArraySortRef, lambdas: list["_Lambda"]) -> list[str]:
     return lines
 
 
+def _string_chars(term: smt.SeqRef) -> tuple[int, ...]:
+    """The code points of a string literal."""
+    # as_string gives z3's escaped text, where \u{e9} may be one character or six.
+    size = z3.Z3_get_string_length(term.ctx_ref(), term.as_ast())
+    chars = (ctypes.c_uint * size)()
+    z3.Z3_get_string_contents(term.ctx_ref(), term.as_ast(), size, chars)
+    return tuple(chars)
+
+
+def _data(name: str, chars: tuple[int, ...]) -> str:
+    """A passive data segment of little-endian ``i32`` code points."""
+    text = "".join(f"\\{b:02x}" for c in chars for b in c.to_bytes(4, "little"))
+    return f'  (data {name} "{text}")'
+
+
 @dataclass
 class _Lambda:
     """A lambda found while compiling: its closures are ``struct``, its body ``function``."""
@@ -330,6 +357,7 @@ class _Module:
         self.heap_sorts: dict[str, smt.SortRef] = {}
         self.lambdas: dict[tuple[int, tuple[int, ...]], _Lambda] = {}
         self.pending_lambdas: list[_Lambda] = []
+        self.strings: dict[tuple[int, ...], str] = {}  # contents -> data segment
         self.datatype_positions: dict[
             tuple[int, smt.DatatypeSortRef], dict[smt.FuncDeclRef, tuple[int, int]]
         ] = {}
@@ -378,6 +406,10 @@ class _Module:
         self.heap_sorts[name] = sort
         for part in _parts(sort):
             self.use_sort(part)
+
+    def string(self, chars: tuple[int, ...]) -> str:
+        """The data segment holding the code points of a string literal."""
+        return self.strings.setdefault(chars, f"$str.{len(self.strings)}")
 
     def lambda_(self, term: smt.QuantifierRef, captured: list[smt.ExprRef]) -> _Lambda:
         """The ``_Lambda`` of ``term``; its body is compiled in ``finish``."""
@@ -433,6 +465,7 @@ class _Module:
         # One recursive group, so heap types may mention each other.
         rec = "\n  (rec\n    " + "\n    ".join(types) + ")" if types else ""
         functions += self.functions
+        functions += [_data(name, chars) for chars, name in self.strings.items()]
         return "(module" + rec + runtime + "\n" + "\n".join(functions) + ")\n"
 
 
@@ -551,6 +584,12 @@ class _Function:
             return self.datatype(term, kind, args)
         if kind in _SEQUENCE_OPS:
             return self.sequence(term, kind, args)
+        if isinstance(term, smt.SeqRef) and term.is_string_value():
+            chars = _string_chars(term)
+            if max(chars, default=0) > MAX_CHAR:
+                raise NotImplementedError(f"{term} has a character that is not a Char")
+            segment = self.module.string(chars)
+            return f"(array.new_data {_type_name(term.sort())} {segment} (i32.const 0) (i32.const {len(chars)}))"
         # simplify turns s[i] into If(in range, seq.nth_i(s, i), seq.nth_u(s, i)).
         if kind == z3.Z3_OP_INTERNAL and decl.name() == "seq.nth_i":
             return self.sequence(term, z3.Z3_OP_SEQ_NTH, args)
@@ -570,6 +609,8 @@ class _Function:
             return self.bitvec(term, kind, args)
         if sort == smt.IntSort(sort.ctx):
             return self.integer(term, kind, args)
+        if isinstance(sort, smt.CharSortRef):
+            return self.char(term, kind, args)
         raise NotImplementedError(f"cannot compile {term} of sort {sort}")
 
     # Bit tricks on the container type.
@@ -658,6 +699,11 @@ class _Function:
             op, signed = _BV_COMPARE[kind]
             typ = wasm_type(args[0].sort())
             return f"({typ}.{op} {self.operand(args[0], signed)} {self.operand(args[1], signed)})"
+        if kind == z3.Z3_OP_CHAR_LE:
+            return f"(i32.le_u {self.expr(args[0])} {self.expr(args[1])})"
+        if kind == z3.Z3_OP_CHAR_IS_DIGIT:
+            zero = f"(i32.sub {self.expr(args[0])} (i32.const {ord('0')}))"
+            return f"(i32.lt_u {zero} (i32.const 10))"
         if kind in _INT_COMPARE:
             return (
                 f"(i64.{_INT_COMPARE[kind]} {self.expr(args[0])} {self.expr(args[1])})"
@@ -823,6 +869,8 @@ class _Function:
             source = wasm_type(args[0].sort())
             ones = hex((1 << bit_width(args[0].sort())) - 1)
             return f"({source}.eq {self.expr(args[0])} ({source}.const {ones}))"
+        if kind == z3.Z3_OP_CHAR_TO_BV:
+            return self.expr(args[0])
         if kind == z3.Z3_OP_INT2BV:
             return self.mask(self.convert(self.expr(args[0]), "i64", typ), width, typ)
         raise NotImplementedError(f"cannot compile {term}")
@@ -841,6 +889,8 @@ class _Function:
             return code
         if kind == z3.Z3_OP_UMINUS:
             return f"(call $int.neg {self.expr(args[0])})"
+        if kind == z3.Z3_OP_CHAR_TO_INT:
+            return f"(i64.extend_i32_u {self.expr(args[0])})"
         if kind == z3.Z3_OP_BV2INT:
             source_width = bit_width(args[0].sort())
             code = self.convert(self.expr(args[0]), wasm_type(args[0].sort()), "i64")
@@ -850,6 +900,18 @@ class _Function:
             return self.convert(
                 self.operand(args[0], signed=True), source, "i64", signed=True
             )
+        raise NotImplementedError(f"cannot compile {term}")
+
+    def char(self, term: smt.ExprRef, kind: int, args: list[smt.ExprRef]) -> str:
+        """Compile a ``Char`` term."""
+        if kind == z3.Z3_OP_CHAR_CONST:
+            (code,) = term.params()
+            # z3 accepts larger constants but also proves that no Char is larger.
+            if code > MAX_CHAR:
+                raise NotImplementedError(f"{code} is not a Char")
+            return f"(i32.const {code})"
+        if kind == z3.Z3_OP_CHAR_FROM_BV:
+            return f"(call $char.from_bv {self.expr(args[0])})"
         raise NotImplementedError(f"cannot compile {term}")
 
 
@@ -968,6 +1030,9 @@ _INT_RUNTIME = """
   (func $seq.index (param $i i64) (result i32)
     (if (i64.ge_u (local.get $i) (i64.const 0x100000000)) (then unreachable))
     (i32.wrap_i64 (local.get $i)))
+  (func $char.from_bv (param $x i32) (result i32)
+    (if (i32.gt_u (local.get $x) (i32.const 0x2FFFF)) (then unreachable))
+    (local.get $x))
   (func $bv64.to_int (param $x i64) (result i64)
     (if (i64.lt_s (local.get $x) (i64.const 0)) (then unreachable))
     (local.get $x))"""

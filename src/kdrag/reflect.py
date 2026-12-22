@@ -1143,6 +1143,7 @@ def reflect(f, globals=None, by=[]) -> smt.FuncDeclRef:
            If(x > 4, x + 3, If(y == "fred", 14, bar(x - 1, y))))
     >>> @reflect
     ... def buzzy(n: int) -> int:
+    ...     "Docstrings are skipped."
     ...     if n == 0:
     ...         assert n == 0
     ...         x = 1
@@ -1272,7 +1273,7 @@ def reflect(f, globals=None, by=[]) -> smt.FuncDeclRef:
     # TODO: check if path cond is feasible?
     # Actually interpret body.
     # TODO: seek requires / ensures annotations
-    body = fun.body
+    body = fun.body if ast.get_docstring(fun) is None else fun.body[1:]
     requires: list[smt.BoolRef] = []
     ensures = []
     for n, stmt in enumerate(body):

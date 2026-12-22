@@ -414,6 +414,19 @@ ne = SortDispatch(name="ne", default=smt.NEq)
 """Sort based dispatch for `!=` syntax"""
 smt.ExprRef.__ne__ = lambda x, y: ne(x, y)  # type: ignore[ty:invalid-assignment]
 
+
+def _char(c) -> smt.CharRef:
+    """A Python string of length 1 as a Char, so that `s[i] == "a"` works."""
+    return smt.CharVal(c) if isinstance(c, str) and len(c) == 1 else c
+
+
+# z3py's CharRef only has `<=`.
+eq.register(smt.CharSort(), lambda x, y: smt.Eq(x, _char(y)))
+ne.register(smt.CharSort(), lambda x, y: smt.NEq(x, _char(y)))
+lt.register(smt.CharSort(), lambda x, y: smt.Not(_char(y) <= x))
+ge.register(smt.CharSort(), lambda x, y: _char(y) <= x)
+gt.register(smt.CharSort(), lambda x, y: smt.Not(x <= _char(y)))
+
 wf = SortDispatch(name="wf")
 """`wf` is a special predicate for well-formedness. It is auto inserted by QForAll and QExists."""
 smt.ExprRef.wf = lambda x: wf(x)
