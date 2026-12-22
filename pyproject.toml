@@ -25,9 +25,10 @@ homepage = "https://github.com/philzook58/knuckledragger"
 # `pip install knuckledragger[all]` installs every runtime extra (tests/test_packaging.py
 # checks that `all` lists them all).
 [project.optional-dependencies]
-all = ["knuckledragger[solvers,pypcode,yosys]"]
+all = ["knuckledragger[solvers,pypcode,yosys,iree]"]
 dev = ["pytest>=6.0", "pytest-xdist", "nbclient", "jupyter", "hypothesis>=6.124.1"]
 yosys = ["yowasp-yosys>=0.50.0.0.post858"]
+iree = ["iree-base-compiler>=3.15.0", "iree-base-runtime>=3.15.0"]
 pypcode = ["cle>=9.2.148", "pypcode>=4.0.0", "click>=8.1.8"]
 solvers = [
     "egglog >= 9.0.0",
