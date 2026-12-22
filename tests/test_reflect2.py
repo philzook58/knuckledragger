@@ -154,11 +154,25 @@ def test_loops():
             total += i + 1
         return total
 
+    def literal_bound(n):
+        total = n
+        for i in range(4):
+            total += i
+        return total
+
     agree(bounds, Int, Int, on=[(n,) for n in range(-1, 6)])
     agree(bound_by_branch, Int, Int, on=[(n,) for n in range(-1, 9)])
     agree(isqrt, Int, Int, on=[(n,) for n in range(20)])
     agree(repeat, IntList, Int, IntList, on=itertools.product(LISTS[:5], INTS))
     assert len(agree(nested, Int, Int, on=[(n,) for n in range(-1, 6)]).loops) == 2
+    # A loop has the same parameters however its bound is written
+    assert [
+        v.decl().name() for v in reflect(Int, Int)(literal_bound).loop_params[0]
+    ] == [
+        "total",
+        "i!stop",
+        "i",
+    ]
     # Both branches of the `if` share the loop
     assert len(agree(exits, IntList, Int, on=[(xs,) for xs in LISTS]).loops) == 1
 
@@ -224,19 +238,27 @@ def test_lambdas_see_no_later_change():
             case a:
                 return f(a)
 
+    def passed_down(xs):
+        """The rule does not depend on where the lambda goes."""
+        total = 0
+        for x in xs:
+            total = total + call(lambda y: x * y, 2)
+        return total
+
     for f, sort in [
+        (passed_down, IntList),
         (assigned_later, Int),
         (loop_target, IntList),
         (nested, Int),
         (matched_later, kd.TupleSort(Int, Int)),
     ]:
-        with pytest.raises(SyntaxError, match="would see later changes"):
+        with pytest.raises(SyntaxError, match="may change after it"):
             reflect(sort, Int)(f)
 
     # These cannot see a change
-    def assigned_before(x):
-        x = x + 1
-        f: Fun = lambda y: x + y
+    def assigned_once(x):
+        z = x + 1
+        f: Fun = lambda y: z + y
         return f(0)
 
     def own_parameter(x):
@@ -244,15 +266,15 @@ def test_lambdas_see_no_later_change():
         x = f(x)
         return x
 
-    def passed_down(xs):
+    def in_a_loop(xs, n):
         total = 0
         for x in xs:
-            total = total + call(lambda y: x * y + total, 2)
+            total = total + call(lambda y: n * y, x)
         return total
 
-    agree(assigned_before, Int, Int, on=[(7,)])
+    agree(assigned_once, Int, Int, on=[(7,)])
     agree(own_parameter, Int, Int, on=[(7,)])
-    agree(passed_down, IntList, Int, on=[(xs,) for xs in LISTS[::5]])
+    agree(in_a_loop, IntList, Int, Int, on=[(xs, 3) for xs in LISTS[::5]])
 
 
 def test_underscore_is_a_variable():
@@ -294,7 +316,8 @@ def test_other_decorator():
 def test_long_list():
     @reflect(IntList, IntList)
     def running(xs):
-        total, out = 0, []
+        total = 0
+        out: list[int] = []
         for x in xs:
             total += x
             out = out + [total]
@@ -310,7 +333,7 @@ def test_match():
                 return 0
             case [x]:
                 return x
-            case [x, y, *rest] if x == y:
+            case [1 | 2, 0, *rest]:
                 return total(rest)
             case [x, *rest]:
                 return x + total(rest)
@@ -323,16 +346,16 @@ def test_match():
                 return a, b
         return y, x
 
-    def guards(x, y):
-        """A pattern keeps what it bound when its guard fails."""
-        match x:
-            case y if y > 2:
-                y = 10
-            case 0 | 1:
-                y = y + 1
-        return y
+    def uncovered(xs):
+        """Without a case for `[_]` it can go on after the match."""
+        match xs:
+            case []:
+                return 0
+            case [x, _, *_]:
+                return x
+        return -1
 
-    agree(guards, Int, Int, Int, on=itertools.product(INTS, INTS))
+    agree(uncovered, IntList, Int, on=[(xs,) for xs in LISTS])
     agree(total, IntList, Int, on=[(xs,) for xs in LISTS])
     agree(zeros, Int, Int, Pair, on=itertools.product(INTS, INTS))
 
@@ -458,8 +481,8 @@ def test_python_term_and_wasm_calls():
 
     @reflect(IntList, Int, kd.TupleSort(IntList, Int))
     def split(xs, y):
-        """`below` and `count` get their sorts from the return."""
-        below, count = [], 0
+        count = 0
+        below: list[int] = []
         for x in xs:
             if x < y:
                 below = below + [x]
@@ -546,6 +569,25 @@ def not_reflected(x):
 def bare_empty(x):
     xs = []
     return len(xs)
+
+
+def returned_empty(x):
+    xs = []
+    return xs
+
+
+def guarded(x):
+    match x:
+        case y if y > 2:
+            return y
+        case _:
+            return 0
+
+
+def missing_case(x):
+    match [x]:
+        case [y, *_]:
+            return y
 
 
 def truthy(x):
@@ -641,6 +683,9 @@ def return_in_loop(x):
         (unbound, "`i` may be unbound"),
         (not_reflected, "not a reflected"),
         (bare_empty, "annotate"),
+        (guarded, "guards are not supported"),
+        (missing_case, "may reach its end"),
+        (returned_empty, "annotate"),
         (truthy, "has sort Int, expected Bool"),
         (grows, "this mutates `xs`"),
         (variable_step, "nonzero literal"),
