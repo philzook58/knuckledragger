@@ -29,6 +29,20 @@ The end of a `range` is a parameter too, since Python evaluates it once.
 >>> sum_to.loop_params[0]
 [acc, i!stop, i]
 
+A loop that contains a `return` also runs the code after it, so it returns what the function returns.
+
+>>> IntList = smt.SeqSort(Int)
+>>> @reflect(IntList, Int, Int)
+... def find(xs, x):
+...     for i, y in enumerate(xs):
+...         if x == y:
+...             return i
+...     return -1
+>>> find.defn
+|= ForAll([xs, x], find(xs, x) == find_loop0(x, 0, xs))
+>>> find([5, 7, 7], 7), find.agrees([5, 7, 7], 7), find.agrees([5, 7, 7], 8)
+(1, True, True)
+
 A reflected function runs the Python on Python values and builds a term from terms. It also runs in
 WebAssembly, if `kdrag.contrib.wasm` supports its sorts, so the three can be compared. Only Int, Bool
 and BitVec can be passed to `wasm`. `agrees` takes lists, tuples and reflected functions too.
@@ -63,7 +77,6 @@ the type does not settle it. For example `float` could be Real or Float64.
 
 Annotations of the parameters and the result are ignored, since the decorator has their sorts.
 
->>> IntList = smt.SeqSort(Int)
 >>> @reflect(IntList, smt.ArraySort(Int, Bool), IntList)
 ... def keep(xs, p):
 ...     out: list[int] = []
@@ -108,9 +121,28 @@ and these intrinsics, which have a translation built in:
 - `store(f, i, v)` is the function `f` changed to give `v` at `i`. In Python an array is a function, so
   read it with `f(i)`. `f[i]` also works in a definition, but not in Python.
 - `p._replace(x=1)` is the struct `p` with some fields changed.
-- `len`, `abs`, `min` and `max` of two arguments, and `range` in a `for`.
+- `len`, `abs`, `min` and `max` of two arguments.
+- `range`, `enumerate` and `zip`, but only to loop over. They are not lists.
+- `sum`, `any` and `all` of a list or of a generator like `x > 0 for x in xs`.
 
+A comprehension with one `for`, and `sum`, `any` and `all`, become loops in `loops` like any other.
 `x in (1, 2)` is `Or(x == 1, x == 2)`.
+
+>>> @reflect(IntList, IntList)
+... def doubled(xs):
+...     return [2 * x for x in xs if x > 0]
+>>> doubled.loops[0].defn
+|= ForAll([x!acc, x!rest],
+       doubled_loop0(x!acc, x!rest) ==
+       If(Length(x!rest) > 0,
+          doubled_loop0(If(Nth(x!rest, 0) > 0,
+                           Concat(x!acc,
+                                  Unit(2*Nth(x!rest, 0))),
+                           x!acc),
+                        seq.extract(x!rest,
+                                    1,
+                                    Length(x!rest) - 1)),
+          x!acc))
 
 >>> Point = kd.Struct("Reflect2Point", ("x", Int), ("y", Int))
 >>> @reflect(Point, Point)
@@ -316,6 +348,10 @@ def _is_seq(s: smt.SortRef) -> TypeGuard[smt.SeqSortRef]:
     return isinstance(s, smt.SeqSortRef) and not s.is_string()
 
 
+def _first(s):
+    return s[0]
+
+
 def _sort_of(t: object) -> smt.SortRef:
     """
     The sort of a type.
@@ -369,7 +405,17 @@ def _fields(t: smt.ExprRef) -> list[smt.ExprRef]:
 def _stores(*nodes: ast.AST) -> list[str]:
     """The variables that some statements bind, once for each place that does."""
     out = []
-    for n in (n for node in nodes for n in ast.walk(node)):
+    walked = [n for node in nodes for n in ast.walk(node)]
+    # The variables of a comprehension are its own
+    own = {
+        n
+        for c in walked
+        if isinstance(c, ast.comprehension)
+        for n in ast.walk(c.target)
+    }
+    for n in walked:
+        if n in own:
+            continue
         if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store):
             out.append(n.id)
         elif isinstance(n, (ast.MatchAs, ast.MatchStar)) and n.name is not None:
@@ -420,8 +466,12 @@ def _may_exit(stmt: ast.stmt) -> bool:
             return any(map(_may_exit, yes + no))
         case ast.Match(_, cases):
             return any(_may_exit(s) for case in cases for s in case.body)
-        case _:  # a loop catches its own exits
-            return False
+        case _:  # a loop catches its own `break` and `continue`
+            return _returns(stmt)
+
+
+def _returns(stmt: ast.stmt) -> bool:
+    return any(isinstance(n, ast.Return) for n in ast.walk(stmt))
 
 
 class _Exits(NamedTuple):
@@ -429,6 +479,15 @@ class _Exits(NamedTuple):
 
     again: Callable[[Env], smt.ExprRef]
     leave: Callable[[Env], smt.ExprRef]
+
+
+class _Iter(NamedTuple):
+    """Something to loop over: its first state, and what to do with a later state."""
+
+    start: Env
+    more: Callable[[Env], smt.BoolRef]
+    item: Callable[[Env], smt.ExprRef]
+    next: Callable[[Env], Env]
 
 
 class _Unbound(Exception):
@@ -472,6 +531,7 @@ class _Reflector:
             x: cell.cell_contents for x, cell in cells if x != fun.name
         }
         self.loops: dict[ast.stmt, _Loop] = {}
+        self.folds: dict[tuple[ast.expr, smt.SortRef], ast.For] = {}
         self.defns: list[tuple[str, list[smt.ExprRef], smt.ExprRef]] = []
         # Variables that are not bound on every way to a loop, so it cannot take them
         self.unbound: collections.defaultdict[ast.stmt, set[str]]
@@ -480,6 +540,8 @@ class _Reflector:
         count = collections.Counter([*names, *_stores(fun)])
         loops = [n for n in ast.walk(fun) if isinstance(n, (ast.For, ast.While))]
         self.changing = {x for x in count if count[x] > 1} | _stored(*loops)
+        gens = [n for n in ast.walk(fun) if isinstance(n, ast.comprehension)]
+        self.changing |= _stored(*[gen.target for gen in gens])
 
     def define(self) -> Reflected:
         for n in ast.walk(self.fun):
@@ -562,6 +624,8 @@ class _Reflector:
                     )
                 vs = {x: smt.FreshConst(s, x) for x, s in zip(names, domain)}
                 return smt.Lambda(*_bind(vs, self.check(body, sort.range(), env | vs)))
+            case ast.ListComp(elt, [gen]) if _is_seq(sort):
+                return self.fold(e, "list", elt, gen, sort, env)
             case _:
                 return self.coerce(e, self.infer(e, env), sort)
 
@@ -626,6 +690,9 @@ class _Reflector:
                 return kd.tuple_(*[self.infer(x, env) for x in elts])
             case ast.List([x, *_]):
                 return self.check(e, smt.SeqSort(self.infer(x, env).sort()), env)
+            case ast.ListComp(elt, [gen]):
+                sort = smt.SeqSort(self.element(elt, gen, env))
+                return self.fold(e, "list", elt, gen, sort, env)
             case ast.List() | ast.Lambda():
                 raise self.error(e, "cannot infer the sort here; annotate the variable")
             case ast.Call(ast.Attribute(base, "_replace"), [], keywords):
@@ -746,23 +813,83 @@ class _Reflector:
                 raise self.error(e, f"cannot store in {a.sort()}")
             i = self.check(args[1], a.sort().domain(), env)
             return smt.Store(a, i, self.check(args[2], a.sort().range(), env))
+        elif f is range or f is enumerate or f is zip:
+            raise self.error(e, f"`{f.__name__}` can only be looped over")
         elif f is len and len(args) == 1:
             return smt.Length(self.infer(args[0], env))
         elif f is abs and len(args) == 1:
             x = self.infer(args[0], env)
             return smt.If(x >= 0, x, -x)
+        elif (f is sum or f is any or f is all) and len(args) == 1:
+            match args[0]:
+                case ast.GeneratorExp(elt, [gen]):
+                    pass
+                case xs:
+                    items = self.infer(xs, env).sort()
+                    if f is not sum and not items.eq(smt.SeqSort(BOOL)):
+                        raise self.error(e, f"`{f.__name__}` needs bools, got {items}")
+                    elt, target = ast.Name("x", ast.Load()), ast.Name("x", ast.Store())
+                    gen = ast.comprehension(target, xs, [], 0)
+            sort = self.element(elt, gen, env) if f is sum else BOOL
+            return self.fold(e, f.__name__, elt, gen, sort, env)
         elif (f is min or f is max) and len(args) == 2:
             x, y = self.both(*args, env)
             return smt.If(x <= y if f is min else x >= y, x, y)
         else:
             name = ast.unparse(e.func)
-            if any(f is g for g in (store, len, abs, min, max)):
+            if any(f is g for g in (store, len, abs, min, max, sum, any, all)):
                 raise self.error(e, f"unsupported arguments of `{name}`")
             raise self.error(e, f"`{name}` is not a reflected or defined function")
         if len(args) != len(domain):
             raise self.error(e, f"expected {len(domain)} arguments, got {len(args)}")
         f = f.decl if isinstance(f, Reflected) else f
         return f(*[self.check(x, s, env) for x, s in zip(args, domain)])
+
+    def element(self, elt: ast.expr, gen: ast.comprehension, env: Env) -> smt.SortRef:
+        """The sort of the elements that a comprehension makes."""
+        it = self.iterate(gen.iter, gen.target, env)
+        own = _stored(gen.target)
+        inner = {x: t for x, t in env.items() if x not in own}
+        return self.infer(elt, self.bind(gen.target, it.item(it.start), inner)).sort()
+
+    def fold(self, e, kind: str, elt, gen: ast.comprehension, sort, env: Env):
+        """A comprehension as the loop that computes it in a variable `acc`."""
+        # Not a Python name, so it cannot clash with one
+        acc = f"{ast.unparse(gen.target)}!acc"
+        start = {
+            "list": lambda: smt.Empty(sort),
+            "sum": lambda: self.coerce(e, smt.IntVal(0), sort),
+            "any": lambda: smt.BoolVal(False),
+            "all": lambda: smt.BoolVal(True),
+        }[kind]()
+        if (e, sort) not in self.folds:
+            load, store_ = ast.Name(acc, ast.Load()), ast.Name(acc, ast.Store())
+
+            def assign(value: ast.expr) -> ast.stmt:
+                return ast.Assign([store_], value)
+
+            body: list[ast.stmt]
+            match kind:
+                case "list":
+                    new = ast.List([elt], ast.Load())
+                    body = [assign(ast.BinOp(load, ast.Add(), new))]
+                case "sum":
+                    body = [assign(ast.BinOp(load, ast.Add(), elt))]
+                case "any":
+                    body = [ast.If(elt, [assign(ast.Constant(True)), ast.Break()], [])]
+                case _:
+                    test = ast.UnaryOp(ast.Not(), elt)
+                    body = [
+                        ast.If(test, [assign(ast.Constant(False)), ast.Break()], [])
+                    ]
+            for cond in reversed(gen.ifs):
+                body = [ast.If(cond, body, [])]
+            stmt = ast.For(gen.target, gen.iter, body, [])
+            for n in ast.walk(stmt):
+                if not hasattr(n, "lineno"):
+                    ast.copy_location(n, e)
+            self.folds[e, sort] = stmt
+        return self.loop(self.folds[e, sort], env | {acc: start})[acc]
 
     def subscript(self, e, xs, index: ast.expr, env: Env) -> smt.ExprRef:
         sort = xs.sort()
@@ -857,6 +984,12 @@ class _Reflector:
                     for (cond, _, _), t in reversed(list(zip(arms, ts))):
                         acc = smt.If(cond, t, acc)
                     return acc
+                case ast.While(orelse=[]) | ast.For(orelse=[]) if _returns(stmt):
+                    if exits is not None:
+                        raise self.error(
+                            stmt, "return inside nested loops; set a variable and break"
+                        )
+                    return self.loop(stmt, env, rest)["return"]
                 case _:
                     env = self.step(stmt, env)
         if exits is None:
@@ -1008,15 +1141,17 @@ class _Reflector:
             return f.decl()
         return f if isinstance(f, smt.FuncDeclRef) else None
 
-    def loop(self, stmt: ast.While | ast.For, env: Env) -> Env:
+    def loop(
+        self, stmt: ast.While | ast.For, env: Env, rest: list[ast.stmt] | None = None
+    ) -> Env:
         """
         The variables after a loop. The loop is defined by
 
             loop(vs) == If(test(vs), loop(body(vs)), the variables in vs that body changes)
+
+        A loop that may return is given the `rest` of the function to run when it is done.
+        Its only result is then what the function returns, under the name `return`.
         """
-        for n in ast.walk(stmt):
-            if isinstance(n, ast.Return):
-                raise self.error(n, "return inside a loop; set a variable and break")
         # What each kind of loop adds to the variables, and its `test`,
         # the variables its body starts with, and what `again` changes.
         start: Env = {}
@@ -1028,43 +1163,30 @@ class _Reflector:
                 def head(vs):
                     return self.check(test, BOOL, vs), vs, {}
 
-            case ast.For(ast.Name(i), ast.Call(f, args, []), body) if (
-                self.value(f, env) is range
-            ):
-                lo, stop, step = self.range(stmt, args, env)
-                # Not a Python name, so it cannot clash with one
-                end = f"{i}!stop"
-                start, targets, reads = {end: stop, i: lo}, {i}, body
-
-                def head(vs):
-                    test = vs[i] < vs[end] if step > 0 else vs[i] > vs[end]
-                    return test, vs, {i: vs[i] + step}
-
             case ast.For(target, xs, body):
-                items = self.infer(xs, env)
-                if not _is_seq(items.sort()):
-                    raise self.error(xs, f"cannot loop over {items.sort()}")
-                left = f"{ast.unparse(target)}!rest"
-                start, targets, reads = {left: items}, _stored(target), body
+                it = self.iterate(xs, target, env)
+                start, targets, reads = it.start, _stored(target), body
 
                 def head(vs):
-                    inner = self.bind(target, vs[left][0], vs)
-                    return smt.Length(vs[left]) > 0, inner, {left: _drop(vs[left], 1)}
+                    return it.more(vs), self.bind(target, it.item(vs), vs), it.next(vs)
 
         changed = _stored(*body) - targets
         # An `if` that exits brings us here once per branch
         if stmt not in self.loops:
-            used = _names(*reads) | _stored(*body)
+            used = _names(*reads, *(rest or [])) | _stored(*body, *(rest or []))
             skip = targets | self.unbound[stmt]
             params = {
                 x: smt.FreshConst(t.sort(), x)
                 for x, t in (env | start).items()
                 if x in start or (x in used and x not in skip)
             }
-            state = [x for x in params if x in changed]
+            if rest is None:
+                state = [x for x in params if x in changed]
+                sorts = [params[x].sort() for x in state]
+            else:
+                state, sorts = ["return"], [self.result]
             if not state:
                 raise self.error(stmt, "the loop changes no variable bound before it")
-            sorts = [params[x].sort() for x in state]
             result = sorts[0] if len(sorts) == 1 else kd.TupleSort(*sorts)
             decl = smt.Function(
                 f"{self.fun.name}_loop{len(self.loops)}",
@@ -1075,19 +1197,28 @@ class _Reflector:
             test_, inner, step_ = head(params)
 
             def leave(env1: Env) -> smt.ExprRef:
+                if rest is not None:
+                    # As below, what the loop binds itself may be unbound after it
+                    names = [x for x in params if x in env and x not in targets]
+                    ts = self.loop_args(stmt, names, params, env1)
+                    return self.block(rest, dict(zip(names, ts)), None)
                 ts = self.loop_args(stmt, state, params, env1)
-                return ts[0] if len(ts) == 1 else result(*ts)
+                return ts[0] if len(ts) == 1 else kd.tuple_(*ts)
 
             def again(env1: Env) -> smt.ExprRef:
                 return decl(*self.loop_args(stmt, params, params, env1 | step_))
 
             body_ = self.block(body, inner, _Exits(again, leave))
-            defn = smt.If(test_, body_, leave(params))
+            # `while True` is never done, so nothing has to follow it
+            forever = smt.is_true(test_)
+            defn = body_ if forever else smt.If(test_, body_, leave(params))
             vs, defn = _bind(params, defn)
             self.defns.append((decl.name(), vs, defn))
             self.loops[stmt].binders.extend(vs)
         decl, params, state, _ = self.loops[stmt]
         t = decl(*self.loop_args(stmt, params, params, env | start))
+        if rest is not None:
+            return {"return": t}
         after = dict(zip(state, [t] if len(state) == 1 else _fields(t)))
         # Whatever else the loop binds may be unbound after it
         gone = changed | targets
@@ -1102,6 +1233,86 @@ class _Reflector:
                 raise _Unbound
         return [self.coerce(stmt, env[x], params[x].sort(), name=x) for x in names]
 
+    def iterate(self, xs: ast.expr, target: ast.expr, env: Env) -> _Iter:
+        """What a `for` over `xs` keeps track of. The names of its state come from `target`."""
+        taken: set[str] = set()
+
+        def name(x: str) -> str:
+            while x in taken:
+                x += "!"
+            taken.add(x)
+            return x
+
+        def count(label: str, lo, step: int, more) -> _Iter:
+            i = name(label)
+            return _Iter(
+                {i: lo},
+                lambda vs: more(vs[i], vs),
+                lambda vs: vs[i],
+                lambda vs: {i: vs[i] + step},
+            )
+
+        def together(its: list[_Iter]) -> _Iter:
+            tests = [it.more for it in its]
+            return _Iter(
+                {x: t for it in its for x, t in it.start.items()},
+                lambda vs: smt.And(*[test(vs) for test in tests]),
+                lambda vs: kd.tuple_(*[it.item(vs) for it in its]),
+                lambda vs: {x: t for it in its for x, t in it.next(vs).items()},
+            )
+
+        def worker(xs: ast.expr, target: ast.expr | None, label: str) -> _Iter:
+            # `label` is not a Python name unless it is the target
+            def part(k: int, n: int) -> tuple[ast.expr | None, str]:
+                if isinstance(target, ast.Tuple) and len(target.elts) == n:
+                    return target.elts[k], ast.unparse(target.elts[k])
+                return None, f"{label}!{k}"
+
+            f = self.value(xs.func, env) if isinstance(xs, ast.Call) else None
+            match xs:
+                case ast.Call(_, args, []) if f is range:
+                    lo, stop, step = self.range(xs, args, env)
+                    i = label if isinstance(target, ast.Name) else f"{label}!i"
+                    end = name(f"{label}!stop")
+                    it = count(
+                        i,
+                        lo,
+                        step,
+                        lambda i, vs: i < vs[end] if step > 0 else i > vs[end],
+                    )
+                    return it._replace(start={end: stop} | it.start)
+                case ast.Call(_, [ys], [] | [ast.keyword("start")]) | ast.Call(
+                    _, [ys, _], []
+                ) if f is enumerate:
+                    first = [*xs.args[1:], *[kw.value for kw in xs.keywords]]
+                    lo = self.check(first[0], INT, env) if first else smt.IntVal(0)
+                    i, label_i = part(0, 2)
+                    label_i = label_i if isinstance(i, ast.Name) else f"{label_i}!i"
+                    index = count(label_i, lo, 1, lambda i, vs: smt.BoolVal(True))
+                    items = worker(ys, *part(1, 2))
+                    return together([index, items])._replace(more=items.more)
+                case ast.Call(_, [_, *_] as args, []) if f is zip:
+                    n = len(args)
+                    return together(
+                        [worker(a, *part(k, n)) for k, a in enumerate(args)]
+                    )
+                case ast.Call(func, _, _) if f is enumerate or f is zip:
+                    raise self.error(
+                        xs, f"unsupported arguments of `{ast.unparse(func)}`"
+                    )
+            items = self.infer(xs, env)
+            if not _is_seq(items.sort()):
+                raise self.error(xs, f"cannot loop over {items.sort()}")
+            left = name(f"{label}!rest")
+            return _Iter(
+                {left: items},
+                lambda vs: smt.Length(vs[left]) > 0,
+                lambda vs: _first(vs[left]),
+                lambda vs: {left: _drop(vs[left], 1)},
+            )
+
+        return worker(xs, target, ast.unparse(target))
+
     def range(self, stmt, args: list[ast.expr], env: Env):
         match args:
             case [hi]:
@@ -1110,7 +1321,7 @@ class _Reflector:
                 lo, step = self.check(lo, INT, env), 1
             case [lo, hi, by]:
                 lo, step = self.check(lo, INT, env), _numeral(self.infer(by, env))
-                if not step or not _names(by).isdisjoint(self.locals):
+                if not step or not _names(by).isdisjoint(self.locals.union(env)):
                     raise self.error(by, "the step must be a nonzero literal")
             case _:
                 raise self.error(stmt, "range takes 1 to 3 arguments")

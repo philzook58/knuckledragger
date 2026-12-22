@@ -4,6 +4,7 @@ Reflection is trusted, not proved, so compare the definitions with the Python th
 
 import functools
 import itertools
+import random
 import runpy
 from collections.abc import Callable
 from typing import Annotated
@@ -242,6 +243,180 @@ def test_failure_defines_nothing():
     agree(retried, Int, Int, on=[(n,) for n in INTS])
 
 
+def test_return_in_loop():
+    def after(xs, n):
+        """What follows the loop uses and changes variables, and loops again."""
+        k, unused = 10, 7
+        for x in xs:
+            if x == n:
+                return k
+            if x < 0:
+                k += 1
+                continue
+            if x > n:
+                break
+            k += x
+        k *= 2
+        for x in xs:
+            k += x
+        return k + n
+
+    def twice(xs, n):
+        seen = 0
+        for x in xs:
+            if x == n:
+                return seen
+            seen += 1
+        for x in xs:
+            if x > n:
+                return -x
+        return seen + 100
+
+    def branches(xs, n):
+        """The loop is reached twice, with different values."""
+        k = 0
+        if n > 0:
+            k = n
+        elif n < -2:
+            return -1
+        for x in xs:
+            match x:
+                case 0:
+                    return k
+                case _:
+                    k += x
+        return -k
+
+    def in_branch(xs, n):
+        if n > 0:
+            for x in xs:
+                if x == n:
+                    return 1
+        else:
+            n = -n
+        return n
+
+    def inner_loop(xs, n):
+        for x in xs:
+            t = 0
+            for y in xs:
+                t += y
+            if t + x > n:
+                return t
+        return sum(x for x in xs if x != n)
+
+    for f in (after, twice, branches, in_branch, inner_loop):
+        agree(f, IntList, Int, Int, on=itertools.product(LISTS, INTS))
+
+    def forever(n):
+        while True:
+            if n % 5 == 0:
+                return n
+            n += 1
+
+    def at_once(n):
+        while True:
+            return 3
+
+    agree(forever, Int, Int, on=[(n,) for n in INTS])
+    agree(at_once, Int, Int, on=[(n,) for n in INTS])
+
+
+def test_enumerate_and_zip():
+    def dot(xs, ys):
+        return sum(x * y for x, y in zip(xs, ys))
+
+    def weighted(xs, n):
+        total = 0
+        for i, x in enumerate(xs, n):
+            if x < 0:
+                continue
+            total += i * x
+            i = 7
+        return total
+
+    def mixed(xs, ys, n):
+        """Nested, with a tuple as the target, `_` twice, and a range that may be the shortest."""
+        out = [i * x - y for i, (x, y) in enumerate(zip(xs, ys), start=1)]
+        out = out + [p[0] + p[1][0] for p in zip(xs, enumerate(ys))]
+        out = (
+            out
+            + [1 for _, _ in zip(xs, [x > 0 for x in ys])]
+            + [2 for _, _ in enumerate(xs)]
+        )
+        return out + [i - j for i, x, j in zip(range(n), xs, range(9, n, -2))]
+
+    def closures(xs):
+        functions: list[Callable[[int], int]] = [lambda y: x + y for x in xs]
+        return functions[0](0)
+
+    with pytest.raises(SyntaxError, match="uses `x`, which may change after it"):
+        reflect(IntList, Int)(closures)
+
+    def same(xs):
+        for x, x in zip(xs, range(1, 3)):
+            xs = xs + [x]
+        return xs
+
+    pairs = list(itertools.product(LISTS[::3], LISTS[::4]))
+    agree(dot, IntList, IntList, Int, on=pairs)
+    agree(weighted, IntList, Int, Int, on=itertools.product(LISTS, (-1, 0, 2)))
+    agree(same, IntList, IntList, on=[(xs,) for xs in LISTS])
+    on = [(xs, ys, n) for xs, ys in pairs[::3] for n in (0, 2, 5)]
+    agree(mixed, IntList, IntList, Int, IntList, on=on)
+    fun = reflect(IntList, IntList, Int)(dot)
+    assert fun.agrees([1, 2, 3], [4, 5]) and len(fun.loop_params[0]) == 3
+
+
+def test_comprehensions():
+    def lists(xs, n):
+        x = n
+        ys = [x + n for x in xs if x >= 0 if x < n]
+        return ys + [x] + [i * x for i in range(n)]
+
+    def sums(xs, n):
+        return sum(xs) + sum(x * n for x in xs if x > 0) + sum(1 for x in xs)
+
+    def tests(xs, n):
+        return any(x == n for x in xs) or all(x > n for x in xs if x != 0)
+
+    def triangle(n):
+        """The bound of the inner loop is a variable of the outer one."""
+        return sum(sum(j * n for j in range(i)) for i in range(n))
+
+    def in_loop(xs, n):
+        """The `x` of the comprehension is not the parameter `x`."""
+        total = 0
+        for i in range(n):
+            total += sum([x + i for x in xs])
+        return total
+
+    def by_branch(n):
+        if n > 2:
+            m = 2
+        elif n > 0:
+            m = n
+        else:
+            return []
+        return [i for i in range(m)]
+
+    pairs = list(itertools.product(LISTS[::3], INTS))
+    agree(lists, IntList, Int, IntList, on=pairs)
+    agree(sums, IntList, Int, Int, on=pairs)
+    agree(tests, IntList, Int, Bool, on=pairs)
+    agree(triangle, Int, Int, on=[(n,) for n in range(-1, 6)])
+    agree(by_branch, Int, IntList, on=[(n,) for n in range(-1, 6)])
+    assert len(agree(in_loop, IntList, Int, Int, on=pairs).loops) == 3
+
+    BV8 = smt.BitVecSort(8)
+
+    @reflect(IntList, smt.SeqSort(BV8))
+    def zeros(xs):
+        return [0 for x in xs]
+
+    assert zeros.agrees([5, 6])
+
+
 free = smt.Int("x")  # the name of a parameter below
 
 
@@ -470,6 +645,51 @@ def test_branches_merge(tmp_path):
     path.write_text(source + "    return y\n")
     many = runpy.run_path(str(path))["many"]
     agree(many, Int, Int, on=[(-1,), (5,), (20,)])
+
+
+def random_block(r: random.Random, depth: int, loops: int = 0) -> list[str]:
+    """Some statements over the ints a, b and n and the list xs. `loops` is how many surround them."""
+
+    def expr():
+        return (
+            f"{r.choice('abn')} {r.choice('+-')} {r.choice(['a', 'b', 'n', '1', '3'])}"
+        )
+
+    lines = [f"{r.choice('ab')} {r.choice(['=', '+=', '-='])} {expr()}"]
+    for _ in range(r.randint(1, 3) if depth else 0):
+        kind = r.choice(["if", "if", "loop"] if loops < 2 else ["if"])
+        inner = loops + (kind == "loop")
+        body = random_block(r, depth - 1, inner)
+        if kind == "if":
+            head = f"if {expr()} {r.choice(['<', '==', '!='])} {expr()}:"
+            # Only the outer of two loops may return
+            exits = ["return a - b"] if loops < 2 else []
+            exits += ["break", "continue"] if loops else []
+            if r.random() < 0.8:
+                body.append(r.choice(exits))
+        else:
+            x = f"x{loops}"
+            iters = [f"{x} in xs", f"{x} in range(n % 4)", f"{x}, _ in enumerate(xs)"]
+            head = f"for {r.choice(iters)}:"
+            body = [f"a += {x}", *body]
+        lines += [head, *["    " + line for line in body]]
+        if kind == "if" and r.random() < 0.5:
+            lines += ["else:", *["    " + s for s in random_block(r, 0)]]
+    return lines
+
+
+def test_random_control_flow(tmp_path):
+    """Python and WebAssembly agree on programs that nest branches, loops and exits."""
+    for seed in range(25):
+        r = random.Random(seed)
+        body = ["a, b = 0, 1", *random_block(r, 3), *random_block(r, 2)]
+        body.append("return a + 10 * b + 100 * n")
+        source = "\n    ".join([f"def random{seed}(xs, n):", *body]) + "\n"
+        path = tmp_path / f"random{seed}.py"
+        path.write_text(source)
+        f = reflect(IntList, Int, Int)(runpy.run_path(str(path))[f"random{seed}"])
+        for xs, n in itertools.product([[], [2], [3, -1, 1]], [-2, 1, 3]):
+            assert f.agrees(xs, n), f"{source}\nxs = {xs}, n = {n}"
 
 
 def test_names_are_resolved():
@@ -793,6 +1013,11 @@ def no_field(x):
     return x._replace(y=1)
 
 
+def zip_value(x):
+    ps = zip([x], [x])
+    return len(ps)
+
+
 def appends(x):
     out = [x]
     for i in range(x):
@@ -806,16 +1031,12 @@ def sets_item(x):
     return xs[0]
 
 
-def sums(x):
-    return sum([x])
+def sum_from(x):
+    return sum([x], 10)
 
 
-def comprehends(x):
-    return len([y for y in [x]])
-
-
-def len_of_two(x):
-    return len([x], [x])
+def any_ints(x):
+    return 1 if any([x]) else 0
 
 
 n = 10
@@ -831,10 +1052,19 @@ def with_default(x):
     return f(x, x)
 
 
-def return_in_loop(x):
+def return_in_nested_loop(x):
     for i in range(x):
-        return i
+        for j in range(x):
+            if i * j == 6:
+                return i
     return x
+
+
+def target_after_return(x):
+    for i in range(x):
+        if i == 3:
+            return x
+    return i
 
 
 @pytest.mark.parametrize(
@@ -863,15 +1093,16 @@ def return_in_loop(x):
         (variable_step, "nonzero literal"),
         (step_by_branch, "nonzero literal"),
         (two_sorts, "`y` has sort Int, expected Bool"),
+        (zip_value, "only be looped over"),
         (appends, r"use `out = out \+ \[i \+ 1\]`"),
         (sets_item, "this changes a value"),
-        (sums, "`sum` is not a reflected"),
-        (comprehends, "unsupported expression"),
-        (len_of_two, "unsupported arguments of `len`"),
+        (sum_from, "unsupported arguments of `sum`"),
+        (any_ints, "`any` needs bools"),
         (keyword_only, "only plain positional"),
         (with_default, "only plain positional"),
         (no_field, "no field `y`"),
-        (return_in_loop, "return inside a loop"),
+        (return_in_nested_loop, "return inside nested loops"),
+        (target_after_return, "`i`"),
     ],
 )
 def test_errors_point_at_the_source(f, msg):
