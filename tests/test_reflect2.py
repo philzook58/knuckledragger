@@ -162,101 +162,6 @@ def test_loops():
     assert len(agree(exits, IntList, Int, on=[(xs,) for xs in LISTS]).loops) == 1
 
 
-def test_enumerate_and_zip():
-    def dot(xs, ys):
-        return sum(x * y for x, y in zip(xs, ys))
-
-    def weighted(xs, n):
-        total = 0
-        for i, x in enumerate(xs, n):
-            if x < 0:
-                continue
-            total += i * x
-            i = 7
-        return total
-
-    def mixed(xs, ys, n):
-        """Nested, with a tuple as the target, `_` twice, and a range that may be the shortest."""
-        out = [i * x - y for i, (x, y) in enumerate(zip(xs, ys), start=1)]
-        out = out + [p[0] + p[1][0] for p in zip(xs, enumerate(ys))]
-        out = (
-            out
-            + [1 for _, _ in zip(xs, [x > 0 for x in ys])]
-            + [2 for _, _ in enumerate(xs)]
-        )
-        return out + [i - j for i, x, j in zip(range(n), xs, range(9, n, -2))]
-
-    def closures(xs):
-        functions: smt.SeqSort(smt.ArraySort(Int, Int)) = [lambda y: x + y for x in xs]
-        return functions[0](0)
-
-    with pytest.raises(SyntaxError, match="would see later changes to `x`"):
-        reflect(IntList, Int)(closures)
-
-    def same(xs):
-        for x, x in zip(xs, range(1, 3)):
-            xs = xs + [x]
-        return xs
-
-    pairs = list(itertools.product(LISTS[::3], LISTS[::4]))
-    agree(dot, IntList, IntList, Int, on=pairs)
-    agree(weighted, IntList, Int, Int, on=itertools.product(LISTS, (-1, 0, 2)))
-    agree(same, IntList, IntList, on=[(xs,) for xs in LISTS])
-    on = [(xs, ys, n) for xs, ys in pairs[::3] for n in (0, 2, 5)]
-    agree(mixed, IntList, IntList, Int, IntList, on=on)
-    fun = reflect(IntList, IntList, Int)(dot)
-    assert fun.agrees([1, 2, 3], [4, 5]) and len(fun.loop_params[0]) == 3
-
-
-def test_comprehensions():
-    def lists(xs, n):
-        x = n
-        ys = [x + n for x in xs if x >= 0 if x < n]
-        return ys + [x] + [i * x for i in range(n)]
-
-    def sums(xs, n):
-        return sum(xs) + sum(x * n for x in xs if x > 0) + sum(1 for x in xs)
-
-    def tests(xs, n):
-        return any(x == n for x in xs) or all(x > n for x in xs if x != 0)
-
-    def triangle(n):
-        """The bound of the inner loop is a variable of the outer one."""
-        return sum(sum(j * n for j in range(i)) for i in range(n))
-
-    def in_loop(xs, n):
-        """The `x` of the comprehension is not the parameter `x`."""
-        total = 0
-        for i in range(n):
-            total += sum([x + i for x in xs])
-        return total
-
-    def by_branch(n):
-        if n > 2:
-            m = 2
-        elif n > 0:
-            m = n
-        else:
-            return []
-        return [i for i in range(m)]
-
-    pairs = list(itertools.product(LISTS[::3], INTS))
-    agree(lists, IntList, Int, IntList, on=pairs)
-    agree(sums, IntList, Int, Int, on=pairs)
-    agree(tests, IntList, Int, Bool, on=pairs)
-    agree(triangle, Int, Int, on=[(n,) for n in range(-1, 6)])
-    agree(by_branch, Int, IntList, on=[(n,) for n in range(-1, 6)])
-    assert len(agree(in_loop, IntList, Int, Int, on=pairs).loops) == 3
-
-    BV8 = smt.BitVecSort(8)
-
-    @reflect(IntList, smt.SeqSort(BV8))
-    def zeros(xs):
-        return [0 for x in xs]
-
-    assert zeros.agrees([5, 6])
-
-
 free = smt.Int("x")  # the name of a parameter below
 
 
@@ -647,11 +552,6 @@ def no_field(x):
     return x._replace(y=1)
 
 
-def zip_value(x):
-    ps = zip([x], [x])
-    return len(ps)
-
-
 def appends(x):
     out = [x]
     for i in range(x):
@@ -665,12 +565,16 @@ def sets_item(x):
     return xs[0]
 
 
-def sum_from(x):
-    return sum([x], 10)
+def sums(x):
+    return sum([x])
 
 
-def any_ints(x):
-    return 1 if any([x]) else 0
+def comprehends(x):
+    return len([y for y in [x]])
+
+
+def len_of_two(x):
+    return len([x], [x])
 
 
 def return_in_loop(x):
@@ -692,11 +596,11 @@ def return_in_loop(x):
         (variable_step, "nonzero literal"),
         (step_by_branch, "nonzero literal"),
         (two_sorts, "`y` has sort Int, expected Bool"),
-        (zip_value, "only be looped over"),
         (appends, r"use `out = out \+ \[i \+ 1\]`"),
         (sets_item, "this changes a value"),
-        (sum_from, "unsupported arguments of `sum`"),
-        (any_ints, "`any` needs bools"),
+        (sums, "`sum` is not a reflected"),
+        (comprehends, "unsupported expression"),
+        (len_of_two, "unsupported arguments of `len`"),
         (no_field, "no field `y`"),
         (return_in_loop, "return inside a loop"),
     ],
