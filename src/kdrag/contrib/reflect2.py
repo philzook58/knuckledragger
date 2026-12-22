@@ -64,7 +64,26 @@ needs an annotation, `x: list[int] = []`, if it is `[]` or a lambda.
 >>> above([3, 1, 2], 1), above.agrees([3, 1, 2], 1)
 ([3, 2], True)
 
-Values are immutable, so `xs += [x]` on a list is an error.
+Values are immutable, so `xs += [x]` on a list is an error. A lambda is a value too, so it cannot use a
+variable that may change after it is made, unless it is an argument of a call that returns only data.
+
+A `match` can also take datatypes apart, but only in the definition, since their constructors are not
+Python classes. Such a function can't use `agrees`. Compare it with an expected value in WebAssembly.
+
+>>> Tree = kd.Inductive("Reflect2BinTree")
+>>> Tree.declare("Leaf")
+>>> Tree.declare("Node", ("left", Tree), ("key", Int), ("right", Tree))
+>>> Tree = Tree.create()
+>>> @reflect(Tree, Int)
+... def size(t):
+...     match t:
+...         case Tree.Leaf:
+...             return 0
+...         case Tree.Node(l, _, r):
+...             return size(l) + 1 + size(r)
+>>> from kdrag.contrib.wasm import WasmFunction
+>>> WasmFunction([], size(Tree.Node(Tree.Leaf, 5, Tree.Leaf)) == 1)()
+True
 
 Calls can be to reflected functions, `kd.define`d functions, constructors, variables that are functions,
 and these intrinsics, which have a translation built in:
@@ -259,10 +278,11 @@ def _lower(v: object, sort: smt.SortRef) -> smt.ExprRef:
 
 
 def _seq(elts: list[smt.ExprRef], sort: smt.SeqSortRef) -> smt.ExprRef:
-    units = [smt.Unit(x) for x in elts]
-    if len(units) < 2:
-        return units[0] if units else smt.Empty(sort)
-    return smt.Concat(*units)
+    if len(elts) < 2:
+        return smt.Unit(elts[0]) if elts else smt.Empty(sort)
+    # Balanced, since what traverses a term recursively fails on a deep one
+    mid = len(elts) // 2
+    return smt.Concat(_seq(elts[:mid], sort), _seq(elts[mid:], sort))
 
 
 def _numeral(t: smt.ExprRef) -> int | None:
@@ -292,6 +312,16 @@ def _is_tuple(s: smt.SortRef, n: int) -> TypeGuard[smt.DatatypeSortRef]:
 
 def _is_seq(s: smt.SortRef) -> TypeGuard[smt.SeqSortRef]:
     return isinstance(s, smt.SeqSortRef) and not s.is_string()
+
+
+def _is_data(s: smt.SortRef) -> bool:
+    """Is it clear that no value of this sort holds a function?"""
+    if _is_seq(s):
+        return _is_data(s.basis())
+    if isinstance(s, smt.DatatypeSortRef) and kd.is_tuple_sort(s):
+        mk = s.constructor(0)
+        return all(_is_data(mk.domain(i)) for i in range(mk.arity()))
+    return s.eq(INT) or s.eq(BOOL) or isinstance(s, smt.BitVecSortRef)
 
 
 def _first(s):
@@ -336,6 +366,15 @@ def _stored(*nodes: ast.AST) -> set[str]:
 def _names(*nodes: ast.AST) -> set[str]:
     names = (n for node in nodes for n in ast.walk(node) if isinstance(n, ast.Name))
     return {n.id for n in names}
+
+
+def _free(e: ast.AST) -> set[str]:
+    """The names that `e` uses, except the parameters of lambdas in it."""
+    if isinstance(e, ast.Lambda):
+        return _free(e.body) - {arg.arg for arg in e.args.args}
+    if isinstance(e, ast.Name):
+        return {e.id}
+    return set().union(*map(_free, ast.iter_child_nodes(e)))
 
 
 def _bind(params: Env, body: smt.ExprRef) -> tuple[list[smt.ExprRef], smt.ExprRef]:
@@ -420,6 +459,9 @@ class _Reflector:
             x: cell.cell_contents for x, cell in cells if x != fun.name
         }
         self.loops: dict[ast.stmt, _Loop] = {}
+        self.parents = {c: n for n in ast.walk(fun) for c in ast.iter_child_nodes(n)}
+        # Lambdas that are gone before any variable changes
+        self.brief: set[ast.expr] = set()
         self.folds: dict[tuple[ast.expr, smt.SortRef], ast.For] = {}
 
         # A variable that is returned has the sort of the result
@@ -435,6 +477,13 @@ class _Reflector:
                             self.sorts[x.id] = mk.domain(i)
 
     def define(self) -> Reflected:
+        for n in ast.walk(self.fun):
+            match n:
+                case ast.Expr(ast.Call(ast.Attribute(ast.Name(x), "append"), [y])):
+                    new = f"{x} = {x} + [{ast.unparse(y)}]"
+                    raise self.error(n, f"this changes `{x}`; use `{new}`")
+                case ast.Expr(value) if not isinstance(value, ast.Constant):
+                    raise self.error(n, "the value of this is not used")
         body = self.block(self.fun.body, self.params, None)
         decl = kd.define(self.fun.name, *_bind(self.params, body))
         loops = self.loops.values()
@@ -443,6 +492,27 @@ class _Reflector:
             decl,
             [loop.decl for loop in loops],
             [loop.binders for loop in loops],
+        )
+
+    def rebound(self, x: str, lam: ast.Lambda) -> bool:
+        """May `x` change after `lam` is made? In Python `lam` would then see the new value."""
+        node: ast.AST = lam
+        while (node := self.parents[node]) is not self.fun:
+            match node:
+                case ast.Lambda(args) if x in {arg.arg for arg in args.args}:
+                    return False
+                case ast.comprehension(target) if x in _stored(target):
+                    return True
+                case ast.ListComp(_, gens) | ast.GeneratorExp(_, gens):
+                    if any(x in _stored(gen.target) for gen in gens):
+                        return True
+                case ast.For() | ast.While() | ast.Assign() | ast.AnnAssign():
+                    if x in _stored(node):
+                        return True
+        return any(
+            x in _stored(n) and (n.lineno, n.col_offset) > (lam.lineno, lam.col_offset)
+            for n in ast.walk(self.fun)
+            if isinstance(n, (ast.Name, ast.MatchAs, ast.MatchStar))
         )
 
     def error(self, node, msg: str) -> SyntaxError:
@@ -471,6 +541,13 @@ class _Reflector:
                 names, domain = [arg.arg for arg in args.args], smt.domains(sort)
                 if len(names) != len(domain):
                     raise self.error(e, f"expected {len(domain)} parameters")
+                for x in sorted(_free(e) & set(env)):
+                    if e not in self.brief and self.rebound(x, e):
+                        raise self.error(
+                            e,
+                            f"in Python this lambda would see later changes to `{x}`; "
+                            "use a variable that is assigned once, outside of loops",
+                        )
                 vs = {x: smt.FreshConst(s, x) for x, s in zip(names, domain)}
                 return smt.Lambda(*_bind(vs, self.check(body, sort.range(), env | vs)))
             case ast.ListComp(elt, [gen]) if _is_seq(sort):
@@ -662,6 +739,9 @@ class _Reflector:
                 case ast.GeneratorExp(elt, [gen]):
                     pass
                 case xs:
+                    items = self.infer(xs, env).sort()
+                    if f is not sum and not items.eq(smt.SeqSort(BOOL)):
+                        raise self.error(e, f"`{f.__name__}` needs bools, got {items}")
                     elt, target = ast.Name("x", ast.Load()), ast.Name("x", ast.Store())
                     gen = ast.comprehension(target, xs, [], 0)
             sort = self.element(elt, gen, env) if f is sum else BOOL
@@ -671,10 +751,14 @@ class _Reflector:
             return smt.If(x <= y if f is min else x >= y, x, y)
         else:
             name = ast.unparse(e.func)
+            if any(f is g for g in (store, len, abs, min, max, sum, any, all)):
+                raise self.error(e, f"unsupported arguments of `{name}`")
             raise self.error(e, f"`{name}` is not a reflected or defined function")
         if len(args) != len(domain):
             raise self.error(e, f"expected {len(domain)} arguments, got {len(args)}")
         f = f.decl if isinstance(f, Reflected) else f
+        if _is_data(f.range() if isinstance(f, smt.FuncDeclRef) else f.sort().range()):
+            self.brief |= {x for x in args if isinstance(x, ast.Lambda)}
         return f(*[self.check(x, s, env) for x, s in zip(args, domain)])
 
     def element(self, elt: ast.expr, gen: ast.comprehension, env: Env) -> smt.SortRef:
@@ -775,6 +859,8 @@ class _Reflector:
 
     def bind(self, target: ast.expr, t: smt.ExprRef, env: Env) -> Env:
         match target:
+            case ast.Name("_"):  # often reused at another sort
+                return env
             case ast.Name(x):
                 if x in env:
                     t = self.coerce(target, t, env[x].sort())
@@ -783,6 +869,8 @@ class _Reflector:
                 for x, field in zip(elts, _fields(t)):
                     env = self.bind(x, field, env)
                 return env
+            case ast.Subscript() | ast.Attribute():
+                raise self.error(target, "this changes a value; assign a new one")
             case _:
                 raise self.error(target, f"cannot bind a value of sort {t.sort()}")
 

@@ -179,8 +179,19 @@ def test_enumerate_and_zip():
         """Nested, with a tuple as the target, `_` twice, and a range that may be the shortest."""
         out = [i * x - y for i, (x, y) in enumerate(zip(xs, ys), start=1)]
         out = out + [p[0] + p[1][0] for p in zip(xs, enumerate(ys))]
-        out = out + [1 for _, _ in zip(xs, ys)] + [2 for _, _ in enumerate(xs)]
+        out = (
+            out
+            + [1 for _, _ in zip(xs, [x > 0 for x in ys])]
+            + [2 for _, _ in enumerate(xs)]
+        )
         return out + [i - j for i, x, j in zip(range(n), xs, range(9, n, -2))]
+
+    def closures(xs):
+        functions: smt.SeqSort(smt.ArraySort(Int, Int)) = [lambda y: x + y for x in xs]
+        return functions[0](0)
+
+    with pytest.raises(SyntaxError, match="would see later changes to `x`"):
+        reflect(IntList, Int)(closures)
 
     def same(xs):
         for x, x in zip(xs, range(1, 3)):
@@ -275,6 +286,79 @@ def test_binders_do_not_capture():
     loop, vs = repeat.loops[0], repeat.loop_params[0]
     assert vs[0].decl().name() == "x_"
     kd.prove(loop(y, 1, 0) == y + free, by=[loop.defn])
+
+
+def test_lambdas_see_no_later_change():
+    Fun = smt.ArraySort(Int, Int)
+
+    @reflect(Fun, Int, Int)
+    def call(f, x):
+        return f(x)
+
+    def assigned_later(x):
+        f: Fun = lambda y: x + y
+        x += 1
+        return f(0)
+
+    def loop_target(xs):
+        f: Fun = lambda y: y
+        for x in xs:
+            f = lambda y: x + y  # noqa: E731
+        return f(0)
+
+    def nested(x):
+        f: smt.ArraySort(Int, Fun) = lambda y: lambda z: x + y + z
+        x = 5
+        return f(1)(2)
+
+    def matched_later(p):
+        a, b = p
+        f: Fun = lambda y: a + y
+        match b:
+            case a:
+                return f(a)
+
+    for f, sort in [
+        (assigned_later, Int),
+        (loop_target, IntList),
+        (nested, Int),
+        (matched_later, kd.TupleSort(Int, Int)),
+    ]:
+        with pytest.raises(SyntaxError, match="would see later changes"):
+            reflect(sort, Int)(f)
+
+    # These cannot see a change
+    def assigned_before(x):
+        x = x + 1
+        f: Fun = lambda y: x + y
+        return f(0)
+
+    def own_parameter(x):
+        f: Fun = lambda x: x + 1
+        x = f(x)
+        return x
+
+    def passed_down(xs):
+        total = 0
+        for x in xs:
+            total = total + call(lambda y: x * y + total, 2)
+        return total
+
+    agree(assigned_before, Int, Int, on=[(7,)])
+    agree(own_parameter, Int, Int, on=[(7,)])
+    agree(passed_down, IntList, Int, on=[(xs,) for xs in LISTS[::5]])
+
+
+def test_long_list():
+    @reflect(IntList, IntList)
+    def running(xs):
+        total, out = 0, []
+        for x in xs:
+            total += x
+            out = out + [total]
+        return out
+
+    assert running.agrees(list(range(600)))
 
 
 def test_match():
@@ -568,6 +652,27 @@ def zip_value(x):
     return len(ps)
 
 
+def appends(x):
+    out = [x]
+    for i in range(x):
+        out.append(i + 1)
+    return len(out)
+
+
+def sets_item(x):
+    xs = [x]
+    xs[0] = 1
+    return xs[0]
+
+
+def sum_from(x):
+    return sum([x], 10)
+
+
+def any_ints(x):
+    return 1 if any([x]) else 0
+
+
 def return_in_loop(x):
     for i in range(x):
         return i
@@ -588,6 +693,10 @@ def return_in_loop(x):
         (step_by_branch, "nonzero literal"),
         (two_sorts, "`y` has sort Int, expected Bool"),
         (zip_value, "only be looped over"),
+        (appends, r"use `out = out \+ \[i \+ 1\]`"),
+        (sets_item, "this changes a value"),
+        (sum_from, "unsupported arguments of `sum`"),
+        (any_ints, "`any` needs bools"),
         (no_field, "no field `y`"),
         (return_in_loop, "return inside a loop"),
     ],
