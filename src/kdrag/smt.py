@@ -92,6 +92,25 @@ if solver is None or solver == Z3SOLVER:
         """
         return _is_kind(x, z3.Z3_OP_DT_IS) or _is_kind(x, z3.Z3_OP_DT_RECOGNISER)
 
+    def RecFunction(name: str, *sig: z3.SortRef) -> z3.FuncDeclRef:
+        """
+        z3 trusts the definition of a recursive function. After `R(n) := R(n) + 1` it proves anything.
+        So these are only for searching in a context of their own. Use `kd.define` instead.
+
+        >>> RecFunction("R", IntSort(), IntSort())
+        Traceback (most recent call last):
+            ...
+        ValueError: z3 does not check that `R` is well defined. Use `kd.define`, or sorts of another Context
+        >>> Z = IntSort(Context())
+        >>> RecFunction("R", Z, Z)
+        R
+        """
+        if sig[0].ctx is z3.main_ctx():
+            raise ValueError(
+                f"z3 does not check that `{name}` is well defined. Use `kd.define`, or sorts of another Context"
+            )
+        return z3.RecFunction(name, *sig)
+
     def is_power(x: z3.ExprRef) -> bool:
         """
         Check if an expression is a power.
