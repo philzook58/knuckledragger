@@ -1,7 +1,7 @@
 """Compile Knuckledragger terms to WebAssembly and run them with wasmtime.
 
-Terms over ``Bool``, ``BitVec(w <= 64)``, ``Int``, algebraic datatypes,
-sequences and function values (``Array``) compile, as do calls to functions
+Terms over ``Bool``, ``BitVec(w <= 64)``, ``Int``, ``Char``, algebraic datatypes,
+sequences (``String`` included) and function values (``Array``) compile, as do calls to functions
 introduced with ``kd.define`` (recursive ones included; see ``_compile`` for
 the representation). Arguments and results must be scalars.
 
@@ -27,6 +27,12 @@ A tail-recursive definition runs as a loop:
 Traceback (most recent call last):
 ...
 kdrag.contrib.wasm.WasmTrap: ...
+
+A ``Char`` is a one-character ``str`` in Python:
+
+>>> c = smt.Const("c", smt.CharSort())
+>>> WasmFunction([c], smt.Length(smt.StringVal("na\u00efve") + smt.Unit(c)))("!")
+6
 
 ``native_decide`` proves a closed goal by running it:
 
@@ -60,7 +66,13 @@ import wasmtime
 
 import kdrag as kd
 import kdrag.smt as smt
-from kdrag.contrib.wasm._compile import _is_heap, bit_width, compile_module, wasm_type
+from kdrag.contrib.wasm._compile import (
+    MAX_CHAR,
+    _is_heap,
+    bit_width,
+    compile_module,
+    wasm_type,
+)
 
 __all__ = ["WasmFunction", "WasmTrap", "native_decide"]
 
@@ -97,7 +109,7 @@ class WasmFunction:
             if _is_heap(sort):
                 # wasmtime-py 47 cannot pass a GC reference: anyref fails, externref arrives as None.
                 raise NotImplementedError(
-                    f"{sort} values cannot cross the wasm boundary, only Bool, BitVec and Int"
+                    f"{sort} values cannot cross the wasm boundary, only Bool, BitVec, Int and Char"
                 )
         self.wat, self.definitions = compile_module({"main": (self.params, body)})
         self._engine = new_engine()
@@ -108,8 +120,10 @@ class WasmFunction:
         assert isinstance(main, wasmtime.Func)
         self._main = main
 
-    def __call__(self, *args: int | bool, timeout: float = 60.0) -> int | bool:
-        """Run on Python values; bitvectors are unsigned ints."""
+    def __call__(
+        self, *args: int | bool | str, timeout: float = 60.0
+    ) -> int | bool | str:
+        """Run on Python values; bitvectors are unsigned ints, a Char is a ``str`` of length 1."""
         assert len(args) == len(self.params), "wrong number of arguments"
         wasm_args = [
             _to_wasm(arg, param.sort()) for arg, param in zip(args, self.params)
@@ -127,9 +141,15 @@ class WasmFunction:
         return _of_wasm(result, self.body.sort())
 
 
-def _to_wasm(value: int | bool, sort: smt.SortRef) -> int:
+def _to_wasm(value: int | bool | str, sort: smt.SortRef) -> int:
     """The wasm argument for a Python value of ``sort``."""
     typ = wasm_type(sort)
+    if isinstance(sort, smt.CharSortRef):
+        assert isinstance(value, str)
+        if ord(value) > MAX_CHAR:
+            raise ValueError(f"{value!r} is above z3's largest Char, {MAX_CHAR:#x}")
+        return ord(value)
+    assert not isinstance(value, str)
     if sort == smt.BoolSort(sort.ctx):
         return int(bool(value))
     if sort == smt.IntSort(sort.ctx):
@@ -141,12 +161,14 @@ def _to_wasm(value: int | bool, sort: smt.SortRef) -> int:
     return value - (1 << bits) if value >> (bits - 1) else value
 
 
-def _of_wasm(result: int, sort: smt.SortRef) -> int | bool:
+def _of_wasm(result: int, sort: smt.SortRef) -> int | bool | str:
     """The Python value of a wasm result of ``sort``."""
     if sort == smt.BoolSort(sort.ctx):
         return result != 0
     if sort == smt.IntSort(sort.ctx):
         return result
+    if isinstance(sort, smt.CharSortRef):
+        return chr(result)
     return result % (1 << bit_width(sort))
 
 
