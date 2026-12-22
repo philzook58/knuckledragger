@@ -502,6 +502,27 @@ def test_datatypes_and_calls():
     kd.prove(add(one, 2).val == 3, by=[add.defn, tree_map.defn])
 
 
+def test_reflected_callbacks():
+    @reflect(smt.ArraySort(Int, Bool), Int, Bool)
+    def all_upto(p, n):
+        if n <= 0:
+            return True
+        if all_upto(p, n - 1):
+            return p(n)
+        return False
+
+    @reflect(Int, Bool)
+    def small(x):
+        return x < 3
+
+    # The recursive call passes `small` along and runs as Python
+    assert all_upto(small, 2) is True and all_upto(small, 3) is False
+    assert all(all_upto.agrees(small, n) for n in range(5))
+    n = smt.Int("n")
+    assert all_upto(small, n).decl().eq(all_upto.decl)
+    assert smt.is_bool(all_upto.term(small, 2))
+
+
 def test_updates():
     Memory = smt.ArraySort(Int, Int)
 
@@ -682,6 +703,36 @@ def set_local(x):
     return x
 
 
+def equal_functions(x):
+    f: Fun = lambda y: x + y
+    g: Fun = lambda y: x + y
+    return 1 if f == g else 0
+
+
+def unequal_functions(x):
+    f: Fun = lambda y: x + y
+    return 1 if (x, f) != (x, f) else 0
+
+
+def function_in_literal(x):
+    f: Fun = lambda y: x + y
+    return 1 if f in (f, f) else 0
+
+
+def function_in_list(x):
+    f: Fun = lambda y: x + y
+    fs = [f]
+    return 1 if f not in fs else 0
+
+
+def unknown_param(x: "Undefined") -> bool:  # noqa: F821
+    return x
+
+
+def unknown_result(x: "bool") -> "list[Undefined]":  # noqa: F821
+    return x
+
+
 def truthy(x):
     return 1 if x else 0
 
@@ -784,6 +835,12 @@ def return_in_loop(x):
         (sort_param, "not a Python type; use `Annotated`"),
         (real_param, "could be Real or Float64"),
         (set_local, "not supported; use `Annotated`"),
+        (equal_functions, "functions cannot be compared"),
+        (unequal_functions, "functions cannot be compared"),
+        (function_in_literal, "functions cannot be compared"),
+        (function_in_list, "functions cannot be compared"),
+        (unknown_param, "the result is annotated `bool`"),
+        (unknown_result, "`x` is annotated"),
         (truthy, "has sort Int, expected Bool"),
         (grows, "this mutates `xs`"),
         (variable_step, "nonzero literal"),

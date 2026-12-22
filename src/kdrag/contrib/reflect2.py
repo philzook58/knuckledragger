@@ -39,7 +39,7 @@ and BitVec can be passed to `wasm`. `agrees` takes lists, tuples and reflected f
 True
 
 So `fact(5) == 120` is just `True`. For a statement to prove, use `fact.term`, which always builds a term.
-It converts Python values to the sorts of the arguments.
+It converts Python values to the sorts of the arguments. A reflected function counts as a Python value.
 
 >>> kd.prove(fact.term(0) == 1, by=[fact.defn])
 |= fact(0) == 1
@@ -151,6 +151,7 @@ import collections
 import functools
 import inspect
 import operator
+import sys
 import textwrap
 import types
 import typing
@@ -195,7 +196,9 @@ class Reflected(smt.FuncDeclRef):
         self.decl, self.loops, self.loop_params = decl, loops, loop_params
 
     def __call__(self, *args):
-        if any(isinstance(arg, smt.AstRef) for arg in args):
+        # A reflected function is also a Python function, so passing one does not ask for a term
+        terms = [arg for arg in args if not isinstance(arg, Reflected)]
+        if any(isinstance(arg, smt.AstRef) for arg in terms):
             return self.term(*args)
         # Always building a term here would do so in the middle of a recursive Python function
         return self.__wrapped__(*args)  # type: ignore[ty:missing-attribute]
@@ -351,6 +354,25 @@ def _sort_of(t: object, given: smt.SortRef | None = None) -> smt.SortRef:
     return sort_of_type(t)  # type: ignore[ty:invalid-argument-type]
 
 
+def _annotations(f: Callable) -> dict[str, object]:
+    """The annotations of a function. One that Python has not evaluated is a string or a `ForwardRef`."""
+    if sys.version_info >= (3, 14):
+        import annotationlib
+
+        return annotationlib.get_annotations(f, format=annotationlib.Format.FORWARDREF)
+    return inspect.get_annotations(f)
+
+
+def _has_function(s: smt.SortRef) -> bool:
+    """Is a value of this sort a function, or a list or tuple with one in it?"""
+    if _is_seq(s):
+        return _has_function(s.basis())
+    if isinstance(s, smt.DatatypeSortRef) and kd.is_tuple_sort(s):
+        mk = s.constructor(0)
+        return any(_has_function(mk.domain(i)) for i in range(mk.arity()))
+    return isinstance(s, smt.ArraySortRef)
+
+
 def _drop(s, n: int):
     return smt.SubSeq(s, n, smt.Length(s) - n)
 
@@ -500,16 +522,21 @@ class _Reflector:
 
     def check_signature(self, names: list[str], sorts: list[smt.SortRef]):
         """Annotations of the parameters and the result must not contradict the decorator."""
-        try:
-            types = inspect.get_annotations(self.f, eval_str=True)
-        except Exception:  # like a name that is only imported for the type checker
-            return
+        types = _annotations(self.f)
         anns = [*[arg.annotation for arg in self.fun.args.args], self.fun.returns]
         for x, ann, sort in zip(names, anns, sorts):
             if ann is None or x not in types:
                 continue
+            t = types[x]
+            if isinstance(t, str):
+                try:
+                    t = eval(t, self.scope)
+                except (
+                    Exception
+                ):  # like a name that is only imported for the type checker
+                    continue
             try:
-                fits = _sort_of(types[x], sort).eq(sort)
+                fits = _sort_of(t, sort).eq(sort)
             except TypeError as err:
                 raise self.error(ann, str(err)) from err
             except NotImplementedError:  # a type that means nothing here
@@ -691,15 +718,23 @@ class _Reflector:
             raise self.error(e, f"unsupported operator on {x.sort()}")
         return _OPS[type(op)](x, y)
 
+    def comparable(self, e, sort: smt.SortRef):
+        """In Python two functions are equal only if they are the same object."""
+        if _has_function(sort):
+            raise self.error(e, "functions cannot be compared")
+
     def compare(self, e, left, op, right, env: Env) -> smt.BoolRef:
         match op:
             case ast.In() if isinstance(right, (ast.List, ast.Tuple)):
                 pairs = [self.both(left, x, env) for x in right.elts]
+                for x, _ in pairs:
+                    self.comparable(e, x.sort())
                 return smt.Or(*[smt.Eq(x, y) for x, y in pairs])
             case ast.In():
                 xs = self.infer(right, env)
                 sort = xs.sort()
                 if _is_seq(sort):
+                    self.comparable(e, sort)
                     x = self.check(left, sort.basis(), env)
                     return smt.Contains(xs, smt.Unit(x))
                 if isinstance(sort, smt.ArraySortRef) and sort.range().eq(BOOL):
@@ -708,7 +743,9 @@ class _Reflector:
             case ast.NotIn():
                 return smt.Not(self.compare(e, left, ast.In(), right, env))
             case _ if type(op) in _OPS:
-                return _OPS[type(op)](*self.both(left, right, env))
+                x, y = self.both(left, right, env)
+                self.comparable(e, x.sort())
+                return _OPS[type(op)](x, y)
             case _:
                 raise self.error(e, "unsupported comparison")
 
@@ -943,6 +980,7 @@ class _Reflector:
                 binds = {} if name is None else {name: x}
             case ast.MatchValue(v):
                 value = self.check(v, sort, env)
+                self.comparable(p, sort)
                 conds = [smt.Eq(x, value)]
                 if isinstance(sort, smt.DatatypeSortRef):
                     # `case Tree.Leaf` is `case Tree.Leaf()`
