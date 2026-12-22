@@ -15,6 +15,11 @@ None means that nothing was found, not that the theorem holds.
 
 >>> nitpick(smt.ForAll([n], tri(n) >= n))
 
+Only variables under an outer ``ForAll`` are tried. A free constant stands for
+one unknown value, so no choice of it refutes the claim:
+
+>>> nitpick(n > 3)
+
 A proved theorem can still be vacuous. Refuting ``False`` from its hypotheses
 shows that they can be satisfied together:
 
@@ -115,7 +120,8 @@ def nitpick(
             _rebuild(model.eval(u, model_completion=True), c.sort())
             for u, c in zip(unknowns, consts)
         ]
-        refutation = kd.prove(
+        # Not kd.prove, which diagnoses its failures with more solver calls.
+        refutation = kd.kernel.prove(
             smt.Not(smt.substitute(claim, *zip(consts, values))),
             by=[defn.ax for defn in defns],
             timeout=timeout,

@@ -48,3 +48,15 @@ def test_main_context_gets_no_recursive_functions():
     assert nitpick(smt.ForAll([a], rev(a) == a)) is not None
     # Raises "already defined" if the search left its nit_rev behind.
     z3.RecFunction("nit_rev", List, List)
+
+
+def test_verification_timeout_is_not_retried(monkeypatch):
+    calls = []
+
+    def time_out(*args, timeout, **kwargs):
+        calls.append(timeout)
+        raise TimeoutError
+
+    monkeypatch.setattr(kd.kernel, "prove", time_out)
+    assert nitpick(smt.ForAll([x], x > 3), timeout=50) is None
+    assert calls == [50]
