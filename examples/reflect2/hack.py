@@ -19,12 +19,18 @@ CPU = kd.Struct("HackCPU", ("a", Word), ("d", Word), ("pc", Word), ("ram", Memor
 @reflect(Word, Word, Word, Word)
 def alu(control, x, y):
     """The six control bits are zx, nx, zy, ny, f and no."""
-    x = 0 if control & 0b100000 != 0 else x
-    x = ~x if control & 0b010000 != 0 else x
-    y = 0 if control & 0b001000 != 0 else y
-    y = ~y if control & 0b000100 != 0 else y
+    if control & 0b100000 != 0:
+        x = 0
+    if control & 0b010000 != 0:
+        x = ~x
+    if control & 0b001000 != 0:
+        y = 0
+    if control & 0b000100 != 0:
+        y = ~y
     out = x + y if control & 0b000010 != 0 else x & y
-    return ~out if control & 0b000001 != 0 else out
+    if control & 0b000001 != 0:
+        out = ~out
+    return out
 
 
 @reflect(Word, Word, smt.BoolSort())

@@ -11,7 +11,8 @@ Reflect a small immutable subset of Python into Knuckledragger definitions.
 |= ForAll(n, fact(n) == If(n <= 0, 1, n*fact(n - 1)))
 
 A loop becomes a tail-recursive function of the variables it uses. It returns the variables it changes,
-as a tuple if there are several. These functions are in `loops`.
+as a tuple if there are several. These functions are in `loops` and their parameters in `loop_params`.
+The end of a `range` is a parameter too, since Python evaluates it once.
 
 >>> @reflect(Int, Int)
 ... def sum_to(n):
@@ -20,11 +21,13 @@ as a tuple if there are several. These functions are in `loops`.
 ...         acc += i
 ...     return acc
 >>> sum_to.defn
-|= ForAll(n, sum_to(n) == sum_to_loop0(n, 0, 0))
+|= ForAll(n, sum_to(n) == sum_to_loop0(0, n + 1, 0))
 >>> sum_to.loops[0].defn
-|= ForAll([n, acc, i],
-       sum_to_loop0(n, acc, i) ==
-       If(i < n + 1, sum_to_loop0(n, acc + i, i + 1), acc))
+|= ForAll([acc, i!stop, i],
+       sum_to_loop0(acc, i!stop, i) ==
+       If(i < i!stop, sum_to_loop0(acc + i, i!stop, i + 1), acc))
+>>> sum_to.loop_params[0]
+[acc, i!stop, i]
 
 A reflected function runs the Python on Python values and builds a term from terms. It also runs in
 WebAssembly, if `kdrag.contrib.wasm` supports its sorts, so the three can be compared. Only Int, Bool
@@ -50,7 +53,7 @@ needs an annotation, `x: list[int] = []`, if it is `[]` or a lambda.
 ...     out = []
 ...     for x in xs:
 ...         if p(x):
-...             out += [x]
+...             out = out + [x]
 ...     return out
 >>> @reflect(IntList, Int, IntList)
 ... def above(xs, n):
@@ -60,7 +63,7 @@ needs an annotation, `x: list[int] = []`, if it is `[]` or a lambda.
 >>> above([3, 1, 2], 1), above.agrees([3, 1, 2], 1)
 ([3, 2], True)
 
-Values are immutable. `p._replace(x=1)` changes a field of a struct and `store(f, i, v)` an entry of an array.
+Values are immutable, so `xs += [x]` on a list is an error. `p._replace(x=1)` changes a field of a struct and `store(f, i, v)` an entry of an array.
 
 >>> Point = kd.Struct("Reflect2Point", ("x", Int), ("y", Int))
 >>> @reflect(Point, Point)
@@ -77,8 +80,10 @@ use their Knuckledragger operators: `<` on BitVec is signed, and `+` wraps.
 As with `kd.define`, termination is not checked. Loops are always consistent, but a recursive function
 that does not terminate, like `f(n) = f(n) + 1`, can be inconsistent.
 
-An `if` compiles the statements after it once per branch, so a run of `n` of them makes a definition
-of size `2**n`. Conditional expressions do not.
+After an `if` or `match` each variable is a conditional term. But if a branch contains a `return`,
+`break` or `continue`, the statements after it are compiled once per branch that can reach them.
+The conditional terms share their parts, but `wasm` repeats what both sides of one use, so there a dozen
+`if`s that update the same variable are slow.
 """
 
 import ast
@@ -123,10 +128,10 @@ _OPS = {
 class Reflected(smt.FuncDeclRef):
     """A defined function, together with the Python function it came from."""
 
-    def __init__(self, f: Callable, decl: smt.FuncDeclRef, loops):
+    def __init__(self, f: Callable, decl: smt.FuncDeclRef, loops, loop_params):
         super().__init__(decl.ast, decl.ctx)  # type: ignore[ty:missing-attribute]
         functools.update_wrapper(self, f)
-        self.decl, self.loops = decl, loops
+        self.decl, self.loops, self.loop_params = decl, loops, loop_params
 
     def __call__(self, *args):
         if any(isinstance(arg, smt.AstRef) for arg in args):
@@ -260,6 +265,19 @@ def _names(*nodes: ast.AST) -> set[str]:
     return {n.id for n in names}
 
 
+def _may_exit(stmt: ast.stmt) -> bool:
+    """May `stmt` go anywhere other than to the next statement?"""
+    match stmt:
+        case ast.Return() | ast.Break() | ast.Continue():
+            return True
+        case ast.If(_, yes, no):
+            return any(map(_may_exit, yes + no))
+        case ast.Match(_, cases):
+            return any(_may_exit(s) for case in cases for s in case.body)
+        case _:  # a loop catches its own exits
+            return False
+
+
 class _Exits(NamedTuple):
     """What the enclosing loop does with the variables at `continue` and at `break`."""
 
@@ -319,7 +337,9 @@ class _Reflector:
     def define(self) -> Reflected:
         body = self.block(self.fun.body, self.params, None)
         decl = kd.define(self.fun.name, list(self.params.values()), body)
-        return Reflected(self.f, decl, [loop.decl for loop in self.loops.values()])
+        loops = self.loops.values()
+        params = [list(loop.params.values()) for loop in loops]
+        return Reflected(self.f, decl, [loop.decl for loop in loops], params)
 
     def error(self, node, msg: str) -> SyntaxError:
         """An error that Python prints with the offending source line."""
@@ -605,67 +625,112 @@ class _Reflector:
         self, stmts: list[ast.stmt], env: Env, exits: _Exits | None
     ) -> smt.ExprRef:
         """The value of running `stmts`. Outside a loop (`exits` is None) they must return."""
-        if not stmts:
-            if exits is None:
-                raise self.error(self.fun, "may reach its end without a return")
-            return exits.again(env)
-        stmt, rest = stmts[0], stmts[1:]
+        for n, stmt in enumerate(stmts):
+            rest = stmts[n + 1 :]
+            match stmt:
+                case ast.Return(value):
+                    if value is None:
+                        raise self.error(stmt, "return needs a value")
+                    return self.check(value, self.result, env)
+                case ast.Break() if exits is not None:
+                    return exits.leave(env)
+                case ast.Continue() if exits is not None:
+                    return exits.again(env)
+                case ast.If(test, yes, no) if _may_exit(stmt):
+                    return smt.If(
+                        self.check(test, BOOL, env),
+                        self.block(yes + rest, env, exits),
+                        self.block(no + rest, env, exits),
+                    )
+                case ast.Match(subject, cases) if _may_exit(stmt):
+                    arms = self.arms(self.infer(subject, env), cases, env)
+                    ts = [
+                        self.block(body + rest, inner, exits) for _, body, inner in arms
+                    ]
+                    acc = ts.pop()
+                    for (cond, _, _), t in reversed(list(zip(arms, ts))):
+                        acc = smt.If(cond, t, acc)
+                    return acc
+                case _:
+                    env = self.step(stmt, env)
+        if exits is None:
+            raise self.error(self.fun, "may reach its end without a return")
+        return exits.again(env)
+
+    def run(self, stmts: list[ast.stmt], env: Env) -> Env:
+        """The variables after `stmts`, which do not exit."""
+        for stmt in stmts:
+            env = self.step(stmt, env)
+        return env
+
+    def step(self, stmt: ast.stmt, env: Env) -> Env:
+        """The variables after one statement that does not exit."""
         match stmt:
             case ast.Pass() | ast.Expr(ast.Constant()):
-                pass
-            case ast.Return(value):
-                if value is None:
-                    raise self.error(stmt, "return needs a value")
-                return self.check(value, self.result, env)
-            case ast.Break() if exits is not None:
-                return exits.leave(env)
-            case ast.Continue() if exits is not None:
-                return exits.again(env)
+                return env
             case ast.Assign(targets, value):
                 t = self.assigned(targets[0], value, env)
                 for target in targets:
                     env = self.bind(target, t, env)
+                return env
             case ast.AnnAssign(ast.Name(x), ann, ast.expr() as value):
                 sort = eval(ast.unparse(ann), self.scope)
                 if not isinstance(sort, smt.SortRef):
                     sort = sort_of_type(sort)
-                env = env | {x: self.check(value, sort, env)}
-            case ast.AugAssign(ast.Name() as target, op, value):
+                return env | {x: self.check(value, sort, env)}
+            case ast.AugAssign(ast.Name(x) as target, op, value):
+                sort = self.infer(ast.copy_location(ast.Name(x), target), env).sort()
+                if _is_seq(sort) or isinstance(sort, smt.ArraySortRef):
+                    raise self.error(stmt, f"this mutates `{x}`; assign a new value")
                 e = ast.copy_location(ast.BinOp(target, op, value), stmt)
-                env = self.bind(target, self.infer(e, env), env)
+                return self.bind(target, self.infer(e, env), env)
             case ast.If(test, yes, no):
-                return smt.If(
-                    self.check(test, BOOL, env),
-                    self.block(yes + rest, env, exits),
-                    self.block(no + rest, env, exits),
-                )
+                cond = self.check(test, BOOL, env)
+                return self.merge(stmt, cond, self.run(yes, env), self.run(no, env))
             case ast.Match(subject, cases):
-                return self.match(self.infer(subject, env), cases, rest, env, exits)
+                arms = self.arms(self.infer(subject, env), cases, env)
+                envs = [self.run(body, inner) for _, body, inner in arms]
+                acc = envs.pop()
+                for (cond, _, _), env1 in reversed(list(zip(arms, envs))):
+                    acc = self.merge(stmt, cond, env1, acc)
+                return acc
             case ast.While(orelse=[]) | ast.For(orelse=[]):
-                env = self.loop(stmt, env)
+                return self.loop(stmt, env)
             case _:
                 raise self.error(stmt, "unsupported statement")
-        return self.block(rest, env, exits)
 
-    def match(self, x, cases, rest, env: Env, exits) -> smt.ExprRef:
+    def merge(self, node, cond: smt.ExprRef, yes: Env, no: Env) -> Env:
+        """The variables after a branch. One that only one side binds may be unbound."""
+        env = {}
+        for x in yes:
+            if x in no:
+                t, u = yes[x], no[x]
+                if smt.is_int(t):
+                    t = self.coerce(node, t, u.sort(), name=x)
+                u = self.coerce(node, u, t.sort(), name=x)
+                env[x] = t if t.eq(u) else smt.If(cond, t, u)
+        return env
+
+    def arms(self, x: smt.ExprRef, cases: list[ast.match_case], env: Env):
+        """When each case applies, its body, and the variables that starts with. The last arm is the default."""
         arms = []
         for case in cases:
             conds, binds = self.pattern(case.pattern, x, env)
             inner = env | binds
-            if case.guard is not None:
-                conds.append(self.check(case.guard, BOOL, inner))
-            arms.append((smt.And(*conds), self.block(case.body + rest, inner, exits)))
+            if case.guard is None:
+                arms.append((smt.And(*conds), case.body, inner))
+            else:
+                guard = self.check(case.guard, BOOL, inner)
+                arms.append((smt.And(*conds, guard), case.body, inner))
+                # Python keeps what the pattern bound when the guard fails
+                env = self.merge(case.pattern, smt.And(*conds), inner, env)
         # If some case always applies the last one needs no test. Otherwise go on after the match.
         s = smt.Solver()
         s.set("timeout", 1000)
-        s.add(smt.Not(smt.Or(*[cond for cond, _ in arms])))
-        if s.check() == smt.unsat:
-            _, acc = arms.pop()
-        else:
-            acc = self.block(rest, env, exits)
-        for cond, t in reversed(arms):
-            acc = smt.If(cond, t, acc)
-        return acc
+        s.add(smt.Not(smt.Or(*[cond for cond, _, _ in arms])))
+        if s.check() != smt.unsat:
+            arms.append((smt.BoolVal(True), [], env))
+        return arms
 
     def pattern(self, p: ast.pattern, x, env: Env) -> tuple[list[smt.ExprRef], Env]:
         """When `x` matches `p`, and the variables that binds."""
@@ -687,12 +752,13 @@ class _Reflector:
             case ast.MatchClass(cls, ps, [], []) if isinstance(
                 sort, smt.DatatypeSortRef
             ):
-                name = cls.attr if isinstance(cls, ast.Attribute) else ast.unparse(cls)
                 mks = [sort.constructor(i) for i in range(sort.num_constructors())]
-                names = [mk.name() for mk in mks]
-                if name not in names or mks[names.index(name)].arity() != len(ps):
+                mk = self.constructor(cls, env)
+                i = next(
+                    (i for i, m in enumerate(mks) if mk is not None and m.eq(mk)), -1
+                )
+                if i < 0 or mks[i].arity() != len(ps):
                     raise self.error(p, f"not a constructor pattern of {sort}: {mks}")
-                i = names.index(name)
                 if len(mks) > 1:
                     conds = [sort.recognizer(i)(x)]
                 parts = [(q, sort.accessor(i, j)(x)) for j, q in enumerate(ps)]
@@ -715,6 +781,18 @@ class _Reflector:
             conds, binds = conds + more, binds | bound
         return conds, binds
 
+    def constructor(self, e: ast.expr, env: Env) -> smt.FuncDeclRef | None:
+        """The declaration that the class of a pattern refers to."""
+        try:
+            f = self.value(e, env)
+        except AttributeError as err:
+            raise self.error(e, str(err)) from err
+        if isinstance(f, smt.DatatypeSortRef) and f.num_constructors() == 1:
+            return f.constructor(0)
+        if isinstance(f, smt.ExprRef) and smt.is_const(f):  # like `Nil`
+            return f.decl()
+        return f if isinstance(f, smt.FuncDeclRef) else None
+
     def loop(self, stmt: ast.While | ast.For, env: Env) -> Env:
         """
         The variables after a loop. The loop is defined by
@@ -735,22 +813,25 @@ class _Reflector:
                 def head(vs):
                     return self.check(test, BOOL, vs), vs, {}
 
-            case ast.For(ast.Name(i), ast.Call(ast.Name("range"), args, []), body):
-                lo, hi, step = self.range(stmt, args, env)
-                start, targets, reads = {i: lo}, {i}, [hi, *body]
-                if _names(hi) & _stored(stmt):
-                    raise self.error(hi, "the loop changes a variable in its own bound")
+            case ast.For(ast.Name(i), ast.Call(f, args, []), body) if (
+                self.value(f, env) is range
+            ):
+                lo, stop, step = self.range(stmt, args, env)
+                start, targets, reads = {i: lo}, {i}, body
+                # Another branch may reach this loop with another bound, even if this one is a literal
+                if not _names(*args).isdisjoint(self.locals):
+                    # Not a Python name, so it cannot clash with one
+                    start = {f"{i}!stop": stop, i: lo}
 
                 def head(vs):
-                    stop = self.check(hi, INT, vs)
-                    test = vs[i] < stop if step > 0 else vs[i] > stop
+                    end = vs.get(f"{i}!stop", stop)
+                    test = vs[i] < end if step > 0 else vs[i] > end
                     return test, vs, {i: vs[i] + step}
 
             case ast.For(target, xs, body):
                 items = self.infer(xs, env)
                 if not _is_seq(items.sort()):
                     raise self.error(xs, f"cannot loop over {items.sort()}")
-                # Not a Python name, so it cannot clash with one
                 left = f"{ast.unparse(target)}!rest"
                 start, targets, reads = {left: items}, _stored(target), body
 
@@ -759,7 +840,7 @@ class _Reflector:
                     return smt.Length(vs[left]) > 0, inner, {left: _drop(vs[left], 1)}
 
         changed = _stored(*body) - targets
-        # An `if` before the loop brings us here once per branch
+        # An `if` that exits brings us here once per branch
         if stmt not in self.loops:
             used = _names(*reads) | _stored(*body)
             params = {
@@ -813,8 +894,8 @@ class _Reflector:
                 lo, step = self.check(lo, INT, env), 1
             case [lo, hi, by]:
                 lo, step = self.check(lo, INT, env), _numeral(self.infer(by, env))
-                if not step:
+                if not step or not _names(by).isdisjoint(self.locals):
                     raise self.error(by, "the step must be a nonzero literal")
             case _:
                 raise self.error(stmt, "range takes 1 to 3 arguments")
-        return lo, hi, step
+        return lo, self.check(hi, INT, env), step

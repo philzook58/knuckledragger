@@ -3,6 +3,7 @@ Reflection is trusted, not proved, so compare the definitions with the Python th
 """
 
 import itertools
+import runpy
 
 import pytest
 
@@ -127,6 +128,28 @@ def test_loops():
             out, n = out + xs, n - 1
         return out
 
+    def bounds(n):
+        """Python evaluates the bounds once."""
+        m = 0
+        for i in range(n):
+            n, m = n + 1, m + i
+        return n * 100 + m
+
+    def bound_by_branch(n):
+        """Two ways to reach one loop, one of them with a known bound."""
+        if n > 5:
+            m = 3
+        elif n > 0:
+            m = n
+        else:
+            return 0
+        total = 0
+        for i in range(m):
+            total += i + 1
+        return total
+
+    agree(bounds, Int, Int, on=[(n,) for n in range(-1, 6)])
+    agree(bound_by_branch, Int, Int, on=[(n,) for n in range(-1, 9)])
     agree(isqrt, Int, Int, on=[(n,) for n in range(20)])
     agree(repeat, IntList, Int, IntList, on=itertools.product(LISTS[:5], INTS))
     assert len(agree(nested, Int, Int, on=[(n,) for n in range(-1, 6)]).loops) == 2
@@ -154,8 +177,74 @@ def test_match():
                 return a, b
         return y, x
 
+    def guards(x, y):
+        """A pattern keeps what it bound when its guard fails."""
+        match x:
+            case y if y > 2:
+                y = 10
+            case 0 | 1:
+                y = y + 1
+        return y
+
+    agree(guards, Int, Int, Int, on=itertools.product(INTS, INTS))
     agree(total, IntList, Int, on=[(xs,) for xs in LISTS])
     agree(zeros, Int, Int, Pair, on=itertools.product(INTS, INTS))
+
+
+def test_branches_merge(tmp_path):
+    def signs(x, y):
+        a = b = 0
+        if x > 0:
+            a = 1
+            for i in range(x):
+                b += y
+        elif y > 0:
+            tmp = x * y
+            a, b = tmp, -1
+        if a == b:
+            return 7
+        if y < 0:
+            b = b - a
+        return a * 10 + b
+
+    agree(signs, Int, Int, Int, on=itertools.product(INTS, INTS))
+
+    # Sixteen `if`s in a row. One copy of the rest per branch would be 65536 copies.
+    source = "def many(x):\n    y = 0\n"
+    for i in range(16):
+        source += f"    if x > {i}:\n        y = y * 2 + {i}\n"
+    path = tmp_path / "many.py"
+    path.write_text(source + "    return y\n")
+    many = runpy.run_path(str(path))["many"]
+    agree(many, Int, Int, on=[(-1,), (5,), (20,)])
+
+
+def test_names_are_resolved():
+    def outer(range):
+        def shadowed(n):
+            total = 0
+            for i in range(n):
+                total += i
+            return total
+
+        return shadowed
+
+    with pytest.raises(SyntaxError, match="not a reflected"):
+        reflect(Int, Int)(outer(lambda n: [10, 10]))
+
+    Point = kd.Struct("Reflect2Named", ("x", Int))
+
+    class Wrong:
+        Reflect2Named = int
+
+    def named(p):
+        match p:
+            case Wrong.Reflect2Named(x):
+                return x
+        return 0
+
+    with pytest.raises(SyntaxError, match="not a constructor pattern"):
+        reflect(Point, Int)(named)
 
 
 def test_datatypes_and_calls():
@@ -218,7 +307,7 @@ def test_python_term_and_wasm_calls():
         below, count = [], 0
         for x in xs:
             if x < y:
-                below += [x]
+                below = below + [x]
                 count += 1
         below, count = below + xs[count:], count // -2
         return below, count
@@ -253,8 +342,7 @@ def test_loop_proof():
             acc += i
         return acc
 
-    loop = gauss.loops[0]
-    n, acc, i, k = smt.Ints("n acc i k")
+    loop, (acc, stop, i), k = gauss.loops[0], gauss.loop_params[0], smt.Int("k")
 
     @kd.Theorem(
         smt.ForAll(
@@ -262,8 +350,8 @@ def test_loop_proof():
             k >= 0,
             smt.ForAll(
                 [acc, i],
-                n + 1 - i == k,
-                2 * loop(n, acc, i) == 2 * acc + n * (n + 1) - i * (i - 1),
+                stop - i == k,
+                2 * loop(acc, stop, i) == 2 * acc + stop * (stop - 1) - i * (i - 1),
             ),
         )
     )
@@ -307,8 +395,35 @@ def truthy(x):
 
 
 def grows(x):
-    for i in range(x):
-        x += 1
+    xs = [x]
+    xs += [1]
+    return len(xs)
+
+
+def variable_step(x):
+    step = 1 if x > 0 else 2
+    for i in range(x, 0, step):
+        x = i
+    return x
+
+
+def step_by_branch(x):
+    if x > 5:
+        step = 1
+    elif x > 0:
+        step = -1
+    else:
+        return 0
+    for i in range(0, x, step):
+        x = i
+    return x
+
+
+def two_sorts(x):
+    if x > 0:
+        y = 1
+    else:
+        y = True
     return x
 
 
@@ -331,7 +446,10 @@ def return_in_loop(x):
         (not_reflected, "not a reflected"),
         (bare_empty, "annotate"),
         (truthy, "has sort Int, expected Bool"),
-        (grows, "its own bound"),
+        (grows, "this mutates `xs`"),
+        (variable_step, "nonzero literal"),
+        (step_by_branch, "nonzero literal"),
+        (two_sorts, "`y` has sort Int, expected Bool"),
         (no_field, "no field `y`"),
         (return_in_loop, "return inside a loop"),
     ],
@@ -341,4 +459,4 @@ def test_errors_point_at_the_source(f, msg):
         reflect(Int, Int)(f)
     assert err.value.filename == __file__
     first = f.__code__.co_firstlineno
-    assert first <= err.value.lineno < first + 5
+    assert first <= err.value.lineno < first + 9
