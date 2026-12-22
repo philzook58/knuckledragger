@@ -4,8 +4,11 @@ The kernel hold core proof datatypes and core inference rules. By and large, all
 
 import kdrag as kd
 import kdrag.smt as smt
+import z3
 from dataclasses import dataclass
+from threading import local
 from typing import Any, Callable, Iterable, Sequence
+from weakref import ref
 from . import config
 import tempfile
 import time
@@ -145,6 +148,51 @@ class SolverFailure(LemmaError):
         return super().__str__()
 
 
+_z3_kernel = local()
+
+
+def _uses_z3_recursion(formulas: Sequence[z3.BoolRef]) -> bool:
+    todo: list[z3.AstRef] = list(formulas)
+    seen: set[int] = set()
+    while todo:
+        term = todo.pop()
+        term_id = term.get_id()
+        if term_id in seen:
+            continue
+        seen.add(term_id)
+        if isinstance(term, z3.FuncDeclRef):
+            if term.kind() == z3.Z3_OP_RECURSIVE:
+                return True
+            todo.extend(p for p in term.params() if isinstance(p, z3.AstRef))
+        elif isinstance(term, z3.ExprRef) and z3.is_app(term):
+            todo.append(term.decl())
+            todo.extend(term.children())
+        elif isinstance(term, z3.QuantifierRef):
+            todo.append(term.body())
+            todo.extend(term.pattern(i) for i in range(term.num_patterns()))
+            todo.extend(term.no_pattern(i) for i in range(term.num_no_patterns()))
+    return False
+
+
+def _kernel_z3_context(
+    source: z3.Context, formulas: Sequence[z3.BoolRef]
+) -> z3.Context:
+    # Z3 translation also imports the source context's recursive definitions.
+    # A fresh target sees the current definition even if the cached context
+    # previously imported the declaration before its body was defined.
+    if _uses_z3_recursion(formulas):
+        return z3.Context()
+    # Keep one context per thread, and never mix imports from different sources.
+    cached = getattr(_z3_kernel, "cached", None)
+    if cached is not None:
+        source_ref, ctx = cached
+        if source_ref() is source:
+            return ctx
+    ctx = z3.Context()
+    _z3_kernel.cached = ref(source), ctx
+    return ctx
+
+
 def prove(
     thm: smt.BoolRef,
     by: Proof | Iterable[Proof] = [],
@@ -164,7 +212,8 @@ def prove(
         by (list[Proof]): A list of previously proved lemmas.
         admit     (bool): If True, admit the theorem without proof.
         solver: A solver factory or "z3", "cvc5", "vampire", "eprover".
-            None uses the configured default.
+            None uses the configured default. The built-in Z3 solver checks
+            translated formulas in a private context.
 
     Returns:
         Proof: A proof object of thm
@@ -174,11 +223,10 @@ def prove(
     >>> prove(smt.RealVal(1) >= smt.RealVal(0))
     |= 1 >= 0
     """
-    if isinstance(by, Proof):
-        by = [by]
+    by = [by] if isinstance(by, Proof) else list(by)
     if admit:
         print("Admitting lemma {}".format(thm))
-        return Proof(fvs, thm, list(by), admit=True)
+        return Proof(fvs, thm, by, admit=True)
     else:
         if isinstance(solver, str):
             # Vampire and E prover translations are less reliable than the direct Z3 path.
@@ -195,11 +243,6 @@ def prove(
                     f"Unknown solver {solver!r}; expected one of {', '.join(solvers)}"
                 )
             solver = solvers[solver]
-        if solver is None:
-            s = config.solver()  # type: ignore
-        else:
-            s = solver()
-        smt.set_timeout(s, timeout)
         for p in by:
             if not isinstance(p, Proof):
                 raise LemmaError("In by reasons:", p, "is not a Proof object")
@@ -212,8 +255,24 @@ def prove(
                     "but expected",
                     fvs,
                 )
-            s.add(p.thm)
-        s.add(smt.Not(thm))
+        formulas = [p.thm for p in by] + [smt.Not(thm)]
+        solver = config.solver if solver is None else solver
+        if solver is z3.Solver:
+            source = formulas[-1].ctx
+            if any(formula.ctx is not source for formula in formulas):
+                raise z3.Z3Exception("Context mismatch")
+            ctx = _kernel_z3_context(source, formulas)
+            s = z3.Solver(ctx=ctx)
+            smt.set_timeout(s, timeout)
+            assertions = z3.AstVector(ctx=source)
+            for formula in formulas:
+                assertions.push(formula)
+            s.add(assertions.translate(ctx))
+        else:
+            s = solver()  # type: ignore
+            smt.set_timeout(s, timeout)
+            for formula in formulas:
+                s.add(formula)
         if dump:
             print(s.sexpr())
         start = time.perf_counter()
@@ -221,7 +280,10 @@ def prove(
         config.perf_event("solver.check", thm, time.perf_counter() - start)
         if res != smt.unsat:
             if res == smt.sat:
-                model = s.model() if hasattr(s, "model") else "Model unavailable"
+                if solver is z3.Solver:
+                    model = s.model().translate(source)
+                else:
+                    model = s.model() if hasattr(s, "model") else "Model unavailable"
                 raise SolverFailure(thm, "Countermodel", model)
             else:
                 with tempfile.NamedTemporaryFile(
