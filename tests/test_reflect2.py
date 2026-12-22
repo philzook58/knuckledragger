@@ -2,6 +2,7 @@
 Reflection is trusted, not proved, so compare the definitions with the Python they came from.
 """
 
+import functools
 import itertools
 import runpy
 
@@ -252,6 +253,42 @@ def test_lambdas_see_no_later_change():
     agree(assigned_before, Int, Int, on=[(7,)])
     agree(own_parameter, Int, Int, on=[(7,)])
     agree(passed_down, IntList, Int, on=[(xs,) for xs in LISTS[::5]])
+
+
+def test_underscore_is_a_variable():
+    def assigned(_):
+        _ = 10
+        return _
+
+    def targets(xs):
+        total, _ = 0, True
+        for _ in xs:
+            total += _
+        _, y = total, 2
+        match y:
+            case 3:
+                return 0
+            case _:
+                return _ + y
+
+    agree(assigned, Int, Int, on=[(4,)])
+    agree(targets, IntList, Int, on=[(xs,) for xs in LISTS[::5]])
+
+
+def test_other_decorator():
+    def add_one(f):
+        @functools.wraps(f)
+        def wrapper(x):
+            return f(x) + 1
+
+        return wrapper
+
+    with pytest.raises(SyntaxError, match="innermost decorator"):
+
+        @reflect(Int, Int)
+        @add_one
+        def decorated(x):
+            return x
 
 
 def test_long_list():
@@ -577,6 +614,19 @@ def len_of_two(x):
     return len([x], [x])
 
 
+n = 10
+
+
+def keyword_only(x):
+    f: smt.ArraySort(Int, Int) = lambda y, *, n=3: y + n
+    return f(x)
+
+
+def with_default(x):
+    f: smt.ArraySort(Int, Int, Int) = lambda y, n=3: y + n
+    return f(x, x)
+
+
 def return_in_loop(x):
     for i in range(x):
         return i
@@ -601,6 +651,8 @@ def return_in_loop(x):
         (sums, "`sum` is not a reflected"),
         (comprehends, "unsupported expression"),
         (len_of_two, "unsupported arguments of `len`"),
+        (keyword_only, "only plain positional"),
+        (with_default, "only plain positional"),
         (no_field, "no field `y`"),
         (return_in_loop, "return inside a loop"),
     ],

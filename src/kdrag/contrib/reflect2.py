@@ -397,10 +397,10 @@ class _Reflector:
         if not isinstance(fun, ast.FunctionDef):
             raise TypeError(f"Expected a function made with `def`, got {f}")
         self.fun = fun
-        args = fun.args
-        names = [arg.arg for arg in args.args]
-        if ast.unparse(args) != ", ".join(ast.unparse(arg) for arg in args.args):
-            raise self.error(fun, "only plain positional parameters are supported")
+        if hasattr(f, "__wrapped__"):
+            # The source is that of the function inside
+            raise self.error(fun, "`reflect` must be the innermost decorator")
+        names = self.names(fun)
         if len(names) != len(domain):
             raise self.error(
                 fun, f"{len(names)} parameters but {len(domain)} argument sorts"
@@ -451,6 +451,13 @@ class _Reflector:
             [loop.binders for loop in loops],
         )
 
+    def names(self, f: ast.FunctionDef | ast.Lambda) -> list[str]:
+        """The parameters of a function."""
+        args = f.args.args
+        if ast.unparse(f.args) != ", ".join(map(ast.unparse, args)):
+            raise self.error(f, "only plain positional parameters are supported")
+        return [arg.arg for arg in args]
+
     def rebound(self, x: str, lam: ast.Lambda) -> bool:
         """May `x` change after `lam` is made? In Python `lam` would then see the new value."""
         node: ast.AST = lam
@@ -489,8 +496,8 @@ class _Reflector:
                 mk = sort.constructor(0)
                 sorts = [mk.domain(i) for i in range(len(elts))]
                 return mk(*[self.check(x, s, env) for x, s in zip(elts, sorts)])
-            case ast.Lambda(args, body) if isinstance(sort, smt.ArraySortRef):
-                names, domain = [arg.arg for arg in args.args], smt.domains(sort)
+            case ast.Lambda(_, body) if isinstance(sort, smt.ArraySortRef):
+                names, domain = self.names(e), smt.domains(sort)
                 if len(names) != len(domain):
                     raise self.error(e, f"expected {len(domain)} parameters")
                 for x in sorted(_free(e) & set(env)):
@@ -735,7 +742,7 @@ class _Reflector:
     def assigned(self, target: ast.expr, value: ast.expr, env: Env) -> smt.ExprRef:
         """The value of an assignment, at the sort of its target if that is known."""
         match target, value:
-            case ast.Name(x), _ if x in env:
+            case ast.Name(x), _ if x in env and x != "_":
                 return self.check(value, env[x].sort(), env)
             case ast.Name(x), _ if x in self.sorts:
                 return self.check(value, self.sorts[x], env)
@@ -746,10 +753,8 @@ class _Reflector:
 
     def bind(self, target: ast.expr, t: smt.ExprRef, env: Env) -> Env:
         match target:
-            case ast.Name("_"):  # often reused at another sort
-                return env
             case ast.Name(x):
-                if x in env:
+                if x in env and x != "_":  # `_` is often reused at another sort
                     t = self.coerce(target, t, env[x].sort())
                 return env | {x: t}
             case ast.Tuple(elts) if _is_tuple(t.sort(), len(elts)):
