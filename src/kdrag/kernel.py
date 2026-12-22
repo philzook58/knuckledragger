@@ -787,7 +787,11 @@ def ext(domain: Sequence[smt.SortRef], range_: smt.SortRef) -> Proof:
     f, g = smt.Consts("f g", T)
     xs = [smt.Const(f"x{n}", sort) for n, sort in enumerate(domain)]
     return kd.axiom(
-        smt.RawForAll([f, g], smt.Eq((f == g), smt.RawForAll(xs, f[*xs] == g[*xs]))),
+        smt.RawForAll(
+            [f, g],
+            # not `==`, which can be overloaded
+            smt.Eq(smt.Eq(f, g), smt.RawForAll(xs, smt.Eq(f[*xs], g[*xs]))),
+        ),
         by=["ext"],
     )
 
