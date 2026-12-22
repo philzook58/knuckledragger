@@ -26,10 +26,12 @@ func.func @mlir_arith_loop(%arg0: i64, %arg1: i64) -> i64 {
 >>> compile([loop, done])["mlir_arith_loop"](3, 4)
 103
 
-The first block is the entry. The entry block of a `func.func` cannot be a branch target, so the
-function starts with a jump to it. Pass a list of lists of blocks for several functions. A call
-to the first block of a function is a `func.call` unless it is a jump; other blocks must be called
-in tail position. A conditional whose arms call functions is an `scf.if`, which runs one arm, and
+Given a function, or a list of them, `contify` finds which defined functions they call become
+`func.func`s and which become blocks: a function that is only ever tail called from one group
+is a block. Or pass a list of lists of blocks, first block first, to choose. The entry block of a
+`func.func` cannot be a branch target, so the function starts with a jump to it. A call to the
+first block of a function is a `func.call` unless it is a jump; other blocks must be called in
+tail position. A conditional whose arms call functions is an `scf.if`, which runs one arm, and
 other conditionals are `arith.select`.
 
 Division by zero, shifts past the width and signed overflow are undefined in `arith` but not in
@@ -388,18 +390,102 @@ class _Func:
         return "\n".join(line for block in self.text for line in block) + "\n}\n"
 
 
-def _funcs(funcs: Blocks | Sequence[Blocks]) -> list[list[smt.FuncDeclRef]]:
-    if all(isinstance(f, smt.FuncDeclRef) for f in funcs):
-        return [[f for f in funcs if isinstance(f, smt.FuncDeclRef)]]
+def _calls(body: smt.ExprRef) -> tuple[list[smt.FuncDeclRef], list[smt.FuncDeclRef]]:
+    """The defined functions that a body calls in tail position, and those it calls elsewhere."""
+    tail, other = [], []
+    seen = set()
+
+    def worker(e: smt.ExprRef, is_tail: bool):
+        if (e.get_id(), is_tail) in seen:
+            return
+        seen.add((e.get_id(), is_tail))
+        if smt.is_if(e):
+            c, t, f = e.children()
+            worker(c, False)
+            worker(t, is_tail)
+            worker(f, is_tail)
+        elif smt.is_app(e):
+            if e.decl() in kd.kernel.defns:
+                (tail if is_tail else other).append(e.decl())
+            for c in e.children():
+                worker(c, False)
+
+    worker(body, True)
+    return tail, other
+
+
+def contify(funcs: smt.FuncDeclRef | Blocks) -> list[list[smt.FuncDeclRef]]:
+    """
+    Group the defined functions that `funcs` call into MLIR functions, first block first.
+
+    The first of `funcs` is a function. So is any function called outside tail position, which
+    must return to its caller. A function called only in tail position, and only from one
+    group, becomes a block of that group: a call to it is a jump. This is contification, as
+    in MLton. A function tail called from several groups becomes a function of its own.
+
+    >>> n, acc = smt.BitVecs("n acc", 8)
+    >>> loop = smt.Function("mlir_arith_sum", *[smt.BitVecSort(8)] * 3)
+    >>> loop = kd.define("mlir_arith_sum", [n, acc], smt.If(n == 0, acc, loop(n - 1, acc + n)))
+    >>> sum_to = kd.define("mlir_arith_sum_to", [n], loop(n, 0))
+    >>> contify(sum_to)
+    [[mlir_arith_sum_to, mlir_arith_sum]]
+    >>> twice = kd.define("mlir_arith_twice", [n], sum_to(n) + sum_to(n + 1))
+    >>> contify(twice)
+    [[mlir_arith_twice], [mlir_arith_sum_to, mlir_arith_sum]]
+    """
+    funcs = [funcs] if isinstance(funcs, smt.FuncDeclRef) else list(funcs)
+    # Every reachable function, the listed ones first, with the calls of its body
+    order, tail, other = [], {}, {}
+    todo = list(funcs)
+    while todo:
+        f = todo.pop(0)
+        if f in tail:
+            continue
+        if f not in kd.kernel.defns:
+            raise ValueError(f"Block {f} is not defined with kd.define")
+        order.append(f)
+        tail[f], other[f] = _calls(kd.kernel.defns[f].body)
+        todo += tail[f] + other[f]
+    callers = {f: [g for g in order if f in tail[g]] for f in order}
+    roots = {funcs[0]} | {f for g in order for f in other[g]}
+    while True:
+        # A block belongs to the group of its tail callers
+        owner = {r: r for r in roots}
+        changed = True
+        while changed:
+            changed = False
+            for f in order:
+                known = {owner[g] for g in callers[f] if g in owner}
+                if f not in owner and len(known) == 1:
+                    owner[f], changed = known.pop(), True
+        # Promote the first block without one group of callers, and start over
+        bad = [
+            f
+            for f in order
+            if f not in roots and len({owner.get(g) for g in callers[f]}) != 1
+        ]
+        if not bad:
+            break
+        roots.add(bad[0])
+    return [[r] + [f for f in order if owner[f] == r != f] for r in order if r in roots]
+
+
+type Funcs = smt.FuncDeclRef | Blocks | Sequence[Blocks]
+
+
+def _funcs(funcs: Funcs) -> list[list[smt.FuncDeclRef]]:
+    """Explicit lists of blocks, or the groups `contify` finds."""
+    if isinstance(funcs, smt.FuncDeclRef) or all(
+        isinstance(f, smt.FuncDeclRef) for f in funcs
+    ):
+        return contify(funcs)  # ty: ignore[invalid-argument-type]
     return [list(fs) for fs in funcs if not isinstance(fs, smt.FuncDeclRef)]
 
 
-def emit(
-    funcs: Blocks | Sequence[Blocks], visibility: str = "", regions: bool = False
-) -> str:
+def emit(funcs: Funcs, visibility: str = "", regions: bool = False) -> str:
     """
-    Print one `func.func` per list of blocks, whose first block is the entry.
-    A single list of blocks is one function.
+    Print one `func.func` per list of blocks, whose first block is the entry. Given a function
+    or a list of them, `contify` finds the functions and their blocks.
 
     With `regions`, each call is in an `scf.execute_region`, where inlining can put a function
     of several blocks. `compile` needs this, since `scf.if` and `linalg.generic` take one block.
@@ -554,7 +640,7 @@ type Block = tuple[str, list[smt.ExprRef], str, list[smt.BoolRef]]
 
 
 def read(
-    text: str, funcs: Blocks | Sequence[Blocks]
+    text: str, funcs: Funcs
 ) -> list[list[tuple[list[smt.ExprRef], smt.ExprRef, smt.BoolRef]]]:
     """
     Read text printed by `emit`, or by an MLIR printer from it, back into terms.
@@ -703,7 +789,7 @@ def _read_func(blocks: Blocks, fun: list[Block], env: dict[str, smt.ExprRef]):
     return [(fun[n][1], *worker(n)) for n in real]
 
 
-def check(text: str, funcs: Blocks | Sequence[Blocks]) -> list[kd.Proof]:
+def check(text: str, funcs: Funcs) -> list[kd.Proof]:
     """
     Read `text` back and prove for each block that it never runs an operation that `arith`
     leaves undefined, and that its result is its definition.
@@ -781,7 +867,7 @@ def _wrapper(f: smt.FuncDeclRef, name: str) -> str:
 
 
 def compile(
-    funcs: Blocks | Sequence[Blocks], target_cpu: str = "host"
+    funcs: Funcs, target_cpu: str = "host"
 ) -> dict[str, Callable[..., int | bool]]:
     """
     Compile the functions with IREE for this CPU. Returns callables by function name that

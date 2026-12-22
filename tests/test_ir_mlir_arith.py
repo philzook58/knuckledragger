@@ -11,7 +11,7 @@ from iree.compiler import ir
 
 import kdrag as kd
 from kdrag import smt
-from kdrag.contrib.ir.mlir_arith import check, compile, emit
+from kdrag.contrib.ir.mlir_arith import check, compile, contify, emit
 from kdrag.contrib.reflect2 import reflect
 
 BV8, BV64 = smt.BitVecSort(8), smt.BitVecSort(64)
@@ -97,7 +97,7 @@ def t_arith_mask(n):
     return acc + 3  # a call to the loop outside tail position
 
 
-REFLECT = [[t_arith_mask.decl], t_arith_mask.loops]
+REFLECT = contify(t_arith_mask.decl)  # [[t_arith_mask], [t_arith_mask_loop0]]
 
 CASES = {
     "post": [POST],
@@ -239,9 +239,27 @@ def test_non_tail_jump():
     f = kd.define("t_arith_nontail", [k], smt.If(k > 0, f(k - 1) + 1, 0))
     g = kd.define("t_arith_nontail_entry", [k], f(k))
     with pytest.raises(ValueError, match="outside tail position"):
-        emit([g, f])
-    # As the entry of its own function, the call is a func.call
-    check(emit([[f]]), [[f]])
+        emit([[g, f]])
+    # contify makes f a function, so the call is a func.call
+    assert contify(g) == [[g], [f]]
+    check(emit(g), g)
+
+
+def test_contify():
+    # From the entry alone, every other block of the loop is tail called from its group
+    [blocks] = contify(myfun)
+    assert blocks[0] == myfun and set(blocks) == set(POST)
+    check(emit(myfun), myfun)
+    assert compile(myfun)["t_arith_myfun"](7) == post(7)
+    # step is tail called from both up and down, so it is a function of its own
+    step = smt.Function("t_arith_step", BV64, BV64, BV64)
+    step = kd.define("t_arith_step", [k, j], smt.If(k == 0, j, step(k - 1, j + 2)))
+    up = kd.define("t_arith_up", [k], step(k, 1))
+    down = kd.define("t_arith_down", [k], step(k + 1, 0))
+    top = kd.define("t_arith_top", [k], up(k) * down(k))
+    assert contify(top) == [[top], [up], [down], [step]]
+    check(emit(top), top)
+    assert compile(top)["t_arith_top"](3) == 7 * 8
 
 
 @pytest.mark.parametrize("sort", [smt.IntSort(), smt.BitVecSort(1)])
