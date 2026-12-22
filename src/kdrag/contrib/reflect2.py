@@ -31,7 +31,7 @@ The end of a `range` is a parameter too, since Python evaluates it once.
 
 A reflected function runs the Python on Python values and builds a term from terms. It also runs in
 WebAssembly, if `kdrag.contrib.wasm` supports its sorts, so the three can be compared. Only Int, Bool
-and BitVec can be passed to `wasm`. `agrees` takes lists and tuples too.
+and BitVec can be passed to `wasm`. `agrees` takes lists, tuples and reflected functions too.
 
 >>> fact(5), fact(smt.Int("n") + 1), fact.wasm(5)
 (120, fact(n + 1), 120)
@@ -72,6 +72,26 @@ and these intrinsics, which have a translation built in:
   read it with `f(i)`. `f[i]` also works in a definition, but not in Python.
 - `p._replace(x=1)` is the struct `p` with some fields changed.
 - `len`, `abs`, `min` and `max` of two arguments, and `range` in a `for`.
+- `sum`, `any` and `all` of a list or of a generator like `x > 0 for x in xs`.
+
+A comprehension with one `for`, and `sum`, `any` and `all`, become loops in `loops` like any other.
+`x in (1, 2)` is `Or(x == 1, x == 2)`.
+
+>>> @reflect(IntList, IntList)
+... def doubled(xs):
+...     return [2 * x for x in xs if x > 0]
+>>> doubled.loops[0].defn
+|= ForAll([x!acc, x!rest],
+       doubled_loop0(x!acc, x!rest) ==
+       If(Length(x!rest) > 0,
+          doubled_loop0(If(Nth(x!rest, 0) > 0,
+                           Concat(x!acc,
+                                  Unit(2*Nth(x!rest, 0))),
+                           x!acc),
+                        seq.extract(x!rest,
+                                    1,
+                                    Length(x!rest) - 1)),
+          x!acc))
 
 >>> Point = kd.Struct("Reflect2Point", ("x", Int), ("y", Int))
 >>> @reflect(Point, Point)
@@ -168,7 +188,11 @@ class Reflected(smt.FuncDeclRef):
         return WasmFunction(params, self.decl(*params))
 
     def agrees(self, *args) -> bool:
-        """Does the definition, run in WebAssembly, give what the Python gives?"""
+        """
+        Does the definition, run in WebAssembly, give what the Python gives?
+
+        An argument that is a function must be reflected, so that Python can run it too.
+        """
         from kdrag.contrib.wasm import WasmFunction
 
         terms = [_lower(arg, self.domain(i)) for i, arg in enumerate(args)]
@@ -212,8 +236,11 @@ def _lower(v: object, sort: smt.SortRef) -> smt.ExprRef:
     if isinstance(v, list) and _is_seq(sort):
         return _seq([_lower(x, sort.basis()) for x in v], sort)
     if isinstance(sort, smt.ArraySortRef) and callable(v):
+        # Running a Python function on a term would take one side of each `if`
+        if not isinstance(v, Reflected):
+            raise TypeError(f"Reflect {v} to compare it with a definition")
         xs = [smt.FreshConst(s) for s in smt.domains(sort)]
-        return smt.Lambda(xs, _lower(v(*xs), sort.range()))
+        return smt.Lambda(xs, v.decl(*xs))
     if isinstance(v, int) and isinstance(sort, smt.BitVecSortRef):
         # cast would wrap, and Python does not
         if not 0 <= v < 1 << sort.size():
@@ -274,7 +301,17 @@ def _fields(t: smt.ExprRef) -> list[smt.ExprRef]:
 def _stored(*nodes: ast.AST) -> set[str]:
     """The variables that some statements bind."""
     out = set()
-    for n in (n for node in nodes for n in ast.walk(node)):
+    walked = [n for node in nodes for n in ast.walk(node)]
+    # The variables of a comprehension are its own
+    own = {
+        n
+        for c in walked
+        if isinstance(c, ast.comprehension)
+        for n in ast.walk(c.target)
+    }
+    for n in walked:
+        if n in own:
+            continue
         if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store):
             out.add(n.id)
         elif isinstance(n, (ast.MatchAs, ast.MatchStar)) and n.name is not None:
@@ -285,6 +322,22 @@ def _stored(*nodes: ast.AST) -> set[str]:
 def _names(*nodes: ast.AST) -> set[str]:
     names = (n for node in nodes for n in ast.walk(node) if isinstance(n, ast.Name))
     return {n.id for n in names}
+
+
+def _bind(params: Env, body: smt.ExprRef) -> tuple[list[smt.ExprRef], smt.ExprRef]:
+    """
+    Variables to bind in place of the fresh constants `params`, and `body` in terms of them.
+    They have the names in the Python, or if `body` has another constant of that name, a longer one.
+    """
+    taken = {d.name() for d in kd.utils.decls(body) if d.arity() == 0}
+    vs: list[smt.ExprRef] = []
+    for x, v in params.items():
+        name = x
+        while name in taken or (name != x and name in params):
+            name += "_"
+        taken.add(name)
+        vs.append(smt.Const(name, v.sort()))
+    return vs, smt.substitute(body, *zip(params.values(), vs))
 
 
 def _may_exit(stmt: ast.stmt) -> bool:
@@ -311,6 +364,7 @@ class _Loop(NamedTuple):
     decl: smt.FuncDeclRef
     params: Env
     state: list[str]
+    binders: list[smt.ExprRef]
 
 
 class _Reflector:
@@ -331,7 +385,7 @@ class _Reflector:
             raise self.error(
                 fun, f"{len(names)} parameters but {len(domain)} argument sorts"
             )
-        self.params = {x: smt.Const(x, s) for x, s in zip(names, domain)}
+        self.params = {x: smt.FreshConst(s, x) for x, s in zip(names, domain)}
         self.result = result
         self.decl = smt.Function(fun.name, *domain, result)
         code = f.__code__
@@ -343,6 +397,7 @@ class _Reflector:
             x: cell.cell_contents for x, cell in cells if x != fun.name
         }
         self.loops: dict[ast.stmt, _Loop] = {}
+        self.folds: dict[tuple[ast.expr, smt.SortRef], ast.For] = {}
 
         # A variable that is returned has the sort of the result
         self.sorts: dict[str, smt.SortRef] = {}
@@ -358,10 +413,14 @@ class _Reflector:
 
     def define(self) -> Reflected:
         body = self.block(self.fun.body, self.params, None)
-        decl = kd.define(self.fun.name, list(self.params.values()), body)
+        decl = kd.define(self.fun.name, *_bind(self.params, body))
         loops = self.loops.values()
-        params = [list(loop.params.values()) for loop in loops]
-        return Reflected(self.f, decl, [loop.decl for loop in loops], params)
+        return Reflected(
+            self.f,
+            decl,
+            [loop.decl for loop in loops],
+            [loop.binders for loop in loops],
+        )
 
     def error(self, node, msg: str) -> SyntaxError:
         """An error that Python prints with the offending source line."""
@@ -389,12 +448,10 @@ class _Reflector:
                 names, domain = [arg.arg for arg in args.args], smt.domains(sort)
                 if len(names) != len(domain):
                     raise self.error(e, f"expected {len(domain)} parameters")
-                if not self.locals.union(env).isdisjoint(names):
-                    # the binder would capture the outer variable
-                    raise self.error(e, "a lambda parameter shadows a variable")
-                vs = {x: smt.Const(x, s) for x, s in zip(names, domain)}
-                t = self.check(body, sort.range(), env | vs)
-                return smt.Lambda(list(vs.values()), t)
+                vs = {x: smt.FreshConst(s, x) for x, s in zip(names, domain)}
+                return smt.Lambda(*_bind(vs, self.check(body, sort.range(), env | vs)))
+            case ast.ListComp(elt, [gen]) if _is_seq(sort):
+                return self.fold(e, "list", elt, gen, sort, env)
             case _:
                 return self.coerce(e, self.infer(e, env), sort)
 
@@ -459,6 +516,9 @@ class _Reflector:
                 return kd.tuple_(*[self.infer(x, env) for x in elts])
             case ast.List([x, *_]):
                 return self.check(e, smt.SeqSort(self.infer(x, env).sort()), env)
+            case ast.ListComp(elt, [gen]):
+                sort = smt.SeqSort(self.element(elt, gen, env))
+                return self.fold(e, "list", elt, gen, sort, env)
             case ast.List() | ast.Lambda():
                 raise self.error(e, "cannot infer the sort here; annotate the variable")
             case ast.Call(ast.Attribute(base, "_replace"), [], keywords):
@@ -520,6 +580,9 @@ class _Reflector:
 
     def compare(self, e, left, op, right, env: Env) -> smt.BoolRef:
         match op:
+            case ast.In() if isinstance(right, (ast.List, ast.Tuple)):
+                pairs = [self.both(left, x, env) for x in right.elts]
+                return smt.Or(*[smt.Eq(x, y) for x, y in pairs])
             case ast.In():
                 xs = self.infer(right, env)
                 sort = xs.sort()
@@ -569,6 +632,15 @@ class _Reflector:
         elif f is abs and len(args) == 1:
             x = self.infer(args[0], env)
             return smt.If(x >= 0, x, -x)
+        elif (f is sum or f is any or f is all) and len(args) == 1:
+            match args[0]:
+                case ast.GeneratorExp(elt, [gen]):
+                    pass
+                case xs:
+                    elt, target = ast.Name("x", ast.Load()), ast.Name("x", ast.Store())
+                    gen = ast.comprehension(target, xs, [], 0)
+            sort = self.element(elt, gen, env) if f is sum else BOOL
+            return self.fold(e, f.__name__, elt, gen, sort, env)
         elif (f is min or f is max) and len(args) == 2:
             x, y = self.both(*args, env)
             return smt.If(x <= y if f is min else x >= y, x, y)
@@ -579,6 +651,61 @@ class _Reflector:
             raise self.error(e, f"expected {len(domain)} arguments, got {len(args)}")
         f = f.decl if isinstance(f, Reflected) else f
         return f(*[self.check(x, s, env) for x, s in zip(args, domain)])
+
+    def element(self, elt: ast.expr, gen: ast.comprehension, env: Env) -> smt.SortRef:
+        """The sort of the elements that a comprehension makes."""
+        match gen.iter:
+            case ast.Call(f, _, []) if self.value(f, env) is range:
+                sort = INT
+            case xs:
+                items = self.infer(xs, env).sort()
+                if not _is_seq(items):
+                    raise self.error(xs, f"cannot loop over {items}")
+                sort = items.basis()
+        own = _stored(gen.target)
+        inner = {x: t for x, t in env.items() if x not in own}
+        return self.infer(
+            elt, self.bind(gen.target, smt.FreshConst(sort), inner)
+        ).sort()
+
+    def fold(self, e, kind: str, elt, gen: ast.comprehension, sort, env: Env):
+        """A comprehension as the loop that computes it in a variable `acc`."""
+        # Not a Python name, so it cannot clash with one
+        acc = f"{ast.unparse(gen.target)}!acc"
+        start = {
+            "list": lambda: smt.Empty(sort),
+            "sum": lambda: self.coerce(e, smt.IntVal(0), sort),
+            "any": lambda: smt.BoolVal(False),
+            "all": lambda: smt.BoolVal(True),
+        }[kind]()
+        if (e, sort) not in self.folds:
+            load, store_ = ast.Name(acc, ast.Load()), ast.Name(acc, ast.Store())
+
+            def assign(value: ast.expr) -> ast.stmt:
+                return ast.Assign([store_], value)
+
+            body: list[ast.stmt]
+            match kind:
+                case "list":
+                    new = ast.List([elt], ast.Load())
+                    body = [assign(ast.BinOp(load, ast.Add(), new))]
+                case "sum":
+                    body = [assign(ast.BinOp(load, ast.Add(), elt))]
+                case "any":
+                    body = [ast.If(elt, [assign(ast.Constant(True)), ast.Break()], [])]
+                case _:
+                    test = ast.UnaryOp(ast.Not(), elt)
+                    body = [
+                        ast.If(test, [assign(ast.Constant(False)), ast.Break()], [])
+                    ]
+            for cond in reversed(gen.ifs):
+                body = [ast.If(cond, body, [])]
+            stmt = ast.For(gen.target, gen.iter, body, [])
+            for n in ast.walk(stmt):
+                if not hasattr(n, "lineno"):
+                    ast.copy_location(n, e)
+            self.folds[e, sort] = stmt
+        return self.loop(self.folds[e, sort], env | {acc: start})[acc]
 
     def subscript(self, e, xs, index: ast.expr, env: Env) -> smt.ExprRef:
         sort = xs.sort()
@@ -841,7 +968,7 @@ class _Reflector:
                 lo, stop, step = self.range(stmt, args, env)
                 start, targets, reads = {i: lo}, {i}, body
                 # Another branch may reach this loop with another bound, even if this one is a literal
-                if not _names(*args).isdisjoint(self.locals):
+                if not _names(*args).isdisjoint(self.locals.union(env)):
                     # Not a Python name, so it cannot clash with one
                     start = {f"{i}!stop": stop, i: lo}
 
@@ -866,7 +993,7 @@ class _Reflector:
         if stmt not in self.loops:
             used = _names(*reads) | _stored(*body)
             params = {
-                x: smt.Const(x, t.sort())
+                x: smt.FreshConst(t.sort(), x)
                 for x, t in (env | start).items()
                 if x in start or (x in used and x not in targets)
             }
@@ -880,7 +1007,7 @@ class _Reflector:
                 *[v.sort() for v in params.values()],
                 result,
             )
-            self.loops[stmt] = _Loop(decl, params, state)
+            self.loops[stmt] = _Loop(decl, params, state, [])
             test_, inner, step_ = head(params)
 
             def leave(env1: Env) -> smt.ExprRef:
@@ -892,8 +1019,10 @@ class _Reflector:
 
             body_ = self.block(body, inner, _Exits(again, leave))
             defn = smt.If(test_, body_, leave(params))
-            kd.define(decl.name(), list(params.values()), defn)
-        decl, params, state = self.loops[stmt]
+            vs, defn = _bind(params, defn)
+            kd.define(decl.name(), vs, defn)
+            self.loops[stmt].binders.extend(vs)
+        decl, params, state, _ = self.loops[stmt]
         t = decl(*self.loop_args(stmt, params, params, env | start))
         after = dict(zip(state, [t] if len(state) == 1 else _fields(t)))
         # Whatever else the loop binds may be unbound after it
@@ -916,7 +1045,7 @@ class _Reflector:
                 lo, step = self.check(lo, INT, env), 1
             case [lo, hi, by]:
                 lo, step = self.check(lo, INT, env), _numeral(self.infer(by, env))
-                if not step or not _names(by).isdisjoint(self.locals):
+                if not step or not _names(by).isdisjoint(self.locals.union(env)):
                     raise self.error(by, "the step must be a nonzero literal")
             case _:
                 raise self.error(stmt, "range takes 1 to 3 arguments")

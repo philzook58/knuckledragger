@@ -85,7 +85,12 @@ def test_sequences():
     agree(
         slices, IntList, Int, Int, IntList, on=itertools.product(LISTS[::3], INTS, INTS)
     )
+
+    def literals(xs, i):
+        return i in (1, len(xs)) or i in [-1] or i not in (0, 1, 2) and i in ()
+
     agree(member, IntList, Int, Bool, on=itertools.product(LISTS, INTS))
+    agree(literals, IntList, Int, Bool, on=itertools.product(LISTS, INTS))
 
 
 def test_loops():
@@ -155,6 +160,86 @@ def test_loops():
     assert len(agree(nested, Int, Int, on=[(n,) for n in range(-1, 6)]).loops) == 2
     # Both branches of the `if` share the loop
     assert len(agree(exits, IntList, Int, on=[(xs,) for xs in LISTS]).loops) == 1
+
+
+def test_comprehensions():
+    def lists(xs, n):
+        x = n
+        ys = [x + n for x in xs if x >= 0 if x < n]
+        return ys + [x] + [i * x for i in range(n)]
+
+    def sums(xs, n):
+        return sum(xs) + sum(x * n for x in xs if x > 0) + sum(1 for x in xs)
+
+    def tests(xs, n):
+        return any(x == n for x in xs) or all(x > n for x in xs if x != 0)
+
+    def triangle(n):
+        """The bound of the inner loop is a variable of the outer one."""
+        return sum(sum(j * n for j in range(i)) for i in range(n))
+
+    def in_loop(xs, n):
+        """The `x` of the comprehension is not the parameter `x`."""
+        total = 0
+        for i in range(n):
+            total += sum([x + i for x in xs])
+        return total
+
+    def by_branch(n):
+        if n > 2:
+            m = 2
+        elif n > 0:
+            m = n
+        else:
+            return []
+        return [i for i in range(m)]
+
+    pairs = list(itertools.product(LISTS[::3], INTS))
+    agree(lists, IntList, Int, IntList, on=pairs)
+    agree(sums, IntList, Int, Int, on=pairs)
+    agree(tests, IntList, Int, Bool, on=pairs)
+    agree(triangle, Int, Int, on=[(n,) for n in range(-1, 6)])
+    agree(by_branch, Int, IntList, on=[(n,) for n in range(-1, 6)])
+    assert len(agree(in_loop, IntList, Int, Int, on=pairs).loops) == 3
+
+    BV8 = smt.BitVecSort(8)
+
+    @reflect(IntList, smt.SeqSort(BV8))
+    def zeros(xs):
+        return [0 for x in xs]
+
+    assert zeros.agrees([5, 6])
+
+
+free = smt.Int("x")  # the name of a parameter below
+
+
+def test_binders_do_not_capture():
+    @reflect(Int, Int)
+    def plus(x):
+        return x + free
+
+    @reflect(Int, smt.ArraySort(Int, Int))
+    def adder(y):
+        return lambda x: x + y + free
+
+    @reflect(Int, Int, Int)
+    def repeat(x, n):
+        for i in range(n):
+            x += free
+        return x
+
+    @reflect(Int, smt.ArraySort(Int, smt.ArraySort(Int, Int)))
+    def shadow(x):
+        return lambda x: lambda x: x
+
+    y, z = smt.Ints("y z")
+    kd.prove(plus(y) == y + free, by=[plus.defn])
+    kd.prove(adder(y)[z] == z + y + free, by=[adder.defn])
+    kd.prove(shadow(y)[y][z] == z, by=[shadow.defn])
+    loop, vs = repeat.loops[0], repeat.loop_params[0]
+    assert vs[0].decl().name() == "x_"
+    kd.prove(loop(y, 1, 0) == y + free, by=[loop.defn])
 
 
 def test_match():
@@ -278,8 +363,15 @@ def test_updates():
         f = store(f, j, old)
         return f(i) - ~f(j)
 
+    @reflect(Int, Int)
+    def poly(x):
+        return 7 if x == 1 else x * x + 1
+
     for i, j in itertools.product(range(3), repeat=2):
-        assert swap_then_read.agrees(lambda x: x * x + 1, i, j)
+        assert swap_then_read.agrees(poly, i, j)
+    # Python would run it on a term, and take one side of its `if`
+    with pytest.raises(TypeError, match="Reflect"):
+        swap_then_read.agrees(lambda x: 7 if x == 1 else x, 0, 1)
 
     BV8 = smt.BitVecSort(8)
     CPU = kd.Struct("Reflect2CPU", ("pc", BV8), ("acc", BV8))
