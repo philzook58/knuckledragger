@@ -1,9 +1,13 @@
 """`kd.define` accepts a recursive definition only if some function satisfies it."""
 
+import subprocess
+import sys
+
 import pytest
 
 import kdrag as kd
 import kdrag.smt as smt
+from kdrag.contrib.cert import deserialize_proof, serialize_proof
 from kdrag.kernel import LemmaError
 
 Z, B = smt.IntSort(), smt.BoolSort()
@@ -35,15 +39,8 @@ ACCEPTED = {
     "seq": ([xs], Z, lambda f: smt.If(xs == smt.Empty(ZSeq), 0, xs[0] + f(kd.smt.SubSeq(xs, 1, smt.Length(xs) - 1))), {}),
     "bitvec": ([b], Z, lambda f: smt.If(b == 0, 0, 1 + f(b - 1)), {}),
     "tree": ([t], Z, lambda f: smt.If(t.is_Leaf, 0, f(t.left) + f(t.right)), {}),
-    "grandchild": ([t], Z, lambda f: smt.If(smt.And(t.is_Node, t.left.is_Node), 1 + f(t.left.right), 0), {}),
     "lambda": ([A], A.sort(), lambda f: smt.Lambda([k], smt.If(k <= 0, A[0], f(A)[k - 1] + A[k])), dict(decreases=smt.Lambda([k], k))),
     "under_binder": ([n], B, lambda f: smt.ForAll([k], smt.Implies(smt.And(0 <= k, k < n), smt.Not(f(k)))), {}),
-    "ackermann": (
-        [m, n],
-        Z,
-        lambda f: smt.If(m <= 0, n + 1, smt.If(n <= 0, f(m - 1, 1), f(m - 1, f(m, n - 1)))),
-        dict(decreases=[m, n]),
-    ),
     "count_up": ([k, n], Z, lambda f: smt.If(k >= n, 0, k + f(k + 1, n)), dict(decreases=n - k)),
     # a tail call does not have to decrease anything
     "search": ([A, n], Z, lambda f: smt.If(A[n] == 0, n, f(A, n + 1)), {}),
@@ -79,6 +76,8 @@ REJECTED = {
     ),
     "under_lambda": ([A], A.sort(), lambda f: smt.Lambda([k], f(A)[k] + 1), dict(decreases=smt.Lambda([k], k))),
     "under_binder": ([n], B, lambda f: smt.ForAll([k], smt.Not(f(k))), {}),
+    # below n, but not a field
+    "grandchild": ([t], Z, lambda f: smt.If(smt.And(t.is_Node, t.left.is_Node), 1 + f(t.left.right), 0), {}),
     "nested": ([n], Z, lambda f: smt.If(n <= 0, 0, 1 + f(f(n - 1))), {}),
     "wrong_decreases": ([m, n], Z, lambda f: smt.If(n <= 0, 0, 1 + f(m, n - 1)), dict(decreases=m)),
 }  # fmt: skip
@@ -117,14 +116,79 @@ def test_define_before_use():
         kd.define_const("rec_c", f(0))
 
 
-def test_by():
-    """Lemmas about earlier functions can be needed to see that the argument decreases"""
-    pred = kd.define("rec_pred", [n], n - 1)
-    args = "rec_by", [n], Z, lambda f: smt.If(n <= 0, 0, 1 + f(pred(n)))
+def test_admit(monkeypatch):
+    args = [n], Z, lambda f: smt.If(n == 0, 1, n * f(n - 1))
+    assert define("rec_admit", *args, admit=True).defn.admit
+    monkeypatch.setattr(kd.config, "admit_enabled", False)
+    with pytest.raises(ValueError, match="admit_enabled"):
+        define("rec_admit_off", *args, admit=True)
+
+
+def test_overloaded_eq():
+    """A user's `==` must not decide what is a field"""
+    T = kd.Inductive("RecursionTestEq")
+    T.declare("Leaf")
+    T.declare("Node", ("child", T))
+    T = T.create()
+    kd.notation.eq.register(T, lambda x, y: smt.BoolVal(True))
+    x = smt.Const("x", T)
     with pytest.raises(LemmaError):
-        define(*args)
-    define(*args, by=[pred.defn])
+        define("rec_eq", [x], Z, lambda f: smt.If(x.is_Node, 1 + f(x), 0))
+    # nor what equal arrays are
+    ext = kd.kernel.ext([Z], T)
+    with pytest.raises(LemmaError):
+        kd.prove(smt.BoolVal(False), by=[ext(smt.K(Z, T.Leaf), smt.K(Z, T.Node(T.Leaf)))])
 
 
-def test_admit():
-    define("rec_admit", [n], Z, lambda f: smt.If(n == 0, 1, n * f(n - 1)), admit=True)
+def test_fresh_names():
+    """Fresh symbols of z3 can be symbols that the body already uses"""
+    for i in range(20):
+        start = int(smt.FreshConst(Z).decl().name().split("!")[1])
+        g, h = [smt.Function(f"f!{start + i + d}", Z, Z) for d in (0, 1)]
+        with pytest.raises(LemmaError):
+            define(f"rec_fresh{i}", [n], Z, lambda f: smt.If(g(n) == h(n), 1 + f(n), 0))
+
+
+def test_rejected_definition_uses_nothing(monkeypatch):
+    monkeypatch.setattr(kd.config, "strict_define", True)
+    kd.define("rec_redefined", [n], n)
+    g = smt.Function("rec_later", Z, Z)
+    with pytest.raises(ValueError, match="Redefining"):
+        kd.define("rec_redefined", [n], g(n))
+    kd.define("rec_later", [n], n)
+
+
+def test_recfunction():
+    g = smt.RecFunction("rec_g", Z, Z)
+    f = smt.Function("rec_f", Z, Z)
+    smt.RecAddDefinition(g, [n], f(n) + 1)
+    with pytest.raises(ValueError, match="RecFunction"):
+        kd.define("rec_f", [n], g(n))
+
+
+def test_constant():
+    c = smt.Int("rec_const")
+    with pytest.raises(ValueError, match="its own definition"):
+        kd.define_const("rec_const", c + 1)
+
+
+def test_certificates():
+    """They cannot record a measure or an admitted definition"""
+    f = define("rec_cert", [n], Z, lambda f: smt.If(n <= 0, 0, 1 + f(n - 1)))
+    pf = kd.prove(f(0) == 0, by=[f.defn])
+    assert deserialize_proof(serialize_proof(pf)).thm.eq(pf.thm)
+    f = define("rec_cert_measure", [n], Z, lambda f: smt.If(n <= 0, 0, 1 + f(n - 1)), decreases=n)
+    with pytest.raises(ValueError, match="what decreases"):
+        serialize_proof(kd.prove(f(0) == 0, by=[f.defn]))
+    f = define("rec_cert_admit", [n], Z, lambda f: f(n) + 1, admit=True)
+    with pytest.raises(ValueError, match="admitted"):
+        serialize_proof(f.defn)
+
+
+def test_certificate_order():
+    """In a new process nothing is defined yet, and g is listed before the f that it uses"""
+    f = kd.define("rec_cert_f", [n], n + 1)
+    g = kd.define("rec_cert_g", [n], f(n) + 1)
+    st = serialize_proof(kd.prove(g(0) == 2, by=[g.defn, f.defn]))
+    code = "import sys; from kdrag.contrib.cert import deserialize_proof; deserialize_proof(sys.argv[1])"
+    subprocess.run([sys.executable, "-c", code, st], check=True)

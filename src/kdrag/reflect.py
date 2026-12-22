@@ -1070,10 +1070,10 @@ def ensures(e: smt.BoolRef):
     raise ValueError("ensures should only be called at end of function", e)
 
 
-def decreases(*measures):
+def decreases(e):
     """
     At the start of a `@reflect` function, says what decreases in recursive calls.
-    Several measures are compared lexicographically. Does nothing when run as Python.
+    Does nothing when run as Python.
     """
 
 
@@ -1297,7 +1297,7 @@ def reflect(f, globals=None, by=[]) -> smt.FuncDeclRef:
     body = fun.body
     requires: list[smt.BoolRef] = []
     ensures = []
-    decreases: list[smt.ExprRef] = []
+    decreases: smt.ExprRef | None = None
     for n, stmt in enumerate(body):
         match stmt:
             case ast.Expr(value=ast.Call(func=ast.Name(id="requires"), args=[arg])):
@@ -1311,11 +1311,10 @@ def reflect(f, globals=None, by=[]) -> smt.FuncDeclRef:
                 post = _reflect_expr(arg, globals=globals, locals=locals)
                 ensures.append(post)
             case ast.Expr(
-                value=ast.Call(func=ast.Name(id="decreases"), args=[_, *_] as measures)
-            ):
-                decreases.extend(
-                    smt._py2expr(_reflect_expr(m, globals=globals, locals=locals))
-                    for m in measures
+                value=ast.Call(func=ast.Name(id="decreases"), args=[arg])
+            ) if decreases is None:
+                decreases = smt._py2expr(
+                    _reflect_expr(arg, globals=globals, locals=locals)
                 )
             case _:
                 break
@@ -1340,7 +1339,7 @@ def reflect(f, globals=None, by=[]) -> smt.FuncDeclRef:
             f"Function {fun.name} has return type {_sort_of_annotation(fun.returns, globals=globals, locals=locals)} but body evaluates to {body.sort()}"
         )
     z3fun1 = (
-        kd.define(fun.name, args, body, decreases=decreases or None)
+        kd.define(fun.name, args, body, decreases=decreases)
         if args
         else kd.define_const(fun.name, body)
     )

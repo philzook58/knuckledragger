@@ -489,23 +489,29 @@ def _below(y: smt.ExprRef, x: smt.ExprRef) -> smt.BoolRef:
         return smt.ULT(y, x)
     elif isinstance(x, smt.SeqRef):
         return smt.Length(y) < smt.Length(x)
-    elif isinstance(x, smt.DatatypeRef) and (fields := _fields(x)):
-        # y is a field of x, or a field of a field.
+    elif isinstance(x, smt.DatatypeRef):
         # z3 has a subterm predicate, but only for datatypes declared in SMT-LIB with `:subterm`
-        fields += [(smt.And(c, c1), z) for c, a in fields for c1, z in _fields(a)]
-        return smt.Or([smt.And(c, y == z) for c, z in fields])
+        S = x.sort()
+        fields = [
+            # not `==`, which can be overloaded
+            smt.And(S.recognizer(i)(x), smt.Eq(y, S.accessor(i, j)(x)))
+            for i in range(S.num_constructors())
+            for j in range(S.constructor(i).arity())
+            if S.accessor(i, j).range() == S
+        ]
+        if fields:
+            return smt.Or(fields)
     raise ValueError(f"Cannot recurse on {x} of sort {x.sort()}. Pass `decreases=`")
 
 
-def _fields(x: smt.DatatypeRef) -> list[tuple[smt.BoolRef, smt.DatatypeRef]]:
-    """The fields of `x` of the same sort as `x`, and when `x` has them."""
-    S = x.sort()
-    return [
-        (S.recognizer(i)(x), S.accessor(i, j)(x))
-        for i in range(S.num_constructors())
-        for j in range(S.constructor(i).arity())
-        if S.accessor(i, j).range() == S
-    ]
+def _fresh(avoid: set[smt.FuncDeclRef], *sorts: smt.SortRef) -> smt.FuncDeclRef:
+    """
+    A new function that is not in `avoid`, or a constant if there is only one sort.
+    z3 numbers fresh symbols, but `FreshFunction` can return the same `f!7` as `Function("f!7", ...)`.
+    """
+    while (f := smt.FreshFunction(*sorts)) in avoid:
+        pass
+    return f
 
 
 def _is_tail_recursive(f: smt.FuncDeclRef, t: smt.ExprRef) -> bool:
@@ -524,8 +530,7 @@ def check_recursion(
     f: smt.FuncDeclRef,
     args: list[smt.ExprRef],
     body: smt.ExprRef,
-    decreases: smt.ExprRef | Sequence[smt.ExprRef] | None = None,
-    by: Proof | Iterable[Proof] = [],
+    decreases: smt.ExprRef | None = None,
 ) -> Proof | str:
     """
     Check that some function satisfies `f(*args) == body`, where `body` calls `f`. Return the reason.
@@ -544,11 +549,11 @@ def check_recursion(
     LemmaError: Recursive calls of `fact` must decrease n, but fact(-1) may not.
     Fix the base case, or say what decreases with `decreases`.
 
-    `decreases` is what decreases instead: a term, or a list to be compared lexicographically.
+    `decreases` is a term that decreases instead.
 
-    >>> ack = smt.Function("ack", smt.IntSort(), smt.IntSort(), smt.IntSort())
-    >>> body = smt.If(m <= 0, n + 1, smt.If(n <= 0, ack(m - 1, 1), ack(m - 1, ack(m, n - 1))))
-    >>> check_recursion(ack, [m, n], body, decreases=[m, n])
+    >>> sum_to = smt.Function("sum_to", smt.IntSort(), smt.IntSort(), smt.IntSort())
+    >>> body = smt.If(m >= n, 0, m + sum_to(m + 1, n))
+    >>> check_recursion(sum_to, [m, n], body, decreases=n - m)
     |= ...
 
     If the body is a `Lambda`, the index can decrease. Then `decreases` is a `Lambda` too.
@@ -559,7 +564,8 @@ def check_recursion(
     >>> check_recursion(cumsum, [a], body, decreases=smt.Lambda([n], n))
     |= ...
 
-    If every call is a tail call there is a solution even if the calls never end.
+    If every call is a tail call, some function satisfies the equation even if the calls never end.
+    So this does not show that they do. Pass `decreases` to check it.
 
     >>> check_recursion(fact, [n], smt.If(n == 0, 1, fact(n - 1)))
     'tail recursive'
@@ -567,22 +573,27 @@ def check_recursion(
     if decreases is None:
         if _is_tail_recursive(f, body):
             return "tail recursive"
-        decreases = args[:1]
-    measures = [decreases] if isinstance(decreases, smt.ExprRef) else list(decreases)
+        if not args:
+            raise ValueError(f"Constant `{f}` appears in its own definition", body)
+        decreases = args[0]
+    symbols = _symbols(decreases)
+    if f in symbols:
+        raise ValueError(f"What decreases cannot depend on `{f}`", decreases)
+    avoid = {f, *[a.decl() for a in args], *_symbols(body), *symbols}
+
+    def consts(sorts) -> list[smt.ExprRef]:
+        return [_fresh(avoid, sort)() for sort in sorts]
+
     ks: list[smt.ExprRef] = []
     if isinstance(body, smt.QuantifierRef) and body.is_lambda():
-        ks, body = open_binder(body)
+        ks = consts(body.var_sort(i) for i in range(body.num_vars()))
+        body = smt.substitute_body(body, *ks)
     # The arguments of a call `f(*ys)[*js]` in the body
-    ys = [smt.FreshConst(a.sort()) for a in args]
-    js = [smt.FreshConst(k.sort()) for k in ks]
-    decreasing = smt.BoolVal(False)
-    for t in reversed(measures):
-        if f in _symbols(t):
-            raise ValueError(f"What decreases cannot depend on `{f}`", t)
-        if isinstance(t, smt.QuantifierRef) and t.is_lambda():
-            t = smt.substitute_body(t, *ks)
-        t1 = smt.substitute(t, *zip([*args, *ks], [*ys, *js]))
-        decreasing = smt.Or(_below(t1, t), smt.And(t1 == t, decreasing))
+    ys, js = consts(a.sort() for a in args), consts(k.sort() for k in ks)
+    t = decreases
+    if isinstance(t, smt.QuantifierRef) and t.is_lambda():
+        t = smt.substitute_body(t, *ks)
+    decreasing = _below(smt.substitute(t, *zip([*args, *ks], [*ys, *js])), t)
 
     def replace_calls(call: smt.ExprRef) -> smt.ExprRef:
         """The body with `call` for each call `f(*ys)[*js]`"""
@@ -592,16 +603,14 @@ def check_recursion(
         return smt.substitute_funs(body, (f, call))
 
     sorts = [*[a.sort() for a in args], f.range()]
-    good, junk = [smt.FreshFunction(*sorts)(*ys) for _ in range(2)]
+    good, junk = [_fresh(avoid, *sorts)(*ys) for _ in range(2)]
     if js:
         good, junk = good[tuple(js)], junk[tuple(js)]
     expected = replace_calls(good)
     if f in _symbols(expected):
         raise ValueError(f"`{f}` is used other than by calling it", body)
     try:
-        return prove(
-            smt.Eq(expected, replace_calls(smt.If(decreasing, good, junk))), by=by
-        )
+        return prove(smt.Eq(expected, replace_calls(smt.If(decreasing, good, junk))))
     except SolverFailure as e:
         model = e.args[-1]
         why = "z3 timed out"
@@ -609,7 +618,7 @@ def check_recursion(
             call = f(*[model.eval(a, model_completion=True) for a in args])
             why = f"{call} may not"
         raise LemmaError(
-            f"Recursive calls of `{f}` must decrease {', '.join(map(str, measures))}, but {why}.\n"
+            f"Recursive calls of `{f}` must decrease {decreases}, but {why}.\n"
             "Fix the base case, or say what decreases with `decreases`."
         ) from e
 
@@ -626,21 +635,20 @@ def define(
     name: str,
     args: smt.ExprRef | list[smt.ExprRef],
     body: smt.ExprRef,
-    decreases: smt.ExprRef | Sequence[smt.ExprRef] | None = None,
-    by: Proof | Iterable[Proof] = [],
+    decreases: smt.ExprRef | None = None,
     admit=False,
 ) -> smt.FuncDeclRef:
     """
     Define a function. The body may call the function, if `check_recursion` accepts it.
-    A symbol cannot be defined after another definition already used it, so there are no hidden cycles.
+    A symbol cannot be defined after another definition used it, since that could hide a cycle.
 
     Args:
         name: The name of the term to define.
         args: A single argument or a list of arguments (empty for a constant).
         body: The definition of the term.
         decreases: What decreases in recursive calls. By default, the first argument.
-        by: Lemmas to help prove that it decreases.
-        admit: If True, skip these checks. Then the definition is as risky as an axiom.
+        admit: If True, skip these checks. Then the definition is as risky as an axiom,
+            and `config.admit_enabled` must be on.
 
     Returns:
         smt.FuncDeclRef: The function declaration, including for zero arguments.
@@ -658,21 +666,21 @@ def define(
             f"`{f}` is already used by `{_used[f]}`. Define it before that"
         )
     symbols = _symbols(body)
-    reason: object = "definition"
-    if admit:
-        reason = ["definition", "admit"]
-    elif f in symbols:
-        reason = ["definition", check_recursion(f, args, body, decreases, by)]
-    if len(args) == 0:
-        def_ax = axiom(smt.Eq(f(), body), by=reason)
-    else:
-        def_ax = axiom(
-            smt.RawForAll(args, smt.Eq(f(*args), body), patterns=[f(*args)]),
-            by=reason,
-        )
-    for decl in symbols - {f, *[a.decl() for a in args]}:
-        if smt.is_uninterp(decl):
-            _used.setdefault(decl, name)
+    reason: list[Any] = ["definition"]
+    if not admit:
+        for decl in symbols:
+            if smt.is_recfunction(decl):
+                raise ValueError(
+                    f"`{decl}` is a RecFunction, whose body can hide a cycle"
+                )
+        if f in symbols:
+            reason.append(check_recursion(f, args, body, decreases))
+            if decreases is not None:
+                reason.append(decreases)
+    thm = smt.Eq(f(*args), body)
+    if args:
+        thm = smt.RawForAll(args, thm, patterns=[f(*args)])
+    def_ax = Proof(frozenset(), thm, reason, admit=admit)
     defn = make_unfolding(def_ax)
     if f not in defns or defns[f].ax.thm.eq(def_ax.thm):
         defns[f] = defn
@@ -688,6 +696,9 @@ def define(
             )
         print("WARNING: Redefining function", f, "from", defns[f].ax, "to", def_ax.thm)
         defns[f] = defn
+    for decl in symbols - {f, *[a.decl() for a in args]}:
+        if smt.is_uninterp(decl):
+            _used.setdefault(decl, name)
     return f
 
 
@@ -970,7 +981,11 @@ def ext(domain: Sequence[smt.SortRef], range_: smt.SortRef) -> Proof:
     f, g = smt.Consts("f g", T)
     xs = [smt.Const(f"x{n}", sort) for n, sort in enumerate(domain)]
     return kd.axiom(
-        smt.RawForAll([f, g], smt.Eq((f == g), smt.RawForAll(xs, f[*xs] == g[*xs]))),
+        smt.RawForAll(
+            [f, g],
+            # not `==`, which can be overloaded
+            smt.Eq(smt.Eq(f, g), smt.RawForAll(xs, smt.Eq(f[*xs], g[*xs]))),
+        ),
         by=["ext"],
     )
 

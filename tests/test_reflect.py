@@ -166,16 +166,6 @@ def test_decreases():
     assert sum_to(0, 5) == 10  # still runs as Python
     reflect(sum_to)
 
-    @reflect
-    def ack(m: int, n: int) -> int:
-        decreases(m, n)
-        if m <= 0:
-            return n + 1
-        elif n <= 0:
-            return ack(m - 1, 1)
-        else:
-            return ack(m - 1, ack(m, n - 1))
-
 
 def test_decreases_rejected():
     # The defining equation is for every n, so `requires` does not help.
@@ -210,3 +200,11 @@ def test_decreases_rejected():
                 return 0
             else:
                 return loop(n - 1)
+
+    with pytest.raises(ValueError, match="Unsupported Statement"):
+
+        @reflect
+        def twice(m: int, n: int) -> int:
+            decreases(m)
+            decreases(n)
+            return m
