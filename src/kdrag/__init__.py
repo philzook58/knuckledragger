@@ -233,13 +233,27 @@ def NatSort() -> smt.DatatypeSortRef:
     return Nat
 
 
+def _sort_name(s: smt.SortRef) -> str:
+    """
+    A name for `s` as a parameter of another sort. Unlike `s.name()` it tells `Seq(Int)` from `Seq(Bool)`.
+
+    >>> _sort_name(smt.SeqSort(smt.BitVecSort(8)))
+    '<Seq.<BitVec.8>>'
+    """
+    name = " ".join(s.sexpr().split())  # long sorts print on several lines
+    if is_tuple_sort(s):
+        name = f"({name})"
+    # `<`, `.` and `>` need no quoting in SMT-LIB, unlike parentheses and spaces
+    return name.replace("(_ ", "(").translate(str.maketrans("( )", "<.>", "|"))
+
+
 @functools.cache
 def ListSort(Elt: smt.SortRef) -> smt.DatatypeSortRef:
     """
     >>> ListSort(smt.IntSort())
     List_Int...
     """
-    T = Inductive("List_" + Elt.name())
+    T = Inductive("List_" + _sort_name(Elt))
     T.declare("Nil")
     T.declare("Cons", ("head", Elt), ("tail", T))
     return T.create()
@@ -274,7 +288,7 @@ def OptionSort(T: smt.SortRef) -> smt.DatatypeSortRef:
     >>> OInt.Some(1).val
     val(Some(1))
     """
-    Option = Inductive("Option_" + T.name())
+    Option = Inductive("Option_" + _sort_name(T))
     Option.declare("None_")
     Option.declare("Some", ("val", T))
     return Option.create()
@@ -307,8 +321,12 @@ def TupleSort(*elts: smt.SortRef) -> smt.DatatypeSortRef:
     _0(Tuple_Int_Bool(42, True))
     >>> t._1
     _1(Tuple_Int_Bool(42, True))
+    >>> TupleSort(smt.SeqSort(smt.IntSort()), smt.BitVecSort(8))
+    Tuple_<Seq.Int>_<BitVec.8>
+    >>> TupleSort(T, smt.IntSort())
+    Tuple_<Tuple_Int_Bool>_Int
     """
-    name = "Tuple_" + "_".join(e.name() for e in elts)
+    name = "Tuple_" + "_".join(map(_sort_name, elts))
     Tuple = Inductive(name)
     Tuple.declare(name, *[(f"_{i}", elt) for i, elt in enumerate(elts)])
     return Tuple.create()
