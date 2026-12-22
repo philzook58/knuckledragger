@@ -5,6 +5,7 @@ Reflection is trusted, not proved, so compare the definitions with the Python th
 import functools
 import itertools
 import runpy
+from collections.abc import Callable
 
 import pytest
 
@@ -208,9 +209,10 @@ def test_binders_do_not_capture():
     kd.prove(loop(y, 1, 0) == y + free, by=[loop.defn])
 
 
-def test_lambdas_see_no_later_change():
-    Fun = smt.ArraySort(Int, Int)
+Fun = smt.ArraySort(Int, Int)
 
+
+def test_lambdas_see_no_later_change():
     @reflect(Fun, Int, Int)
     def call(f, x):
         return f(x)
@@ -311,6 +313,48 @@ def test_other_decorator():
         @add_one
         def decorated(x):
             return x
+
+
+BV8 = smt.BitVecSort(8)
+Real, F64 = smt.RealSort(), smt.Float64()
+
+
+@pytest.mark.parametrize(
+    "ann, sort, ok",
+    [
+        (int, Int, True),
+        (int, BV8, True),
+        (int, Bool, False),
+        (bool, Int, False),
+        (BV8, BV8, True),
+        (BV8, Int, False),
+        (float, F64, True),
+        (float, Real, False),
+        (list[float], smt.SeqSort(Real), False),
+        (list[int], smt.SeqSort(BV8), True),
+        (list[int], Int, False),
+        (tuple[int, list[bool]], kd.TupleSort(BV8, smt.SeqSort(Bool)), True),
+        (tuple[int, bool], Pair, False),
+        (dict[int, float], smt.ArraySort(Int, Real), False),
+        # We can't tell what these mean
+        (tuple, Pair, True),
+        (Callable[[int], bool], smt.ArraySort(Int, Int), True),
+        ("Undefined", Int, True),
+    ],
+)
+def test_signature_annotations(ann, sort, ok):
+    def param(x: ann):
+        return 1
+
+    def result(x) -> ann:
+        return x
+
+    for f, sorts in [(param, (sort, Int)), (result, (sort, sort))]:
+        if ok:
+            reflect(*sorts)(f)
+        else:
+            with pytest.raises(SyntaxError, match="is annotated `ann` but has sort"):
+                reflect(*sorts)(f)
 
 
 def test_long_list():
@@ -590,6 +634,21 @@ def missing_case(x):
             return y
 
 
+def float_local(x):
+    ys: list[float] = []
+    return len(ys)
+
+
+def undefined_local(x):
+    y: Undefined = x  # noqa: F821
+    return y
+
+
+def callable_local(x):
+    f: Callable[[int], int] = lambda y: y
+    return f(x)
+
+
 def truthy(x):
     return 1 if x else 0
 
@@ -686,6 +745,9 @@ def return_in_loop(x):
         (guarded, "guards are not supported"),
         (missing_case, "may reach its end"),
         (returned_empty, "annotate"),
+        (float_local, "could be Real or Float64"),
+        (undefined_local, "define it at module level"),
+        (callable_local, "annotate with a sort"),
         (truthy, "has sort Int, expected Bool"),
         (grows, "this mutates `xs`"),
         (variable_step, "nonzero literal"),

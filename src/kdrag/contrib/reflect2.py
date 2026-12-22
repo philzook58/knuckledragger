@@ -46,6 +46,8 @@ It converts Python values to the sorts of the arguments.
 
 Each expression is checked against the sort it is used at, if that is known. A variable has the sort of
 its first value. That needs an annotation if it is `[]` or a lambda, or an int that should be a BitVec.
+An annotation is a sort or a type like `list[int]`. `float` is an error there, since it could be Real or
+Float64. Annotations of the parameters and the result are optional and must not contradict the sorts.
 
 >>> IntList = smt.SeqSort(Int)
 >>> @reflect(IntList, smt.ArraySort(Int, Bool), IntList)
@@ -138,6 +140,7 @@ import inspect
 import operator
 import textwrap
 import types
+import typing
 from collections.abc import Callable
 from typing import NamedTuple, TypeGuard
 
@@ -297,6 +300,34 @@ def _is_seq(s: smt.SortRef) -> TypeGuard[smt.SeqSortRef]:
     return isinstance(s, smt.SeqSortRef) and not s.is_string()
 
 
+def _has_float(t: object) -> bool:
+    return t is float or any(map(_has_float, typing.get_args(t)))
+
+
+def _fits(t: object, sort: smt.SortRef) -> bool:
+    """May something annotated `t` have this sort? Anything may if we can't tell what `t` means."""
+    if isinstance(t, smt.SortRef):
+        return t.eq(sort)
+    if t is int and isinstance(sort, smt.BitVecSortRef):
+        return True
+    if t is float:
+        return sort.eq(smt.Float64())
+    if t is tuple:
+        return True
+    origin, args = typing.get_origin(t), typing.get_args(t)
+    if origin is list and _is_seq(sort):
+        return _fits(args[0], sort.basis())
+    if origin is tuple and _is_tuple(sort, len(args)):
+        mk = sort.constructor(0)
+        return all(_fits(arg, mk.domain(i)) for i, arg in enumerate(args))
+    if origin is dict and isinstance(sort, smt.ArraySortRef):
+        return _fits(args[0], sort.domain()) and _fits(args[1], sort.range())
+    try:
+        return sort_of_type(t).eq(sort)  # type: ignore[ty:invalid-argument-type]
+    except NotImplementedError:
+        return True
+
+
 def _drop(s, n: int):
     return smt.SubSeq(s, n, smt.Length(s) - n)
 
@@ -412,6 +443,7 @@ class _Reflector:
         self.scope = f.__globals__ | {
             x: cell.cell_contents for x, cell in cells if x != fun.name
         }
+        self.check_signature([*names, "return"], sorts=[*domain, result])
         self.loops: dict[ast.stmt, _Loop] = {}
         # What a lambda cannot use, since it may change after the lambda is made
         count = collections.Counter([*names, *_stores(fun)])
@@ -442,6 +474,38 @@ class _Reflector:
         if ast.unparse(f.args) != ", ".join(map(ast.unparse, args)):
             raise self.error(f, "only plain positional parameters are supported")
         return [arg.arg for arg in args]
+
+    def check_signature(self, names: list[str], sorts: list[smt.SortRef]):
+        """Annotations of the parameters and the result must not contradict the decorator."""
+        try:
+            types = inspect.get_annotations(self.f, eval_str=True)
+        except Exception:  # like a name that is only imported for the type checker
+            return
+        anns = [*[arg.annotation for arg in self.fun.args.args], self.fun.returns]
+        for x, ann, sort in zip(names, anns, sorts):
+            if ann is not None and x in types and not _fits(types[x], sort):
+                what = f"`{x}`" if ann is not self.fun.returns else "the result"
+                raise self.error(
+                    ann, f"{what} is annotated `{ast.unparse(ann)}` but has sort {sort}"
+                )
+
+    def annotation(self, ann: ast.expr) -> smt.SortRef:
+        """The sort that the annotation of a local variable gives it."""
+        try:
+            t = eval(ast.unparse(ann), self.scope)
+        except NameError as err:
+            # Since Python 3.14 a function does not capture names it only uses in annotations
+            raise self.error(ann, f"{err}; define it at module level") from err
+        if isinstance(t, smt.SortRef):
+            return t
+        if _has_float(t):
+            raise self.error(
+                ann, "`float` could be Real or Float64; annotate with the sort"
+            )
+        try:
+            return sort_of_type(t)
+        except NotImplementedError as err:
+            raise self.error(ann, f"{err}; annotate with a sort") from err
 
     def error(self, node, msg: str) -> SyntaxError:
         """An error that Python prints with the offending source line."""
@@ -783,10 +847,7 @@ class _Reflector:
                     env = self.bind(target, t, env)
                 return env
             case ast.AnnAssign(ast.Name(x), ann, ast.expr() as value):
-                sort = eval(ast.unparse(ann), self.scope)
-                if not isinstance(sort, smt.SortRef):
-                    sort = sort_of_type(sort)
-                return env | {x: self.check(value, sort, env)}
+                return env | {x: self.check(value, self.annotation(ann), env)}
             case ast.AugAssign(ast.Name(x) as target, op, value):
                 sort = self.infer(ast.copy_location(ast.Name(x), target), env).sort()
                 if _is_seq(sort) or isinstance(sort, smt.ArraySortRef):
