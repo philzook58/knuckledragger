@@ -6,7 +6,7 @@ import kdrag.smt as smt
 from kdrag.contrib.ndtrace import (
     OPS,
     BoolSort,
-    IntSort,
+    Int64,
     evaluate,
     fold,
     inline,
@@ -36,6 +36,10 @@ INT_EXAMPLES = {
     "where": (lambda x: np.where(x > 0, x, -x), [(6,)]),
     "constant": (lambda x: x * np.arange(4), [(3, 4)]),
     "floor_divide": (lambda x, y: x // (np.abs(y) + 1) + x % -3, [(5,), (5,)]),
+    "divide_by_zero": (lambda x, y: x // (y - y) + x % (0 * y), [(5,), (5,)]),
+    "wraps": (lambda x: (x * 2**62).sum(axis=0) + ~x[0], [(3, 4)]),
+    "compare": (lambda x, y: np.logical_or(x < y, x == 2 * y), [(6,), (6,)]),
+    "count_any": (lambda x, y: np.any(x <= y, axis=1), [(3, 4), (4,)]),
     "relu_mlp": (
         lambda x, w1, b1, w2: np.maximum(x @ w1 + b1, 0) @ w2,
         [(4, 8), (8, 16), (16,), (16, 3)],
@@ -43,14 +47,12 @@ INT_EXAMPLES = {
 }
 
 BOOL_EXAMPLES = {
-    "mask": (lambda x, y: (x & ~y) | (x ^ y), [(5,), (5,)]),
-    "count": (lambda x: x.sum(), [(7,)]),
-    "any_all": (lambda x: x.max(axis=0) != x.min(axis=0), [(3, 4)]),
-    "add_is_or": (lambda x, y: x + y * x, [(5,), (5,)]),
-    "matmul": (lambda a, b: a @ b, [(3, 4), (4, 2)]),
+    "logic": (
+        lambda p, q: np.logical_xor(p, np.logical_and(p, np.logical_not(q))),
+        [(5,), (5,)],
+    ),
     "all": (lambda x: np.all(x, axis=0), [(3, 4)]),
     "any": (np.any, [(3, 4)]),
-    "with_ints": (lambda x: x + np.arange(5) * x, [(5,)]),
 }
 
 
@@ -58,19 +60,23 @@ def check(fn, shapes, sort, sample):
     xs = [var(f"x{k}", s, sort) for k, s in enumerate(shapes)]
     vals = [sample(s) for s in shapes]
     out, env = fn(*xs), {x.f: v for x, v in zip(xs, vals)}
-    want = np.asarray(fn(*vals))
-    # Run as NumPy operations, and computed by z3 from the definitions alone,
-    # both as traced and as the one fused lambda that proofs see.
-    for got in [to_numpy(out, env), evaluate(out, env), evaluate(inline(out), env)]:
-        assert got.shape == want.shape
-        assert (got == want).all()
+    with np.errstate(divide="ignore"):
+        want = np.asarray(fn(*vals))
+        # Run as NumPy operations, and computed by z3 from the definitions alone,
+        # both as traced and as the one fused lambda that proofs see.
+        for got in [to_numpy(out, env), evaluate(out, env), evaluate(inline(out), env)]:
+            assert got.shape == want.shape and got.dtype == want.dtype
+            assert (got == want).all()
 
 
 @pytest.mark.parametrize("name", INT_EXAMPLES)
 def test_int_matches_numpy(name):
     rng = np.random.default_rng(0)
     fn, shapes = INT_EXAMPLES[name]
-    check(fn, shapes, IntSort, lambda s: rng.integers(-5, 6, s))
+    # Small entries, then any int64, so sums and products wrap around.
+    check(fn, shapes, Int64, lambda s: rng.integers(-5, 6, s))
+    big = np.iinfo(np.int64)
+    check(fn, shapes, Int64, lambda s: rng.integers(big.min, big.max, s, endpoint=True))
 
 
 @pytest.mark.parametrize("name", BOOL_EXAMPLES)
@@ -116,10 +122,15 @@ def test_ssa_shares_operations():
 
 
 def test_traces_prove():
-    # At a fixed size, one solver call unfolds the definition of sum.
+    # At a fixed size, sum unfolds to three additions. Unfolding in the goal
+    # lets z3's simplifier reorder them; behind the folds the adders are bit-blasted
+    # and z3 times out, even given the instances of the definition.
     x, y = var("x", (3,)), var("y", (3,))
-    lhs, rhs = inline((x + y).sum()).f, inline(x.sum() + y.sum()).f
-    kd.prove(smt.Eq(lhs, rhs), by=[fold(np.add, IntSort).defn])
+    l = kd.Lemma(smt.Eq(inline((x + y).sum()).f, inline(x.sum() + y.sum()).f))
+    for _ in range(4):
+        l.unfold(fold(np.add, Int64))
+    l.auto()
+    l.qed()
     # Lambdas that agree entrywise make equal sums without unfolding.
     a, b = var("a", (2, 3)), var("b", (3, 2))
     i, j = smt.Ints("i j")
@@ -130,3 +141,10 @@ def test_traces_prove():
 def test_fancy_indexing_rejected():
     with pytest.raises(NotImplementedError):
         var("x", (3,))[var("i", (2,))]
+
+
+def test_bool_arithmetic_left_out():
+    p, x = var("p", (2,), BoolSort), var("x", (2,))
+    for bad in [lambda: p + p, lambda: x * (x > 0), lambda: p.sum()]:
+        with pytest.raises(TypeError):
+            bad()

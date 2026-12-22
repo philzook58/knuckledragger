@@ -2,8 +2,9 @@
 
 An array of shape ``(n0, ..., nk)`` (Python ints, fixed by tracing) is a term
 ``f : Array(Int, ..., Int, T)`` with one index per axis, or a ``T`` term when the
-shape is ``()``. Entries outside the shape are unspecified. ``Int`` models
-``int64`` without overflow; ``Bool`` models ``bool``.
+shape is ``()``. Entries outside the shape are unspecified. ``Int64``, the
+64-bit bitvectors, models ``int64`` and wraps around as NumPy does; ``Bool``
+models ``bool``, for comparisons, logic and ``where`` (no arithmetic on bools).
 
 NumPy code runs on ``Tensor`` through NumPy's dispatch protocols, and each NumPy
 function it calls is one of two kinds:
@@ -26,7 +27,7 @@ function it calls is one of two kinds:
 %2 = maximum2(%1, Lambda([i!..., i!...], 0), 2, 4)
 %3 = add.reduce2(%2, 2, 4)
 return %3
->>> add2 = elementwise_op(np.add, (IntSort, IntSort), 2)
+>>> add2 = elementwise_op(np.add, (Int64, Int64), 2)
 >>> add2.defn.thm
 ForAll([a0, a1, n0, n1],
        add2(a0, a1, n0, n1) ==
@@ -62,7 +63,8 @@ import z3
 import kdrag as kd
 import kdrag.smt as smt
 
-IntSort = smt.IntSort()
+IntSort = smt.IntSort()  # indices and sizes
+Int64 = smt.BitVecSort(64)
 BoolSort = smt.BoolSort()
 
 HANDLED = {}  # NumPy function -> implementation on Tensors
@@ -176,13 +178,13 @@ def entry(a: smt.ExprRef, ix) -> smt.ExprRef:
     return smt.Select(a, *ix) if ix else a
 
 
-def var(name: str, shape: tuple[int, ...], sort: smt.SortRef = IntSort) -> Tensor:
+def var(name: str, shape: tuple[int, ...], sort: smt.SortRef = Int64) -> Tensor:
     """An input tensor named ``name``."""
     return Tensor(tuple(shape), smt.Const(name, array_sort(len(shape), sort)))
 
 
 def literal(v, sort: smt.SortRef) -> smt.ExprRef:
-    return smt.BoolVal(bool(v)) if sort == BoolSort else smt.IntVal(int(v))
+    return smt.BoolVal(bool(v)) if sort == BoolSort else smt.BitVecVal(int(v), 64)
 
 
 def as_tensor(x) -> Tensor:
@@ -192,8 +194,8 @@ def as_tensor(x) -> Tensor:
     x = np.asarray(x)
     if x.dtype == np.bool_:
         sort = BoolSort
-    elif np.issubdtype(x.dtype, np.integer):
-        sort = IntSort
+    elif x.dtype == np.int64:
+        sort = Int64
     else:
         raise NotImplementedError(f"no element sort for dtype {x.dtype}")
     if x.ndim == 0:
@@ -300,80 +302,63 @@ def getitem(x: Tensor, key) -> Tensor:
     return reindex(x, shape, lambda *ix: [p(ix) for p in plan])
 
 
-# The meaning of NumPy's elementwise functions on entries.
+# The meaning of NumPy's elementwise functions on entries. On bitvectors z3's
+# comparisons, ``/`` and ``%`` (sign of the divisor, as in NumPy) are signed.
 
 
-def cast(x: smt.ExprRef, sort: smt.SortRef) -> smt.ExprRef:
-    """NumPy's bool/int conversions."""
-    if x.sort() == sort:
-        return x
-    if sort == IntSort:
-        return smt.If(x, smt.IntVal(1), smt.IntVal(0))
-    return smt.Distinct(x, smt.IntVal(0))
-
-
-def arith(op, on_bools=None):
-    """``op`` on ints; a bool next to an int counts as 0 or 1, as in NumPy.
-
-    On bools alone NumPy computes ``on_bools`` (``add`` is ``or``) or raises.
-    """
+def entries(sort: smt.SortRef, op):
+    """``op`` on entries of ``sort`` only: NumPy's conversions between bool and
+    int are left out."""
 
     def f(*xs):
-        if all(x.sort() == BoolSort for x in xs):
-            if on_bools is None:
-                raise TypeError(f"NumPy has no {op} of bools")
-            return on_bools(*xs)
-        return op(*[cast(x, IntSort) for x in xs])
-
-    return f
-
-
-def logical(op):
-    return lambda *xs: op(*[cast(x, BoolSort) for x in xs])
-
-
-def masks(op):
-    """``&``, ``|``, ``^`` and ``~`` on bools; ``Int`` has no bits."""
-
-    def f(*xs):
-        if any(x.sort() != BoolSort for x in xs):
-            raise NotImplementedError("bitwise operations on Int")
+        if any(x.sort() != sort for x in xs):
+            raise TypeError(f"expected {sort} entries, got {[x.sort() for x in xs]}")
         return op(*xs)
 
     return f
 
 
 def floor_divide(a, b):
-    # SMT-LIB div is floor for b > 0 and ceiling for b < 0.
-    return smt.If(b >= 0, a / b, (-a) / (-b))
+    # z3's / truncates toward zero; NumPy floors, and gives 0 for a zero divisor.
+    q = a / b
+    q = smt.If(smt.And(smt.SRem(a, b) != 0, smt.Xor(a < 0, b < 0)), q - 1, q)
+    return smt.If(b == 0, 0, q)
+
+
+def where(c, x, y):
+    if c.sort() != BoolSort or x.sort() != y.sort():
+        raise TypeError(
+            f"where: expected a Bool and two entries of one sort, got {c, x, y}"
+        )
+    return smt.If(c, x, y)
 
 
 ELEMENTWISE: dict[Any, Callable[..., Any]] = {
-    np.add: arith(operator.add, smt.Or),
-    np.subtract: arith(operator.sub),
-    np.multiply: arith(operator.mul, smt.And),
-    np.negative: arith(operator.neg),
-    np.absolute: arith(lambda a: smt.If(a >= 0, a, -a)),
-    np.square: arith(lambda a: a * a),
-    np.floor_divide: arith(floor_divide),
-    np.remainder: arith(lambda a, b: a - b * floor_divide(a, b)),
-    np.maximum: arith(lambda a, b: smt.If(a >= b, a, b), smt.Or),
-    np.minimum: arith(lambda a, b: smt.If(a <= b, a, b), smt.And),
-    np.equal: arith(operator.eq, operator.eq),
-    np.not_equal: arith(operator.ne, operator.ne),
-    np.less: arith(operator.lt, lambda a, b: smt.And(smt.Not(a), b)),
-    np.less_equal: arith(operator.le, smt.Implies),
-    np.greater: arith(operator.gt, lambda a, b: smt.And(a, smt.Not(b))),
-    np.greater_equal: arith(operator.ge, lambda a, b: smt.Implies(b, a)),
-    np.logical_and: logical(smt.And),
-    np.logical_or: logical(smt.Or),
-    np.logical_xor: logical(smt.Xor),
-    np.logical_not: logical(smt.Not),
-    np.bitwise_and: masks(smt.And),
-    np.bitwise_or: masks(smt.Or),
-    np.bitwise_xor: masks(smt.Xor),
-    np.invert: masks(smt.Not),
-    np.where: lambda c, x, y: smt.If(cast(c, BoolSort), *promote(x, y)),
+    np.add: entries(Int64, operator.add),
+    np.subtract: entries(Int64, operator.sub),
+    np.multiply: entries(Int64, operator.mul),
+    np.negative: entries(Int64, operator.neg),
+    np.absolute: entries(Int64, lambda a: smt.If(a >= 0, a, -a)),
+    np.square: entries(Int64, lambda a: a * a),
+    np.floor_divide: entries(Int64, floor_divide),
+    np.remainder: entries(Int64, lambda a, b: smt.If(b == 0, 0, a % b)),
+    np.maximum: entries(Int64, lambda a, b: smt.If(a >= b, a, b)),
+    np.minimum: entries(Int64, lambda a, b: smt.If(a <= b, a, b)),
+    np.bitwise_and: entries(Int64, operator.and_),
+    np.bitwise_or: entries(Int64, operator.or_),
+    np.bitwise_xor: entries(Int64, operator.xor),
+    np.invert: entries(Int64, operator.invert),
+    np.equal: entries(Int64, operator.eq),
+    np.not_equal: entries(Int64, operator.ne),
+    np.less: entries(Int64, operator.lt),
+    np.less_equal: entries(Int64, operator.le),
+    np.greater: entries(Int64, operator.gt),
+    np.greater_equal: entries(Int64, operator.ge),
+    np.logical_and: entries(BoolSort, smt.And),
+    np.logical_or: entries(BoolSort, smt.Or),
+    np.logical_xor: entries(BoolSort, smt.Xor),
+    np.logical_not: entries(BoolSort, smt.Not),
+    np.where: where,
 }
 
 # NumPy's reductions, as the binary function they fold.
@@ -387,13 +372,6 @@ REDUCTIONS = {
     np.all: np.logical_and,
     np.any: np.logical_or,
 }
-
-
-def promote(*xs):
-    """Bools next to ints become ints."""
-    if len({x.sort() for x in xs}) == 1:
-        return xs
-    return [cast(x, IntSort) for x in xs]
 
 
 # Operations: definitions generated per rank, with their NumPy functions.
@@ -447,10 +425,9 @@ def fold(u: np.ufunc, sort: smt.SortRef) -> smt.FuncDeclRef:
 @functools.cache
 def reduce_op(u: np.ufunc, sort: smt.SortRef, rank: int) -> smt.FuncDeclRef:
     """``u.reduce{rank}(a, n0, ..., n)``: ``a`` folded by ``u`` over its last axis, of size ``n``."""
-    out = IntSort if u in (np.add, np.multiply) else sort  # NumPy sums bools as ints
     a, n, j = smt.Const("a", array_sort(rank, sort)), smt.Int("n"), smt.Int("j")
     ix, shape = sizes("i", rank - 1), sizes("n", rank - 1)
-    body = fold(u, out)(smt.Lambda([j], cast(entry(a, [*ix, j]), out)), n)
+    body = fold(u, sort)(smt.Lambda([j], entry(a, [*ix, j])), n)
     body = smt.Lambda(ix, body) if ix else body
     numpy = functools.partial(u.reduce, axis=-1)
     return op(
@@ -615,6 +592,8 @@ def to_numpy(x: Tensor, inputs: dict) -> np.ndarray:
             return env[e.get_id()][1]
         if isinstance(e, smt.IntNumRef):
             v = e.as_long()
+        elif isinstance(e, smt.BitVecNumRef):
+            v = np.int64(e.as_signed_long())
         elif smt.is_true(e) or smt.is_false(e):
             v = smt.is_true(e)
         elif smt.is_const(e) and str(e) in CONSTANTS:
@@ -664,11 +643,11 @@ def evaluate(x: Tensor, inputs: dict) -> np.ndarray:
         f = g
 
     def value(e: smt.ExprRef):
-        if isinstance(e, smt.IntNumRef):
-            return e.as_long()
+        if isinstance(e, smt.BitVecNumRef):
+            return e.as_signed_long()
         if smt.is_true(e) or smt.is_false(e):
             return smt.is_true(e)
-        raise ValueError(f"evaluate: no value for {e}, e.g. a division by zero")
+        raise ValueError(f"evaluate: no value for {e}")
 
     y = Tensor(x.shape, f)
     return np.array(
