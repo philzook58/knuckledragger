@@ -55,8 +55,20 @@ def test_prove_suggests_missing_definition_when_rendered(monkeypatch):
 
 def test_prove_shows_candidates_when_no_repair_works():
     with pytest.raises(kd.kernel.SolverFailure) as error:
-        kd.prove(succ(x) == x)
+        kd.prove(succ(x) == 1)
     message = str(error.value)
     assert "✅" not in message
     assert "Suggestions:\n" in message
     assert ".succ.defn:" in message
+
+
+def test_failure_says_when_the_goal_is_false():
+    l = kd.Lemma(smt.ForAll([x], x >= 0, succ(x) > 1))
+    l.fix()
+    l.intro()
+    with pytest.raises(_AutoFailure) as e:
+        l.auto(by=[succ.defn])
+    text = str(e.value)
+    assert "❌ this goal is false at " in text
+    # No lemma can prove a false goal, so none is suggested.
+    assert "✅" not in text and "Suggestions" not in text

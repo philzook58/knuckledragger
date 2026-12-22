@@ -2306,6 +2306,19 @@ def PTheorem(
     0: p
     ────
     ⊢ q
+
+    An open goal that is false is reported with a counterexample, so a wrong
+    statement or a step that lost information shows up before more proof is written:
+
+    >>> @PTheorem(smt.ForAll([x], x > 3, x*x > 16))
+    ... def too_strong(l: ProofState):
+    ...     x = l.fix()
+    ...     l.intro()
+    x₀ : ℤ
+    0: x₀ > 3
+    ──────────────
+    ⊢ x₀ * x₀ > 16
+    ❌ this goal is false at x₀ = 4
     """
     if isinstance(goal, str):
         l, g = kd.utils.calling_globals_locals()
@@ -2313,6 +2326,11 @@ def PTheorem(
     else:
         goal1 = goal
     assert isinstance(goal1, smt.BoolRef)
+
+    def show(goal: Goal) -> None:
+        print(pretty_goal(goal))
+        if counterexample := diagnose.refute(goal):
+            print(counterexample)
 
     def res(f: Callable[[ProofState], None]) -> None:
         l = kd.Lemma(goal1)
@@ -2341,12 +2359,12 @@ def PTheorem(
             return
         except _UnfinishedFocus as unfinished:
             # Stopping inside `with l:` while developing shows its open goal.
-            print(pretty_goal(unfinished.goal))
+            show(unfinished.goal)
             return
         if l.is_done():
             l.qed()
             print("Lemma Complete! Change PTheorem to Theorem")
         else:
-            print(pretty_goal(l.top_goal()))
+            show(l.top_goal())
 
     return res
