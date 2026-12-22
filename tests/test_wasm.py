@@ -1149,6 +1149,11 @@ def test_float_unary_ops_match_z3(typ: str):
         ("positive", smt.fpIsPositive),
     ]:
         ops[f"is_{name}"] = pred(x)
+    for rm in [smt.RNE(), smt.RNA(), smt.RTP(), smt.RTN(), smt.RTZ()]:
+        ops[f"round_{rm}"] = smt.fpRoundToIntegral(rm, x)
+        for width in [8, 32, 33, 64]:
+            ops[f"sbv{width}_{rm}"] = smt.fpToSBV(rm, x, smt.BitVecSort(width))
+            ops[f"ubv{width}_{rm}"] = smt.fpToUBV(rm, x, smt.BitVecSort(width))
     check_float_ops([x], ops, [(a,) for a in float_values(sort)])
 
 
@@ -1183,9 +1188,7 @@ def test_float_rounding_modes_other_than_rne_are_refused():
         smt.fpToFP(smt.RTP(), x, smt.Float16()),
         smt.fpToFP(smt.RTN(), smt.FP("z", smt.Float64()), smt.Float32()),
         smt.fpAdd(rm, x, y),
-        smt.fpRoundToIntegral(smt.RNE(), x),
-        smt.fpToSBV(smt.RNE(), x, smt.BitVecSort(32)),
-        smt.fpToUBV(smt.RNE(), x, smt.BitVecSort(32)),
+        smt.fpRoundToIntegral(rm, x),
         smt.fpRem(x, y),  # no wasm instruction
         smt.fpFMA(smt.RNE(), x, y, x),
         smt.fpToReal(x) > 0,
