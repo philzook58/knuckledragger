@@ -625,6 +625,40 @@ def test_sequence_nth():
             WasmFunction([], s[i])()
 
 
+def test_sequence_literals():
+    x, i = smt.Ints("x i")
+    a, b, c = smt.Unit(x), smt.Unit(x * x + 1), smt.Unit(smt.If(x > 0, x, -x))
+    tail = smt.Concat(b, c)
+    opaque = smt.SubSeq(tail, 0, x)
+    for term in [
+        smt.Concat(a, b, c),
+        smt.Concat(smt.Concat(a, b), smt.Concat(c, a)),
+        smt.Concat(b, b, b),  # one shared Unit
+        smt.Concat(smt.Concat(a, tail), tail),  # a shared inner Concat
+        smt.Concat(a, b, opaque),  # not a literal
+        smt.Concat(opaque, a, b),
+        smt.Concat(a, smt.Empty(tail.sort()), b),
+    ]:
+        length, nth = WasmFunction([x], smt.Length(term)), WasmFunction([x, i], term[i])
+        for v in (-2, 0, 3):
+            expected = smt.simplify(smt.substitute(term, (x, smt.IntVal(v))))
+            size = smt.simplify(smt.Length(expected)).as_long()
+            assert length(v) == size
+            assert [nth(v, k) for k in range(size)] == [
+                smt.simplify(expected[k]).as_long() for k in range(size)
+            ], (term, v)
+
+    # One allocation and no copies. A shared element is still computed once.
+    wat = WasmFunction([x], smt.Concat(b, b, b)[x]).wat
+    main = wat[wat.index('(export "main")') :]
+    assert "array.new_fixed $" in main and "call $concat" not in main
+    assert main.count("call $int.mul") == 1
+
+    # Nested deeper than the Python stack allows for other terms.
+    long = seq_of([x + k for k in range(2000)], smt.IntSort())
+    assert WasmFunction([x, i], long[i])(5, 1999) == 2004
+
+
 def test_nested_sequences():
     inner = [
         seq_of([smt.IntVal(v) for v in xs], smt.IntSort()) for xs in ([1], [], [1, 2])
