@@ -40,6 +40,7 @@ True
 
 So `fact(5) == 120` is just `True`. For a statement to prove, use `fact.term`, which always builds a term.
 It converts Python values to the sorts of the arguments. A reflected function counts as a Python value.
+So does a list or tuple, even with terms in it: write `f.term([n], 1)`, since `f([n], 1)` runs the Python.
 
 >>> kd.prove(fact.term(0) == 1, by=[fact.defn])
 |= fact(0) == 1
@@ -195,7 +196,9 @@ class Reflected(smt.FuncDeclRef):
         self.decl, self.loops, self.loop_params = decl, loops, loop_params
 
     def __call__(self, *args):
-        if _has_term(args):
+        # A reflected function is also a Python function, so passing one does not ask for a term
+        terms = [arg for arg in args if not isinstance(arg, Reflected)]
+        if any(isinstance(arg, smt.AstRef) for arg in terms):
             return self.term(*args)
         # Always building a term here would do so in the middle of a recursive Python function
         return self.__wrapped__(*args)  # type: ignore[ty:missing-attribute]
@@ -252,13 +255,6 @@ def store(f, i, v):
     if isinstance(f, smt.ExprRef):
         return smt.Store(f, i, v)
     return lambda j: v if j == i else f(j)
-
-
-def _has_term(v: object) -> bool:
-    """Is `v` a term, or a list or tuple with one in it? A reflected function is a Python value."""
-    if isinstance(v, (list, tuple)):
-        return any(map(_has_term, v))
-    return isinstance(v, smt.AstRef) and not isinstance(v, Reflected)
 
 
 def _lower(v: object, sort: smt.SortRef) -> smt.ExprRef:

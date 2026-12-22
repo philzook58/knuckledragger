@@ -597,7 +597,6 @@ def test_python_term_and_wasm_calls():
 
     assert split([3, 1, 2], 3) == ([1, 2, 2], -1)
     # A list next to a term, and a term in a list
-    assert smt.is_expr(split([n], 3)) and split([], 3) == ([], 0)
     assert split([3, 1], n).eq(split.term([3, 1], n))
     kd.prove(split.term([n], n)[1] == 0, by=[split.defn, split.loops[0].defn])
     assert all(split.agrees(xs, 1) for xs in LISTS[::4])
