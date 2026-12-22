@@ -152,7 +152,11 @@ class WasmFunction:
     def __call__(
         self, *args: int | bool | float, timeout: float = 60.0
     ) -> int | bool | float:
-        """Run on Python values; bitvectors are unsigned ints, floats are ``float``."""
+        """Run on Python values; bitvectors are unsigned ints.
+
+        Float parameters require exactly representable inputs. Float results
+        are returned as Python ``float``.
+        """
         assert len(args) == len(self.params), "wrong number of arguments"
         wasm_args = [
             _to_wasm(arg, param.sort()) for arg, param in zip(args, self.params)
@@ -174,10 +178,16 @@ def _to_wasm(value: int | bool | float, sort: smt.SortRef) -> int | float:
     """The wasm argument for a Python value of ``sort``."""
     typ = wasm_type(sort)
     if isinstance(sort, smt.FPSortRef):
-        value = float(value)
-        if typ == "f32" and not _is_f32(value):  # wasmtime would round it
+        format_name = "Float32" if typ == "f32" else "Float64"
+        try:
+            converted = float(value)
+        except OverflowError as error:
+            raise ValueError(f"integer is out of range for {format_name}") from error
+        if isinstance(value, int) and converted != value:
+            raise ValueError(f"{value} is not a {format_name}")
+        if typ == "f32" and not _is_f32(converted):
             raise ValueError(f"{value} is not a Float32")
-        return value
+        return converted
     if sort == smt.BoolSort(sort.ctx):
         return int(bool(value))
     if sort == smt.IntSort(sort.ctx):

@@ -995,6 +995,22 @@ def test_floats_cross_the_boundary_exactly():
     assert WasmFunction([d], d + 0.2)(0.1) == 0.1 + 0.2
 
 
+@pytest.mark.parametrize("typ", FLOATS)
+def test_integer_arguments_to_floats_must_be_exact(typ: str):
+    x = smt.FP("x", FLOATS[typ])
+    identity = WasmFunction([x], x)
+    assert identity(2**53) == 2**53
+    with pytest.raises(ValueError, match="Float"):
+        identity(2**53 + 1)  # Python's float() already rounds this integer
+    with pytest.raises(ValueError, match="Float"):
+        identity(2**1024)  # Python's float() overflows
+    if typ == "f32":
+        with pytest.raises(ValueError, match="Float32"):
+            identity(2**24 + 1)  # exact in Python's float, inexact in f32
+    else:
+        assert identity(2**24 + 1) == 2**24 + 1
+
+
 def test_native_decide_floats():
     F = smt.Float64()
     third = smt.FPVal(1.0, F) / smt.FPVal(3.0, F)
