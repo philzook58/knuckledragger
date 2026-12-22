@@ -34,7 +34,9 @@ from kdrag.real.rset import (
     bdd_above,
     is_lub,
     is_ub,
+    is_ub_of_is_lub,
     le_of_is_lub_of_is_ub,
+    le_of_mem_of_is_ub,
 )
 
 f, F, D, E = Consts("f F D E", RFun)
@@ -196,7 +198,7 @@ def exists_tagged_partition_is_fine(l):
     l.auto()
     l.exists(xs1, ts1, n0 + 1)
     l.auto()
-    l.have(c1 <= c, by=[is_lub.defn(S, c), is_ub.defn(S, c)])
+    l.have(c1 <= c, by=[is_ub_of_is_lub(S, c), le_of_mem_of_is_ub(S, c1, c)])
     l.have(c1 == b, by=[min.defn(b, c + D[c] / 2)])
     l.exists(xs1, ts1, n0 + 1)
     l.auto()

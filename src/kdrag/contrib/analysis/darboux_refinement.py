@@ -240,6 +240,7 @@ def _exists_aligned_cells(l):
     l.intros()
     l.cases(Or(n == 0, m == 0), And(n > 0, m > 0))
     with l.case(Or(n == 0, m == 0)):
+        l.clear(prior)
         zero_points = K(IntSort(), a)
         zero_cells = K(IntSort(), IntVal(0))
         l.exists(zero_points, IntVal(0), zero_cells, zero_cells)
