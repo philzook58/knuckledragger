@@ -162,6 +162,41 @@ def test_loops():
     assert len(agree(exits, IntList, Int, on=[(xs,) for xs in LISTS]).loops) == 1
 
 
+def test_enumerate_and_zip():
+    def dot(xs, ys):
+        return sum(x * y for x, y in zip(xs, ys))
+
+    def weighted(xs, n):
+        total = 0
+        for i, x in enumerate(xs, n):
+            if x < 0:
+                continue
+            total += i * x
+            i = 7
+        return total
+
+    def mixed(xs, ys, n):
+        """Nested, with a tuple as the target, `_` twice, and a range that may be the shortest."""
+        out = [i * x - y for i, (x, y) in enumerate(zip(xs, ys), start=1)]
+        out = out + [p[0] + p[1][0] for p in zip(xs, enumerate(ys))]
+        out = out + [1 for _, _ in zip(xs, ys)] + [2 for _, _ in enumerate(xs)]
+        return out + [i - j for i, x, j in zip(range(n), xs, range(9, n, -2))]
+
+    def same(xs):
+        for x, x in zip(xs, range(1, 3)):
+            xs = xs + [x]
+        return xs
+
+    pairs = list(itertools.product(LISTS[::3], LISTS[::4]))
+    agree(dot, IntList, IntList, Int, on=pairs)
+    agree(weighted, IntList, Int, Int, on=itertools.product(LISTS, (-1, 0, 2)))
+    agree(same, IntList, IntList, on=[(xs,) for xs in LISTS])
+    on = [(xs, ys, n) for xs, ys in pairs[::3] for n in (0, 2, 5)]
+    agree(mixed, IntList, IntList, Int, IntList, on=on)
+    fun = reflect(IntList, IntList, Int)(dot)
+    assert fun.agrees([1, 2, 3], [4, 5]) and len(fun.loop_params[0]) == 3
+
+
 def test_comprehensions():
     def lists(xs, n):
         x = n
@@ -528,6 +563,11 @@ def no_field(x):
     return x._replace(y=1)
 
 
+def zip_value(x):
+    ps = zip([x], [x])
+    return len(ps)
+
+
 def return_in_loop(x):
     for i in range(x):
         return i
@@ -547,6 +587,7 @@ def return_in_loop(x):
         (variable_step, "nonzero literal"),
         (step_by_branch, "nonzero literal"),
         (two_sorts, "`y` has sort Int, expected Bool"),
+        (zip_value, "only be looped over"),
         (no_field, "no field `y`"),
         (return_in_loop, "return inside a loop"),
     ],

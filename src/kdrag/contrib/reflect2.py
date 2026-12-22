@@ -72,7 +72,8 @@ and these intrinsics, which have a translation built in:
 - `store(f, i, v)` is the function `f` changed to give `v` at `i`. In Python an array is a function, so
   read it with `f(i)`. `f[i]` also works in a definition, but not in Python.
 - `p._replace(x=1)` is the struct `p` with some fields changed.
-- `len`, `abs`, `min` and `max` of two arguments, and `range` in a `for`.
+- `len`, `abs`, `min` and `max` of two arguments.
+- `range`, `enumerate` and `zip`, but only to loop over. They are not lists.
 - `sum`, `any` and `all` of a list or of a generator like `x > 0 for x in xs`.
 
 A comprehension with one `for`, and `sum`, `any` and `all`, become loops in `loops` like any other.
@@ -293,6 +294,10 @@ def _is_seq(s: smt.SortRef) -> TypeGuard[smt.SeqSortRef]:
     return isinstance(s, smt.SeqSortRef) and not s.is_string()
 
 
+def _first(s):
+    return s[0]
+
+
 def _drop(s, n: int):
     return smt.SubSeq(s, n, smt.Length(s) - n)
 
@@ -367,6 +372,15 @@ class _Exits(NamedTuple):
 
     again: Callable[[Env], smt.ExprRef]
     leave: Callable[[Env], smt.ExprRef]
+
+
+class _Iter(NamedTuple):
+    """Something to loop over: its first state, and what to do with a later state."""
+
+    start: Env
+    more: Callable[[Env], smt.BoolRef]
+    item: Callable[[Env], smt.ExprRef]
+    next: Callable[[Env], Env]
 
 
 class _Loop(NamedTuple):
@@ -636,6 +650,8 @@ class _Reflector:
                 raise self.error(e, f"cannot store in {a.sort()}")
             i = self.check(args[1], a.sort().domain(), env)
             return smt.Store(a, i, self.check(args[2], a.sort().range(), env))
+        elif f is range or f is enumerate or f is zip:
+            raise self.error(e, f"`{f.__name__}` can only be looped over")
         elif f is len and len(args) == 1:
             return smt.Length(self.infer(args[0], env))
         elif f is abs and len(args) == 1:
@@ -663,19 +679,10 @@ class _Reflector:
 
     def element(self, elt: ast.expr, gen: ast.comprehension, env: Env) -> smt.SortRef:
         """The sort of the elements that a comprehension makes."""
-        match gen.iter:
-            case ast.Call(f, _, []) if self.value(f, env) is range:
-                sort = INT
-            case xs:
-                items = self.infer(xs, env).sort()
-                if not _is_seq(items):
-                    raise self.error(xs, f"cannot loop over {items}")
-                sort = items.basis()
+        it = self.iterate(gen.iter, gen.target, env)
         own = _stored(gen.target)
         inner = {x: t for x, t in env.items() if x not in own}
-        return self.infer(
-            elt, self.bind(gen.target, smt.FreshConst(sort), inner)
-        ).sort()
+        return self.infer(elt, self.bind(gen.target, it.item(it.start), inner)).sort()
 
     def fold(self, e, kind: str, elt, gen: ast.comprehension, sort, env: Env):
         """A comprehension as the loop that computes it in a variable `acc`."""
@@ -971,31 +978,12 @@ class _Reflector:
                 def head(vs):
                     return self.check(test, BOOL, vs), vs, {}
 
-            case ast.For(ast.Name(i), ast.Call(f, args, []), body) if (
-                self.value(f, env) is range
-            ):
-                lo, stop, step = self.range(stmt, args, env)
-                start, targets, reads = {i: lo}, {i}, body
-                # Another branch may reach this loop with another bound, even if this one is a literal
-                if not _names(*args).isdisjoint(self.locals.union(env)):
-                    # Not a Python name, so it cannot clash with one
-                    start = {f"{i}!stop": stop, i: lo}
-
-                def head(vs):
-                    end = vs.get(f"{i}!stop", stop)
-                    test = vs[i] < end if step > 0 else vs[i] > end
-                    return test, vs, {i: vs[i] + step}
-
             case ast.For(target, xs, body):
-                items = self.infer(xs, env)
-                if not _is_seq(items.sort()):
-                    raise self.error(xs, f"cannot loop over {items.sort()}")
-                left = f"{ast.unparse(target)}!rest"
-                start, targets, reads = {left: items}, _stored(target), body
+                it = self.iterate(xs, target, env)
+                start, targets, reads = it.start, _stored(target), body
 
                 def head(vs):
-                    inner = self.bind(target, vs[left][0], vs)
-                    return smt.Length(vs[left]) > 0, inner, {left: _drop(vs[left], 1)}
+                    return it.more(vs), self.bind(target, it.item(vs), vs), it.next(vs)
 
         changed = _stored(*body) - targets
         # An `if` that exits brings us here once per branch
@@ -1045,6 +1033,91 @@ class _Reflector:
             if x not in env:
                 raise self.error(stmt, f"`{x}` may be unbound in this loop")
         return [self.coerce(stmt, env[x], params[x].sort(), name=x) for x in names]
+
+    def iterate(self, xs: ast.expr, target: ast.expr, env: Env) -> _Iter:
+        """What a `for` over `xs` keeps track of. The names of its state come from `target`."""
+        taken: set[str] = set()
+
+        def name(x: str) -> str:
+            while x in taken:
+                x += "!"
+            taken.add(x)
+            return x
+
+        def count(label: str, lo, step: int, more) -> _Iter:
+            i = name(label)
+            return _Iter(
+                {i: lo},
+                lambda vs: more(vs[i], vs),
+                lambda vs: vs[i],
+                lambda vs: {i: vs[i] + step},
+            )
+
+        def together(its: list[_Iter]) -> _Iter:
+            tests = [it.more for it in its]
+            return _Iter(
+                {x: t for it in its for x, t in it.start.items()},
+                lambda vs: smt.And(*[test(vs) for test in tests]),
+                lambda vs: kd.tuple_(*[it.item(vs) for it in its]),
+                lambda vs: {x: t for it in its for x, t in it.next(vs).items()},
+            )
+
+        def worker(xs: ast.expr, target: ast.expr | None, label: str) -> _Iter:
+            # `label` is not a Python name unless it is the target
+            def part(k: int, n: int) -> tuple[ast.expr | None, str]:
+                if isinstance(target, ast.Tuple) and len(target.elts) == n:
+                    return target.elts[k], ast.unparse(target.elts[k])
+                return None, f"{label}!{k}"
+
+            f = self.value(xs.func, env) if isinstance(xs, ast.Call) else None
+            match xs:
+                case ast.Call(_, args, []) if f is range:
+                    lo, stop, step = self.range(xs, args, env)
+                    i = label if isinstance(target, ast.Name) else f"{label}!i"
+                    # Another branch may reach this loop with another bound, even if this one is a literal
+                    if _names(*args).isdisjoint(self.locals.union(env)):
+                        bound, end = {}, lambda vs: stop
+                    else:
+                        key = name(f"{label}!stop")
+                        bound, end = {key: stop}, lambda vs: vs[key]
+                    it = count(
+                        i,
+                        lo,
+                        step,
+                        lambda i, vs: i < end(vs) if step > 0 else i > end(vs),
+                    )
+                    return it._replace(start=bound | it.start)
+                case ast.Call(_, [ys], [] | [ast.keyword("start")]) | ast.Call(
+                    _, [ys, _], []
+                ) if f is enumerate:
+                    first = [*xs.args[1:], *[kw.value for kw in xs.keywords]]
+                    lo = self.check(first[0], INT, env) if first else smt.IntVal(0)
+                    i, label_i = part(0, 2)
+                    label_i = label_i if isinstance(i, ast.Name) else f"{label_i}!i"
+                    index = count(label_i, lo, 1, lambda i, vs: smt.BoolVal(True))
+                    items = worker(ys, *part(1, 2))
+                    return together([index, items])._replace(more=items.more)
+                case ast.Call(_, [_, *_] as args, []) if f is zip:
+                    n = len(args)
+                    return together(
+                        [worker(a, *part(k, n)) for k, a in enumerate(args)]
+                    )
+                case ast.Call(func, _, _) if f is enumerate or f is zip:
+                    raise self.error(
+                        xs, f"unsupported arguments of `{ast.unparse(func)}`"
+                    )
+            items = self.infer(xs, env)
+            if not _is_seq(items.sort()):
+                raise self.error(xs, f"cannot loop over {items.sort()}")
+            left = name(f"{label}!rest")
+            return _Iter(
+                {left: items},
+                lambda vs: smt.Length(vs[left]) > 0,
+                lambda vs: _first(vs[left]),
+                lambda vs: {left: _drop(vs[left], 1)},
+            )
+
+        return worker(xs, target, ast.unparse(target))
 
     def range(self, stmt, args: list[ast.expr], env: Env):
         match args:
