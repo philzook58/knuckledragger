@@ -77,8 +77,14 @@ _is_late_level = define(
 )
 def _exists_upper_tail_of_not_is_late_level(l):
     """A level that is not exceeded arbitrarily late bounds the tail."""
-    l.fixes()
+    a, t = l.fixes()
     l.unfold(_is_late_level)
+    not_late = l.intro()
+    cutoff, _ = l.obtain(Exists(m, Not(Exists(k, k > m, t < a[k]))), by=[])
+    l.clear(not_late)
+    l.exists(cutoff)
+    l.fix()
+    l.intro()
     l.auto()
 
 
