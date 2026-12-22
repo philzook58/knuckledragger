@@ -531,9 +531,8 @@ class _Reflector:
             if isinstance(t, str):
                 try:
                     t = eval(t, self.scope)
-                except (
-                    Exception
-                ):  # like a name that is only imported for the type checker
+                except Exception:
+                    # Like a name that is only imported for the type checker
                     continue
             try:
                 fits = _sort_of(t, sort).eq(sort)
