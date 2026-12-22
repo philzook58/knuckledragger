@@ -530,7 +530,7 @@ def check_recursion(
     f: smt.FuncDeclRef,
     args: list[smt.ExprRef],
     body: smt.ExprRef,
-    decreases: smt.ExprRef | None = None,
+    decreases: smt.ExprRef | Sequence[smt.ExprRef] | None = None,
 ) -> Proof | str:
     """
     Check that some function satisfies `f(*args) == body`, where `body` calls `f`. Return the reason.
@@ -556,6 +556,13 @@ def check_recursion(
     >>> check_recursion(sum_to, [m, n], body, decreases=n - m)
     |= ...
 
+    A list is compared lexicographically: a term may grow if one before it decreases.
+
+    >>> ack = smt.Function("ack", smt.IntSort(), smt.IntSort(), smt.IntSort())
+    >>> body = smt.If(m <= 0, n + 1, smt.If(n <= 0, ack(m - 1, 1), ack(m - 1, ack(m, n - 1))))
+    >>> check_recursion(ack, [m, n], body, decreases=[m, n])
+    |= ...
+
     If the body is a `Lambda`, the index can decrease. Then `decreases` is a `Lambda` too.
 
     >>> a = smt.Array("a", smt.IntSort(), smt.IntSort())
@@ -576,7 +583,8 @@ def check_recursion(
         if not args:
             raise ValueError(f"Constant `{f}` appears in its own definition", body)
         decreases = args[0]
-    symbols = _symbols(decreases)
+    measures = [decreases] if isinstance(decreases, smt.ExprRef) else list(decreases)
+    symbols = {decl for t in measures for decl in _symbols(t)}
     if f in symbols:
         raise ValueError(f"What decreases cannot depend on `{f}`", decreases)
     avoid = {f, *[a.decl() for a in args], *_symbols(body), *symbols}
@@ -590,10 +598,13 @@ def check_recursion(
         body = smt.substitute_body(body, *ks)
     # The arguments of a call `f(*ys)[*js]` in the body
     ys, js = consts(a.sort() for a in args), consts(k.sort() for k in ks)
-    t = decreases
-    if isinstance(t, smt.QuantifierRef) and t.is_lambda():
-        t = smt.substitute_body(t, *ks)
-    decreasing = _below(smt.substitute(t, *zip([*args, *ks], [*ys, *js])), t)
+    decreasing = smt.BoolVal(False)
+    for t in reversed(measures):
+        if isinstance(t, smt.QuantifierRef) and t.is_lambda():
+            t = smt.substitute_body(t, *ks)
+        t1 = smt.substitute(t, *zip([*args, *ks], [*ys, *js]))
+        # not `==`, which can be overloaded
+        decreasing = smt.Or(_below(t1, t), smt.And(smt.Eq(t1, t), decreasing))
 
     def replace_calls(call: smt.ExprRef) -> smt.ExprRef:
         """The body with `call` for each call `f(*ys)[*js]`"""
@@ -618,7 +629,7 @@ def check_recursion(
             call = f(*[model.eval(a, model_completion=True) for a in args])
             why = f"{call} may not"
         raise LemmaError(
-            f"Recursive calls of `{f}` must decrease {decreases}, but {why}.\n"
+            f"Recursive calls of `{f}` must decrease {', '.join(map(str, measures))}, but {why}.\n"
             "Fix the base case, or say what decreases with `decreases`."
         ) from e
 
@@ -635,7 +646,7 @@ def define(
     name: str,
     args: smt.ExprRef | list[smt.ExprRef],
     body: smt.ExprRef,
-    decreases: smt.ExprRef | None = None,
+    decreases: smt.ExprRef | Sequence[smt.ExprRef] | None = None,
     admit=False,
 ) -> smt.FuncDeclRef:
     """

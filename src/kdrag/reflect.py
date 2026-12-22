@@ -1070,10 +1070,10 @@ def ensures(e: smt.BoolRef):
     raise ValueError("ensures should only be called at end of function", e)
 
 
-def decreases(e):
+def decreases(*measures):
     """
     At the start of a `@reflect` function, says what decreases in recursive calls.
-    Does nothing when run as Python.
+    Several measures are compared lexicographically. Does nothing when run as Python.
     """
 
 
@@ -1297,7 +1297,7 @@ def reflect(f, globals=None, by=[]) -> smt.FuncDeclRef:
     body = fun.body
     requires: list[smt.BoolRef] = []
     ensures = []
-    decreases: smt.ExprRef | None = None
+    decreases: list[smt.ExprRef] | None = None
     for n, stmt in enumerate(body):
         match stmt:
             case ast.Expr(value=ast.Call(func=ast.Name(id="requires"), args=[arg])):
@@ -1311,11 +1311,12 @@ def reflect(f, globals=None, by=[]) -> smt.FuncDeclRef:
                 post = _reflect_expr(arg, globals=globals, locals=locals)
                 ensures.append(post)
             case ast.Expr(
-                value=ast.Call(func=ast.Name(id="decreases"), args=[arg])
+                value=ast.Call(func=ast.Name(id="decreases"), args=[_, *_] as measures)
             ) if decreases is None:
-                decreases = smt._py2expr(
-                    _reflect_expr(arg, globals=globals, locals=locals)
-                )
+                decreases = [
+                    smt._py2expr(_reflect_expr(m, globals=globals, locals=locals))
+                    for m in measures
+                ]
             case _:
                 break
     else:

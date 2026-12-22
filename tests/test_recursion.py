@@ -4,8 +4,10 @@ import subprocess
 import sys
 
 import pytest
+import z3
 
 import kdrag as kd
+import kdrag.int as int_
 import kdrag.smt as smt
 from kdrag.contrib.cert import deserialize_proof, serialize_proof
 from kdrag.kernel import LemmaError
@@ -41,6 +43,12 @@ ACCEPTED = {
     "tree": ([t], Z, lambda f: smt.If(t.is_Leaf, 0, f(t.left) + f(t.right)), {}),
     "lambda": ([A], A.sort(), lambda f: smt.Lambda([k], smt.If(k <= 0, A[0], f(A)[k - 1] + A[k])), dict(decreases=smt.Lambda([k], k))),
     "under_binder": ([n], B, lambda f: smt.ForAll([k], smt.Implies(smt.And(0 <= k, k < n), smt.Not(f(k)))), {}),
+    "ackermann": (
+        [m, n],
+        Z,
+        lambda f: smt.If(m <= 0, n + 1, smt.If(n <= 0, f(m - 1, 1), f(m - 1, f(m, n - 1)))),
+        dict(decreases=[m, n]),
+    ),
     "count_up": ([k, n], Z, lambda f: smt.If(k >= n, 0, k + f(k + 1, n)), dict(decreases=n - k)),
     # a tail call does not have to decrease anything
     "search": ([A, n], Z, lambda f: smt.If(A[n] == 0, n, f(A, n + 1)), {}),
@@ -134,6 +142,15 @@ def test_overloaded_eq():
     x = smt.Const("x", T)
     with pytest.raises(LemmaError):
         define("rec_eq", [x], Z, lambda f: smt.If(x.is_Node, 1 + f(x), 0))
+    # nor a tie in a lexicographic order: here x grows
+    with pytest.raises(LemmaError):
+        define(
+            "rec_eq_tie",
+            [x, n],
+            Z,
+            lambda f: smt.If(n <= 0, 0, 1 + f(T.Node(x), n - 1)),
+            decreases=[x, n],
+        )
     # nor what equal arrays are
     ext = kd.kernel.ext([Z], T)
     with pytest.raises(LemmaError):
@@ -159,9 +176,9 @@ def test_rejected_definition_uses_nothing(monkeypatch):
 
 
 def test_recfunction():
-    g = smt.RecFunction("rec_g", Z, Z)
+    g = z3.RecFunction("rec_g", Z, Z)
     f = smt.Function("rec_f", Z, Z)
-    smt.RecAddDefinition(g, [n], f(n) + 1)
+    z3.RecAddDefinition(g, [n], f(n) + 1)
     with pytest.raises(ValueError, match="RecFunction"):
         kd.define("rec_f", [n], g(n))
 
@@ -192,3 +209,22 @@ def test_certificate_order():
     st = serialize_proof(kd.prove(g(0) == 2, by=[g.defn, f.defn]))
     code = "import sys; from kdrag.contrib.cert import deserialize_proof; deserialize_proof(sys.argv[1])"
     subprocess.run([sys.executable, "-c", code, st], check=True)
+
+
+def test_ackermann():
+    """The definition computes, and is good for a nested induction"""
+    ack = define("rec_ack", *ACCEPTED["ackermann"][:3], decreases=[m, n])
+    assert kd.rewrite.full_simp(ack(2, 3)).eq(smt.IntVal(9))
+    IH = smt.ForAll([n], n >= 0, ack(m, n) > n)
+
+    @kd.Theorem(smt.ForAll([m], m >= 0, IH))
+    def ack_gt(l):
+        _m = l.fix()
+        l.induct(_m, using=int_.induct_nat)
+        l.auto(by=[ack.defn])
+        _m = l.fix()
+        l.intros()
+        _n = l.fix()
+        l.induct(_n, using=int_.induct_nat)
+        l.auto(by=[ack.defn])
+        l.auto(by=[ack.defn])
