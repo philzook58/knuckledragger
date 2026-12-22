@@ -41,7 +41,13 @@ add.reduce(Lambda(j, ...), 4)
 view's lambda on an index grid:
 
 >>> v = np.array([[1, -2, 3], [0, 1, 0]])
->>> to_numpy(y, {x.f: v, w.f: np.ones((3, 4), int), b.f: np.arange(4)})
+>>> inputs = {x.f: v, w.f: np.ones((3, 4), int), b.f: np.arange(4)}
+>>> to_numpy(y, inputs)
+array([14, 10])
+
+``evaluate`` instead unfolds every definition, folds too, and lets z3 compute:
+
+>>> evaluate(y, inputs)
 array([14, 10])
 """
 
@@ -572,26 +578,14 @@ def ssa(x: Tensor) -> str:
 
 # Interpreting.
 
-# NumPy versions of the z3 operations in the bodies of views and definitions.
+# NumPy versions of the index arithmetic in views.
 NUMPY: dict[int, Callable[..., Any]] = {
     z3.Z3_OP_ADD: np.add,
     z3.Z3_OP_SUB: np.subtract,
     z3.Z3_OP_MUL: np.multiply,
     z3.Z3_OP_UMINUS: np.negative,
-    z3.Z3_OP_IDIV: np.floor_divide,  # z3's div is floor for a positive divisor
+    z3.Z3_OP_IDIV: np.floor_divide,  # divisors are sizes, so floor is z3's div
     z3.Z3_OP_MOD: np.mod,
-    z3.Z3_OP_LE: np.less_equal,
-    z3.Z3_OP_LT: np.less,
-    z3.Z3_OP_GE: np.greater_equal,
-    z3.Z3_OP_GT: np.greater,
-    z3.Z3_OP_EQ: np.equal,
-    z3.Z3_OP_DISTINCT: np.not_equal,
-    z3.Z3_OP_AND: np.logical_and,
-    z3.Z3_OP_OR: np.logical_or,
-    z3.Z3_OP_XOR: np.logical_xor,
-    z3.Z3_OP_NOT: np.logical_not,
-    z3.Z3_OP_IMPLIES: lambda a, b: np.logical_or(np.logical_not(a), b),
-    z3.Z3_OP_ITE: np.where,
 }
 
 
@@ -601,8 +595,6 @@ def to_numpy(x: Tensor, inputs: dict) -> np.ndarray:
     An operation runs as its NumPy function, once however often it is read. A
     view's lambda is evaluated on an index grid of the shape the operation
     reading it gives (``x.shape`` at the top), so ``Select`` is NumPy indexing.
-    Inlined terms work too: a fold ``u.reduce(f, n)`` reduces ``f[0], ...,
-    f[n - 1]`` with ``u``.
     """
     # Keyed by AST id; the term is kept so z3 cannot reuse its id (#235).
     env: dict[int, tuple[smt.ExprRef, Any]] = {
@@ -634,15 +626,6 @@ def to_numpy(x: Tensor, inputs: dict) -> np.ndarray:
                 [n.as_long() for n in e.children()[arity:]],
             )
             v = numpy(*[array(a, s) for a, s in zip(args, shapes(*sizes))])
-        elif e.decl() in FOLDS:
-            u, (f, n) = FOLDS[e.decl()], e.children()
-            vals = [value(Tensor((1,), f).at(k)) for k in range(n.as_long())]
-            if vals:
-                v = functools.reduce(u, vals)
-            elif u.identity is None:
-                raise ValueError(f"{u.__name__}.reduce of nothing has no identity")
-            else:
-                v = np.bool_(u.identity) if e.sort() == BoolSort else u.identity
         elif smt.is_select(e):
             base, *ix = e.children()
             v = value(base)[tuple(value(i) for i in ix)]
@@ -654,5 +637,40 @@ def to_numpy(x: Tensor, inputs: dict) -> np.ndarray:
         env[e.get_id()] = e, v
         return v
 
-    with np.errstate(divide="ignore", invalid="ignore"):  # both arms of an If run
-        return np.array(array(x.f, x.shape))
+    return np.array(array(x.f, x.shape))
+
+
+def evaluate(x: Tensor, inputs: dict) -> np.ndarray:
+    """The meaning of ``x`` as z3 computes it, the input terms replaced by arrays.
+
+    Each input becomes stores into a constant array; then the definitions,
+    folds included, are unfolded and simplified until nothing changes.
+    """
+
+    def store(v: np.ndarray, sort: smt.SortRef) -> smt.ExprRef:
+        if v.ndim == 0:
+            return literal(v.item(), sort)
+        a = smt.Lambda(sizes("i", v.ndim), literal(0, sort))
+        for ix, vi in np.ndenumerate(v):
+            a = smt.Store(a, *[smt.IntVal(i) for i in ix], literal(vi, sort))
+        return a
+
+    def elem(t: smt.ExprRef) -> smt.SortRef:
+        return t.sort().range() if smt.is_array(t) else t.sort()
+
+    data = [*inputs.items(), *CONSTANTS.values()]
+    f = smt.substitute(x.f, *[(t, store(np.asarray(v), elem(t))) for t, v in data])
+    while not (g := smt.simplify(kd.rewrite.unfold(f, decls=[*OPS, *FOLDS]))).eq(f):
+        f = g
+
+    def value(e: smt.ExprRef):
+        if isinstance(e, smt.IntNumRef):
+            return e.as_long()
+        if smt.is_true(e) or smt.is_false(e):
+            return smt.is_true(e)
+        raise ValueError(f"evaluate: no value for {e}, e.g. a division by zero")
+
+    y = Tensor(x.shape, f)
+    return np.array(
+        [value(smt.simplify(y.at(*ix))) for ix in np.ndindex(x.shape)]
+    ).reshape(x.shape)

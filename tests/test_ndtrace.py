@@ -7,6 +7,7 @@ from kdrag.contrib.ndtrace import (
     OPS,
     BoolSort,
     IntSort,
+    evaluate,
     fold,
     inline,
     ssa,
@@ -58,8 +59,9 @@ def check(fn, shapes, sort, sample):
     vals = [sample(s) for s in shapes]
     out, env = fn(*xs), {x.f: v for x, v in zip(xs, vals)}
     want = np.asarray(fn(*vals))
-    # Back in NumPy, both as traced and fused into one lambda.
-    for got in [to_numpy(out, env), to_numpy(inline(out), env)]:
+    # Run as NumPy operations, and computed by z3 from the definitions alone,
+    # both as traced and as the one fused lambda that proofs see.
+    for got in [to_numpy(out, env), evaluate(out, env), evaluate(inline(out), env)]:
         assert got.shape == want.shape
         assert (got == want).all()
 
