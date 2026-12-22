@@ -25,6 +25,8 @@ def sort_of_type(t: type | types.GenericAlias) -> smt.SortRef:
 
     >>> sort_of_type(int)
     Int
+    >>> sort_of_type(float)
+    FPSort(11, 53)
     >>> sort_of_type(list[int])
     Seq(Int)
     >>> sort_of_type(dict[str, int])
@@ -44,7 +46,7 @@ def sort_of_type(t: type | types.GenericAlias) -> smt.SortRef:
         elif t is bool:
             return smt.BoolSort()
         elif t is float:
-            return smt.RealSort()  # Floats correspond to reals in SMT
+            return smt.Float64()
         elif t is str:
             return smt.StringSort()
         elif t is tuple:
@@ -82,6 +84,8 @@ def type_of_sort(s: smt.SortRef) -> type:
 
     >>> type_of_sort(smt.IntSort())
     <class 'int'>
+    >>> type_of_sort(smt.Float64())
+    <class 'float'>
     >>> type_of_sort(smt.ArraySort(smt.StringSort(), smt.IntSort()))
     <class 'dict'>
     >>> type_of_sort(smt.SeqSort(smt.IntSort()))
@@ -91,6 +95,8 @@ def type_of_sort(s: smt.SortRef) -> type:
         return int
     elif s == smt.RealSort():
         return fractions.Fraction
+    elif s == smt.Float64():
+        return float
     elif s == smt.BoolSort():
         return bool
     elif s == smt.StringSort():
