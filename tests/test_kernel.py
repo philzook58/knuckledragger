@@ -528,3 +528,16 @@ def test_hashed_const_collision():
             kd.kernel.herb(q1)
     finally:
         kd.kernel._hashed_consts[c.decl().name()] = (q1, 0)
+
+
+def test_ext_overloaded_eq():
+    """A user's `==` must not change what the axiom says"""
+    T = kd.Inductive("ExtOverloadedEq")
+    T.declare("A")
+    T.declare("B")
+    T = T.create()
+    kd.notation.eq.register(T, lambda x, y: smt.BoolVal(True))
+    Z = smt.IntSort()
+    a, b = smt.K(Z, T.A), smt.K(Z, T.B)
+    with pytest.raises(kd.kernel.LemmaError):
+        kd.prove(smt.BoolVal(False), by=[kd.kernel.ext([Z], T)(a, b)])
