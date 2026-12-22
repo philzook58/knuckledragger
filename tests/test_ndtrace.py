@@ -1,0 +1,130 @@
+import numpy as np
+import pytest
+
+import kdrag as kd
+import kdrag.smt as smt
+from kdrag.contrib.ndtrace import (
+    OPS,
+    BoolSort,
+    IntSort,
+    fold,
+    inline,
+    ssa,
+    to_numpy,
+    var,
+)
+
+# Unmodified NumPy functions and the input shapes they are traced at.
+INT_EXAMPLES = {
+    "broadcast": (lambda x, y: x + 2 * y, [(3, 1), (4,)]),
+    "matmul": (lambda a, b: a @ b, [(3, 4), (4, 5)]),
+    "matvec": (lambda a, b: a @ b, [(3, 4), (4,)]),
+    "vecmat": (lambda a, b: a @ b, [(4,), (4, 5)]),
+    "dot": (np.dot, [(4,), (4,)]),
+    "batch_matmul": (lambda a, b: a @ b, [(2, 3, 4), (4, 2)]),
+    "sum_axis": (lambda x: x.sum(axis=0), [(3, 4)]),
+    "sum_all": (np.sum, [(3, 4)]),
+    "max_axis": (lambda x: x.max(axis=1), [(3, 4)]),
+    "add_reduce": (np.add.reduce, [(3, 4)]),
+    "min_axes": (lambda x: np.min(x, axis=(0, 2)), [(2, 3, 4)]),
+    "transpose": (lambda x: np.transpose(x, (1, 2, 0)), [(2, 3, 4)]),
+    "reshape": (lambda x: x.reshape(4, -1), [(2, 6)]),
+    "slice": (lambda x: x[1:, ::2], [(4, 5)]),
+    "index_newaxis": (lambda x: x[None, :, -1], [(4, 5)]),
+    "ellipsis_reverse": (lambda x: x[..., ::-2], [(2, 4, 5)]),
+    "where": (lambda x: np.where(x > 0, x, -x), [(6,)]),
+    "constant": (lambda x: x * np.arange(4), [(3, 4)]),
+    "floor_divide": (lambda x, y: x // (np.abs(y) + 1) + x % -3, [(5,), (5,)]),
+    "relu_mlp": (
+        lambda x, w1, b1, w2: np.maximum(x @ w1 + b1, 0) @ w2,
+        [(4, 8), (8, 16), (16,), (16, 3)],
+    ),
+}
+
+BOOL_EXAMPLES = {
+    "mask": (lambda x, y: (x & ~y) | (x ^ y), [(5,), (5,)]),
+    "count": (lambda x: x.sum(), [(7,)]),
+    "any_all": (lambda x: x.max(axis=0) != x.min(axis=0), [(3, 4)]),
+    "add_is_or": (lambda x, y: x + y * x, [(5,), (5,)]),
+    "matmul": (lambda a, b: a @ b, [(3, 4), (4, 2)]),
+    "all": (lambda x: np.all(x, axis=0), [(3, 4)]),
+    "any": (np.any, [(3, 4)]),
+    "with_ints": (lambda x: x + np.arange(5) * x, [(5,)]),
+}
+
+
+def check(fn, shapes, sort, sample):
+    xs = [var(f"x{k}", s, sort) for k, s in enumerate(shapes)]
+    vals = [sample(s) for s in shapes]
+    out, env = fn(*xs), {x.f: v for x, v in zip(xs, vals)}
+    want = np.asarray(fn(*vals))
+    # Back in NumPy, both as traced and fused into one lambda.
+    for got in [to_numpy(out, env), to_numpy(inline(out), env)]:
+        assert got.shape == want.shape
+        assert (got == want).all()
+
+
+@pytest.mark.parametrize("name", INT_EXAMPLES)
+def test_int_matches_numpy(name):
+    rng = np.random.default_rng(0)
+    fn, shapes = INT_EXAMPLES[name]
+    check(fn, shapes, IntSort, lambda s: rng.integers(-5, 6, s))
+
+
+@pytest.mark.parametrize("name", BOOL_EXAMPLES)
+def test_bool_matches_numpy(name):
+    rng = np.random.default_rng(0)
+    fn, shapes = BOOL_EXAMPLES[name]
+    check(fn, shapes, BoolSort, lambda s: rng.integers(0, 2, s).astype(bool))
+
+
+def operations(t: smt.ExprRef) -> list[str]:
+    """The operations applied in ``t``, outermost first."""
+    found = [t.decl().name()] if smt.is_app(t) and t.decl() in OPS else []
+    children = [t.body()] if isinstance(t, smt.QuantifierRef) else t.children()
+    return found + [name for c in children for name in operations(c)]
+
+
+def test_operations_are_named():
+    x, w1, b1, w2 = (
+        var("x", (4, 8)),
+        var("w1", (8, 16)),
+        var("b1", (16,)),
+        var("w2", (16, 3)),
+    )
+    out = np.maximum(x @ w1 + b1, 0) @ w2
+    assert operations(out.f) == ["matmul2", "maximum2", "add2", "matmul2"]
+    # A view is a lambda around its input, not an operation.
+    assert operations(out.T[1:, None].f) == operations(out.f)
+
+
+def test_ssa_shares_operations():
+    x = var("x", (2, 3))
+    y = x @ x.T
+    # y is computed once: read directly and through a broadcast view of its max.
+    lines = ssa((y - y.max(axis=1)[:, None]).sum()).splitlines()
+    assert [line.split(" = ")[1].split("(")[0] for line in lines[:-1]] == [
+        "matmul2",
+        "maximum.reduce2",
+        "subtract2",
+        "add.reduce2",
+        "add.reduce1",
+    ]
+    assert lines[2].startswith("%2 = subtract2(%0, Lambda(")
+
+
+def test_traces_prove():
+    # At a fixed size, one solver call unfolds the definition of sum.
+    x, y = var("x", (3,)), var("y", (3,))
+    lhs, rhs = inline((x + y).sum()).f, inline(x.sum() + y.sum()).f
+    kd.prove(smt.Eq(lhs, rhs), by=[fold(np.add, IntSort).defn])
+    # Lambdas that agree entrywise make equal sums without unfolding.
+    a, b = var("a", (2, 3)), var("b", (3, 2))
+    i, j = smt.Ints("i j")
+    lhs, rhs = inline((a @ b).T), inline(b.T @ a.T)
+    kd.prove(smt.ForAll([i, j], lhs.at(i, j) == rhs.at(i, j)))
+
+
+def test_fancy_indexing_rejected():
+    with pytest.raises(NotImplementedError):
+        var("x", (3,))[var("i", (2,))]
