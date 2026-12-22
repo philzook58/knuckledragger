@@ -1,6 +1,6 @@
-# CPUs written as Python functions
+# Python functions reflected with `reflect2`
 
-Each file writes a CPU as an ordinary step function and reflects it with
+Each file writes a program as ordinary Python and reflects it with
 [`kdrag.contrib.reflect2`](../../src/kdrag/contrib/reflect2.py). The one definition is used for proofs
 and runs in WebAssembly.
 
@@ -9,3 +9,5 @@ and runs in WebAssembly.
 - [hack.py](hack.py): the Hack CPU of nand2tetris, over bitvectors and an array. Proves the ALU's table
   of functions, and that the book's `Max.asm` is correct on nonnegative inputs. It is not correct on
   all inputs, because its subtraction can overflow.
+- [effects.py](effects.py): a generator that prints `0 .. n`, run with handlers in Python and in
+  WebAssembly. Proves with a handler defined in the logic that it prints exactly `0 .. n` and returns.

@@ -16,6 +16,7 @@ import kdrag as kd
 import kdrag.smt as smt
 from kdrag.contrib.wasm import (
     WasmFunction,
+    WasmMachine,
     WasmTrap,
     new_engine,
     native_decide,
@@ -784,3 +785,24 @@ def test_sequences_and_functions_compose():
 
     nested = smt.Lambda([x], smt.Lambda([y], x + y + m))
     assert WasmFunction([m], nested[10][20])(5) == 35
+
+
+def test_machine():
+    n = smt.Int("n")
+    s = smt.Const("s", smt.SeqSort(smt.IntSort()))
+    init = ([n], smt.Unit(n))
+    push = ([n], smt.Concat(s, smt.Unit(n)))
+    m = WasmMachine(
+        s, init, {"push": push}, {"len": smt.Length(s), "last": s[smt.Length(s) - 1]}
+    )
+    with pytest.raises(WasmTrap):
+        m.read("len")  # no state before `init`
+    m.init(7)
+    m.update("push", 8)
+    assert (m.read("len"), m.read("last")) == (2, 8)
+    m.init(1)
+    assert m.read("len") == 1
+    with pytest.raises(TypeError, match="takes 1 arguments"):
+        m.update("push")
+    with pytest.raises(NotImplementedError, match="cannot cross the wasm boundary"):
+        WasmMachine(s, init, {}, {"self": s})

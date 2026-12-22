@@ -6,13 +6,13 @@ import functools
 import itertools
 import runpy
 from collections.abc import Callable
-from typing import Annotated
+from typing import Annotated, NamedTuple
 
 import pytest
 
 import kdrag as kd
 from kdrag import smt
-from kdrag.contrib.reflect2 import reflect, store
+from kdrag.contrib.reflect2 import effect, reflect, store
 
 Int, Bool = smt.IntSort(), smt.BoolSort()
 IntList = smt.SeqSort(Int)
@@ -49,6 +49,194 @@ def agree(f, *sorts, on):
         got = evaluate(t)
         assert smt.is_true(smt.simplify(got == lower(want, sorts[-1]))), (args, want)
     return fun
+
+
+def test_return_in_loop():
+    def after(xs, n):
+        """What follows the loop uses and changes variables, and loops again."""
+        k, unused = 10, 7
+        for x in xs:
+            if x == n:
+                return k
+            if x < 0:
+                k += 1
+                continue
+            if x > n:
+                break
+            k += x
+        k *= 2
+        for x in xs:
+            k += x
+        return k + n
+
+    def twice(xs, n):
+        seen = 0
+        for x in xs:
+            if x == n:
+                return seen
+            seen += 1
+        for x in xs:
+            if x > n:
+                return -x
+        return seen + 100
+
+    def branches(xs, n):
+        """The loop is reached twice, with different values."""
+        k = 0
+        if n > 0:
+            k = n
+        elif n < -2:
+            return -1
+        for x in xs:
+            match x:
+                case 0:
+                    return k
+                case _:
+                    k += x
+        return -k
+
+    def in_branch(xs, n):
+        if n > 0:
+            for x in xs:
+                if x == n:
+                    return 1
+        else:
+            n = -n
+        return n
+
+    def inner_loop(xs, n):
+        for x in xs:
+            t = 0
+            for y in xs:
+                t += y
+            if t + x > n:
+                return t
+        return n
+
+    for f in (after, twice, branches, in_branch, inner_loop):
+        agree(f, IntList, Int, Int, on=itertools.product(LISTS, INTS))
+
+    def forever(n):
+        while True:
+            if n % 5 == 0:
+                return n
+            n += 1
+        return 0
+
+    def at_once(n):
+        while True:
+            return 3
+        return 0
+
+    agree(forever, Int, Int, on=[(n,) for n in INTS])
+    agree(at_once, Int, Int, on=[(n,) for n in INTS])
+
+
+@effect(Int)
+class Read(NamedTuple):
+    pass
+
+
+@effect(kd.Unit)
+class Write(NamedTuple):
+    x: int
+
+
+def handlers(out: list):
+    """Answers that change at each read, and writes collected in `out`."""
+    reads = itertools.count()
+    return {Read: lambda m: next(reads) % 3 - 1, Write: lambda m: out.append(m.x)}
+
+
+def test_generators():
+    # Local, so that its cached `wasm` is freed before wasmtime-py's own teardown at exit
+    @reflect(Int, Int)
+    def echo_twice(n):
+        x = yield Read()
+        yield Write(x + n)
+        y = yield Read()
+        return x + y
+
+    @reflect(Int, Int)
+    def branches(n):
+        """Requests in branches, in a loop and after it, and an answer that replaces a variable."""
+        if n > 0:
+            x = yield Read()
+            n += x
+        else:
+            yield Write(n)
+        k = n
+        for i in range(3):
+            if k % 2 == 0:
+                k = yield Read()
+            else:
+                k -= 1
+                continue
+            yield Write(k + i)
+        match k:
+            case 0:
+                yield Write(n)
+        return k
+
+    for f in (echo_twice, branches):
+        for n in INTS:
+            assert f.agrees(n, handlers=handlers([]))
+            # The definition in wasm, driven by the same handlers, does what the Python does
+            out, wasm_out = [], []
+            value = f.run(n, handlers=handlers(out))
+            assert f.run(n, handlers=handlers(wasm_out), wasm=True) == value
+            assert wasm_out == out
+    out = []
+    assert echo_twice.run(5, handlers=handlers(out)) == -1 and out == [4]
+
+    # The answers are variables in a proof
+    a, b = smt.Ints("a b")
+    eff, k = echo_twice.range(), echo_twice.resume
+    fields = {
+        eff.accessor(i, j).name(): eff.accessor(i, j)
+        for i in range(eff.num_constructors())
+        for j in range(eff.constructor(i).arity())
+    }
+    t1 = k[Read](fields["Read_k"](echo_twice.term(5)), a)
+    t3 = k[Read](fields["Read_k"](k[Write](fields["Write_k"](t1), kd.Unit.tt)), b)
+    defns = [echo_twice.defn, *[r.defn for r in k.values()]]
+    kd.prove(
+        smt.And(fields["Write_x"](t1) == a + 5, fields["value"](t3) == a + b), by=defns
+    )
+
+
+def test_generator_unit():
+    @reflect(Int, kd.Unit)
+    def count(n):
+        i = 0
+        while i <= n:
+            yield Write(i)
+            i += 1
+        return ()
+
+    out = []
+    assert count.run(10, handlers=handlers(out), wasm=True) == ()
+    assert out == list(range(11))
+    with pytest.raises(TypeError, match="no handler for Write"):
+        count.run(1, handlers={}, wasm=True)
+
+
+def test_generator_disagrees():
+    offset = 1
+
+    @reflect(Int, Int)
+    def shifted(n):
+        x = yield Read()
+        return x + offset
+
+    fives = {Read: lambda m: 5}
+    assert shifted.agrees(0, handlers=fives)
+    offset = 2
+    assert not shifted.agrees(0, handlers=fives)
+    with pytest.raises(TypeError, match="no handler for Read()"):
+        shifted.run(0, handlers={})
+    with pytest.raises(TypeError, match="pass `handlers` exactly when"):
+        shifted.agrees(0)
 
 
 def test_div_mod():
@@ -831,9 +1019,41 @@ def with_default(x):
     return f(x, x)
 
 
-def return_in_loop(x):
+def no_return_after_while_true(x):
+    while True:
+        if x > 0:
+            return x
+        x += 1
+
+
+def no_return_after_loop(x):
     for i in range(x):
-        return i
+        x += i
+
+
+def return_in_nested_loop(x):
+    for i in range(x):
+        while x > i:
+            return i
+    return x
+
+
+def yield_in_expression(x):
+    return (yield Read())
+
+
+def yields_value(x):
+    yield x
+    return x
+
+
+def yields_from(x):
+    yield from yields_value(x)
+    return x
+
+
+def yield_arguments(x):
+    yield Write()
     return x
 
 
@@ -871,7 +1091,13 @@ def return_in_loop(x):
         (keyword_only, "only plain positional"),
         (with_default, "only plain positional"),
         (no_field, "no field `y`"),
-        (return_in_loop, "return inside a loop"),
+        (no_return_after_while_true, "`while True` loop needs one after it too"),
+        (no_return_after_loop, "may reach its end after this without a return"),
+        (return_in_nested_loop, "return or yield inside nested loops"),
+        (yield_in_expression, "use `yield` only as"),
+        (yields_value, "yield the message of an effect"),
+        (yields_from, "`yield from` is not supported"),
+        (yield_arguments, "give the 1 fields of `Write` in order"),
     ],
 )
 def test_errors_point_at_the_source(f, msg):

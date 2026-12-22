@@ -60,9 +60,15 @@ import wasmtime
 
 import kdrag as kd
 import kdrag.smt as smt
-from kdrag.contrib.wasm._compile import _is_heap, bit_width, compile_module, wasm_type
+from kdrag.contrib.wasm._compile import (
+    _is_heap,
+    _Module,
+    bit_width,
+    compile_module,
+    wasm_type,
+)
 
-__all__ = ["WasmFunction", "WasmTrap", "native_decide"]
+__all__ = ["WasmFunction", "WasmMachine", "WasmTrap", "native_decide"]
 
 
 def new_engine() -> wasmtime.Engine:
@@ -93,12 +99,7 @@ class WasmFunction:
     ) -> None:
         self.params = list(params)
         self.body = body
-        for sort in [param.sort() for param in self.params] + [body.sort()]:
-            if _is_heap(sort):
-                # wasmtime-py 47 cannot pass a GC reference: anyref fails, externref arrives as None.
-                raise NotImplementedError(
-                    f"{sort} values cannot cross the wasm boundary, only Bool, BitVec and Int"
-                )
+        _check_scalars(self.params + [body])
         self.wat, self.definitions = compile_module({"main": (self.params, body)})
         self._engine = new_engine()
         self._store = wasmtime.Store(self._engine)
@@ -114,17 +115,133 @@ class WasmFunction:
         wasm_args = [
             _to_wasm(arg, param.sort()) for arg, param in zip(args, self.params)
         ]
-        self._store.set_epoch_deadline(1)
-        timer = threading.Timer(timeout, self._engine.increment_epoch)
-        timer.start()
-        try:
-            result = self._main(self._store, *wasm_args)
-        except (wasmtime.Trap, wasmtime.WasmtimeError) as error:
-            raise WasmTrap(str(error).splitlines()[0]) from error
-        finally:
-            timer.cancel()
+        result = _call(self._engine, self._store, self._main, wasm_args, timeout)
         assert isinstance(result, int)
         return _of_wasm(result, self.body.sort())
+
+
+class WasmMachine:
+    """A wasm module holding one value of the sort of ``state``, which may be a datatype.
+
+    ``init`` sets it from arguments, each of ``updates`` replaces it by a term in
+    ``state`` and the update's arguments, and each of ``reads`` gives a term in
+    ``state``. So a value that cannot cross the wasm boundary can stay inside,
+    while Python drives it with scalars.
+
+    >>> n = smt.Int("n")
+    >>> s = smt.Const("s", smt.SeqSort(smt.IntSort()))
+    >>> push = ([n], smt.Concat(s, smt.Unit(n)))
+    >>> m = WasmMachine(s, ([], smt.Empty(s.sort())), {"push": push}, {"len": smt.Length(s)})
+    >>> m.init()
+    >>> m.update("push", 3); m.update("push", 4)
+    >>> m.read("len")
+    2
+    """
+
+    def __init__(
+        self,
+        state: smt.ExprRef,
+        init: tuple[list[smt.ExprRef], smt.ExprRef],
+        updates: dict[str, tuple[list[smt.ExprRef], smt.ExprRef]],
+        reads: dict[str, smt.ExprRef],
+    ) -> None:
+        sort = state.sort()
+        entries = {"init": init} | {f"update.{k}": v for k, v in updates.items()}
+        for name, (params, body) in entries.items():
+            _check_scalars(params)
+            if not body.sort().eq(sort):
+                raise TypeError(f"{name}: {body} is not of sort {sort}")
+        _check_scalars(list(reads.values()))
+        self.params = {name: params for name, (params, _) in entries.items()}
+        self.reads = reads
+        module = _Module()
+        typ = wasm_type(sort)
+        if _is_heap(sort):
+            # Null until `init`, and reading it before then traps
+            null = typ.replace("(ref ", "(ref null ", 1)
+            module.functions.append(
+                f"  (global $state (mut {null}) (ref.null {typ[5:-1]}))"
+            )
+            get = "(ref.as_non_null (global.get $state))"
+        else:
+            module.functions.append(f"  (global $state (mut {typ}) ({typ}.const 0))")
+            get = "(global.get $state)"
+
+        def export(name: str, params: list[smt.ExprRef], body: smt.ExprRef) -> None:
+            # The inner function takes the state first, unless it is `init`
+            inner = module.fresh_name(name)
+            given = [] if name == "init" else [state]
+            module.add_function(inner, given + params, body)
+            args = " ".join(
+                [get] * len(given) + [f"(local.get {i})" for i in range(len(params))]
+            )
+            if name.startswith("read."):
+                head = f"(result {wasm_type(body.sort())})"
+                code = f"(call {inner} {args})"
+            else:
+                head = " ".join(f"(param {wasm_type(p.sort())})" for p in params)
+                code = f"(global.set $state (call {inner} {args}))"
+            module.functions.append(f'  (func (export "{name}") {head}\n    {code})')
+
+        for name, (params, body) in entries.items():
+            export(name, params, body)
+        for name, body in reads.items():
+            export(f"read.{name}", [], body)
+        self.wat = module.finish()
+        self.definitions = module.definitions
+        self._engine = new_engine()
+        self._store = wasmtime.Store(self._engine)
+        # Initializing the global already checks the epoch deadline
+        self._store.set_epoch_deadline(1)
+        instance = wasmtime.Instance(
+            self._store, wasmtime.Module(self._engine, self.wat), []
+        )
+        self._exports = instance.exports(self._store)
+
+    def _run(self, name: str, args, timeout: float):
+        func = self._exports[name]
+        assert isinstance(func, wasmtime.Func)
+        params = self.params.get(name, [])
+        if len(args) != len(params):
+            raise TypeError(f"{name} takes {len(params)} arguments, got {len(args)}")
+        wasm_args = [_to_wasm(a, p.sort()) for a, p in zip(args, params)]
+        return _call(self._engine, self._store, func, wasm_args, timeout)
+
+    def init(self, *args: int | bool, timeout: float = 60.0) -> None:
+        """Set the state from ``args``."""
+        self._run("init", args, timeout)
+
+    def update(self, name: str, *args: int | bool, timeout: float = 60.0) -> None:
+        """Replace the state by update ``name`` of it and ``args``."""
+        self._run(f"update.{name}", args, timeout)
+
+    def read(self, name: str, timeout: float = 60.0) -> int | bool:
+        """The value of read ``name`` on the state."""
+        result = self._run(f"read.{name}", (), timeout)
+        assert isinstance(result, int)
+        return _of_wasm(result, self.reads[name].sort())
+
+
+def _check_scalars(terms: list[smt.ExprRef]) -> None:
+    for sort in [t.sort() for t in terms]:
+        if _is_heap(sort):
+            # wasmtime-py 47 cannot pass a GC reference: anyref fails, externref arrives as None.
+            raise NotImplementedError(
+                f"{sort} values cannot cross the wasm boundary, only Bool, BitVec and Int"
+            )
+
+
+def _call(engine, store, func: wasmtime.Func, args: list[int], timeout: float):
+    """Call ``func``, trapping after ``timeout`` seconds."""
+    store.set_epoch_deadline(1)
+    timer = threading.Timer(timeout, engine.increment_epoch)
+    timer.start()
+    try:
+        return func(store, *args)
+    except (wasmtime.Trap, wasmtime.WasmtimeError) as error:
+        raise WasmTrap(str(error).splitlines()[0]) from error
+    finally:
+        timer.cancel()
 
 
 def _to_wasm(value: int | bool, sort: smt.SortRef) -> int:
