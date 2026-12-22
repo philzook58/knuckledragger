@@ -238,6 +238,7 @@ def sum_append(pf):
 ## Commands
 
 - **Test**: `pytest -n 8` (full suite; one worker per physical core, since more trips the 0.5s per-check limit in the seed sweeps); `pytest --fast` (~6s subset for iteration, see `conftest.py`)
+- **MLIR tools**: `contrib.ir.mlir_arith` and its tests run `mlir-opt`, `mlir-translate` and `llc` from the PATH. MLIR is not on PyPI; CI installs them (apt `mlir-18-tools`, Homebrew `llvm`).
 - **Lint**: `ruff check`
 - **Type Check**: `uvx ty check`
 
