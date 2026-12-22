@@ -129,7 +129,11 @@ def deserialize_proof(st: str) -> kernel.Proof:
                 for used in kernel._symbols(body) - {f}:
                     if used in definitions:
                         worker(definitions[used])
+                thm = pf.arg(0)
                 pf = kernel.define(f.name(), vs, body).defn
+                # A free symbol can have the name of an argument
+                if not kd.utils.alpha_eq(pf.thm, thm):
+                    raise ValueError("Replayed a different definition", thm, pf.thm)
             else:
                 raise ValueError(f"Unknown proof object decl: {decl}")
         mapping[id] = pf

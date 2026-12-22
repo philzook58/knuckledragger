@@ -132,6 +132,15 @@ def test_admit(monkeypatch):
         define("rec_admit_off", *args, admit=True)
 
 
+def test_admit_then_check():
+    """Admitting a cycle first does not help to define it"""
+    f = smt.Function("rec_launder_f", Z, Z)
+    g = kd.define("rec_launder_g", [n], f(n) + 1)
+    kd.define("rec_launder_f", [n], g(n), admit=True)
+    with pytest.raises(ValueError, match="already used"):
+        kd.define("rec_launder_f", [n], g(n))
+
+
 def test_overloaded_eq():
     """A user's `==` must not decide what is a field"""
     T = kd.Inductive("RecursionTestEq")
@@ -166,13 +175,33 @@ def clashes(prefix, sort):
 def test_fresh_names():
     """Fresh constants of z3 can be constants that the user already has"""
     x = smt.Int("capture")
-    with pytest.raises(ValueError, match="already in use"):
+    with pytest.raises(ValueError, match="fresh"):
         kd.define("rec_capture", [x], smt.Sum(clashes("capture", Z)))
     P = smt.Lambda([t], smt.Or([t.left == c for c in clashes("left", Tree)]))
-    with pytest.raises(ValueError, match="already in use"):
+    with pytest.raises(ValueError, match="fresh"):
         kd.kernel.induct_inductive(t, P)
-    with pytest.raises(ValueError, match="already in use"):
+    with pytest.raises(ValueError, match="fresh"):
         define("rec_fresh", [n], Z, lambda f: smt.If(n <= smt.Sum(clashes("c", Z)), 0, 1 + f(n - 1)))
+
+
+def test_choose_fresh_function():
+    """A skolem function must not be one of the theorem, or here y > g(x) would become g(x) > g(x)"""
+    y = smt.Int("y")
+    start = int(smt.FreshFunction(Z, Z).name().split("!")[1])
+    gs = [smt.Function(f"f!{start + d}", Z, Z) for d in range(1, 30)]
+    thm = smt.ForAll([n], smt.Exists([y], smt.And([y > g(n) for g in gs])))
+    pf = kd.prove(thm, admit=True)
+    with pytest.raises(ValueError, match="already in use"):
+        kd.kernel.choose(pf)
+
+
+def test_loose_variables():
+    """A loose Var must not become an argument of the call: then "y != n" would be decreasing"""
+    v = smt.Var(0, Z)
+    with pytest.raises(ValueError, match="loose Var"):
+        define("rec_loose", [n], Z, lambda f: smt.If(n == 0, f(1) + 1, f(0) + 1), decreases=smt.If(n == v, 0, 1))
+    with pytest.raises(ValueError, match="loose Var"):
+        kd.define("rec_loose_body", [n], n + v)
 
 
 VARS = i, j, m, n = smt.Ints("i j m n")
@@ -240,6 +269,20 @@ def test_certificates():
     f = define("rec_cert_admit", [n], Z, lambda f: f(n) + 1, admit=True)
     with pytest.raises(ValueError, match="admitted"):
         serialize_proof(f.defn)
+
+
+def test_certificate_capture():
+    """The free n is not the argument n"""
+    st = """
+    (declare-fun kd_export (Bool) Bool)
+    (declare-fun kd_define (Bool) Bool)
+    (declare-fun rec_cert_capture (Int) Int)
+    (declare-fun n () Int)
+    (assert (kd_export (kd_define (let ((a n))
+        (forall ((n Int)) (! (= (rec_cert_capture n) a) :pattern ((rec_cert_capture n))))))))
+    """
+    with pytest.raises(ValueError, match="different definition"):
+        deserialize_proof(st)
 
 
 def test_certificate_order():
