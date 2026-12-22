@@ -31,6 +31,8 @@ def serialize_proof(proof: kernel.Proof) -> str:
     mapping = {}
 
     def worker(p):
+        if p.admit:
+            raise ValueError("Certificates cannot contain admitted proofs", p)
         id = p.thm.get_id()
         if id in mapping:  # memoization
             return mapping[id]
@@ -43,8 +45,13 @@ def serialize_proof(proof: kernel.Proof) -> str:
                         pf = prove(p.thm, smt.And([worker(b) for b in by]))
                 case ["axiom", *_data]:
                     pf = axiom(p.thm)
-                case "definition" | ["definition", *_]:  # TODO: should probably wrap this
+                # TODO: should probably wrap this
+                case ["definition"] | ["definition", _]:
                     pf = define(p.thm)
+                case ["definition", _, decreases]:
+                    raise ValueError(
+                        f"Certificates cannot record what decreases: {decreases}", p
+                    )
                 case _:
                     raise ValueError(f"Unknown proof reason: {p.reason}")
             mapping[id] = pf
@@ -56,8 +63,32 @@ def serialize_proof(proof: kernel.Proof) -> str:
     # return worker(proof).serialize()
 
 
+def _open_definition(
+    thm: smt.ExprRef,
+) -> tuple[smt.FuncDeclRef, list[smt.ExprRef], smt.ExprRef]:
+    """The symbol, arguments and body of `ForAll(args, f(*args) == body)`"""
+    vs = []
+    if isinstance(thm, smt.QuantifierRef):
+        assert thm.is_forall()
+        vs, thm = kd.utils.open_binder_unhygienic(thm)
+    assert smt.is_eq(thm)
+    lhs, rhs = thm.children()
+    assert smt.is_app(lhs) and [v.get_id() for v in lhs.children()] == [
+        v.get_id() for v in vs
+    ]
+    return lhs.decl(), vs, rhs
+
+
 def deserialize_proof(st: str) -> kernel.Proof:
-    """ """
+    """
+    Check a certificate by replaying it.
+
+    >>> x = smt.Int("x")
+    >>> f = kd.define("cert_f", [x], x + 1)
+    >>> g = kd.define("cert_g", [x], f(x) + 1)
+    >>> deserialize_proof(serialize_proof(kernel.prove(g(0) == 2, by=[g.defn, f.defn])))
+    |= cert_g(0) == 2
+    """
     s = smt.Solver()
     s.from_string(st)
     if len(s.assertions()) != 1:
@@ -68,6 +99,12 @@ def deserialize_proof(st: str) -> kernel.Proof:
     pf = fml.arg(0)
     # pf = smt.deserialize(s)
     mapping = {}
+    # A symbol must be defined before the definitions that use it
+    definitions = {
+        _open_definition(t.arg(0))[0]: t
+        for t in kd.utils.subterms(pf)
+        if smt.is_app(t) and t.decl() == define
+    }
 
     def worker(pf):
         id = pf.get_id()
@@ -81,24 +118,18 @@ def deserialize_proof(st: str) -> kernel.Proof:
                     by = []
                 elif smt.is_and(by):
                     by = [worker(w) for w in by.children()]
-                else:
-                    raise ValueError(f"Unexpected proof object in by: {by.decl()}")
+                else:  # And([p]) is p
+                    by = [worker(by)]
                 pf = kernel.prove(thm, by=by)
             elif decl == axiom:
                 thm = pf.arg(0)
                 pf = kernel.axiom(thm)
             elif decl == define:
-                thm = pf.arg(0)
-                assert isinstance(thm, smt.QuantifierRef) and thm.is_forall()
-                vs, body = kd.utils.open_binder_unhygienic(thm)
-                vids = {v.get_id() for v in vs}
-                assert smt.is_eq(body)
-                lhs, rhs = body.children()
-                assert smt.is_app(lhs) and all(
-                    v.get_id() in vids for v in lhs.children()
-                )
-                f = kd.define(lhs.decl().name(), vs, rhs)
-                pf = f.defn
+                f, vs, body = _open_definition(pf.arg(0))
+                for used in kernel._symbols(body) - {f}:
+                    if used in definitions:
+                        worker(definitions[used])
+                pf = kernel.define(f.name(), vs, body).defn
             else:
                 raise ValueError(f"Unknown proof object decl: {decl}")
         mapping[id] = pf
