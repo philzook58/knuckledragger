@@ -234,58 +234,16 @@ def NatSort() -> smt.DatatypeSortRef:
     return Nat
 
 
-# A user sort with one of these names could be taken for a builtin one
-_BUILTIN = r"(Array|BitVec|Bool|Int|List|Option|Real|Seq|String|Tuple)\d*"
-
-
 def _sort_name(s: smt.SortRef) -> str:
     """
     A name for `s` as a parameter of another sort. Unlike `s.name()` it tells `Seq(Int)` from `Seq(Bool)`.
-    It is made of letters, digits and underscores. A user's name that is not a plain word gets
-    its length in front, so that `(A_B, C)` and `(A, B_C)` get different names.
+    A user's sort can still clash, like one named `Seq_Int`. Then `Inductive` complains of a duplicate name.
 
     >>> _sort_name(smt.SeqSort(smt.BitVecSort(8)))
-    'Seq_BitVec8'
-    >>> _sort_name(smt.ArraySort(smt.IntSort(), smt.IntSort(), smt.BoolSort()))
-    'Array3_Int_Int_Bool'
-    >>> _sort_name(smt.DeclareSort("A_B"))
-    '3_A_B'
+    'Seq_BitVec_8'
     """
-    if isinstance(s, smt.BitVecSortRef):
-        return f"BitVec{s.size()}"
-    elif isinstance(s, smt.SeqSortRef) and not s.is_string():
-        return "Seq_" + _sort_name(s.basis())
-    elif isinstance(s, smt.ArraySortRef):
-        args = [*smt.domains(s), s.range()]
-        # Only the usual two arguments go without a number
-        name = "Array" if len(args) == 2 else f"Array{len(args)}"
-        return "_".join([name, *map(_sort_name, args)])
-    elif isinstance(s, smt.DatatypeSortRef) or type(s) is smt.SortRef:
-        name = s.name()
-        if _is_generic(s):
-            return name
-        plain = re.fullmatch(r"[A-Za-z][A-Za-z0-9]*", name)
-        if plain and not re.fullmatch(_BUILTIN, name):
-            return name
-        return f"{len(name)}_{name}"
-    else:
-        return re.sub(r"\W+", "_", s.sexpr()).strip("_")
-
-
-def _is_generic(s: smt.SortRef) -> bool:
-    """Was `s` made by `TupleSort`, `ListSort` or `OptionSort`? Then its name spells out its fields."""
-    if not isinstance(s, smt.DatatypeSortRef):
-        return False
-    if not re.match(r"(List|Option|Tuple\d+)(_|$)", s.name()):
-        return False
-    fields = [
-        s.accessor(i, j).range()
-        for i in range(s.num_constructors())
-        for j in range(s.constructor(i).arity())
-    ]
-    args = [_sort_name(field) for field in fields if field != s]
-    heads = ["List", "Option", f"Tuple{len(args)}"]
-    return s.name() in ["_".join([head, *args]) for head in heads]
+    # Indexed sorts look like `(_ BitVec 8)`
+    return re.sub(r"(\(_ |\W)+", "_", s.sexpr()).strip("_")
 
 
 @functools.cache
@@ -363,7 +321,7 @@ def TupleSort(*elts: smt.SortRef) -> smt.DatatypeSortRef:
     >>> t._1
     _1(Tuple2_Int_Bool(42, True))
     >>> TupleSort(smt.SeqSort(smt.IntSort()), smt.BitVecSort(8))
-    Tuple2_Seq_Int_BitVec8
+    Tuple2_Seq_Int_BitVec_8
     >>> TupleSort(T, smt.IntSort())
     Tuple2_Tuple2_Int_Bool_Int
     """
