@@ -1,5 +1,5 @@
 """
-Print blocks as MLIR, prove that the text means the definitions, and run it with IREE.
+Print blocks as MLIR, prove that the text means the definitions, and run it natively.
 The runs are compared with z3, or with the Python that reflect2 reflected.
 """
 
@@ -7,11 +7,10 @@ import itertools
 from typing import Annotated
 
 import pytest
-from iree.compiler import ir
 
 import kdrag as kd
 from kdrag import smt
-from kdrag.contrib.ir.mlir_arith import check, compile, contify, emit
+from kdrag.contrib.ir.mlir_arith import _tool, check, compile, contify, emit
 from kdrag.contrib.reflect2 import reflect
 
 BV8, BV64 = smt.BitVecSort(8), smt.BitVecSort(64)
@@ -107,10 +106,9 @@ CASES = {
 }
 
 
-def mlir_print(text: str) -> str:
-    """Parse and print with MLIR, which renames values and blocks."""
-    with ir.Context():  # ty: ignore[missing-attribute]
-        return str(ir.Module.parse(text))  # ty: ignore[missing-attribute]
+def mlir_print(text: str, *passes: str) -> str:
+    """Parse and print with mlir-opt, which renames values and blocks."""
+    return _tool("mlir-opt", *passes, input=text)
 
 
 @pytest.mark.parametrize("name", CASES)
@@ -119,7 +117,7 @@ def test_check(name):
     text = emit(funcs)
     assert len(check(text, funcs)) == sum(map(len, funcs))
     check(mlir_print(text), funcs)
-    check(emit(funcs, regions=True), funcs)
+    check(mlir_print(text, "--cse"), funcs)
 
 
 def test_post_cfg():
@@ -215,23 +213,9 @@ def test_call_in_conditional():
     assert "  %5 = scf.if %4 -> (i64) {\n    %6 = func.call @t_arith_count(%k)" in text
     check(text, GUARDED)
     check(mlir_print(text), GUARDED)
-    with pytest.raises(ValueError, match="recursion outside tail position"):
-        compile(GUARDED)  # count calls itself outside tail position
-    loop = smt.Function("t_arith_count_loop", BV64, BV64, BV64)
-    loop = kd.define(
-        "t_arith_count_loop", [k, j], smt.If(k == 5, j, loop(k - 1, j + 1))
-    )
-    count2 = kd.define("t_arith_count2", [k], loop(k, 0))
-    guarded2 = kd.define(
-        "t_arith_guarded2",
-        [k, j],
-        smt.If(smt.And(k >= 5, k < 1000), count2(k) * j, j - k),
-    )
-    funcs = [[guarded2], [count2, loop]]
-    check(emit(funcs), funcs)
-    check(emit(funcs, regions=True), funcs)  # the text that compile inlines
-    f = compile(funcs)["t_arith_guarded2"]
-    assert [f(7, 10), f(3, 10), f(4, 10)] == [20, 7, 6]
+    # count calls itself outside tail position, which needs the stack
+    f = compile(GUARDED)["t_arith_guarded"]
+    assert [f(7, 10), f(3, 10), f(4, 10), f(999, 1)] == [20, 7, 6, 994]
 
 
 def test_non_tail_jump():
@@ -243,6 +227,7 @@ def test_non_tail_jump():
     # contify makes f a function, so the call is a func.call
     assert contify(g) == [[g], [f]]
     check(emit(g), g)
+    assert compile(g)["t_arith_nontail_entry"](100000) == 100000
 
 
 def test_contify():

@@ -1,5 +1,5 @@
 """
-Print bitvector blocks defined with `kd.define` as MLIR, check the text, and run it with IREE.
+Print bitvector blocks defined with `kd.define` as MLIR, check the text, and run it natively.
 
 As in `kdrag.contrib.ir`, each basic block is a function of its live variables, and a jump is a
 call to a block in tail position. Jumps print as `cf` branches with block arguments, and the
@@ -39,13 +39,15 @@ SMT-LIB, so these operations are printed with guards. `read` also gives the cond
 a block runs an undefined operation, and `check` proves it never holds, so it proves the guards
 along with the meaning of the text.
 
-`compile` builds the functions with IREE https://iree.dev . IREE runs scalar code in its
-bytecode interpreter and compiles only tensor operations to native code, so each function
-is wrapped in a `linalg.generic` on 0-dimensional tensors, after inlining the calls. A function
-that calls itself outside tail position cannot be inlined, and IREE then rejects the call.
+`compile` lowers the text to LLVM with `mlir-opt`, builds a shared library and loads it with
+ctypes. MLIR is not on PyPI, so the tools must be on the PATH.
 """
 
+import ctypes
+import os
 import re
+import subprocess
+import tempfile
 from collections.abc import Callable, Sequence
 
 import z3
@@ -109,11 +111,8 @@ _CMP = {
 class _Func:
     """The text of one `func.func`, built one block at a time."""
 
-    def __init__(
-        self, blocks: Blocks, entries: dict[smt.FuncDeclRef, str], regions: bool
-    ):
+    def __init__(self, blocks: Blocks, entries: dict[smt.FuncDeclRef, str]):
         self.blocks = list(blocks)
-        self.regions = regions  # wrap calls in scf.execute_region
         self.entries = entries  # first blocks of all emitted functions, by symbol
         self.labels = {f: _ident(f.name()) for f in self.blocks}
         if len(set(self.labels.values())) != len(self.labels):
@@ -301,19 +300,9 @@ class _Func:
             raise ValueError(f"Call to block {f} outside tail position: {e}")
         args = ", ".join(self.value(c) for c in e.children())
         doms = ", ".join(mlir_type(f.domain(i)) for i in range(f.arity()))
-        typ = mlir_type(f.range())
-        call = f"func.call @{self.entries[f]}({args}) : ({doms}) -> {typ}"
-        if not self.regions:
-            return call
-        res, inner = f"%{self.count}", f"%{self.count + 1}"
-        self.count += 2
-        self.lines += [
-            f"  {res} = scf.execute_region -> {typ} {{",
-            f"    {inner} = {call}",
-            f"    scf.yield {inner} : {typ}",
-            "  }",
-        ]
-        return res
+        return (
+            f"func.call @{self.entries[f]}({args}) : ({doms}) -> {mlir_type(f.range())}"
+        )
 
     def jump(self, e: smt.ExprRef) -> str:
         label = "^" + self.labels[e.decl()]
@@ -352,7 +341,7 @@ class _Func:
             self.terminator(e)
             self.text.append([f"^{label}:", *self.lines])
 
-    def emit(self, visibility: str = "") -> str:
+    def emit(self) -> str:
         entry = self.blocks[0]
         types = [mlir_type(entry.domain(i)) for i in range(entry.arity())]
         params = [f"%arg{i}" for i in range(entry.arity())]
@@ -370,12 +359,8 @@ class _Func:
             jump + (f"({', '.join(params)} : {', '.join(types)})" if params else "")
         ]
         sig = ", ".join(f"{p}: {t}" for p, t in zip(params, types))
-        name = (
-            f"{visibility} @{self.entries[entry]}"
-            if visibility
-            else f"@{self.entries[entry]}"
-        )
-        self.finish(f"func.func {name}({sig}) -> {mlir_type(entry.range())} {{")
+        name = self.entries[entry]
+        self.finish(f"func.func @{name}({sig}) -> {mlir_type(entry.range())} {{")
         for f, defn in zip(self.blocks, defns):
             thm, args = defn.ax.thm, []  # its binders keep the names given to kd.define
             if isinstance(thm, smt.QuantifierRef):
@@ -482,19 +467,14 @@ def _funcs(funcs: Funcs) -> list[list[smt.FuncDeclRef]]:
     return [list(fs) for fs in funcs if not isinstance(fs, smt.FuncDeclRef)]
 
 
-def emit(funcs: Funcs, visibility: str = "", regions: bool = False) -> str:
+def emit(funcs: Funcs) -> str:
     """
     Print one `func.func` per list of blocks, whose first block is the entry. Given a function
     or a list of them, `contify` finds the functions and their blocks.
-
-    With `regions`, each call is in an `scf.execute_region`, where inlining can put a function
-    of several blocks. `compile` needs this, since `scf.if` and `linalg.generic` take one block.
     """
     funcs = _funcs(funcs)
     entries = {blocks[0]: _ident(blocks[0].name()) for blocks in funcs}
-    return "\n".join(
-        _Func(blocks, entries, regions).emit(visibility) for blocks in funcs
-    )
+    return "\n".join(_Func(blocks, entries).emit() for blocks in funcs)
 
 
 # Reading
@@ -660,11 +640,8 @@ def read(
     parsed: list[list[Block]] = []
     envs: list[dict[str, smt.ExprRef]] = []  # SSA names are local to a function
     env: dict[str, smt.ExprRef] = {}
-    # Open scf.if and scf.execute_region (with condition None): result, condition, and the
-    # values and undefined conditions of the arms
-    ifs: list[
-        tuple[str, smt.BoolRef | None, list[smt.ExprRef], list[list[smt.BoolRef]]]
-    ] = []
+    # Open scf.if: result, condition, and the values and undefined conditions of the arms
+    ifs: list[tuple[str, smt.BoolRef, list[smt.ExprRef], list[list[smt.BoolRef]]]] = []
     for line in text.splitlines():
         line = re.sub(r"//.*$", "", line).strip()
         undef = (
@@ -679,11 +656,6 @@ def read(
             assert isinstance(c, smt.BoolRef)
             ifs.append((m[1], c, [], [[]]))
             continue
-        elif m := re.fullmatch(
-            rf"({_VAL}) = scf\.execute_region -> \(?[\w ,]*\)? \{{", line
-        ):
-            ifs.append((m[1], None, [], [[]]))
-            continue
         elif line.startswith("scf.yield") and ifs:
             ifs[-1][2].append(env[re.findall(_VAL, line)[0]])
             continue
@@ -693,10 +665,6 @@ def read(
         elif line == "}" and ifs:
             res, c, vs, us = ifs.pop()
             outer = ifs[-1][3][-1] if ifs else parsed[-1][-1][3]
-            if c is None:
-                env[res] = vs[0]
-                outer.extend(us[0])
-                continue
             env[res] = smt.If(c, *vs)
             ut, ue = _or(*us[0]), _or(*us[1])
             if not (smt.is_false(ut) and smt.is_false(ue)):
@@ -815,117 +783,79 @@ def check(text: str, funcs: Funcs) -> list[kd.Proof]:
     return res
 
 
-# Running with IREE
+# Running with the MLIR and LLVM tools
 
-_DTYPES = {1: "bool", 8: "int8", 16: "int16", 32: "int32", 64: "int64"}
+_LOWER = [
+    "--convert-scf-to-cf",
+    "--convert-arith-to-llvm",
+    "--convert-cf-to-llvm",
+    "--convert-func-to-llvm",
+    "--reconcile-unrealized-casts",
+]
+_CTYPES = {
+    1: ctypes.c_uint8,
+    8: ctypes.c_uint8,
+    16: ctypes.c_uint16,
+    32: ctypes.c_uint32,
+    64: ctypes.c_uint64,
+}
 
 
-def _wrapper(f: smt.FuncDeclRef, name: str) -> str:
-    """A public function on 0-dimensional tensors whose body IREE compiles to native code."""
-    sorts = [f.domain(i) for i in range(f.arity())] + [f.range()]
-    for s in sorts:
-        if (1 if s == smt.BoolSort() else _width(s)) not in _DTYPES:
-            raise ValueError(
-                f"IREE functions take and return i1, i8, i16, i32 or i64, not {s}"
-            )
-    types = [mlir_type(s) for s in sorts]
-    ts = [f"tensor<{t}>" for t in types]
-    ins = [f"%in{i}" for i in range(f.arity())]
-    scalars = [f"%x{i}" for i in range(f.arity())]
-    call = f"func.call @{name}({', '.join(scalars)}) : ({', '.join(types[:-1])}) -> {types[-1]}"
-    if not ins:  # nothing to map over: run in the interpreter
-        return "\n".join(
-            [
-                f"func.func @{name}.run() -> {ts[-1]} {{",
-                f"  %y = {call}",
-                f"  %r = tensor.from_elements %y : {ts[-1]}",
-                f"  return %r : {ts[-1]}",
-                "}",
-            ]
+def _tool(*cmd: str, input: str | None = None) -> str:
+    try:
+        res = subprocess.run(
+            cmd, input=input, capture_output=True, text=True, check=False
         )
-    maps = ", ".join(["affine_map<() -> ()>"] * (f.arity() + 1))
-    sig = ", ".join(f"{a}: {t}" for a, t in zip(ins, ts))
-    bb = ", ".join(f"{x}: {t}" for x, t in zip(scalars, types))
-    return "\n".join(
-        [
-            f"func.func @{name}.run({sig}) -> {ts[-1]} {{",
-            f"  %init = tensor.empty() : {ts[-1]}",
-            f"  %r = linalg.generic {{indexing_maps = [{maps}], iterator_types = []}}",
-            f"      ins({', '.join(ins)} : {', '.join(ts[:-1])}) outs(%init : {ts[-1]}) {{",
-            f"  ^bb0({bb}, %out: {types[-1]}):",
-            # scf.execute_region can take the blocks of the function when it is inlined
-            f"    %y = scf.execute_region -> {types[-1]} {{",
-            f"      %c = {call}",
-            f"      scf.yield %c : {types[-1]}",
-            "    }",
-            f"    linalg.yield %y : {types[-1]}",
-            f"  }} -> {ts[-1]}",
-            f"  return %r : {ts[-1]}",
-            "}",
-        ]
-    )
+    except FileNotFoundError:
+        raise ValueError(f"{cmd[0]} is not on the PATH. It comes with MLIR and LLVM.")
+    if res.returncode != 0:
+        raise ValueError(f"{' '.join(cmd)} failed:\n{res.stderr}")
+    return res.stdout
 
 
 def compile(
-    funcs: Funcs, target_cpu: str = "host"
+    funcs: Funcs, tmpdir: str | None = None
 ) -> dict[str, Callable[..., int | bool]]:
     """
-    Compile the functions with IREE for this CPU. Returns callables by function name that
-    take and return Python integers (bitvectors as unsigned) and Booleans.
+    Compile the functions to a shared library in `tmpdir` (a new temporary directory by
+    default) with `mlir-opt`, `mlir-translate`, `llc` and `cc` from the PATH, and load it with
+    ctypes. Returns callables by function
+    name that take and return Python integers (bitvectors as unsigned) and Booleans.
     """
-    import iree.compiler as ic
-    import iree.runtime as rt
-    import numpy as np
-    from iree.compiler import ir
-    from iree.compiler.passmanager import PassManager  # ty: ignore[missing-module-member]
-
     funcs = _funcs(funcs)
-    entries = [blocks[0] for blocks in funcs]
-    names = [_ident(f.name()) for f in entries]
-    src = emit(funcs, visibility="private", regions=True)
-    src += "\n".join(_wrapper(f, name) for f, name in zip(entries, names))
-    with ir.Context():  # ty: ignore[missing-attribute]
-        module = ir.Module.parse(src)  # ty: ignore[missing-attribute]
-        # Without the canonicalizer, which would fold away the scf.execute_region
-        PassManager.parse("builtin.module(inline{default-pipeline=}, symbol-dce)").run(
-            module.operation
-        )
-        src = str(module)
-    if "func.call" in src:
-        raise ValueError(
-            "IREE compiles only calls that inlining removes, not recursion outside tail position"
-        )
-    vmfb = ic.compile_str(
-        src,
-        target_backends=["llvm-cpu"],
-        extra_args=[f"--iree-llvmcpu-target-cpu={target_cpu}"],
+    tmpdir = tmpdir or tempfile.mkdtemp()
+    llvm = _tool("mlir-opt", *_LOWER, input=emit(funcs))
+    ir = _tool("mlir-translate", "--mlir-to-llvmir", input=llvm)
+    obj, lib = (
+        os.path.join(tmpdir, "mlir_arith.o"),
+        os.path.join(tmpdir, "mlir_arith.so"),
     )
-    ctx = rt.SystemContext(config=rt.Config("local-sync"))
-    ctx.add_vm_module(rt.VmModule.copy_buffer(ctx.instance, vmfb))
+    _tool("llc", "-O2", "-filetype=obj", "-relocation-model=pic", "-o", obj, input=ir)
+    _tool("cc", "-shared", obj, "-o", lib)
+    dll = ctypes.CDLL(lib)
 
-    def runner(f: smt.FuncDeclRef, run) -> Callable[..., int | bool]:
-        sorts = [f.domain(i) for i in range(f.arity())]
+    def width(s: smt.SortRef) -> int:
+        n = 1 if s == smt.BoolSort() else _width(s)
+        if n not in _CTYPES:
+            raise ValueError(
+                f"Functions take and return i1, i8, i16, i32 or i64, not {s}"
+            )
+        return n
 
-        def to_numpy(v: int | bool, s: smt.SortRef):
-            if s == smt.BoolSort():
-                return np.array(bool(v))
-            n = _width(s)
-            v %= 1 << n
-            return np.array(v - (1 << n) if v >> (n - 1) else v, dtype=_DTYPES[n])
+    def runner(f: smt.FuncDeclRef) -> Callable[..., int | bool]:
+        ns = [width(f.domain(i)) for i in range(f.arity())]
+        res = width(f.range())
+        cf = dll[_ident(f.name())]
+        cf.argtypes, cf.restype = [_CTYPES[n] for n in ns], _CTYPES[res]
 
         def call(*args: int | bool) -> int | bool:
             if len(args) != f.arity():
                 raise TypeError(
                     f"{f.name()} takes {f.arity()} arguments, got {len(args)}"
                 )
-            r = run(*[to_numpy(v, s) for v, s in zip(args, sorts)]).to_host()
-            if f.range() == smt.BoolSort():
-                return bool(r)
-            return int(r) % (1 << _width(f.range()))
+            r = cf(*[int(v) % (1 << n) for v, n in zip(args, ns)])
+            return bool(r & 1) if f.range() == smt.BoolSort() else r
 
         return call
 
-    return {
-        f.name(): runner(f, ctx.modules.module[f"{name}.run"])
-        for f, name in zip(entries, names)
-    }
+    return {blocks[0].name(): runner(blocks[0]) for blocks in funcs}
