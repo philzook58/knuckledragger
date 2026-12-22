@@ -114,9 +114,12 @@ jobs:
           #python -m pip install ruff pytest cvc5
           SKIP_PROVER9=1 SKIP_GAPPA=1 bash ./src/kdrag/solvers/install.sh
       # contrib.ir.mlir_arith runs mlir-opt, mlir-translate and llc, which are not on PyPI
+      # A stalled mirror download once hung this step, so it retries and times out
       - name: Install MLIR tools
+        timeout-minutes: 10
         run: |
-          sudo apt install -y mlir-18-tools llvm-18
+          sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 \
+            -o Acquire::http::Timeout=30 mlir-18-tools llvm-18
           # The packaged binaries do not find libMLIR on their own
           echo /usr/lib/llvm-18/lib | sudo tee /etc/ld.so.conf.d/llvm-18.conf
           sudo ldconfig
