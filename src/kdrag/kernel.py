@@ -33,7 +33,6 @@ class Proof(Judgement):
     This is not ironclad. If you really want the Proof constructor, I can't stop you.
     """
 
-    fvs: frozenset[smt.ExprRef]
     thm: smt.BoolRef
     reason: list[Any]
     admit: bool = False
@@ -153,7 +152,6 @@ def prove(
     timeout=1000,
     dump=False,
     solver: str | Callable[[], Any] | None = None,
-    fvs=frozenset(),
 ) -> Proof:
     """Prove a theorem using a list of previously proved lemmas.
 
@@ -179,7 +177,7 @@ def prove(
         by = [by]
     if admit:
         print("Admitting lemma {}".format(thm))
-        return Proof(fvs, thm, list(by), admit=True)
+        return Proof(thm, list(by), admit=True)
     else:
         if isinstance(solver, str):
             # Vampire and E prover translations are less reliable than the direct Z3 path.
@@ -204,15 +202,6 @@ def prove(
         for p in by:
             if not isinstance(p, Proof):
                 raise LemmaError("In by reasons:", p, "is not a Proof object")
-            if p.fvs != fvs:
-                raise LemmaError(
-                    "In by reasons:",
-                    p,
-                    "has free variables",
-                    p.fvs,
-                    "but expected",
-                    fvs,
-                )
             s.add(p.thm)
         s.add(smt.Not(thm))
         if dump:
@@ -233,10 +222,10 @@ def prove(
         else:
             reason: list[object] = ["prove"]
             reason.extend(by)
-            return Proof(fvs, thm, reason, False)
+            return Proof(thm, reason)
 
 
-def axiom(thm: smt.BoolRef, fvs=frozenset(), by=["axiom"]) -> Proof:
+def axiom(thm: smt.BoolRef, by=["axiom"]) -> Proof:
     """Assert an axiom.
 
     Axioms are necessary and useful. But you must use great care.
@@ -247,8 +236,7 @@ def axiom(thm: smt.BoolRef, fvs=frozenset(), by=["axiom"]) -> Proof:
     """
     if not isinstance(thm, smt.BoolRef):
         raise TypeError(f"axiom: {thm} is not a Bool")
-    assert isinstance(fvs, frozenset) and all(isinstance(v, smt.ExprRef) for v in fvs)
-    return Proof(fvs, thm, by)
+    return Proof(thm, by)
 
 
 # __predefined_decls # TODO: Actually put list of predefined stuff here.
@@ -691,7 +679,7 @@ def define(
     thm = smt.Eq(f(*args), body)
     if args:
         thm = smt.RawForAll(args, thm, patterns=[f(*args)])
-    def_ax = Proof(frozenset(), thm, reason, admit=admit)
+    def_ax = Proof(thm, reason, admit=admit)
     defn = make_unfolding(def_ax)
     if f not in defns or defns[f].ax.thm.eq(def_ax.thm):
         defns[f] = defn
@@ -758,14 +746,6 @@ def define_fix(name: str, args: list[smt.ExprRef], retsort, fix_lam) -> smt.Func
     defn = define(name, args, fix_lam(record_f))
     # TODO: check for well foundedness/termination, custom induction principle.
     return defn
-
-
-def weaken(pf: Proof, fvs: Sequence[smt.ExprRef]) -> Proof:
-    if not smt.Lambda(fvs, pf.thm).body().eq(pf.thm):
-        raise ValueError(
-            "Variables appear in proof. Cannot weaken", pf, "with fvs", fvs
-        )
-    return Proof(pf.fvs | frozenset(fvs), pf.thm, ["weaken", pf, fvs])
 
 
 def unfold_defns(
