@@ -8,7 +8,8 @@ from kdrag.int import induct_strong
 def test_strong_integer_induction_handles_both_signs_and_a_two_step_call():
     n = Int("strong_n")
     f = Function("strong_two_step", IntSort(), IntSort())
-    f = define(f.name(), n, If(Abs(n) <= 1, 0, 1 + f(If(n > 0, n - 2, n + 2))))
+    body = If(Abs(n) <= 1, 0, 1 + f(If(n > 0, n - 2, n + 2)))
+    f = define(f.name(), n, body, decreases=Abs(n))
     pf = Lemma(ForAll([n], f(n) >= 0))
     n = pf.fix()
     pf.induct(n, using=induct_strong)

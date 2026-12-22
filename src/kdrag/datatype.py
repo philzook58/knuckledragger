@@ -502,7 +502,13 @@ def InductiveRel(name: str, *params: smt.ExprRef) -> smt.Datatype:
                 args = [dt.accessor(i, j)(ev) for j in range(dt.constructor(i).arity())]
                 res = pred(*args)
             cases.append((precond, res))
-        rel = kd.define(relname, list(params), smt.Lambda([ev], kd.cond(*cases)))
+        # The evidence decreases
+        rel = kd.define(
+            relname,
+            list(params),
+            smt.Lambda([ev], kd.cond(*cases)),
+            decreases=smt.Lambda([ev], ev),
+        )
         return rel
 
     def create():

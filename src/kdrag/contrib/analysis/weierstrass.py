@@ -148,6 +148,7 @@ bernstein = define(
         Polynomial.constant(a[k]),
         _polynomial_mix(bernstein(a, u, n - 1, k), bernstein(a, u, n - 1, k + 1), u),
     ),
+    decreases=n,
 )
 
 blend = Function(
@@ -157,6 +158,7 @@ blend = define(
     "analysis.bernstein_blend",
     [a, t, n, k],
     If(n <= 0, a[k], (1 - t) * blend(a, t, n - 1, k) + t * blend(a, t, n - 1, k + 1)),
+    decreases=n,
 )
 
 

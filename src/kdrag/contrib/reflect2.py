@@ -137,8 +137,8 @@ round down and negative indices count from the end. Where the Python raises, the
 some value. This holds for Int, Bool, lists (Seq), tuples, datatypes and functions (arrays). Other sorts
 use their Knuckledragger operators: `<` on BitVec is signed, and `+` wraps.
 
-As with `kd.define`, termination is not checked. Loops are always consistent, but a recursive function
-that does not terminate, like `f(n) = f(n) + 1`, can be inconsistent.
+A recursive function is checked by `kd.define`: its first argument must decrease in recursive calls,
+unless they are all tail calls. Loops become tail calls, so whether they terminate is not checked.
 
 After an `if` or `match` each variable is a conditional term. But if a branch contains a `return`,
 `break` or `continue`, the statements after it are compiled once per branch that can reach them.

@@ -523,11 +523,11 @@ def test_datatypes_and_calls():
 
 
 def test_reflected_callbacks():
-    @reflect(smt.ArraySort(Int, Bool), Int, Bool)
-    def all_upto(p, n):
+    @reflect(Int, smt.ArraySort(Int, Bool), Bool)
+    def all_upto(n, p):
         if n <= 0:
             return True
-        if all_upto(p, n - 1):
+        if all_upto(n - 1, p):
             return p(n)
         return False
 
@@ -536,11 +536,11 @@ def test_reflected_callbacks():
         return x < 3
 
     # The recursive call passes `small` along and runs as Python
-    assert all_upto(small, 2) is True and all_upto(small, 3) is False
-    assert all(all_upto.agrees(small, n) for n in range(5))
+    assert all_upto(2, small) is True and all_upto(3, small) is False
+    assert all(all_upto.agrees(n, small) for n in range(5))
     n = smt.Int("n")
-    assert all_upto(small, n).decl().eq(all_upto.decl)
-    assert smt.is_bool(all_upto.term(small, 2))
+    assert all_upto(n, small).decl().eq(all_upto.decl)
+    assert smt.is_bool(all_upto.term(2, small))
 
 
 def test_updates():
