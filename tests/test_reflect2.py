@@ -390,7 +390,9 @@ def test_python_term_and_wasm_calls():
         return n if n < 2 else fib(n - 1) + fib(n - 2)
 
     n = smt.Int("n")
-    assert fib(n).eq(fib.decl(n))
+    assert fib(n).eq(fib.decl(n)) and fib.term(3).eq(fib.decl(3))
+    with pytest.raises(TypeError, match="takes 1 arguments"):
+        fib.term(1, 2)
     assert [fib(i) for i in range(10)] == [fib.wasm(i) for i in range(10)]
 
     @reflect(IntList, Int, kd.TupleSort(IntList, Int))
@@ -405,6 +407,9 @@ def test_python_term_and_wasm_calls():
         return below, count
 
     assert split([3, 1, 2], 3) == ([1, 2, 2], -1)
+    # A list next to a term, and a term in a list
+    assert split([3, 1], n).eq(split.term([3, 1], n))
+    kd.prove(split.term([n], n)[1] == 0, by=[split.defn, split.loops[0].defn])
     assert all(split.agrees(xs, 1) for xs in LISTS[::4])
 
     BV8 = smt.BitVecSort(8)

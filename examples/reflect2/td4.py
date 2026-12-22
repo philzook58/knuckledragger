@@ -92,12 +92,7 @@ ECHO = [0x60, 0x90, 0xF0]  # IN B; OUT B; JMP 0
     ForAll(
         [a, b, out, carry, switches],
         is_nibble(switches),
-        run(
-            smt.Concat(*[smt.Unit(smt.IntVal(i)) for i in ECHO]),
-            State(a, b, smt.IntVal(0), out, carry),
-            switches,
-            3,
-        )
+        run.term(ECHO, (a, b, 0, out, carry), switches, 3)
         == State(a, switches, smt.IntVal(0), switches, smt.BoolVal(False)),
     )
 )

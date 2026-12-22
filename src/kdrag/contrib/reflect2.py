@@ -38,9 +38,10 @@ and BitVec can be passed to `wasm`. `agrees` takes lists, tuples and reflected f
 >>> fact.agrees(5)
 True
 
-So `fact(5) == 120` is just `True`. For a statement to prove, use `fact.decl`, which always builds a term.
+So `fact(5) == 120` is just `True`. For a statement to prove, use `fact.term`, which always builds a term.
+It converts Python values to the sorts of the arguments.
 
->>> kd.prove(fact.decl(0) == 1, by=[fact.defn])
+>>> kd.prove(fact.term(0) == 1, by=[fact.defn])
 |= fact(0) == 1
 
 Sorts flow inward from the result, the arguments of calls and annotations. A variable that is returned
@@ -176,8 +177,15 @@ class Reflected(smt.FuncDeclRef):
 
     def __call__(self, *args):
         if any(isinstance(arg, smt.AstRef) for arg in args):
-            return self.decl(*args)
+            return self.term(*args)
+        # Always building a term here would do so in the middle of a recursive Python function
         return self.__wrapped__(*args)  # type: ignore[ty:missing-attribute]
+
+    def term(self, *args) -> smt.ExprRef:
+        """Apply the definition to terms or Python values, like `f.term(n, [1, 2])`."""
+        if len(args) != self.arity():
+            raise TypeError(f"{self} takes {self.arity()} arguments, got {len(args)}")
+        return self.decl(*[_lower(x, self.domain(i)) for i, x in enumerate(args)])
 
     @functools.cached_property
     def wasm(self):
@@ -195,9 +203,8 @@ class Reflected(smt.FuncDeclRef):
         """
         from kdrag.contrib.wasm import WasmFunction
 
-        terms = [_lower(arg, self.domain(i)) for i, arg in enumerate(args)]
         value = _lower(self.__wrapped__(*args), self.range())  # type: ignore[ty:missing-attribute]
-        return bool(WasmFunction([], smt.Eq(self.decl(*terms), value))())
+        return bool(WasmFunction([], smt.Eq(self.term(*args), value))())
 
 
 def reflect(*sorts: smt.SortRef) -> Callable[[types.FunctionType], Reflected]:
@@ -230,6 +237,8 @@ def store(f, i, v):
 
 def _lower(v: object, sort: smt.SortRef) -> smt.ExprRef:
     """A Python value as a term."""
+    if isinstance(v, smt.ExprRef):
+        return cast(sort, v)
     if isinstance(v, tuple) and _is_tuple(sort, len(v)):
         mk = sort.constructor(0)
         return mk(*[_lower(x, mk.domain(i)) for i, x in enumerate(v)])
@@ -238,7 +247,7 @@ def _lower(v: object, sort: smt.SortRef) -> smt.ExprRef:
     if isinstance(sort, smt.ArraySortRef) and callable(v):
         # Running a Python function on a term would take one side of each `if`
         if not isinstance(v, Reflected):
-            raise TypeError(f"Reflect {v} to compare it with a definition")
+            raise TypeError(f"Reflect {v} to use it as a term")
         xs = [smt.FreshConst(s) for s in smt.domains(sort)]
         return smt.Lambda(xs, v.decl(*xs))
     if isinstance(v, int) and isinstance(sort, smt.BitVecSortRef):
