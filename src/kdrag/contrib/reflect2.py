@@ -46,8 +46,21 @@ It converts Python values to the sorts of the arguments.
 
 Each expression is checked against the sort it is used at, if that is known. A variable has the sort of
 its first value. That needs an annotation if it is `[]` or a lambda, or an int that should be a BitVec.
-An annotation is a sort or a type like `list[int]`. `float` is an error there, since it could be Real or
-Float64. Annotations of the parameters and the result are optional and must not contradict the sorts.
+Annotations are Python types, like `list[int]` and `Callable[[int], bool]`. `Annotated` adds the sort when
+the type does not settle it. For example `float` could be Real or Float64.
+
+>>> from typing import Annotated
+>>> BV8 = smt.BitVecSort(8)
+>>> @reflect(BV8, BV8)
+... def triple(x):
+...     total: Annotated[int, BV8] = 0
+...     for _ in range(3):
+...         total += x
+...     return total
+>>> triple.wasm(100)
+44
+
+The parameters and the result need no annotations. If they have some those must not contradict the sorts.
 
 >>> IntList = smt.SeqSort(Int)
 >>> @reflect(IntList, smt.ArraySort(Int, Bool), IntList)
@@ -300,32 +313,42 @@ def _is_seq(s: smt.SortRef) -> TypeGuard[smt.SeqSortRef]:
     return isinstance(s, smt.SeqSortRef) and not s.is_string()
 
 
-def _has_float(t: object) -> bool:
-    return t is float or any(map(_has_float, typing.get_args(t)))
+def _sort_of(t: object, given: smt.SortRef | None = None) -> smt.SortRef:
+    """
+    The sort of a type. What the type leaves open, like the width of an `int`, is as in `given`.
 
-
-def _fits(t: object, sort: smt.SortRef) -> bool:
-    """May something annotated `t` have this sort? Anything may if we can't tell what `t` means."""
+    >>> _sort_of(list[int]), _sort_of(list[int], smt.SeqSort(smt.BitVecSort(8)))
+    (Seq(Int), Seq(BitVec(8)))
+    >>> _sort_of(Callable[[int, typing.Annotated[int, smt.BitVecSort(8)]], bool])
+    Array(Int, BitVec(8), Bool)
+    """
     if isinstance(t, smt.SortRef):
-        return t.eq(sort)
-    if t is int and isinstance(sort, smt.BitVecSortRef):
-        return True
-    if t is float:
-        return sort.eq(smt.Float64())
-    if t is tuple:
-        return True
+        raise TypeError("a sort is not a Python type; use `Annotated`")
+    if t is float and (given is None or not given.eq(smt.Float64())):
+        raise TypeError("`float` could be Real or Float64; use `Annotated`")
     origin, args = typing.get_origin(t), typing.get_args(t)
-    if origin is list and _is_seq(sort):
-        return _fits(args[0], sort.basis())
-    if origin is tuple and _is_tuple(sort, len(args)):
-        mk = sort.constructor(0)
-        return all(_fits(arg, mk.domain(i)) for i, arg in enumerate(args))
-    if origin is dict and isinstance(sort, smt.ArraySortRef):
-        return _fits(args[0], sort.domain()) and _fits(args[1], sort.range())
-    try:
-        return sort_of_type(t).eq(sort)  # type: ignore[ty:invalid-argument-type]
-    except NotImplementedError:
-        return True
+    if origin is typing.Annotated:
+        sorts = [arg for arg in args[1:] if isinstance(arg, smt.SortRef)]
+        return sorts[0] if sorts else _sort_of(args[0], given)
+    if origin is list:
+        elt = given.basis() if given is not None and _is_seq(given) else None
+        return smt.SeqSort(_sort_of(args[0], elt))
+    if origin is tuple:
+        fields: list[smt.SortRef | None] = [None] * len(args)
+        if given is not None and _is_tuple(given, len(args)):
+            fields = [given.constructor(0).domain(i) for i in range(len(args))]
+        return kd.TupleSort(*map(_sort_of, args, fields))
+    if origin is dict or (origin is Callable and args[0] and args[0] is not ...):
+        *domain, result = args if origin is dict else [*args[0], args[1]]
+        parts: list[smt.SortRef | None] = [None] * (len(domain) + 1)
+        if isinstance(given, smt.ArraySortRef):
+            if len(smt.domains(given)) == len(domain):
+                parts = [*smt.domains(given), given.range()]
+        return smt.ArraySort(*map(_sort_of, [*domain, result], parts))
+    if given is not None:
+        if t is int and isinstance(given, smt.BitVecSortRef) or t in (float, tuple):
+            return given
+    return sort_of_type(t)  # type: ignore[ty:invalid-argument-type]
 
 
 def _drop(s, n: int):
@@ -483,7 +506,15 @@ class _Reflector:
             return
         anns = [*[arg.annotation for arg in self.fun.args.args], self.fun.returns]
         for x, ann, sort in zip(names, anns, sorts):
-            if ann is not None and x in types and not _fits(types[x], sort):
+            if ann is None or x not in types:
+                continue
+            try:
+                fits = _sort_of(types[x], sort).eq(sort)
+            except TypeError as err:
+                raise self.error(ann, str(err)) from err
+            except NotImplementedError:  # a type that means nothing here
+                continue
+            if not fits:
                 what = f"`{x}`" if ann is not self.fun.returns else "the result"
                 raise self.error(
                     ann, f"{what} is annotated `{ast.unparse(ann)}` but has sort {sort}"
@@ -496,16 +527,12 @@ class _Reflector:
         except NameError as err:
             # Since Python 3.14 a function does not capture names it only uses in annotations
             raise self.error(ann, f"{err}; define it at module level") from err
-        if isinstance(t, smt.SortRef):
-            return t
-        if _has_float(t):
-            raise self.error(
-                ann, "`float` could be Real or Float64; annotate with the sort"
-            )
         try:
-            return sort_of_type(t)
+            return _sort_of(t)
+        except TypeError as err:
+            raise self.error(ann, str(err)) from err
         except NotImplementedError as err:
-            raise self.error(ann, f"{err}; annotate with a sort") from err
+            raise self.error(ann, f"{err}; use `Annotated`") from err
 
     def error(self, node, msg: str) -> SyntaxError:
         """An error that Python prints with the offending source line."""

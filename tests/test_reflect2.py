@@ -6,6 +6,7 @@ import functools
 import itertools
 import runpy
 from collections.abc import Callable
+from typing import Annotated
 
 import pytest
 
@@ -209,11 +210,11 @@ def test_binders_do_not_capture():
     kd.prove(loop(y, 1, 0) == y + free, by=[loop.defn])
 
 
-Fun = smt.ArraySort(Int, Int)
+Fun = Callable[[int], int]
 
 
 def test_lambdas_see_no_later_change():
-    @reflect(Fun, Int, Int)
+    @reflect(smt.ArraySort(Int, Int), Int, Int)
     def call(f, x):
         return f(x)
 
@@ -229,7 +230,7 @@ def test_lambdas_see_no_later_change():
         return f(0)
 
     def nested(x):
-        f: smt.ArraySort(Int, Fun) = lambda y: lambda z: x + y + z
+        f: Callable[[int], Fun] = lambda y: lambda z: x + y + z
         x = 5
         return f(1)(2)
 
@@ -326,19 +327,23 @@ Real, F64 = smt.RealSort(), smt.Float64()
         (int, BV8, True),
         (int, Bool, False),
         (bool, Int, False),
-        (BV8, BV8, True),
-        (BV8, Int, False),
+        (Annotated[int, BV8], BV8, True),
+        (Annotated[int, BV8], Int, False),
+        (Annotated[int, "not a sort"], Int, True),
+        (list[Annotated[float, Real]], smt.SeqSort(Real), True),
         (float, F64, True),
-        (float, Real, False),
-        (list[float], smt.SeqSort(Real), False),
+        (list[int], smt.SeqSort(Bool), False),
         (list[int], smt.SeqSort(BV8), True),
         (list[int], Int, False),
         (tuple[int, list[bool]], kd.TupleSort(BV8, smt.SeqSort(Bool)), True),
         (tuple[int, bool], Pair, False),
-        (dict[int, float], smt.ArraySort(Int, Real), False),
+        (dict[int, float], smt.ArraySort(Int, F64), True),
+        (Callable[[int, int], bool], smt.ArraySort(BV8, Int, Bool), True),
+        (Callable[[int], bool], smt.ArraySort(Int, Int), False),
         # We can't tell what these mean
         (tuple, Pair, True),
-        (Callable[[int], bool], smt.ArraySort(Int, Int), True),
+        (Callable[..., int], smt.ArraySort(Int, Int), True),
+        (tuple[int, ...], IntList, True),
         ("Undefined", Int, True),
     ],
 )
@@ -355,6 +360,21 @@ def test_signature_annotations(ann, sort, ok):
         else:
             with pytest.raises(SyntaxError, match="is annotated `ann` but has sort"):
                 reflect(*sorts)(f)
+
+
+def test_annotations_of_variables():
+    def scale(xs, n):
+        f: Callable[[int], bool] = lambda x: x != n
+        out: list[Annotated[int, BV8]] = []
+        total: Annotated[int, BV8] = 0
+        for x in xs:
+            if f(len(out)):
+                total += x
+                out = out + [total]
+        return out
+
+    Bytes = smt.SeqSort(BV8)
+    agree(scale, Bytes, Int, Bytes, on=[([1, 2, 3], 9), ([1, 2, 3], 0), ([], 0)])
 
 
 def test_long_list():
@@ -644,9 +664,22 @@ def undefined_local(x):
     return y
 
 
-def callable_local(x):
-    f: Callable[[int], int] = lambda y: y
-    return f(x)
+def sort_local(x):
+    y: BV8 = 1
+    return x
+
+
+def sort_param(x: Int):
+    return x
+
+
+def real_param(x: list[float]):
+    return x
+
+
+def set_local(x):
+    y: set[int] = x
+    return x
 
 
 def truthy(x):
@@ -719,12 +752,12 @@ n = 10
 
 
 def keyword_only(x):
-    f: smt.ArraySort(Int, Int) = lambda y, *, n=3: y + n
+    f: Fun = lambda y, *, n=3: y + n
     return f(x)
 
 
 def with_default(x):
-    f: smt.ArraySort(Int, Int, Int) = lambda y, n=3: y + n
+    f: Callable[[int, int], int] = lambda y, n=3: y + n
     return f(x, x)
 
 
@@ -747,7 +780,10 @@ def return_in_loop(x):
         (returned_empty, "annotate"),
         (float_local, "could be Real or Float64"),
         (undefined_local, "define it at module level"),
-        (callable_local, "annotate with a sort"),
+        (sort_local, "not a Python type; use `Annotated`"),
+        (sort_param, "not a Python type; use `Annotated`"),
+        (real_param, "could be Real or Float64"),
+        (set_local, "not supported; use `Annotated`"),
         (truthy, "has sort Int, expected Bool"),
         (grows, "this mutates `xs`"),
         (variable_step, "nonzero literal"),
