@@ -25,13 +25,13 @@ def open_binder(lam: smt.QuantifierRef) -> tuple[list[smt.ExprRef], smt.ExprRef]
 
     >>> x = smt.Int("x")
     >>> open_binder(smt.ForAll([x], x > 0))
-    ([X!...], X!... > 0)
+    ([X!b...], X!b... > 0)
     """
-    # Open with capitalized names to match tptp conventions
-    vs = [
-        smt.FreshConst(lam.var_sort(i), prefix=lam.var_name(i).upper().split("!")[0])
-        for i in range(lam.num_vars())
-    ]
+    # Open with capitalized names to match tptp conventions. Names come from lam's hash,
+    # as in kernel.open_binder, so they are the same in every run.
+    bases = " ".join(lam.var_name(i).upper().split("!")[0] for i in range(lam.num_vars()))
+    names = kd.kernel._hashed_names(lam, "b", bases)
+    vs = [smt.Const(name, lam.var_sort(i)) for i, name in enumerate(names)]
     return vs, smt.substitute_body(lam, *vs)
 
 

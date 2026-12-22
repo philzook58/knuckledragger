@@ -124,7 +124,7 @@ _GREEK = dict(
 _SUBSCRIPT = str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉")
 
 
-_FRESH_NAME = re.compile(r"(.+)!([0-9]+|(?:herb|obtain)[0-9a-f]{8}(?:_[0-9]+)?)")
+_FRESH_NAME = re.compile(r"(.+)!([0-9]+|(?:herb|obtain|choose|b)[0-9a-f]{12}(?:_[0-9]+)?)")
 
 
 class _Infix(NamedTuple):
