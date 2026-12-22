@@ -157,13 +157,48 @@ def test_overloaded_eq():
         kd.prove(smt.BoolVal(False), by=[ext(smt.K(Z, T.Leaf), smt.K(Z, T.Node(T.Leaf)))])
 
 
+def clashes(prefix, sort):
+    """Constants with the names that z3 will use next for its fresh constants"""
+    start = int(smt.FreshConst(sort, prefix=prefix).decl().name().split("!")[1])
+    return [smt.Const(f"{prefix}!{start + d}", sort) for d in range(1, 9)]
+
+
 def test_fresh_names():
-    """Fresh symbols of z3 can be symbols that the body already uses"""
-    for i in range(20):
-        start = int(smt.FreshConst(Z).decl().name().split("!")[1])
-        g, h = [smt.Function(f"f!{start + i + d}", Z, Z) for d in (0, 1)]
-        with pytest.raises(LemmaError):
-            define(f"rec_fresh{i}", [n], Z, lambda f: smt.If(g(n) == h(n), 1 + f(n), 0))
+    """Fresh constants of z3 can be constants that the user already has"""
+    x = smt.Int("capture")
+    with pytest.raises(ValueError, match="already in use"):
+        kd.define("rec_capture", [x], smt.Sum(clashes("capture", Z)))
+    P = smt.Lambda([t], smt.Or([t.left == c for c in clashes("left", Tree)]))
+    with pytest.raises(ValueError, match="already in use"):
+        kd.kernel.induct_inductive(t, P)
+    with pytest.raises(ValueError, match="already in use"):
+        define("rec_fresh", [n], Z, lambda f: smt.If(n <= smt.Sum(clashes("c", Z)), 0, 1 + f(n - 1)))
+
+
+VARS = i, j, m, n = smt.Ints("i j m n")
+
+
+@pytest.mark.parametrize("smaller", range(4))
+@pytest.mark.parametrize("measure", range(4))
+def test_argument_order(smaller, measure):
+    """Only one of two arguments and two indices gets smaller, in a call under a binder"""
+    ys = [k if v is VARS[smaller] else v + 1 for v in VARS]
+    f = smt.Function(f"rec_order{smaller}{measure}", Z, Z, smt.ArraySort(Z, Z, B))
+    body = smt.ForAll([k], smt.Implies(smt.And(0 <= k, k < VARS[smaller]), smt.Not(f(ys[2], ys[3])[ys[0], ys[1]])))
+    args = f.name(), [m, n], smt.Lambda([i, j], body)
+    decreases = smt.Lambda([i, j], VARS[measure])
+    if smaller == measure:
+        kd.define(*args, decreases=decreases)
+    else:
+        with pytest.raises(LemmaError, match="must decrease"):
+            kd.define(*args, decreases=decreases)
+
+
+@pytest.mark.parametrize("args", [[smt.IntVal(0)], [n + 1], [n, n]])
+def test_arguments_are_variables(args):
+    f = smt.Function("rec_args", *[Z for _ in args], Z)
+    with pytest.raises(z3.Z3Exception):
+        kd.define("rec_args", args, smt.If(args[0] <= 0, 0, 1 + f(*[a - 1 for a in args])))
 
 
 def test_rejected_definition_uses_nothing(monkeypatch):
@@ -181,6 +216,11 @@ def test_recfunction():
     z3.RecAddDefinition(g, [n], f(n) + 1)
     with pytest.raises(ValueError, match="RecFunction"):
         kd.define("rec_f", [n], g(n))
+    # nor in what decreases: z3 would find that g(n) == g(n) + 1, so everything decreases
+    g = z3.RecFunction("rec_g2", Z, Z)
+    z3.RecAddDefinition(g, [n], g(n) + 1)
+    with pytest.raises(ValueError, match="RecFunction"):
+        define("rec_f2", [n], Z, lambda f: 1 + f(-n), decreases=g(n))
 
 
 def test_constant():

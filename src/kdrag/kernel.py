@@ -7,6 +7,7 @@ import kdrag.smt as smt
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Sequence
 from . import config
+import itertools
 import tempfile
 import time
 
@@ -340,6 +341,21 @@ def is_defined(x: smt.ExprRef) -> bool:
     return smt.is_app(x) and x.decl() in defns
 
 
+def _fresh(
+    names: Iterable[str], sorts: Iterable[smt.SortRef], *avoid: smt.ExprRef
+) -> list[smt.ExprRef]:
+    """
+    Fresh constants that are not in the terms `avoid`.
+    z3 numbers them, but `FreshConst` can return the same `x!7` as `Const("x!7", ...)`.
+    """
+    # .split("!") is to remove ugly multiple freshness from names
+    vs = [smt.FreshConst(s, prefix=x.split("!")[0]) for x, s in zip(names, sorts)]
+    # abstracting `vs` does nothing if they do not occur
+    if vs and not all(smt.Lambda(vs, t).body().eq(t) for t in avoid):
+        raise ValueError("Fresh constants are already in use. Rename yours", vs)
+    return vs
+
+
 def fresh_const(q: smt.QuantifierRef, prefixes=None) -> list[smt.ExprRef]:
     """Generate fresh constants of same sort as quantifier."""
     # .split("!") is to remove ugly multiple freshness from names
@@ -410,13 +426,8 @@ def open_binder(lam: smt.QuantifierRef) -> tuple[list[smt.ExprRef], smt.ExprRef]
     ([x!...], x!... > 0)
     """
     assert isinstance(lam, smt.QuantifierRef)
-    vs = [
-        smt.FreshConst(
-            lam.var_sort(i),
-            prefix=lam.var_name(i).split("!")[0],
-        )
-        for i in range(lam.num_vars())
-    ]
+    n = range(lam.num_vars())
+    vs = _fresh([lam.var_name(i) for i in n], [lam.var_sort(i) for i in n], lam)
     return vs, smt.substitute_body(lam, *vs)
 
 
@@ -459,6 +470,7 @@ def make_unfolding(pf: Proof) -> Unfolding:
 def _symbols(t: smt.ExprRef) -> set[smt.FuncDeclRef]:
     """
     Every function symbol in `t`, including those inside other symbols like the `f` of `Map(f, a)`.
+    Refuses RecFunctions: their bodies can hide a cycle, and z3 trusts them.
 
     >>> x, f = smt.Int("x"), smt.Function("f", smt.IntSort(), smt.IntSort())
     >>> f in _symbols(smt.Map(f, smt.K(smt.IntSort(), x))[0])
@@ -468,6 +480,8 @@ def _symbols(t: smt.ExprRef) -> set[smt.FuncDeclRef]:
     seen = set()
     while todo:
         decl = todo.pop()
+        if smt.is_recfunction(decl):
+            raise ValueError(f"`{decl}` is a RecFunction. Use `kd.define`")
         seen.add(decl)
         for p in decl.params():
             if isinstance(p, smt.FuncDeclRef):
@@ -504,16 +518,6 @@ def _below(y: smt.ExprRef, x: smt.ExprRef) -> smt.BoolRef:
     raise ValueError(f"Cannot recurse on {x} of sort {x.sort()}. Pass `decreases=`")
 
 
-def _fresh(avoid: set[smt.FuncDeclRef], *sorts: smt.SortRef) -> smt.FuncDeclRef:
-    """
-    A new function that is not in `avoid`, or a constant if there is only one sort.
-    z3 numbers fresh symbols, but `FreshFunction` can return the same `f!7` as `Function("f!7", ...)`.
-    """
-    while (f := smt.FreshFunction(*sorts)) in avoid:
-        pass
-    return f
-
-
 def _is_tail_recursive(f: smt.FuncDeclRef, t: smt.ExprRef) -> bool:
     if smt.is_if(t):
         c, a, b = t.children()
@@ -546,7 +550,7 @@ def check_recursion(
     >>> check_recursion(fact, [n], smt.If(n == 0, 1, n * fact(n - 1)))
     Traceback (most recent call last):
         ...
-    LemmaError: Recursive calls of `fact` must decrease n, but fact(-1) may not.
+    LemmaError: Recursive calls of `fact` must decrease n, but those in fact(-1) may not.
     Fix the base case, or pass what decreases as `decreases=`.
 
     `decreases` is a term that decreases instead.
@@ -584,20 +588,18 @@ def check_recursion(
             raise ValueError(f"Constant `{f}` appears in its own definition", body)
         decreases = args[0]
     measures = [decreases] if isinstance(decreases, smt.ExprRef) else list(decreases)
-    symbols = {decl for t in measures for decl in _symbols(t)}
-    if f in symbols:
+    if any(f in _symbols(t) for t in measures):
         raise ValueError(f"What decreases cannot depend on `{f}`", decreases)
-    avoid = {f, *[a.decl() for a in args], *_symbols(body), *symbols}
 
-    def consts(sorts) -> list[smt.ExprRef]:
-        return [_fresh(avoid, sort)() for sort in sorts]
+    def fresh(sorts) -> list[smt.ExprRef]:
+        return _fresh(itertools.repeat("c"), sorts, f(*args), body, *measures)
 
     ks: list[smt.ExprRef] = []
     if isinstance(body, smt.QuantifierRef) and body.is_lambda():
-        ks = consts(body.var_sort(i) for i in range(body.num_vars()))
+        ks = fresh(body.var_sort(i) for i in range(body.num_vars()))
         body = smt.substitute_body(body, *ks)
     # The arguments of a call `f(*ys)[*js]` in the body
-    ys, js = consts(a.sort() for a in args), consts(k.sort() for k in ks)
+    ys, js = fresh(a.sort() for a in args), fresh(k.sort() for k in ks)
     decreasing = smt.BoolVal(False)
     for t in reversed(measures):
         if isinstance(t, smt.QuantifierRef) and t.is_lambda():
@@ -613,21 +615,18 @@ def check_recursion(
         call = smt.Lambda(ys[::-1], call).body() if ys else call
         return smt.substitute_funs(body, (f, call))
 
-    sorts = [*[a.sort() for a in args], f.range()]
-    good, junk = [_fresh(avoid, *sorts)(*ys) for _ in range(2)]
-    if js:
-        good, junk = good[tuple(js)], junk[tuple(js)]
-    expected = replace_calls(good)
-    if f in _symbols(expected):
+    good = f(*ys)[tuple(js)] if js else f(*ys)
+    (junk,) = fresh([good.sort()])
+    if f in _symbols(replace_calls(junk)):
         raise ValueError(f"`{f}` is used other than by calling it", body)
     try:
-        return prove(smt.Eq(expected, replace_calls(smt.If(decreasing, good, junk))))
+        return prove(smt.Eq(body, replace_calls(smt.If(decreasing, good, junk))))
     except SolverFailure as e:
         model = e.args[-1]
         why = "z3 timed out"
         if isinstance(model, smt.ModelRef):
             call = f(*[model.eval(a, model_completion=True) for a in args])
-            why = f"{call} may not"
+            why = f"those in {call} may not"
         raise LemmaError(
             f"Recursive calls of `{f}` must decrease {', '.join(map(str, measures))}, but {why}.\n"
             "Fix the base case, or pass what decreases as `decreases=`."
@@ -678,16 +677,10 @@ def define(
         )
     symbols = _symbols(body)
     reason: list[Any] = ["definition"]
-    if not admit:
-        for decl in symbols:
-            if smt.is_recfunction(decl):
-                raise ValueError(
-                    f"`{decl}` is a RecFunction, whose body can hide a cycle"
-                )
-        if f in symbols:
-            reason.append(check_recursion(f, args, body, decreases))
-            if decreases is not None:
-                reason.append(decreases)
+    if f in symbols and not admit:
+        reason.append(check_recursion(f, args, body, decreases))
+        if decreases is not None:
+            reason.append(decreases)
     thm = smt.Eq(f(*args), body)
     if args:
         thm = smt.RawForAll(args, thm, patterns=[f(*args)])
@@ -713,21 +706,6 @@ def define(
     return f
 
 
-def decl_occurs(f: smt.FuncDeclRef, body: smt.ExprRef) -> bool:
-    """
-    Check if symbol f appears in body.
-
-    >>> x = smt.Int("x")
-    >>> y = smt.Bool("y")
-    >>> f = smt.Function("f", smt.IntSort(), smt.BoolSort(), smt.IntSort())
-    >>> assert decl_occurs(f, 1 + f(x, y))
-    >>> assert not decl_occurs(f, x + y + 1)
-    """
-    f1 = smt.FreshFunction(*[f.domain(i) for i in range(f.arity())], f.range())
-    t = f1(*[smt.Var(i, f.domain(i)) for i in range(f.arity())])
-    return not smt.substitute_funs(body, (f, t)).eq(body)
-
-
 def define_simple(
     name: str, args: list[smt.ExprRef], body: smt.ExprRef
 ) -> smt.FuncDeclRef:
@@ -746,7 +724,7 @@ def define_simple(
     """
     sorts = [arg.sort() for arg in args] + [body.sort()]
     f = declare(name, *sorts)
-    if decl_occurs(f, body):
+    if f in _symbols(body):
         raise ValueError(
             "Symbol appears in it's own definition. This is not a simple definition and requires further checks for consistency",
             f,
@@ -1064,10 +1042,10 @@ def induct_inductive(x: smt.DatatypeRef, P: smt.QuantifierRef) -> Proof:
     hyps = []
     for i in range(DT.num_constructors()):
         constructor = DT.constructor(i)
-        args = [
-            smt.FreshConst(constructor.domain(j), prefix=DT.accessor(i, j).name())
-            for j in range(constructor.arity())
-        ]
+        n = range(constructor.arity())
+        args = _fresh(
+            [DT.accessor(i, j).name() for j in n], [constructor.domain(j) for j in n], P
+        )
         head = P(constructor(*args))
         body = [P(arg) for arg in args if arg.sort() == DT]
         if len(args) == 0:
