@@ -59,9 +59,11 @@ from typing import Any, Callable
 
 import numpy as np
 import z3
+from numpy.lib.array_utils import normalize_axis_tuple
 
 import kdrag as kd
 import kdrag.smt as smt
+import kdrag.utils as utils
 
 IntSort = smt.IntSort()  # indices and sizes
 Int64 = smt.BitVecSort(64)
@@ -200,9 +202,9 @@ def as_tensor(x) -> Tensor:
         raise NotImplementedError(f"no element sort for dtype {x.dtype}")
     if x.ndim == 0:
         return Tensor((), literal(x.item(), sort))
-    c = var(f"const{len(CONSTANTS)}", x.shape, sort)
-    CONSTANTS[str(c.f)] = (c.f, x)
-    return c
+    c = smt.FreshConst(array_sort(x.ndim, sort), prefix="const")  # no clash with var
+    CONSTANTS[str(c)] = (c, x)
+    return Tensor(x.shape, c)
 
 
 # Views.
@@ -230,7 +232,9 @@ def broadcast_to(x, shape) -> Tensor:
 @implements(np.transpose)
 def transpose(x, axes=None) -> Tensor:
     x = as_tensor(x)
-    axes = range(x.ndim)[::-1] if axes is None else [a % x.ndim for a in axes]
+    axes = range(x.ndim)[::-1] if axes is None else normalize_axis_tuple(axes, x.ndim)
+    if sorted(axes) != list(range(x.ndim)):
+        raise ValueError(f"axes {axes} are not a permutation of {x.ndim} axes")
     if list(axes) == list(range(x.ndim)):
         return x
     inverse = np.argsort(axes)
@@ -241,7 +245,7 @@ def ravel(shape, ix) -> smt.ArithRef | int:
     """The row-major flat index of ``ix`` in ``shape``."""
     k = 0
     for d, i in zip(shape, ix):
-        k = k * d + i
+        k = i if isinstance(k, int) and k == 0 else k * d + i
     return k
 
 
@@ -254,12 +258,14 @@ def reshape(x, shape) -> Tensor:
         shape = tuple(math.prod(x.shape) // known if d == -1 else d for d in shape)
     if math.prod(shape) != math.prod(x.shape):
         raise ValueError(f"cannot reshape {x.shape} into {shape}")
+    if shape == x.shape:
+        return x
 
     def unravel(*ix):
         k, src = ravel(shape, ix), []
         for d in reversed(x.shape):
             src.append(k % d)
-            k = k / d
+            k = k // d if isinstance(k, int) else k / d  # k is 0 only for shape ()
         return src[::-1]
 
     return reindex(x, shape, unravel)
@@ -275,10 +281,13 @@ def getitem(x: Tensor, key) -> Tensor:
     """Basic indexing: ints, slices, ``None`` and ``...``."""
     key = key if isinstance(key, tuple) else (key,)
     for k in key:
-        if not (k is None or k is Ellipsis or isinstance(k, (int, slice))):
+        basic = isinstance(k, (int, slice)) and not isinstance(k, bool)
+        if not (k is None or k is Ellipsis or basic):
             raise NotImplementedError(f"index {k!r}: only basic indexing is traced")
     real = sum(k is not None and k is not Ellipsis for k in key)
     dots = [n for n, k in enumerate(key) if k is Ellipsis]
+    if len(dots) > 1:
+        raise IndexError("an index can only have a single ellipsis ('...')")
     fill = (slice(None),) * (x.ndim - real)
     key = key[: dots[0]] + fill + key[dots[0] + 1 :] if dots else key + fill
     shape, plan = [], []  # plan: per axis of x, its index from the output index
@@ -379,7 +388,7 @@ REDUCTIONS = {
 # Each defined operation with its NumPy function, its number of array
 # arguments, and their shapes as a function of its sizes.
 OPS: dict[smt.FuncDeclRef, tuple] = {}
-FOLDS: dict[smt.FuncDeclRef, np.ufunc] = {}  # u.reduce(f, n) -> u
+FOLDS: set[smt.FuncDeclRef] = set()  # the folds u.reduce(f, n)
 
 
 def op(name: str, arrays: list, sizes: list, body, numpy, shapes) -> smt.FuncDeclRef:
@@ -418,7 +427,7 @@ def fold(u: np.ufunc, sort: smt.SortRef) -> smt.FuncDeclRef:
     else:
         body = smt.If(n <= 0, literal(u.identity, sort), step)
     rec = kd.define(rec.name(), [f, n], body)
-    FOLDS[rec] = u
+    FOLDS.add(rec)
     return rec
 
 
@@ -469,8 +478,8 @@ implements(np.where)(functools.partial(elementwise, np.where))
 def reduce(u: np.ufunc, x, axis=None) -> Tensor:
     """``u.reduce`` over ``axis`` (an int, a tuple, or every axis), one axis at a time."""
     x = as_tensor(x)
-    axes = range(x.ndim) if axis is None else np.atleast_1d(axis)
-    for k in sorted({int(a) % x.ndim for a in axes}, reverse=True):
+    axes = range(x.ndim) if axis is None else normalize_axis_tuple(axis, x.ndim)
+    for k in sorted(axes, reverse=True):
         last = transpose(x, [*range(k), *range(k + 1, x.ndim), k])
         f = reduce_op(u, x.sort, x.ndim)(last.f, *last.shape)
         x = Tensor(x.shape[:k] + x.shape[k + 1 :], f)
@@ -637,7 +646,8 @@ def evaluate(x: Tensor, inputs: dict) -> np.ndarray:
     def elem(t: smt.ExprRef) -> smt.SortRef:
         return t.sort().range() if smt.is_array(t) else t.sort()
 
-    data = [*inputs.items(), *CONSTANTS.values()]
+    used = {str(c): CONSTANTS[str(c)] for c in utils.consts(x.f) if str(c) in CONSTANTS}
+    data = [*inputs.items(), *used.values()]
     f = smt.substitute(x.f, *[(t, store(np.asarray(v), elem(t))) for t, v in data])
     while not (g := smt.simplify(kd.rewrite.unfold(f, decls=[*OPS, *FOLDS]))).eq(f):
         f = g
@@ -650,6 +660,6 @@ def evaluate(x: Tensor, inputs: dict) -> np.ndarray:
         raise ValueError(f"evaluate: no value for {e}")
 
     y = Tensor(x.shape, f)
-    return np.array(
-        [value(smt.simplify(y.at(*ix))) for ix in np.ndindex(x.shape)]
-    ).reshape(x.shape)
+    out = [value(smt.simplify(y.at(*ix))) for ix in np.ndindex(x.shape)]
+    dtype = np.bool_ if x.sort == BoolSort else np.int64
+    return np.array(out, dtype=dtype).reshape(x.shape)

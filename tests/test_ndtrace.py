@@ -30,6 +30,9 @@ INT_EXAMPLES = {
     "min_axes": (lambda x: np.min(x, axis=(0, 2)), [(2, 3, 4)]),
     "transpose": (lambda x: np.transpose(x, (1, 2, 0)), [(2, 3, 4)]),
     "reshape": (lambda x: x.reshape(4, -1), [(2, 6)]),
+    "reshape_scalar": (lambda x: x.reshape(()), [(1, 1)]),
+    "empty": (lambda x: x + 1, [(0, 3)]),
+    "sum_empty_axis": (lambda x: x.sum(axis=0), [(0, 3)]),
     "slice": (lambda x: x[1:, ::2], [(4, 5)]),
     "index_newaxis": (lambda x: x[None, :, -1], [(4, 5)]),
     "ellipsis_reverse": (lambda x: x[..., ::-2], [(2, 4, 5)]),
@@ -138,9 +141,20 @@ def test_traces_prove():
     kd.prove(smt.ForAll([i, j], lhs.at(i, j) == rhs.at(i, j)))
 
 
-def test_fancy_indexing_rejected():
+def test_rejected_as_in_numpy():
+    x = var("x", (2, 3))
     with pytest.raises(NotImplementedError):
-        var("x", (3,))[var("i", (2,))]
+        x[var("i", (2,))]  # fancy indexing
+    with pytest.raises(NotImplementedError):
+        x[True]  # a bool index is a mask in NumPy, not 1
+    with pytest.raises(IndexError):
+        x[..., ...]
+    with pytest.raises(np.exceptions.AxisError):
+        x.sum(axis=5)
+    with pytest.raises(ValueError):
+        x.sum(axis=(0, 0))
+    with pytest.raises(ValueError):
+        x.transpose(0, 0)
 
 
 def test_bool_arithmetic_left_out():
