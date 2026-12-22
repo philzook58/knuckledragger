@@ -234,33 +234,24 @@ def NatSort() -> smt.DatatypeSortRef:
     return Nat
 
 
-_applied_names: set[str] = set()
-
-
-def _applied_name(name: str, *args: smt.SortRef) -> str:
-    """The name of a generic sort at some arguments."""
-    name = "_".join([name, *map(_sort_name, args)])
-    _applied_names.add(name)
-    return name
+# A user sort with one of these names could be taken for a builtin one
+_BUILTIN = r"(Array|BitVec|Bool|Int|List|Option|Real|Seq|String|Tuple)\d*"
 
 
 def _sort_name(s: smt.SortRef) -> str:
     """
     A name for `s` as a parameter of another sort. Unlike `s.name()` it tells `Seq(Int)` from `Seq(Bool)`.
-    It is an identifier in SMT-LIB, Lean, Rust and C. Underscores in a user's name are doubled,
-    so that `(A_B, C)` and `(A, B_C)` get different names.
+    It is made of letters, digits and underscores. A user's name that is not a plain word gets
+    its length in front, so that `(A_B, C)` and `(A, B_C)` get different names.
 
     >>> _sort_name(smt.SeqSort(smt.BitVecSort(8)))
     'Seq_BitVec8'
     >>> _sort_name(smt.ArraySort(smt.IntSort(), smt.IntSort(), smt.BoolSort()))
     'Array3_Int_Int_Bool'
     >>> _sort_name(smt.DeclareSort("A_B"))
-    'A__B'
+    '3_A_B'
     """
-    if isinstance(s, smt.DatatypeSortRef) or s.kind() == smt.Z3_UNINTERPRETED_SORT:
-        name = s.name()
-        return name if name in _applied_names else name.replace("_", "__")
-    elif isinstance(s, smt.BitVecSortRef):
+    if isinstance(s, smt.BitVecSortRef):
         return f"BitVec{s.size()}"
     elif isinstance(s, smt.SeqSortRef) and not s.is_string():
         return "Seq_" + _sort_name(s.basis())
@@ -269,8 +260,32 @@ def _sort_name(s: smt.SortRef) -> str:
         # Only the usual two arguments go without a number
         name = "Array" if len(args) == 2 else f"Array{len(args)}"
         return "_".join([name, *map(_sort_name, args)])
+    elif isinstance(s, smt.DatatypeSortRef) or type(s) is smt.SortRef:
+        name = s.name()
+        if _is_generic(s):
+            return name
+        plain = re.fullmatch(r"[A-Za-z][A-Za-z0-9]*", name)
+        if plain and not re.fullmatch(_BUILTIN, name):
+            return name
+        return f"{len(name)}_{name}"
     else:
         return re.sub(r"\W+", "_", s.sexpr()).strip("_")
+
+
+def _is_generic(s: smt.SortRef) -> bool:
+    """Was `s` made by `TupleSort`, `ListSort` or `OptionSort`? Then its name spells out its fields."""
+    if not isinstance(s, smt.DatatypeSortRef):
+        return False
+    if not re.match(r"(List|Option|Tuple\d+)(_|$)", s.name()):
+        return False
+    fields = [
+        s.accessor(i, j).range()
+        for i in range(s.num_constructors())
+        for j in range(s.constructor(i).arity())
+    ]
+    args = [_sort_name(field) for field in fields if field != s]
+    heads = ["List", "Option", f"Tuple{len(args)}"]
+    return s.name() in ["_".join([head, *args]) for head in heads]
 
 
 @functools.cache
@@ -279,7 +294,7 @@ def ListSort(Elt: smt.SortRef) -> smt.DatatypeSortRef:
     >>> ListSort(smt.IntSort())
     List_Int...
     """
-    T = Inductive(_applied_name("List", Elt))
+    T = Inductive("List_" + _sort_name(Elt))
     T.declare("Nil")
     T.declare("Cons", ("head", Elt), ("tail", T))
     return T.create()
@@ -314,7 +329,7 @@ def OptionSort(T: smt.SortRef) -> smt.DatatypeSortRef:
     >>> OInt.Some(1).val
     val(Some(1))
     """
-    Option = Inductive(_applied_name("Option", T))
+    Option = Inductive("Option_" + _sort_name(T))
     Option.declare("None_")
     Option.declare("Some", ("val", T))
     return Option.create()
@@ -353,7 +368,7 @@ def TupleSort(*elts: smt.SortRef) -> smt.DatatypeSortRef:
     Tuple2_Tuple2_Int_Bool_Int
     """
     # The length tells `((Int, Bool), Int)` from `((Int,), Bool, Int)`
-    name = _applied_name(f"Tuple{len(elts)}", *elts)
+    name = "_".join([f"Tuple{len(elts)}", *map(_sort_name, elts)])
     Tuple = Inductive(name)
     Tuple.declare(name, *[(f"_{i}", elt) for i, elt in enumerate(elts)])
     return Tuple.create()
