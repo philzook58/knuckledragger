@@ -345,14 +345,16 @@ def _fresh(
     names: Iterable[str], sorts: Iterable[smt.SortRef], *avoid: smt.ExprRef
 ) -> list[smt.ExprRef]:
     """
-    Fresh constants that are not in the terms `avoid`.
+    Fresh constants that are not in the terms `avoid`, which must be closed.
     z3 numbers them, but `FreshConst` can return the same `x!7` as `Const("x!7", ...)`.
     """
     # .split("!") is to remove ugly multiple freshness from names
     vs = [smt.FreshConst(s, prefix=x.split("!")[0]) for x, s in zip(names, sorts)]
-    # abstracting `vs` does nothing if they do not occur
-    if vs and not all(smt.Lambda(vs, t).body().eq(t) for t in avoid):
-        raise ValueError("Fresh constants are already in use. Rename yours", vs)
+    # Binding `vs` changes `t` if they occur in it, and also if it has loose `Var`s
+    if vs and not all(
+        smt.RawForAll(vs, smt.Eq(t, t)).body().arg(0).eq(t) for t in avoid
+    ):
+        raise ValueError("Term has a loose Var or already uses fresh constants", vs)
     return vs
 
 
@@ -615,7 +617,10 @@ def check_recursion(
         call = smt.Lambda(ys[::-1], call).body() if ys else call
         return smt.substitute_funs(body, (f, call))
 
-    good = f(*ys)[tuple(js)] if js else f(*ys)
+    def call_f(ys, js) -> smt.ExprRef:
+        return smt.Select(f(*ys), *js) if js else f(*ys)
+
+    good = call_f(ys, js)
     (junk,) = fresh([good.sort()])
     if f in _symbols(replace_calls(junk)):
         raise ValueError(f"`{f}` is used other than by calling it", body)
@@ -623,10 +628,10 @@ def check_recursion(
         return prove(smt.Eq(body, replace_calls(smt.If(decreasing, good, junk))))
     except SolverFailure as e:
         model = e.args[-1]
-        why = "z3 timed out"
+        why = "z3 could not decide"
         if isinstance(model, smt.ModelRef):
-            call = f(*[model.eval(a, model_completion=True) for a in args])
-            why = f"those in {call} may not"
+            at = [[model.eval(x, model_completion=True) for x in xs] for xs in (args, ks)]
+            why = f"those in {call_f(*at)} may not"
         raise LemmaError(
             f"Recursive calls of `{f}` must decrease {', '.join(map(str, measures))}, but {why}.\n"
             "Fix the base case, or pass what decreases as `decreases=`."
@@ -671,7 +676,7 @@ def define(
     # TODO: enable this. Currently it causes to many libraries to break
     # f = declare(name, *sorts)
     # TODO: Check body only contain fresh_vars in args
-    if f in _used and f not in defns and not admit:
+    if f in _used and not admit and (f not in defns or defns[f].ax.admit):
         raise ValueError(
             f"`{f}` is already used by `{_used[f]}`. Define it before that"
         )
@@ -929,6 +934,8 @@ def choose(pf: Proof) -> tuple[list[smt.FuncDeclRef], Proof]:
     ), "Only support forall exists theorems"
     evs, inner = open_binder(body)
     skolems = [smt.FreshFunction(*[v.sort() for v in avs], ev.sort()) for ev in evs]
+    if not _symbols(thm).isdisjoint(skolems):
+        raise ValueError("Fresh functions are already in use. Rename yours", skolems)
     ts = [skolem(*avs) for skolem in skolems]
     return skolems, axiom(
         smt.ForAll(avs, smt.substitute(inner, *zip(evs, ts))),
