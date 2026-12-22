@@ -63,7 +63,15 @@ needs an annotation, `x: list[int] = []`, if it is `[]` or a lambda.
 >>> above([3, 1, 2], 1), above.agrees([3, 1, 2], 1)
 ([3, 2], True)
 
-Values are immutable, so `xs += [x]` on a list is an error. `p._replace(x=1)` changes a field of a struct and `store(f, i, v)` an entry of an array.
+Values are immutable, so `xs += [x]` on a list is an error.
+
+Calls can be to reflected functions, `kd.define`d functions, constructors, variables that are functions,
+and these intrinsics, which have a translation built in:
+
+- `store(f, i, v)` is the function `f` changed to give `v` at `i`. In Python an array is a function, so
+  read it with `f(i)`. `f[i]` also works in a definition, but not in Python.
+- `p._replace(x=1)` is the struct `p` with some fields changed.
+- `len`, `abs`, `min` and `max` of two arguments, and `range` in a `for`.
 
 >>> Point = kd.Struct("Reflect2Point", ("x", Int), ("y", Int))
 >>> @reflect(Point, Point)
@@ -71,6 +79,19 @@ Values are immutable, so `xs += [x]` on a list is an error. `p._replace(x=1)` ch
 ...     return Point(p.y, p.x)._replace(y=~p.x)
 >>> flip.defn
 |= ForAll(p, flip(p) == Reflect2Point(y(p), -x(p) - 1))
+
+Names are looked up once, when `reflect` runs, in the function's closure, its globals and then the
+builtins. An intrinsic is recognized by the object found, so `import store as put` works and a `store`
+of your own is not mistaken for it. Python looks names up again at each call, so rebinding a global
+later changes what the Python does and not the definition.
+
+>>> offset = 1
+>>> @reflect(Int, Int)
+... def shift(n):
+...     return n + offset
+>>> offset = 100
+>>> shift(0), shift.wasm(0), shift.agrees(0)
+(100, 1, False)
 
 Where the Python returns a value, the definition returns the same value. In particular `//` and `%`
 round down and negative indices count from the end. Where the Python raises, the definition still has
@@ -170,6 +191,7 @@ def reflect(*sorts: smt.SortRef) -> Callable[[types.FunctionType], Reflected]:
 def store(f, i, v):
     """
     The function `f` changed to give `v` at `i`. Assignment `f[i] = v` would mutate `f`.
+    An intrinsic of `reflect`, where it becomes `smt.Store`.
 
     >>> square = lambda x: x * x
     >>> store(square, 3, 0)(3), store(square, 3, 0)(4)
