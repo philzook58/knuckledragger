@@ -1,13 +1,13 @@
 import pytest
 
 from kdrag import Lemma, define
-from kdrag.smt import Abs, Bool, ForAll, FreshFunction, If, Int, IntSort, Real
+from kdrag.smt import Abs, Bool, ForAll, Function, If, Int, IntSort, Real
 from kdrag.int import induct_strong
 
 
 def test_strong_integer_induction_handles_both_signs_and_a_two_step_call():
     n = Int("strong_n")
-    f = FreshFunction(IntSort(), IntSort())
+    f = Function("strong_two_step", IntSort(), IntSort())
     body = If(Abs(n) <= 1, 0, 1 + f(If(n > 0, n - 2, n + 2)))
     f = define(f.name(), n, body, decreases=Abs(n))
     pf = Lemma(ForAll([n], f(n) >= 0))

@@ -671,6 +671,8 @@ def define(
     """
     if isinstance(args, smt.ExprRef):
         args = [args]
+    if "!" in name:
+        raise ValueError("Names with `!` are reserved for fresh symbols", name)
     sorts = [arg.sort() for arg in args] + [body.sort()]
     f = smt.Function(name, *sorts)
     # TODO: enable this. Currently it causes to many libraries to break
