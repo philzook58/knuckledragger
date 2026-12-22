@@ -60,13 +60,14 @@ _factorial_recurrence = prove(
     by=[factorial.defn, _factorial_facts],
 )
 factorial_zero = _factorial_recurrence(IntVal(0))
+_factorial_step = prove(_factorial_facts.thm.arg(1), by=[_factorial_facts])
 
 
 @Theorem(ForAll(n, n >= 0, factorial[n + 1] == ToReal(n + 1) * factorial[n]))
 def factorial_succ(l):
-    l.fix()
-    l.intro()
-    l.auto(by=[factorial.defn, _factorial_facts])
+    n = l.fix()
+    # Take the recurrence at `n`, so that no quantifier is left next to the product
+    l.auto(by=[factorial.defn, _factorial_step(n)])
 
 
 @Theorem(ForAll(n, n >= 0, factorial[n] > 0))
