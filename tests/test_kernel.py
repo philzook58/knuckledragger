@@ -34,6 +34,25 @@ def test_define_single_argument():
     kd.prove(f(3) == 4, by=[f.defn])
 
 
+def test_define_unfolding_argument_order_under_binder():
+    x, y, z = smt.Ints("order_x order_y order_z")
+    a, b = smt.Ints("order_a order_b")
+    # x - y is not symmetric, and the inner binder z shifts the variable indices.
+    rhs = smt.Exists([z], smt.And(x - y < z, z < y))
+    f = kd.define("ordered_nested_binder", [x, y], rhs)
+    assert kd.rewrite.unfold(f(a, b)).eq(smt.substitute(rhs, (x, a), (y, b)))
+    (u, v), body = kd.kernel.defns[f].args, kd.kernel.defns[f].body
+    assert body.eq(smt.substitute(rhs, (x, u), (y, v)))
+
+
+def test_make_unfolding_rejects_permuted_arguments():
+    x, y = smt.Ints("perm_x perm_y")
+    f = smt.Function("perm_f", smt.IntSort(), smt.IntSort(), smt.IntSort())
+    pf = kd.axiom(smt.ForAll([x, y], f(y, x) == x - y))
+    with pytest.raises(AssertionError):
+        kd.kernel.make_unfolding(pf)
+
+
 def test_define_nullary():
     f = kd.kernel.define("nullary_definition", [], smt.IntVal(42))
     assert isinstance(f, smt.FuncDeclRef)
