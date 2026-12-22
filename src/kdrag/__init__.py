@@ -234,18 +234,32 @@ def NatSort() -> smt.DatatypeSortRef:
     return Nat
 
 
+_applied_names: set[str] = set()
+
+
+def _applied_name(name: str, *args: smt.SortRef) -> str:
+    """The name of a generic sort at some arguments."""
+    name = "_".join([name, *map(_sort_name, args)])
+    _applied_names.add(name)
+    return name
+
+
 def _sort_name(s: smt.SortRef) -> str:
     """
     A name for `s` as a parameter of another sort. Unlike `s.name()` it tells `Seq(Int)` from `Seq(Bool)`.
-    It is an identifier in SMT-LIB, Lean, Rust and C.
+    It is an identifier in SMT-LIB, Lean, Rust and C. Underscores in a user's name are doubled,
+    so that `(A_B, C)` and `(A, B_C)` get different names.
 
     >>> _sort_name(smt.SeqSort(smt.BitVecSort(8)))
     'Seq_BitVec8'
     >>> _sort_name(smt.ArraySort(smt.IntSort(), smt.IntSort(), smt.BoolSort()))
     'Array3_Int_Int_Bool'
+    >>> _sort_name(smt.DeclareSort("A_B"))
+    'A__B'
     """
-    if isinstance(s, smt.DatatypeSortRef):
-        return s.name()
+    if isinstance(s, smt.DatatypeSortRef) or s.kind() == smt.Z3_UNINTERPRETED_SORT:
+        name = s.name()
+        return name if name in _applied_names else name.replace("_", "__")
     elif isinstance(s, smt.BitVecSortRef):
         return f"BitVec{s.size()}"
     elif isinstance(s, smt.SeqSortRef) and not s.is_string():
@@ -265,7 +279,7 @@ def ListSort(Elt: smt.SortRef) -> smt.DatatypeSortRef:
     >>> ListSort(smt.IntSort())
     List_Int...
     """
-    T = Inductive("List_" + _sort_name(Elt))
+    T = Inductive(_applied_name("List", Elt))
     T.declare("Nil")
     T.declare("Cons", ("head", Elt), ("tail", T))
     return T.create()
@@ -300,7 +314,7 @@ def OptionSort(T: smt.SortRef) -> smt.DatatypeSortRef:
     >>> OInt.Some(1).val
     val(Some(1))
     """
-    Option = Inductive("Option_" + _sort_name(T))
+    Option = Inductive(_applied_name("Option", T))
     Option.declare("None_")
     Option.declare("Some", ("val", T))
     return Option.create()
@@ -339,7 +353,7 @@ def TupleSort(*elts: smt.SortRef) -> smt.DatatypeSortRef:
     Tuple2_Tuple2_Int_Bool_Int
     """
     # The length tells `((Int, Bool), Int)` from `((Int,), Bool, Int)`
-    name = "_".join([f"Tuple{len(elts)}", *map(_sort_name, elts)])
+    name = _applied_name(f"Tuple{len(elts)}", *elts)
     Tuple = Inductive(name)
     Tuple.declare(name, *[(f"_{i}", elt) for i, elt in enumerate(elts)])
     return Tuple.create()
