@@ -27,7 +27,9 @@ pip install "knuckledragger[all]"   # plus every optional solver and backend (eg
 
 ## Getting Started
 
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/philzook58/knuckledragger/blob/master/examples/short_talk.ipynb) [youtube](https://youtu.be/ENwKBC8dN4M)
+Run the [tutorial](tutorial.py) with `python tutorial.py` from a checkout with
+Knuckledragger installed. The [short talk](examples/short_talk.py) is also
+available as a [video](https://youtu.be/ENwKBC8dN4M).
 
 ```python
 from kdrag import Inductive, Proof, Theorem, axiom, cond, define, prove
