@@ -179,6 +179,69 @@ def test_loops():
     assert len(agree(exits, IntList, Int, on=[(xs,) for xs in LISTS]).loops) == 1
 
 
+def test_ways_to_a_loop():
+    """A loop does not take a variable that only some of the ways there bind."""
+
+    def bound_first(xs, n):
+        total = 0
+        if n > 0:
+            y = 5
+        elif n < -2:
+            return 7
+        for x in xs:
+            y = x + 1
+            total += y
+        return total
+
+    def bound_last(xs, n):
+        total = 0
+        if n <= 0:
+            if n < -2:
+                return 7
+        else:
+            y = 5
+        for x in xs:
+            y = x + 1
+            total += y
+        return total
+
+    def inner_target(xs, n):
+        j = total = n
+        for x in xs:
+            for j in range(3):
+                if j == n:
+                    break
+                total += j * x
+        return total
+
+    arities = [
+        [loop.arity() for loop in agree(f, IntList, Int, Int, on=on).loops]
+        for f in (bound_first, bound_last, inner_target)
+        for on in [list(itertools.product(LISTS[::4], INTS))]
+    ]
+    assert arities == [[2], [2], [3, 5]]
+
+
+def test_failure_defines_nothing():
+    def retried(n):
+        total = 0
+        for i in range(n):
+            total += i
+        return total / 2
+
+    with pytest.raises(SyntaxError, match="use `//`"):
+        reflect(Int, Int)(retried)
+
+    # Its loop has the name that the first one would have had
+    def retried(n):
+        total = 1
+        for i in range(n):
+            total += 2 * i
+        return total
+
+    agree(retried, Int, Int, on=[(n,) for n in INTS])
+
+
 free = smt.Int("x")  # the name of a parameter below
 
 
@@ -317,49 +380,6 @@ def test_other_decorator():
 
 
 BV8 = smt.BitVecSort(8)
-Real, F64 = smt.RealSort(), smt.Float64()
-
-
-@pytest.mark.parametrize(
-    "ann, sort, ok",
-    [
-        (int, Int, True),
-        (int, BV8, True),
-        (int, Bool, False),
-        (bool, Int, False),
-        (Annotated[int, BV8], BV8, True),
-        (Annotated[int, BV8], Int, False),
-        (Annotated[int, "not a sort"], Int, True),
-        (list[Annotated[float, Real]], smt.SeqSort(Real), True),
-        (float, F64, True),
-        (list[int], smt.SeqSort(Bool), False),
-        (list[int], smt.SeqSort(BV8), True),
-        (list[int], Int, False),
-        (tuple[int, list[bool]], kd.TupleSort(BV8, smt.SeqSort(Bool)), True),
-        (tuple[int, bool], Pair, False),
-        (dict[int, float], smt.ArraySort(Int, F64), True),
-        (Callable[[int, int], bool], smt.ArraySort(BV8, Int, Bool), True),
-        (Callable[[int], bool], smt.ArraySort(Int, Int), False),
-        # We can't tell what these mean
-        (tuple, Pair, True),
-        (Callable[..., int], smt.ArraySort(Int, Int), True),
-        (tuple[int, ...], IntList, True),
-        ("Undefined", Int, True),
-    ],
-)
-def test_signature_annotations(ann, sort, ok):
-    def param(x: ann):
-        return 1
-
-    def result(x) -> ann:
-        return x
-
-    for f, sorts in [(param, (sort, Int)), (result, (sort, sort))]:
-        if ok:
-            reflect(*sorts)(f)
-        else:
-            with pytest.raises(SyntaxError, match="is annotated `ann` but has sort"):
-                reflect(*sorts)(f)
 
 
 def test_annotations_of_variables():
@@ -577,6 +597,7 @@ def test_python_term_and_wasm_calls():
 
     assert split([3, 1, 2], 3) == ([1, 2, 2], -1)
     # A list next to a term, and a term in a list
+    assert smt.is_expr(split([n], 3)) and split([], 3) == ([], 0)
     assert split([3, 1], n).eq(split.term([3, 1], n))
     kd.prove(split.term([n], n)[1] == 0, by=[split.defn, split.loops[0].defn])
     assert all(split.agrees(xs, 1) for xs in LISTS[::4])
@@ -651,6 +672,21 @@ def not_reflected(x):
     return agree(x)
 
 
+def read_in_loop(x):
+    if x > 0:
+        y = 5
+    elif x < -5:
+        return 7
+    for i in range(x):
+        x += y
+        y = i
+    return x
+
+
+def undeclared_member(x):
+    return 1 if undeclared in () else 0  # noqa: F821
+
+
 def bare_empty(x):
     xs = []
     return len(xs)
@@ -690,14 +726,6 @@ def sort_local(x):
     return x
 
 
-def sort_param(x: Int):
-    return x
-
-
-def real_param(x: list[float]):
-    return x
-
-
 def set_local(x):
     y: set[int] = x
     return x
@@ -723,14 +751,6 @@ def function_in_list(x):
     f: Fun = lambda y: x + y
     fs = [f]
     return 1 if f not in fs else 0
-
-
-def unknown_param(x: "Undefined") -> bool:  # noqa: F821
-    return x
-
-
-def unknown_result(x: "bool") -> "list[Undefined]":  # noqa: F821
-    return x
 
 
 def truthy(x):
@@ -825,6 +845,8 @@ def return_in_loop(x):
         (float_div, "use `//`"),
         (unbound, "`i` may be unbound"),
         (not_reflected, "not a reflected"),
+        (read_in_loop, "`y` may be unbound here"),
+        (undeclared_member, "`undeclared` is not defined"),
         (bare_empty, "annotate"),
         (guarded, "guards are not supported"),
         (missing_case, "may reach its end"),
@@ -832,15 +854,11 @@ def return_in_loop(x):
         (float_local, "could be Real or Float64"),
         (undefined_local, "define it at module level"),
         (sort_local, "not a Python type; use `Annotated`"),
-        (sort_param, "not a Python type; use `Annotated`"),
-        (real_param, "could be Real or Float64"),
         (set_local, "not supported; use `Annotated`"),
         (equal_functions, "functions cannot be compared"),
         (unequal_functions, "functions cannot be compared"),
         (function_in_literal, "functions cannot be compared"),
         (function_in_list, "functions cannot be compared"),
-        (unknown_param, "the result is annotated `bool`"),
-        (unknown_result, "`x` is annotated"),
         (truthy, "has sort Int, expected Bool"),
         (grows, "this mutates `xs`"),
         (variable_step, "nonzero literal"),

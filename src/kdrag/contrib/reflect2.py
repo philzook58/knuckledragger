@@ -60,7 +60,7 @@ the type does not settle it. For example `float` could be Real or Float64.
 >>> triple.wasm(100)
 44
 
-The parameters and the result need no annotations. If they have some those must not contradict the sorts.
+Annotations of the parameters and the result are ignored, since the decorator has their sorts.
 
 >>> IntList = smt.SeqSort(Int)
 >>> @reflect(IntList, smt.ArraySort(Int, Bool), IntList)
@@ -151,7 +151,6 @@ import collections
 import functools
 import inspect
 import operator
-import sys
 import textwrap
 import types
 import typing
@@ -196,9 +195,7 @@ class Reflected(smt.FuncDeclRef):
         self.decl, self.loops, self.loop_params = decl, loops, loop_params
 
     def __call__(self, *args):
-        # A reflected function is also a Python function, so passing one does not ask for a term
-        terms = [arg for arg in args if not isinstance(arg, Reflected)]
-        if any(isinstance(arg, smt.AstRef) for arg in terms):
+        if _has_term(args):
             return self.term(*args)
         # Always building a term here would do so in the middle of a recursive Python function
         return self.__wrapped__(*args)  # type: ignore[ty:missing-attribute]
@@ -255,6 +252,13 @@ def store(f, i, v):
     if isinstance(f, smt.ExprRef):
         return smt.Store(f, i, v)
     return lambda j: v if j == i else f(j)
+
+
+def _has_term(v: object) -> bool:
+    """Is `v` a term, or a list or tuple with one in it? A reflected function is a Python value."""
+    if isinstance(v, (list, tuple)):
+        return any(map(_has_term, v))
+    return isinstance(v, smt.AstRef) and not isinstance(v, Reflected)
 
 
 def _lower(v: object, sort: smt.SortRef) -> smt.ExprRef:
@@ -316,51 +320,30 @@ def _is_seq(s: smt.SortRef) -> TypeGuard[smt.SeqSortRef]:
     return isinstance(s, smt.SeqSortRef) and not s.is_string()
 
 
-def _sort_of(t: object, given: smt.SortRef | None = None) -> smt.SortRef:
+def _sort_of(t: object) -> smt.SortRef:
     """
-    The sort of a type. What the type leaves open, like the width of an `int`, is as in `given`.
+    The sort of a type.
 
-    >>> _sort_of(list[int]), _sort_of(list[int], smt.SeqSort(smt.BitVecSort(8)))
-    (Seq(Int), Seq(BitVec(8)))
-    >>> _sort_of(Callable[[int, typing.Annotated[int, smt.BitVecSort(8)]], bool])
-    Array(Int, BitVec(8), Bool)
+    >>> _sort_of(Callable[[int, typing.Annotated[int, smt.BitVecSort(8)]], list[bool]])
+    Array(Int, BitVec(8), Seq(Bool))
     """
     if isinstance(t, smt.SortRef):
         raise TypeError("a sort is not a Python type; use `Annotated`")
-    if t is float and (given is None or not given.eq(smt.Float64())):
+    if t is float:
         raise TypeError("`float` could be Real or Float64; use `Annotated`")
     origin, args = typing.get_origin(t), typing.get_args(t)
     if origin is typing.Annotated:
         sorts = [arg for arg in args[1:] if isinstance(arg, smt.SortRef)]
-        return sorts[0] if sorts else _sort_of(args[0], given)
+        return sorts[0] if sorts else _sort_of(args[0])
     if origin is list:
-        elt = given.basis() if given is not None and _is_seq(given) else None
-        return smt.SeqSort(_sort_of(args[0], elt))
+        return smt.SeqSort(_sort_of(args[0]))
     if origin is tuple:
-        fields: list[smt.SortRef | None] = [None] * len(args)
-        if given is not None and _is_tuple(given, len(args)):
-            fields = [given.constructor(0).domain(i) for i in range(len(args))]
-        return kd.TupleSort(*map(_sort_of, args, fields))
-    if origin is dict or (origin is Callable and args[0] and args[0] is not ...):
-        *domain, result = args if origin is dict else [*args[0], args[1]]
-        parts: list[smt.SortRef | None] = [None] * (len(domain) + 1)
-        if isinstance(given, smt.ArraySortRef):
-            if len(smt.domains(given)) == len(domain):
-                parts = [*smt.domains(given), given.range()]
-        return smt.ArraySort(*map(_sort_of, [*domain, result], parts))
-    if given is not None:
-        if t is int and isinstance(given, smt.BitVecSortRef) or t in (float, tuple):
-            return given
+        return kd.TupleSort(*map(_sort_of, args))
+    if origin is dict:
+        return smt.ArraySort(*map(_sort_of, args))
+    if origin is Callable and args[0] and args[0] is not ...:
+        return smt.ArraySort(*map(_sort_of, [*args[0], args[1]]))
     return sort_of_type(t)  # type: ignore[ty:invalid-argument-type]
-
-
-def _annotations(f: Callable) -> dict[str, object]:
-    """The annotations of a function. One that Python has not evaluated is a string or a `ForwardRef`."""
-    if sys.version_info >= (3, 14):
-        import annotationlib
-
-        return annotationlib.get_annotations(f, format=annotationlib.Format.FORWARDREF)
-    return inspect.get_annotations(f)
 
 
 def _has_function(s: smt.SortRef) -> bool:
@@ -452,6 +435,10 @@ class _Exits(NamedTuple):
     leave: Callable[[Env], smt.ExprRef]
 
 
+class _Unbound(Exception):
+    """A parameter of a loop has no value on some way there."""
+
+
 class _Loop(NamedTuple):
     decl: smt.FuncDeclRef
     params: Env
@@ -488,8 +475,11 @@ class _Reflector:
         self.scope = f.__globals__ | {
             x: cell.cell_contents for x, cell in cells if x != fun.name
         }
-        self.check_signature([*names, "return"], sorts=[*domain, result])
         self.loops: dict[ast.stmt, _Loop] = {}
+        self.defns: list[tuple[str, list[smt.ExprRef], smt.ExprRef]] = []
+        # Variables that are not bound on every way to a loop, so it cannot take them
+        self.unbound: collections.defaultdict[ast.stmt, set[str]]
+        self.unbound = collections.defaultdict(set)
         # What a lambda cannot use, since it may change after the lambda is made
         count = collections.Counter([*names, *_stores(fun)])
         loops = [n for n in ast.walk(fun) if isinstance(n, (ast.For, ast.While))]
@@ -503,7 +493,15 @@ class _Reflector:
                     raise self.error(n, f"this changes `{x}`; use `{new}`")
                 case ast.Expr(value) if not isinstance(value, ast.Constant):
                     raise self.error(n, "the value of this is not used")
-        body = self.block(self.fun.body, self.params, None)
+        while True:
+            try:
+                body = self.block(self.fun.body, self.params, None)
+                break
+            except _Unbound:  # start again without that parameter
+                self.loops, self.defns = {}, []
+        # Only now, so that an error above leaves no definitions behind
+        for name, vs, defn in self.defns:
+            kd.define(name, vs, defn)
         decl = kd.define(self.fun.name, *_bind(self.params, body))
         loops = self.loops.values()
         return Reflected(
@@ -519,32 +517,6 @@ class _Reflector:
         if ast.unparse(f.args) != ", ".join(map(ast.unparse, args)):
             raise self.error(f, "only plain positional parameters are supported")
         return [arg.arg for arg in args]
-
-    def check_signature(self, names: list[str], sorts: list[smt.SortRef]):
-        """Annotations of the parameters and the result must not contradict the decorator."""
-        types = _annotations(self.f)
-        anns = [*[arg.annotation for arg in self.fun.args.args], self.fun.returns]
-        for x, ann, sort in zip(names, anns, sorts):
-            if ann is None or x not in types:
-                continue
-            t = types[x]
-            if isinstance(t, str):
-                try:
-                    t = eval(t, self.scope)
-                except Exception:
-                    # Like a name that is only imported for the type checker
-                    continue
-            try:
-                fits = _sort_of(t, sort).eq(sort)
-            except TypeError as err:
-                raise self.error(ann, str(err)) from err
-            except NotImplementedError:  # a type that means nothing here
-                continue
-            if not fits:
-                what = f"`{x}`" if ann is not self.fun.returns else "the result"
-                raise self.error(
-                    ann, f"{what} is annotated `{ast.unparse(ann)}` but has sort {sort}"
-                )
 
     def annotation(self, ann: ast.expr) -> smt.SortRef:
         """The sort that the annotation of a local variable gives it."""
@@ -725,6 +697,8 @@ class _Reflector:
     def compare(self, e, left, op, right, env: Env) -> smt.BoolRef:
         match op:
             case ast.In() if isinstance(right, (ast.List, ast.Tuple)):
+                if not right.elts:  # it is still evaluated
+                    self.infer(left, env)
                 pairs = [self.both(left, x, env) for x in right.elts]
                 for x, _ in pairs:
                     self.comparable(e, x.sort())
@@ -1085,10 +1059,11 @@ class _Reflector:
         # An `if` that exits brings us here once per branch
         if stmt not in self.loops:
             used = _names(*reads) | _stored(*body)
+            skip = targets | self.unbound[stmt]
             params = {
                 x: smt.FreshConst(t.sort(), x)
                 for x, t in (env | start).items()
-                if x in start or (x in used and x not in targets)
+                if x in start or (x in used and x not in skip)
             }
             state = [x for x in params if x in changed]
             if not state:
@@ -1113,7 +1088,7 @@ class _Reflector:
             body_ = self.block(body, inner, _Exits(again, leave))
             defn = smt.If(test_, body_, leave(params))
             vs, defn = _bind(params, defn)
-            kd.define(decl.name(), vs, defn)
+            self.defns.append((decl.name(), vs, defn))
             self.loops[stmt].binders.extend(vs)
         decl, params, state, _ = self.loops[stmt]
         t = decl(*self.loop_args(stmt, params, params, env | start))
@@ -1127,7 +1102,8 @@ class _Reflector:
     def loop_args(self, stmt, names, params: Env, env: Env) -> list[smt.ExprRef]:
         for x in names:
             if x not in env:
-                raise self.error(stmt, f"`{x}` may be unbound in this loop")
+                self.unbound[stmt].add(x)
+                raise _Unbound
         return [self.coerce(stmt, env[x], params[x].sort(), name=x) for x in names]
 
     def range(self, stmt, args: list[ast.expr], env: Env):
