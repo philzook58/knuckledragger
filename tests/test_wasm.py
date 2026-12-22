@@ -6,6 +6,8 @@ natively (division by zero, INT_MIN / -1, shifts past the width).
 """
 
 import random
+import subprocess
+import sys
 import threading
 import time
 
@@ -785,3 +787,20 @@ def test_sequences_and_functions_compose():
 
     nested = smt.Lambda([x], smt.Lambda([y], x + y + m))
     assert WasmFunction([m], nested[10][20])(5) == 35
+
+
+def test_clean_exit_with_live_wasm_function():
+    # A WasmFunction kept alive until interpreter teardown should not print
+    # wasmtime-py's "Exception ignored" errors from Store/Engine.__del__.
+    code = (
+        "import sys; from kdrag import smt; "
+        "from kdrag.contrib.wasm import WasmFunction; "
+        "x = smt.Int('x'); "
+        "sys._keep_wasm = WasmFunction([x], x + 1); "
+        "assert sys._keep_wasm(41) == 42"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, check=True
+    )
+    assert "Exception ignored" not in proc.stderr
+    assert "wasmtime" not in proc.stderr
