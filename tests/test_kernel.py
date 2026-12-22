@@ -541,3 +541,16 @@ def test_ext_overloaded_eq():
     a, b = smt.K(Z, T.A), smt.K(Z, T.B)
     with pytest.raises(kd.kernel.LemmaError):
         kd.prove(smt.BoolVal(False), by=[kd.kernel.ext([Z], T)(a, b)])
+
+
+def test_define_fresh_name():
+    """A skolem symbol stands for an unknown value, so it cannot get a definition"""
+    x, y = smt.Ints("x y")
+    (c,), _ = kd.kernel.herb(smt.ForAll([x], x == 0))
+    (d,), _ = kd.kernel.obtain(smt.Exists([x], x > 0))
+    ex = kd.prove(smt.ForAll([x], smt.Exists([y], y > x)))
+    (f,), _ = kd.kernel.choose(ex)
+    # defining c as 0 would prove that every x is 0
+    for name in [c.decl().name(), d.decl().name(), f.name()]:
+        with pytest.raises(ValueError, match="reserved"):
+            kd.define(name, [], smt.IntVal(0))

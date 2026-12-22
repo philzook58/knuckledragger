@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `kd.define` refuses names that contain `!`, which are reserved for fresh symbols. Defining a constant that `herb` or `obtain` had returned could prove `False`.
 - `kernel.ext` no longer uses an overloaded `==`, which could make it prove `False`.
 - Prove continuity for the power-series sine and cosine in `kdrag.contrib.analysis`. Move the legacy real arithmetic wrappers and arithmetic abstraction to `kdrag.contrib.junk_drawer.theories.real.arithmetic`. Core real proofs use pointwise arithmetic.
 - Keep the least-upper-bound axiom in `kdrag.real.rset` and share it with `kdrag.real.completeness`. Move the other explicit real axioms and their dependent proofs to `kdrag.contrib.junk_drawer.theories.real.axioms`. The symbol declarations and definitions are available from `kdrag.real`.
