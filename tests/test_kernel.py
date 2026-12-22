@@ -34,6 +34,14 @@ def test_define_single_argument():
     kd.prove(f(3) == 4, by=[f.defn])
 
 
+def test_define_unary_unfolding_with_nested_binder():
+    x, y, limit = smt.Ints("unary_x unary_y unary_limit")
+    rhs = smt.Exists([y], smt.And(x < y, y < limit))
+    f = kd.define("unary_nested_binder", x, rhs)
+    # y is captured if the inner binder is not kept apart from the argument.
+    assert kd.rewrite.unfold(f(y)).eq(smt.substitute(rhs, (x, y)))
+
+
 def test_define_nullary():
     f = kd.kernel.define("nullary_definition", [], smt.IntVal(42))
     assert isinstance(f, smt.FuncDeclRef)
