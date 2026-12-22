@@ -248,7 +248,7 @@ def default_getitem(self: smt.ExprRef, ind: int) -> smt.ExprRef:
     """
     Enable indexing into the fields of a record datatype. Only works for single constructor datatypes.
     >>> kd.tuple_(smt.IntVal(3), smt.BoolVal(True))[0]
-    _0(Tuple_Int_Bool(3, True))
+    _0(Tuple2_Int_Bool(3, True))
     """
     if isinstance(self, smt.DatatypeRef):
         sort = self.sort()

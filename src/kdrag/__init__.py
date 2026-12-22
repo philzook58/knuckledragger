@@ -17,6 +17,7 @@ from . import rewrite
 from . import tactics
 from . import reflect
 import functools
+import re
 from .parsers import microlean
 from .printers.pretty import pretty_expr, register_infix
 import typing
@@ -236,15 +237,26 @@ def NatSort() -> smt.DatatypeSortRef:
 def _sort_name(s: smt.SortRef) -> str:
     """
     A name for `s` as a parameter of another sort. Unlike `s.name()` it tells `Seq(Int)` from `Seq(Bool)`.
+    It is an identifier in SMT-LIB, Lean, Rust and C.
 
     >>> _sort_name(smt.SeqSort(smt.BitVecSort(8)))
-    '<Seq.<BitVec.8>>'
+    'Seq_BitVec8'
+    >>> _sort_name(smt.ArraySort(smt.IntSort(), smt.IntSort(), smt.BoolSort()))
+    'Array3_Int_Int_Bool'
     """
-    name = " ".join(s.sexpr().split())  # long sorts print on several lines
-    if is_tuple_sort(s):
-        name = f"({name})"
-    # `<`, `.` and `>` need no quoting in SMT-LIB, unlike parentheses and spaces
-    return name.replace("(_ ", "(").translate(str.maketrans("( )", "<.>", "|"))
+    if isinstance(s, smt.DatatypeSortRef):
+        return s.name()
+    elif isinstance(s, smt.BitVecSortRef):
+        return f"BitVec{s.size()}"
+    elif isinstance(s, smt.SeqSortRef) and not s.is_string():
+        return "Seq_" + _sort_name(s.basis())
+    elif isinstance(s, smt.ArraySortRef):
+        args = [*smt.domains(s), s.range()]
+        # Only the usual two arguments go without a number
+        name = "Array" if len(args) == 2 else f"Array{len(args)}"
+        return "_".join([name, *map(_sort_name, args)])
+    else:
+        return re.sub(r"\W+", "_", s.sexpr()).strip("_")
 
 
 @functools.cache
@@ -316,17 +328,18 @@ def TupleSort(*elts: smt.SortRef) -> smt.DatatypeSortRef:
     >>> T = TupleSort(smt.IntSort(), smt.BoolSort())
     >>> t = T(42, True)
     >>> t
-    Tuple_Int_Bool(42, True)
+    Tuple2_Int_Bool(42, True)
     >>> t._0
-    _0(Tuple_Int_Bool(42, True))
+    _0(Tuple2_Int_Bool(42, True))
     >>> t._1
-    _1(Tuple_Int_Bool(42, True))
+    _1(Tuple2_Int_Bool(42, True))
     >>> TupleSort(smt.SeqSort(smt.IntSort()), smt.BitVecSort(8))
-    Tuple_<Seq.Int>_<BitVec.8>
+    Tuple2_Seq_Int_BitVec8
     >>> TupleSort(T, smt.IntSort())
-    Tuple_<Tuple_Int_Bool>_Int
+    Tuple2_Tuple2_Int_Bool_Int
     """
-    name = "Tuple_" + "_".join(map(_sort_name, elts))
+    # The length tells `((Int, Bool), Int)` from `((Int,), Bool, Int)`
+    name = "_".join([f"Tuple{len(elts)}", *map(_sort_name, elts)])
     Tuple = Inductive(name)
     Tuple.declare(name, *[(f"_{i}", elt) for i, elt in enumerate(elts)])
     return Tuple.create()
@@ -338,9 +351,9 @@ def tuple_(*args: smt.ExprRef) -> smt.DatatypeRef:
 
     >>> t = tuple_(42, True)
     >>> t
-    Tuple_Int_Bool(42, True)
+    Tuple2_Int_Bool(42, True)
     >>> t.sort()
-    Tuple_Int_Bool
+    Tuple2_Int_Bool
     """
     # debatably this should take in a iterator like built in python `tuple`
     args1 = [smt._py2expr(a) for a in args]
@@ -349,7 +362,10 @@ def tuple_(*args: smt.ExprRef) -> smt.DatatypeRef:
 
 
 def is_tuple_sort(s: smt.SortRef) -> bool:
-    return isinstance(s, smt.DatatypeSortRef) and s.name().startswith("Tuple_")
+    return (
+        isinstance(s, smt.DatatypeSortRef)
+        and re.match(r"Tuple\d+(_|$)", s.name()) is not None
+    )
 
 
 def is_tuple(e: smt.ExprRef) -> bool:
