@@ -43,7 +43,7 @@ def serialize_proof(proof: kernel.Proof) -> str:
                         pf = prove(p.thm, smt.And([worker(b) for b in by]))
                 case ["axiom", *_data]:
                     pf = axiom(p.thm)
-                case "definition":  # TODO: should probably wrap this
+                case "definition" | ["definition", *_]:  # TODO: should probably wrap this
                     pf = define(p.thm)
                 case _:
                     raise ValueError(f"Unknown proof reason: {p.reason}")

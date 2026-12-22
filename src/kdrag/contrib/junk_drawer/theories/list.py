@@ -44,6 +44,7 @@ class List_:
             name + ".mem",
             [x, l],
             If(l.is_Nil, False, Or(l.head == x, mem(x, l.tail))),
+            decreases=l,
         )
         append = Function(name + ".append", T, T, T)
         self.append = define(

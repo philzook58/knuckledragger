@@ -156,6 +156,7 @@ cumsum = define(
             If(i > 0, cumsum(a)[i - 1] + a[i - 1], cumsum(a)[i + 1] - a[i]),
         ),
     ),
+    decreases=Lambda([i], smt.Abs(i)),
 )
 
 
@@ -304,6 +305,7 @@ max = define(
             ),
         ),
     ),
+    decreases=Lambda([i], smt.Abs(i)),
 )
 
 
@@ -1107,6 +1109,7 @@ class Series:
                 If(i < 0, powers(x)[i + 1] / x, x * powers(x)[i - 1]),
             ),
         ),
+        decreases=Lambda([i], smt.Abs(i)),
     )
     # sin =
 

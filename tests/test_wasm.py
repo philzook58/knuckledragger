@@ -661,6 +661,7 @@ def test_functions_match_z3():
             IntList.Nil,
             IntList.Cons(f[IntList.head(l)], lmap(f, IntList.tail(l))),
         ),
+        decreases=l,
     )
     fold = smt.Function("fold_wasm", h.sort(), smt.IntSort(), IntList, smt.IntSort())
     fold = kd.define(
