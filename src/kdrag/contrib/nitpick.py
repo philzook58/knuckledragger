@@ -92,7 +92,7 @@ def nitpick(
     # A context of its own: recursive functions would slow every later solve.
     ctx = smt.Context()
     # Everything is translated before RecAddDefinition: in z3 5.5 a later translate
-    # makes ctx forget that its functions are recursive, and the search times out.
+    # makes ctx forget that its functions are recursive (knuckledragger#296).
     negation = smt.Not(claim).translate(ctx)
     unknowns = [c.translate(ctx) for c in consts]
     recs, unfold = [], []
