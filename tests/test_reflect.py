@@ -156,15 +156,15 @@ def test_subscript():
 
 
 def test_decreases():
-    def sum_to(i: int, n: int) -> int:
+    def reflect_count_up(i: int, n: int) -> int:
         decreases(n - i)
         if i >= n:
             return 0
         else:
-            return i + sum_to(i + 1, n)
+            return i + reflect_count_up(i + 1, n)
 
-    assert sum_to(0, 5) == 10  # still runs as Python
-    reflect(sum_to)
+    assert reflect_count_up(0, 5) == 10  # still runs as Python
+    reflect(reflect_count_up)
 
     @reflect
     def ack(m: int, n: int) -> int:
