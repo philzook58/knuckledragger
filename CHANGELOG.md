@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `smt.RecFunction` raises for the main z3 context. z3 trusts its definitions, so `R(n) := R(n) + 1` proved anything.
 - Prove continuity for the power-series sine and cosine in `kdrag.contrib.analysis`. Move the legacy real arithmetic wrappers and arithmetic abstraction to `kdrag.contrib.junk_drawer.theories.real.arithmetic`. Core real proofs use pointwise arithmetic.
 - Keep the least-upper-bound axiom in `kdrag.real.rset` and share it with `kdrag.real.completeness`. Move the other explicit real axioms and their dependent proofs to `kdrag.contrib.junk_drawer.theories.real.axioms`. The symbol declarations and definitions are available from `kdrag.real`.
 - Move integer arithmetic and induction to `kdrag.int`, the core real-number theories to `kdrag.real`, and the base ZF theory to `kdrag.zf`. The remaining theories, including the supplementary real modules, live under `kdrag.contrib.junk_drawer.theories`. P-code's bit-vector memory and population-count helpers live in `kdrag.contrib.pcode.bitvec`.
