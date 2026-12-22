@@ -29,6 +29,20 @@ The end of a `range` is a parameter too, since Python evaluates it once.
 >>> sum_to.loop_params[0]
 [acc, i!stop, i]
 
+A loop that contains a `return` also runs the code after it, so it returns what the function returns.
+
+>>> IntList = smt.SeqSort(Int)
+>>> @reflect(IntList, Int, Int)
+... def find(xs, x):
+...     i = 0
+...     for y in xs:
+...         if x == y:
+...             return i
+...         i += 1
+...     return -1
+>>> find.defn
+|= ForAll([xs, x], find(xs, x) == find_loop0(x, 0, xs))
+
 A reflected function runs the Python on Python values and builds a term from terms. It also runs in
 WebAssembly, if `kdrag.contrib.wasm` supports its sorts, so the three can be compared. Only Int, Bool
 and BitVec can be passed to `wasm`. `agrees` takes lists, tuples and reflected functions too.
@@ -63,7 +77,6 @@ the type does not settle it. For example `float` could be Real or Float64.
 
 Annotations of the parameters and the result are ignored, since the decorator has their sorts.
 
->>> IntList = smt.SeqSort(Int)
 >>> @reflect(IntList, smt.ArraySort(Int, Bool), IntList)
 ... def keep(xs, p):
 ...     out: list[int] = []
@@ -137,6 +150,61 @@ round down and negative indices count from the end. Where the Python raises, the
 some value. This holds for Int, Bool, lists (Seq), tuples, datatypes and functions (arrays). Other sorts
 use their Knuckledragger operators: `<` on BitVec is signed, and `+` wraps.
 
+A generator yields messages of effects. `effect` makes an effect from a NamedTuple, whose fields are
+the message, and the sort of the answer to it. The definition returns a datatype with a constructor for
+each effect it yields, and `Ret` for the value it returns. A request holds the message and a frame:
+which `yield` it came from, and the variables that are used after it. `resume[effect]` continues from a
+frame with an answer. Python runs a generator the same way, so a loop that never ends needs no
+recursion. A `yield` must be a statement, and not inside nested loops. As everywhere, a `while True`
+needs a `return` after it, though it is not reached.
+
+>>> @effect(Int)
+... class Read(NamedTuple):
+...     pass
+>>> @effect(kd.Unit)
+... class Write(NamedTuple):
+...     x: int
+>>> @reflect(kd.Unit)
+... def echo():
+...     while True:
+...         x = yield Read()
+...         yield Write(x + 1)
+...     return ()
+>>> echo.loops[0].defn
+|= echo_loop0 == If(True, Read(echo_k0), Ret(tt))
+>>> echo.resume[Read].defn
+|= ForAll([k, x], echo_resume_Read(k, x) == Write(x + 1, echo_k1))
+>>> echo.resume[Write].defn
+|= ForAll([k, answer], echo_resume_Write(k, answer) == echo_loop0)
+
+`run` runs the Python. Each message is answered by the handler of its effect. `agrees` runs it too,
+and checks that the definition makes the same requests and returns the same value given the same
+answers. A handler of an effect with answer sort `kd.Unit` returns `()` or `None`.
+
+>>> @reflect(Int, Int)
+... def echo_sum(n):
+...     total = 0
+...     for _ in range(n):
+...         x = yield Read()
+...         total += x
+...     yield Write(total)
+...     return total
+>>> handlers = {Read: lambda m: 5, Write: lambda m: print("wrote", m.x)}
+>>> echo_sum.run(2, handlers=handlers)
+wrote 10
+10
+>>> echo_sum.agrees(2, handlers=handlers)
+wrote 10
+True
+
+With `wasm=True`, `run` runs the definition instead. Its `WasmMachine` holds the current request, and
+Python reads the message out, calls the handler and passes the answer back in. Messages, answers
+and the value must be Bool, BitVec or Int, or `kd.Unit`.
+
+>>> echo_sum.run(2, handlers=handlers, wasm=True)
+wrote 10
+10
+
 As with `kd.define`, termination is not checked. Loops are always consistent, but a recursive function
 that does not terminate, like `f(n) = f(n) + 1`, can be inconsistent.
 
@@ -151,6 +219,7 @@ import builtins
 import collections
 import functools
 import inspect
+import itertools
 import operator
 import textwrap
 import types
@@ -163,7 +232,7 @@ import kdrag.smt as smt
 from kdrag.cast import cast
 from kdrag.reflect import sort_of_type
 
-__all__ = ["Reflected", "reflect", "store"]
+__all__ = ["Effect", "Reflected", "effect", "reflect", "store"]
 
 Env = dict[str, smt.ExprRef]
 
@@ -187,13 +256,53 @@ _OPS = {
 }
 
 
+class Effect:
+    """
+    An effect that a reflected generator can yield, made by `effect`. Calling it makes a message,
+    an instance of the NamedTuple it was made from.
+    """
+
+    def __init__(self, cls: type, answer: smt.SortRef):
+        names = getattr(cls, "_fields", None)
+        if not issubclass(cls, tuple) or names is None:
+            raise TypeError(f"an effect is made from a NamedTuple, not {cls}")
+        hints = typing.get_type_hints(cls, include_extras=True)
+        self.cls, self.name, self.answer = cls, cls.__name__, answer
+        self.fields = [(x, _sort_of(hints[x])) for x in names]
+
+    def __call__(self, *args):
+        return self.cls(*args)
+
+    def __repr__(self) -> str:
+        return self.name
+
+
+def effect(answer: smt.SortRef) -> Callable[[type], Effect]:
+    """
+    Make an effect from a NamedTuple, whose fields are its message, and `answer`, the sort of the answer.
+
+    >>> @effect(smt.IntSort())
+    ... class Read(NamedTuple):
+    ...     pass
+    >>> Read()
+    Read()
+    """
+    return lambda cls: Effect(cls, answer)
+
+
 class Reflected(smt.FuncDeclRef):
     """A defined function, together with the Python function it came from."""
 
-    def __init__(self, f: Callable, decl: smt.FuncDeclRef, loops, loop_params):
+    def __init__(
+        self, f: Callable, decl: smt.FuncDeclRef, loops, loop_params, resume=None
+    ):
         super().__init__(decl.ast, decl.ctx)  # type: ignore[ty:missing-attribute]
         functools.update_wrapper(self, f)
         self.decl, self.loops, self.loop_params = decl, loops, loop_params
+        self.resume: dict[Effect, smt.FuncDeclRef] = resume or {}
+        """For a generator, the function that continues after each effect."""
+        self.effects = list(self.resume)
+        """For a generator, constructor `i + 1` of the result is a request of `effects[i]`."""
 
     def __call__(self, *args):
         # A reflected function is also a Python function, so passing one does not ask for a term
@@ -211,22 +320,109 @@ class Reflected(smt.FuncDeclRef):
 
     @functools.cached_property
     def wasm(self):
-        """The definition as a `WasmFunction`."""
-        from kdrag.contrib.wasm import WasmFunction
+        """
+        The definition as a `WasmFunction`. For a generator, a `WasmMachine` holding the current request:
+        it reads `tag` (0 for `Ret`, `i + 1` for `effects[i]`), each field `{Effect}_{field}` and `value`,
+        and the update named after an effect resumes with its answer.
+        """
+        from kdrag.contrib.wasm import WasmFunction, WasmMachine
 
         params = [smt.Const(f"x{i}", self.domain(i)) for i in range(self.arity())]
-        return WasmFunction(params, self.decl(*params))
+        if not self.effects:
+            return WasmFunction(params, self.decl(*params))
+        eff = self.range()
+        assert isinstance(eff, smt.DatatypeSortRef)
+        r = smt.Const("request", eff)
+        tag = smt.IntVal(len(self.effects))
+        for i in reversed(range(len(self.effects))):
+            tag = smt.If(eff.recognizer(i)(r), i, tag)
+        reads, updates = {"tag": tag}, {}
+        # `kd.Unit` cannot cross the wasm boundary, and need not
+        if not _is_unit(eff.accessor(0, 0).range()):
+            reads["value"] = eff.accessor(0, 0)(r)
+        for i, effect in enumerate(self.effects, 1):
+            for j, (x, _) in enumerate(effect.fields):
+                reads[f"{effect.name}_{x}"] = eff.accessor(i, j)(r)
+            k = eff.accessor(i, len(effect.fields))(r)
+            if _is_unit(effect.answer):
+                updates[effect.name] = ([], self.resume[effect](k, kd.Unit.tt))
+            else:
+                answer = smt.Const("answer", effect.answer)
+                updates[effect.name] = ([answer], self.resume[effect](k, answer))
+        return WasmMachine(r, (params, self.decl(*params)), updates, reads)
 
-    def agrees(self, *args) -> bool:
+    def run(self, *args, handlers: dict[Effect, Callable], wasm: bool = False):
+        """
+        Run the Python generator, or with `wasm` the definition in WebAssembly.
+        Each message it yields is answered by the handler of its effect.
+        """
+        if not wasm:
+            return self._run(args, handlers)[1]
+        machine = self.wasm
+        machine.init(*args)
+        while i := machine.read("tag"):
+            effect = self.effects[i - 1]
+            msg = effect(
+                *[machine.read(f"{effect.name}_{x}") for x, _ in effect.fields]
+            )
+            if effect not in handlers:
+                raise TypeError(f"no handler for {msg!r}")
+            answer = handlers[effect](msg)
+            machine.update(effect.name, *([] if _is_unit(effect.answer) else [answer]))
+        return () if "value" not in machine.reads else machine.read("value")
+
+    def _run(self, args, handlers: dict[Effect, Callable]):
+        """What the Python generator yields, the answers, and what it returns."""
+        gen = self.__wrapped__(*args)  # type: ignore[ty:missing-attribute]
+        if not inspect.isgenerator(gen):
+            raise TypeError(f"{self} is not a generator")
+        by_class = {e.cls: e for e in handlers}
+        steps, answer = [], None
+        while True:
+            try:
+                msg = gen.send(answer)  # at first `None`, which starts it
+            except StopIteration as stop:
+                return steps, stop.value
+            if type(msg) not in by_class:
+                raise TypeError(f"no handler for {msg!r}")
+            effect = by_class[type(msg)]
+            answer = handlers[effect](msg)
+            steps.append((effect, msg, answer))
+
+    def agrees(self, *args, handlers: dict[Effect, Callable] | None = None) -> bool:
         """
         Does the definition, run in WebAssembly, give what the Python gives?
 
         An argument that is a function must be reflected, so that Python can run it too.
+        A generator is run with `handlers`, and the definition is given the same answers.
         """
         from kdrag.contrib.wasm import WasmFunction
 
-        value = _lower(self.__wrapped__(*args), self.range())  # type: ignore[ty:missing-attribute]
-        return bool(WasmFunction([], smt.Eq(self.term(*args), value))())
+        if inspect.isgeneratorfunction(self.__wrapped__) != (handlers is not None):  # type: ignore[ty:missing-attribute]
+            raise TypeError("pass `handlers` exactly when the function is a generator")
+        if handlers is None:
+            value = _lower(self.__wrapped__(*args), self.range())  # type: ignore[ty:missing-attribute]
+            return bool(WasmFunction([], smt.Eq(self.term(*args), value))())
+        steps, value = self._run(args, handlers)
+        # Follow the requests in the definition, checking each before going on
+        eff, t, checks = self.range(), self.term(*args), []
+        assert isinstance(eff, smt.DatatypeSortRef)
+        for effect, msg, answer in steps:
+            if effect not in self.resume:
+                return False
+            i = self.effects.index(effect) + 1
+            fields = [eff.accessor(i, j)(t) for j in range(len(effect.fields) + 1)]
+            pairs = zip(fields[:-1], msg, effect.fields, strict=True)
+            same = [smt.Eq(x, _lower(v, s)) for x, v, (_, s) in pairs]
+            checks.append((eff.recognizer(i)(t), smt.And(*same)))
+            t = self.resume[effect](fields[-1], _lower(answer, effect.answer))
+        # `Ret` is the first constructor
+        done = smt.Eq(eff.accessor(0, 0)(t), _lower(value, eff.accessor(0, 0).range()))
+        acc = smt.If(eff.recognizer(0)(t), done, False)
+        for test, same in reversed(checks):
+            # `If`, so that no field is read from another kind of request
+            acc = smt.If(test, smt.And(same, acc), False)
+        return bool(WasmFunction([], acc)())
 
 
 def reflect(*sorts: smt.SortRef) -> Callable[[types.FunctionType], Reflected]:
@@ -257,10 +453,16 @@ def store(f, i, v):
     return lambda j: v if j == i else f(j)
 
 
+def _is_unit(sort: smt.SortRef) -> bool:
+    return sort.eq(kd.Unit)
+
+
 def _lower(v: object, sort: smt.SortRef) -> smt.ExprRef:
     """A Python value as a term."""
     if isinstance(v, smt.ExprRef):
         return cast(sort, v)
+    if (v is None or isinstance(v, tuple) and not v) and _is_unit(sort):
+        return kd.Unit.tt
     if isinstance(v, tuple) and _is_tuple(sort, len(v)):
         mk = sort.constructor(0)
         return mk(*[_lower(x, mk.domain(i)) for i, x in enumerate(v)])
@@ -277,6 +479,12 @@ def _lower(v: object, sort: smt.SortRef) -> smt.ExprRef:
         if not 0 <= v < 1 << sort.size():
             raise OverflowError(f"{v} does not fit in {sort}")
     return cast(sort, v)
+
+
+def _constructor(sort: smt.DatatypeSortRef, name: str) -> int:
+    """The index of the constructor of `sort` called `name`."""
+    names = [sort.constructor(i).name() for i in range(sort.num_constructors())]
+    return names.index(name)
 
 
 def _seq(elts: list[smt.ExprRef], sort: smt.SeqSortRef) -> smt.ExprRef:
@@ -416,12 +624,19 @@ def _may_exit(stmt: ast.stmt) -> bool:
     match stmt:
         case ast.Return() | ast.Break() | ast.Continue():
             return True
+        case ast.Expr(ast.Yield()) | ast.Assign(_, ast.Yield()):
+            return True
         case ast.If(_, yes, no):
             return any(map(_may_exit, yes + no))
         case ast.Match(_, cases):
             return any(_may_exit(s) for case in cases for s in case.body)
-        case _:  # a loop catches its own exits
-            return False
+        case _:  # a loop catches its own `break` and `continue`
+            return _leaves(stmt)
+
+
+def _leaves(stmt: ast.stmt) -> bool:
+    """Does `stmt` contain a `return` or a `yield`, which leave the function?"""
+    return any(isinstance(n, (ast.Return, ast.Yield)) for n in ast.walk(stmt))
 
 
 class _Exits(NamedTuple):
@@ -433,6 +648,16 @@ class _Exits(NamedTuple):
 
 class _Unbound(Exception):
     """A parameter of a loop has no value on some way there."""
+
+
+class _Frame(NamedTuple):
+    """What a generator does after a `yield`: `body`, in terms of `answer` and the variables in `fields`."""
+
+    name: str
+    effect: Effect
+    fields: list[tuple[str, smt.ExprRef]]
+    answer: smt.ExprRef
+    body: smt.ExprRef
 
 
 class _Loop(NamedTuple):
@@ -461,8 +686,13 @@ class _Reflector:
                 fun, f"{len(names)} parameters but {len(domain)} argument sorts"
             )
         self.params = {x: smt.FreshConst(s, x) for x, s in zip(names, domain)}
-        self.result = result
-        self.decl = smt.Function(fun.name, *domain, result)
+        self.domain, self.result = domain, result
+        self.generator = inspect.isgeneratorfunction(f)
+        # A generator returns requests. Until their sorts are known, they are placeholders
+        self.eff: smt.DatatypeSortRef | None = None
+        self.frame_sorts: dict[Effect, smt.DatatypeSortRef] = {}
+        out = smt.DeclareSort(f"{fun.name}!eff") if self.generator else result
+        self.decl = smt.Function(fun.name, *domain, out)
         code = f.__code__
         # Python treats a name bound anywhere in a function as local to all of it
         self.locals = {*code.co_varnames, *code.co_cellvars}
@@ -473,6 +703,10 @@ class _Reflector:
         }
         self.loops: dict[ast.stmt, _Loop] = {}
         self.defns: list[tuple[str, list[smt.ExprRef], smt.ExprRef]] = []
+        self.frames: list[_Frame] = []
+        self.frame_count = itertools.count()
+        # The variables in scope somewhere, which a frame may hold, by the id of their declaration
+        self.bound: dict[int, tuple[str, smt.ExprRef]] = {}
         # Variables that are not bound on every way to a loop, so it cannot take them
         self.unbound: collections.defaultdict[ast.stmt, set[str]]
         self.unbound = collections.defaultdict(set)
@@ -482,30 +716,135 @@ class _Reflector:
         self.changing = {x for x in count if count[x] > 1} | _stored(*loops)
 
     def define(self) -> Reflected:
+        yields = set()
         for n in ast.walk(self.fun):
             match n:
                 case ast.Expr(ast.Call(ast.Attribute(ast.Name(x), "append"), [y])):
                     new = f"{x} = {x} + [{ast.unparse(y)}]"
                     raise self.error(n, f"this changes `{x}`; use `{new}`")
+                case ast.Expr(ast.Yield() as y) | ast.Assign([_], ast.Yield() as y):
+                    yields.add(y)
+                case ast.Expr(ast.YieldFrom()):
+                    raise self.error(n, "`yield from` is not supported")
                 case ast.Expr(value) if not isinstance(value, ast.Constant):
                     raise self.error(n, "the value of this is not used")
-        while True:
-            try:
-                body = self.block(self.fun.body, self.params, None)
-                break
-            except _Unbound:  # start again without that parameter
-                self.loops, self.defns = {}, []
+        for n in ast.walk(self.fun):
+            if isinstance(n, (ast.Yield, ast.YieldFrom)) and n not in yields:
+                raise self.error(
+                    n, "use `yield` only as a statement, like `x = yield Read()`"
+                )
+        body = self.translate()
+        if self.generator:
+            # Again, now that the sorts of the requests are known
+            self.declare_requests()
+            body = self.translate()
         # Only now, so that an error above leaves no definitions behind
         for name, vs, defn in self.defns:
             kd.define(name, vs, defn)
         decl = kd.define(self.fun.name, *_bind(self.params, body))
+        resume = {e: kd.define(*self.resume(e)) for e in self.frame_sorts}
         loops = self.loops.values()
         return Reflected(
             self.f,
             decl,
             [loop.decl for loop in loops],
             [loop.binders for loop in loops],
+            resume,
         )
+
+    def translate(self) -> smt.ExprRef:
+        while True:
+            self.loops, self.defns, self.frames, self.bound = {}, [], [], {}
+            self.frame_count = itertools.count()
+            self.bind_names(self.params)
+            try:
+                return self.block(self.fun.body, self.params, None)
+            except _Unbound:  # start again without that parameter
+                pass
+
+    def bind_names(self, params: Env):
+        for x, v in params.items():
+            self.bound[v.decl().get_id()] = (x, v)
+
+    def declare_requests(self):
+        """The datatypes of the frames for each effect, and of the requests."""
+        name = self.fun.name
+        for effect in dict.fromkeys(frame.effect for frame in self.frames):
+            frames = kd.Inductive(f"{name}_{effect}_k")
+            for frame in self.frames:
+                if frame.effect is effect:
+                    fields = [(f"{frame.name}_{x}", v.sort()) for x, v in frame.fields]
+                    frames.declare(frame.name, *fields)
+            self.frame_sorts[effect] = frames.create()
+        eff = kd.Inductive(f"{name}_eff")
+        eff.declare("Ret", ("value", self.result))
+        for effect, k in self.frame_sorts.items():
+            msg = [(f"{effect}_{x}", s) for x, s in effect.fields]
+            eff.declare(effect.name, *msg, (f"{effect}_k", k))
+        self.eff = eff.create()
+        self.decl = smt.Function(name, *self.domain, self.eff)
+
+    def mk(self, name: str, *sorts: smt.SortRef) -> smt.FuncDeclRef:
+        """A constructor of the requests, or a placeholder for it with these argument sorts."""
+        if self.eff is None:
+            return smt.Function(name, *sorts, self.decl.range())
+        return self.eff.constructor(_constructor(self.eff, name))
+
+    def request(self, stmt, e, target, rest: list[ast.stmt], env: Env, exits):
+        """
+        `yield E(fields)` and then `rest`. That is the request `E(fields, k)`, where the frame `k`
+        holds the variables that `rest` uses, to continue with when there is an answer.
+        """
+        effect = self.value(e.func, env) if isinstance(e, ast.Call) else None
+        if not isinstance(effect, Effect):
+            raise self.error(stmt, "yield the message of an effect, like `Read()`")
+        assert isinstance(e, ast.Call)
+        if e.keywords or len(e.args) != len(effect.fields):
+            n = len(effect.fields)
+            raise self.error(e, f"give the {n} fields of `{effect}` in order")
+        args = [self.check(x, s, env) for x, (_, s) in zip(e.args, effect.fields)]
+        name = target.id if isinstance(target, ast.Name) else "answer"
+        answer = smt.FreshConst(effect.answer, name)
+        self.bind_names({name: answer})
+        # Numbered in the order of the source, so before the frames in `rest`
+        frame_name = f"{self.fun.name}_k{next(self.frame_count)}"
+        inner = env if target is None else self.bind(target, answer, env)
+        body = self.block(rest, inner, exits)
+        used = {d.get_id() for d in kd.utils.decls(body)}
+        fields, taken = [], set()
+        for i, (x, v) in self.bound.items():
+            if i in used and not v.eq(answer):
+                while x in taken:
+                    x += "_"
+                taken.add(x)
+                fields.append((x, v))
+        self.frames.append(_Frame(frame_name, effect, fields, answer, body))
+        if self.eff is None:
+            k = smt.DeclareSort(f"{self.fun.name}!{effect}")
+            frame = smt.Function(frame_name, *[v.sort() for _, v in fields], k)
+        else:
+            k = self.frame_sorts[effect]
+            frame = k.constructor(_constructor(k, frame_name))
+        mk = self.mk(effect.name, *[s for _, s in effect.fields], k)
+        return mk(*args, frame(*[v for _, v in fields]))
+
+    def resume(self, effect: Effect):
+        """The definition of what follows a request of `effect`, by cases on its frame."""
+        sort = self.frame_sorts[effect]
+        frames = [frame for frame in self.frames if frame.effect is effect]
+        k = smt.FreshConst(sort, "k")
+        name = str(frames[0].answer.decl()).split("!")[0]
+        answer = smt.FreshConst(effect.answer, name)
+        acc = None
+        for frame in reversed(frames):
+            i = _constructor(sort, frame.name)
+            fields = [sort.accessor(i, n)(k) for n in range(len(frame.fields))]
+            pairs = [(frame.answer, answer), *zip([v for _, v in frame.fields], fields)]
+            body = smt.substitute(frame.body, *pairs)
+            acc = body if acc is None else smt.If(sort.recognizer(i)(k), body, acc)
+        assert acc is not None
+        params = {"k": k, name if name != "k" else "answer": answer}
+        return (f"{self.fun.name}_resume_{effect}", *_bind(params, acc))
 
     def names(self, f: ast.FunctionDef | ast.Lambda) -> list[str]:
         """The parameters of a function."""
@@ -837,7 +1176,8 @@ class _Reflector:
                 case ast.Return(value):
                     if value is None:
                         raise self.error(stmt, "return needs a value")
-                    return self.check(value, self.result, env)
+                    t = self.check(value, self.result, env)
+                    return self.mk("Ret", self.result)(t) if self.generator else t
                 case ast.Break() if exits is not None:
                     return exits.leave(env)
                 case ast.Continue() if exits is not None:
@@ -857,11 +1197,30 @@ class _Reflector:
                     for (cond, _, _), t in reversed(list(zip(arms, ts))):
                         acc = smt.If(cond, t, acc)
                     return acc
+                case ast.While(orelse=[]) | ast.For(orelse=[]) if _leaves(stmt):
+                    if exits is not None:
+                        raise self.error(
+                            stmt, "return or yield inside nested loops is not supported"
+                        )
+                    return self.loop(stmt, env, rest)["return"]
+                case ast.Expr(ast.Yield(value)):
+                    return self.request(stmt, value, None, rest, env, exits)
+                case ast.Assign([target], ast.Yield(value)):
+                    return self.request(stmt, value, target, rest, env, exits)
                 case _:
                     env = self.step(stmt, env)
         if exits is None:
-            raise self.error(self.fun, "may reach its end without a return")
+            raise self.no_return(stmts[-1] if stmts else self.fun)
         return exits.again(env)
+
+    def no_return(self, node) -> SyntaxError:
+        """The function may end after `node`."""
+        msg = "the function may reach its end after this without a return"
+        if isinstance(node, ast.While) and ast.unparse(node.test) == "True":
+            msg += (
+                "; a `while True` loop needs one after it too, though it is not reached"
+            )
+        return self.error(node, msg)
 
     def run(self, stmts: list[ast.stmt], env: Env) -> Env:
         """The variables after `stmts`, which do not exit."""
@@ -1008,15 +1367,17 @@ class _Reflector:
             return f.decl()
         return f if isinstance(f, smt.FuncDeclRef) else None
 
-    def loop(self, stmt: ast.While | ast.For, env: Env) -> Env:
+    def loop(
+        self, stmt: ast.While | ast.For, env: Env, rest: list[ast.stmt] | None = None
+    ) -> Env:
         """
         The variables after a loop. The loop is defined by
 
             loop(vs) == If(test(vs), loop(body(vs)), the variables in vs that body changes)
+
+        A loop that may return or yield is given the `rest` of the function to run when it is done.
+        Its only result is then what the function returns, under the name `return`.
         """
-        for n in ast.walk(stmt):
-            if isinstance(n, ast.Return):
-                raise self.error(n, "return inside a loop; set a variable and break")
         # What each kind of loop adds to the variables, and its `test`,
         # the variables its body starts with, and what `again` changes.
         start: Env = {}
@@ -1054,17 +1415,21 @@ class _Reflector:
         changed = _stored(*body) - targets
         # An `if` that exits brings us here once per branch
         if stmt not in self.loops:
-            used = _names(*reads) | _stored(*body)
+            used = _names(*reads, *(rest or [])) | _stored(*body, *(rest or []))
             skip = targets | self.unbound[stmt]
             params = {
                 x: smt.FreshConst(t.sort(), x)
                 for x, t in (env | start).items()
                 if x in start or (x in used and x not in skip)
             }
-            state = [x for x in params if x in changed]
+            self.bind_names(params)
+            if rest is None:
+                state = [x for x in params if x in changed]
+                sorts = [params[x].sort() for x in state]
+            else:
+                state, sorts = ["return"], [self.decl.range()]
             if not state:
                 raise self.error(stmt, "the loop changes no variable bound before it")
-            sorts = [params[x].sort() for x in state]
             result = sorts[0] if len(sorts) == 1 else kd.TupleSort(*sorts)
             decl = smt.Function(
                 f"{self.fun.name}_loop{len(self.loops)}",
@@ -1075,6 +1440,13 @@ class _Reflector:
             test_, inner, step_ = head(params)
 
             def leave(env1: Env) -> smt.ExprRef:
+                if rest is not None:
+                    # As below, what the loop binds itself may be unbound after it
+                    names = [x for x in params if x in env and x not in targets]
+                    ts = self.loop_args(stmt, names, params, env1)
+                    if not rest:
+                        raise self.no_return(stmt)
+                    return self.block(rest, dict(zip(names, ts)), None)
                 ts = self.loop_args(stmt, state, params, env1)
                 return ts[0] if len(ts) == 1 else result(*ts)
 
@@ -1088,6 +1460,8 @@ class _Reflector:
             self.loops[stmt].binders.extend(vs)
         decl, params, state, _ = self.loops[stmt]
         t = decl(*self.loop_args(stmt, params, params, env | start))
+        if rest is not None:
+            return {"return": t}
         after = dict(zip(state, [t] if len(state) == 1 else _fields(t)))
         # Whatever else the loop binds may be unbound after it
         gone = changed | targets

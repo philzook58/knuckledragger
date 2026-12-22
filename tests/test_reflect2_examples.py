@@ -2,6 +2,7 @@
 
 import doctest
 
+import examples.reflect2.effects as effects
 import examples.reflect2.hack as hack
 import examples.reflect2.td4 as td4
 
@@ -16,3 +17,7 @@ def test_td4():
 
 def test_hack():
     assert doctest.testmod(hack).failed == 0
+
+
+def test_effects():
+    assert doctest.testmod(effects).failed == 0
