@@ -23,6 +23,7 @@ from kdrag.contrib.wasm import (
     native_decide,
 )
 from kdrag.contrib.wasm._compile import bit_width, compile_module
+from kdrag.contrib.wasm.stepper import Stepper
 
 WIDTHS = [1, 3, 8, 16, 31, 32, 33, 48, 63, 64]
 
@@ -804,6 +805,182 @@ def test_clean_exit_with_live_wasm_function():
     )
     assert "Exception ignored" not in proc.stderr
     assert "wasmtime" not in proc.stderr
+
+
+# Stepper: a transition system that writes its arrays in place.
+
+B3 = smt.BitVecSort(3)
+sa, sb = smt.Array("a", B3, smt.IntSort()), smt.Array("b", B3, smt.IntSort())
+si, sj = smt.Consts("i j", B3)
+sn, sflag = smt.Int("n"), smt.Bool("flag")
+_x = smt.Int("x")
+bump = kd.define("bump", [sa, si, _x], smt.Store(sa, si, sa[si] + _x))
+
+
+def stepper_system():
+    ai, aj = sa[si], sa[sj]
+    # a: a guarded swap (the second write reads the old a[i]), then a write under flag
+    swap = smt.If(ai > aj, smt.Store(smt.Store(sa, si, aj), sj, ai), sa)
+    step = {
+        sa: smt.If(sflag, smt.Store(swap, sj + 1, sb[si] + sn), swap),
+        # b: through a definition, with reads of versions of b being written,
+        # then b[i] twice: the later write wins
+        sb: smt.Store(
+            smt.Store(
+                bump(
+                    sb,
+                    si + 1,
+                    smt.Store(sb, si, 100)[si + 1] + smt.Store(sb, sj, 7)[si],
+                ),
+                si,
+                5 * sn,
+            ),
+            si,
+            2 * sb[si] + 1,
+        ),
+        si: si + 1,
+        sj: si * 3 + 1,
+        sn: sn + aj,
+        sflag: sn % 2 == 0,
+    }
+    zero = smt.K(B3, smt.IntVal(0))
+    init = {sa: zero, sb: zero, si: smt.BitVecVal(0, 3), sj: smt.BitVecVal(5, 3)}
+    return init | {sn: smt.IntVal(1), sflag: smt.BoolVal(True)}, step
+
+
+@pytest.mark.parametrize("seed", range(3))
+def test_stepper_matches_z3(seed):
+    rng = random.Random(seed)
+    init, step = stepper_system()
+    m = Stepper(init, step)
+    # z3 runs the same steps: substitute the old values, unfold, simplify
+    state = dict(init)
+    for k in range(8):
+        for var in (sa, sb):
+            x = rng.randrange(-9, 9)
+            m.write(var, k, x)
+            state[var] = smt.Store(state[var], k, x)
+    for _ in range(10):
+        assert m.run(1) == 1
+        old = list(state.items())
+        state = state | {
+            v: kd.rewrite.full_simp(smt.substitute(t, *old)) for v, t in step.items()
+        }
+        for var in (sa, sb):
+            want = [kd.rewrite.full_simp(state[var][k]) for k in range(8)]
+            assert [m.read(var, k) for k in range(8)] == [w.py_value() for w in want]
+        for var in (si, sj, sn, sflag):
+            assert m.read(var) == state[var].py_value()
+
+
+def test_stepper_sorts():
+    W = 6
+    K = smt.BitVecSort(W)
+    a = smt.Array("a", K, smt.IntSort())
+    i, n = smt.Const("i", K), smt.Const("n", K)
+    cur, nxt = a[i], a[i + 1]
+    last = i + 1 == n - 1
+    # bubble sort, one compare-and-swap a step; each pass ends one place earlier
+    m = Stepper(
+        {a: smt.K(K, smt.IntVal(0)), i: smt.BitVecVal(0, W), n: smt.BitVecVal(63, W)},
+        {
+            a: smt.If(cur > nxt, smt.Store(smt.Store(a, i, nxt), i + 1, cur), a),
+            i: smt.If(last, smt.BitVecVal(0, W), i + 1),
+            n: smt.If(last, n - 1, n),
+        },
+        halt=smt.ULE(n, 1),
+    )
+    xs = [random.randrange(-100, 100) for _ in range(63)]
+    for k, x in enumerate(xs):
+        m.write(a, k, x)
+    steps = m.run(10**6)
+    assert steps == len(xs) * (len(xs) - 1) // 2 and m.run(10) == 0
+    assert [m.read(a, k) for k in range(len(xs))] == sorted(xs)
+
+
+def test_stepper_records():
+    U8 = smt.BitVecSort(8)
+    Cpu = kd.Struct("stepper_cpu", ("pc", B3), ("mem", smt.ArraySort(B3, U8)))
+    Machine = kd.Struct("stepper_machine", ("cpu", Cpu), ("steps", smt.IntSort()))
+    s = smt.Const("s", Machine)
+    c = s.cpu
+    # a definition over the whole record: mem[pc] := mem[pc - 1] + 1, but
+    # from pc 3 jump to 5
+    write = Cpu(c.pc + 1, smt.Store(c.mem, c.pc, c.mem[c.pc - 1] + 1))
+    jump = Cpu(c.pc + 2, c.mem)
+    tick = kd.define(
+        "stepper_tick", [s], Machine(smt.If(c.pc == 3, jump, write), s.steps + 1)
+    )
+    mem0 = smt.Store(smt.K(B3, smt.BitVecVal(0, 8)), 7, smt.BitVecVal(40, 8))
+    m = Stepper(
+        {s: Machine(Cpu(smt.BitVecVal(0, 3), mem0), smt.IntVal(0))},
+        {s: tick(s)},
+        halt=c.pc == 7,
+    )
+    assert m.run(100) == 6
+    assert [m.read(c.mem, k) for k in range(8)] == [41, 42, 43, 0, 0, 1, 2, 40]
+    assert m.read(s.steps) == 6 and m.read(c.pc) == 7
+
+
+def test_stepper_cases():
+    pc, x = smt.Const("pc", B3), smt.Int("x")
+    mem = smt.Array("mem", B3, smt.IntSort())
+    cases = {
+        0: {x: x + 1, pc: smt.BitVecVal(1, 3)},
+        1: {
+            mem: smt.Store(mem, si, 7 * x),
+            si: si + 1,
+            pc: smt.If(x < 4, smt.BitVecVal(0, 3), smt.BitVecVal(6, 3)),
+        },
+        6: {pc: smt.BitVecVal(5, 3)},  # 5 has no case: run stops
+    }
+    init = {pc: smt.BitVecVal(0, 3), x: smt.IntVal(0), si: smt.BitVecVal(0, 3)}
+    init[mem] = smt.K(B3, smt.IntVal(-1))
+    m = Stepper(init, on=pc, cases=cases)
+    # the same machine as one step
+    step = {
+        v: smt.If(
+            pc == 0,
+            cases[0].get(v, v),
+            smt.If(pc == 1, cases[1].get(v, v), cases[6].get(v, v)),
+        )
+        for v in (pc, x, mem, si)
+    }
+    one = Stepper(init, step, halt=pc == 5)
+    assert m.run(100) == one.run(100) == 9
+    for var in (pc, x, si):
+        assert m.read(var) == one.read(var)
+    assert [m.read(mem, k) for k in range(8)] == [one.read(mem, k) for k in range(8)]
+    assert [m.read(mem, k) for k in range(5)] == [7, 14, 21, 28, -1]
+    with pytest.raises(ValueError, match="two cases"):
+        Stepper(init, on=pc, cases={0: {}, 8: {}})
+    with pytest.raises(TypeError, match="not a BitVec variable"):
+        Stepper(init, on=x, cases=cases)
+    with pytest.raises(TypeError, match="give step, or on and cases"):
+        Stepper(init, step, on=pc, cases=cases)
+
+
+def test_stepper_shares_write_ports():
+    from kdrag.contrib.wasm.stepper import _writes
+
+    c, d = smt.Bools("c d")
+    one = smt.Store(sa, si, 1)
+    t = smt.If(c, smt.Store(one, sj, 2), smt.If(d, one, smt.Store(sa, sj, 3)))
+    # at most two writes on any path: two ports, not four writes
+    assert len(_writes(sa, t)) == 2
+
+
+def test_stepper_rejects():
+    init, step = stepper_system()
+    with pytest.raises(ValueError, match="not writes to a"):
+        Stepper(init, step | {sa: sb})
+    with pytest.raises(ValueError, match="other than as a"):
+        Stepper(init, step | {sflag: sa == sb})
+    with pytest.raises(TypeError, match="not a variable"):
+        Stepper(init, step | {smt.Int("m"): sn})
+    xs = smt.Const("xs", smt.SeqSort(smt.IntSort()))
+    with pytest.raises(TypeError, match="scalar, record or array"):
+        Stepper(init | {xs: smt.Empty(xs.sort())}, step)
 
 
 def test_branches_reuse_locals():
