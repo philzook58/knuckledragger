@@ -52,9 +52,11 @@ Traceback (most recent call last):
 kdrag.contrib.wasm.WasmTrap: ...
 """
 
+import atexit
 import hashlib
 import importlib.metadata
 import threading
+import weakref
 
 import wasmtime
 
@@ -76,7 +78,32 @@ def new_engine() -> wasmtime.Engine:
     config.wasm_function_references = True
     config.wasm_gc = True
     config.epoch_interruption = True
-    return wasmtime.Engine(config)
+    engine = wasmtime.Engine(config)
+    _engines.add(engine)
+    return engine
+
+
+def _new_store(engine: wasmtime.Engine) -> wasmtime.Store:
+    store = wasmtime.Store(engine)
+    _stores.add(store)
+    return store
+
+
+_engines: weakref.WeakSet[wasmtime.Engine] = weakref.WeakSet()
+_stores: weakref.WeakSet[wasmtime.Store] = weakref.WeakSet()
+
+
+@atexit.register
+def _close_all() -> None:
+    """Close what is still open, like a function cached at module level.
+
+    wasmtime-py frees in ``__del__``, which fails with "Exception ignored" once
+    interpreter teardown has removed its ffi functions. Closing twice is harmless.
+    """
+    for store in list(_stores):
+        store.close()
+    for engine in list(_engines):
+        engine.close()
 
 
 class WasmTrap(Exception):
@@ -101,7 +128,7 @@ class WasmFunction:
                 )
         self.wat, self.definitions = compile_module({"main": (self.params, body)})
         self._engine = new_engine()
-        self._store = wasmtime.Store(self._engine)
+        self._store = _new_store(self._engine)
         module = wasmtime.Module(self._engine, self.wat)
         instance = wasmtime.Instance(self._store, module, [])
         main = instance.exports(self._store)["main"]
