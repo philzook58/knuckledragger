@@ -771,11 +771,24 @@ def test_multi_index_arrays():
     # (z3's K takes a single domain sort.)
     x, y, m = smt.Ints("x y m")
     f = smt.Store(smt.Store(smt.Lambda([x, y], m * x + y), 1, 2, 100), 2, 1, -1)
-    function = WasmFunction([m, x, y], f[x, y] + f[y, x])
-    for args in [(10, 1, 2), (10, 2, 1), (3, 0, 0), (-4, 5, 6)]:
+    function = WasmFunction([m, x, y], f[x, y])
+    for args in [(10, 1, 2), (10, 2, 1), (10, 1, 3), (10, 3, 1), (-4, 5, 6)]:
         values = [smt.IntVal(a) for a in args]
         expected = smt.simplify(smt.substitute(function.body, *zip([m, x, y], values)))
         assert function(*args) == expected.as_long()
+
+
+def test_multi_index_array_sort_names_do_not_collide():
+    A = kd.Enum("IndexA", ["a"])
+    B = kd.Enum("IndexB", ["b"])
+    Joined = kd.Enum("IndexA*IndexB", ["joined"])
+    x = smt.Const("x", A)
+    y = smt.Const("y", B)
+    z = smt.Const("z", Joined)
+
+    binary = smt.Lambda([x, y], smt.IntVal(5))
+    unary = smt.Lambda(z, smt.IntVal(4))
+    assert WasmFunction([], binary[A.a, B.b] + unary[Joined.joined])() == 9
 
 
 def test_sequences_and_functions_compose():

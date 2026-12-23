@@ -81,11 +81,11 @@ def _container_bits(typ: str) -> int:
 
 
 def _escape(name: str) -> str:
-    """``name`` with ``~ . < >`` and the characters WAT forbids written as ``~hex~``.
+    """``name`` with ``~ . < > *`` and the characters WAT forbids written as ``~hex~``.
 
     Different names stay different, and the result never contains ``.``: every
     identifier the compiler makes up has one, so it cannot meet an escaped name.
-    ``<`` and ``>`` are left free to bracket the parts of a sort's name.
+    ``<`` and ``>`` bracket sort names, and ``*`` separates array index sorts.
     """
     return "".join(
         c if c.isascii() and (c.isalnum() or c in _NAME_CHARS) else f"~{ord(c):x}~"
@@ -93,7 +93,7 @@ def _escape(name: str) -> str:
     )
 
 
-_NAME_CHARS = "!#$%&'*+-/:=?@\\^_`|"  # WAT identifier characters, but . ~ < >
+_NAME_CHARS = "!#$%&'+-/:=?@\\^_`|"  # WAT identifier characters except . ~ < > *
 
 
 def _identifier(name: str) -> str:
