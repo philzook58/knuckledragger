@@ -118,11 +118,78 @@ def _install_z3_sort_caches(z3_pkg):
     z._kd_sort_caches_installed = True
 
 
+def _install_z3_metadata_caches(z3_pkg):
+    """Cache immutable IDs and signature metadata on their owning wrappers."""
+    z = z3_pkg.z3
+    if getattr(z, "_kd_metadata_caches_installed", False):
+        return
+
+    def _cache_method(cls, name, attr):
+        original = getattr(cls, name)
+        setattr(cls, attr, None)
+
+        @functools.wraps(original)
+        def cached(self):
+            result = getattr(self, attr)
+            if result is None:
+                result = original(self)
+                setattr(self, attr, result)
+            return result
+
+        setattr(cls, name, cached)
+
+    def _cache_indexed_method(cls, name, attr):
+        original = getattr(cls, name)
+        setattr(cls, attr, None)
+
+        @functools.wraps(original)
+        def cached(self, i):
+            # Let ctypes validate and convert inputs outside the fast path.
+            if type(i) is not int:
+                return original(self, i)
+            values = getattr(self, attr)
+            if values is None:
+                values = {}
+                setattr(self, attr, values)
+            result = values.get(i)
+            if result is None:
+                result = original(self, i)
+                values[i] = result
+            return result
+
+        setattr(cls, name, cached)
+
+    if not hasattr(z.AstRef, "_id"):
+        for cls in (
+            z.AstRef,
+            z.SortRef,
+            z.FuncDeclRef,
+            z.ExprRef,
+            z.PatternRef,
+            z.QuantifierRef,
+        ):
+            if "get_id" in cls.__dict__:
+                _cache_method(cls, "get_id", "_kd_id")
+
+    if not hasattr(z.FuncDeclRef, "_domains"):
+        _cache_method(z.FuncDeclRef, "arity", "_kd_arity")
+        _cache_indexed_method(z.FuncDeclRef, "domain", "_kd_domains")
+        _cache_method(z.FuncDeclRef, "range", "_kd_range")
+
+    if not hasattr(z.ArraySortRef, "_domains_n"):
+        _cache_method(z.ArraySortRef, "domain", "_kd_domain")
+        _cache_indexed_method(z.ArraySortRef, "domain_n", "_kd_domains_n")
+        _cache_method(z.ArraySortRef, "range", "_kd_range")
+
+    z._kd_metadata_caches_installed = True
+
+
 if solver is None or solver == Z3SOLVER:
     solver = "z3"
     import z3
 
     _install_z3_sort_caches(z3)
+    _install_z3_metadata_caches(z3)
     from z3 import *
 
     _py2expr = z3.z3._py2expr
@@ -237,6 +304,7 @@ elif solver == VAMPIRESOLVER:
     import z3
 
     _install_z3_sort_caches(z3)
+    _install_z3_metadata_caches(z3)
     from z3 import *
     from kdrag.solvers import VampireSolver
 

@@ -180,3 +180,50 @@ def test_sort_cache_preserves_third_party_overrides():
         ],
         check=True,
     )
+
+
+def test_cached_signature_indices_preserve_z3py_conversion():
+    from ctypes import ArgumentError, c_uint
+
+    import pytest
+
+    ctx = smt.Context()
+    ints, bools = smt.IntSort(ctx), smt.BoolSort(ctx)
+    function = smt.Function("signature", ints, bools)
+    array = smt.ArraySort(ints, bools)
+    assert function.arity() == 1
+    assert function.range() is bools
+    assert array.domain() is ints
+    assert array.range() is bools
+    for domain in (array.domain_n, function.domain):
+        assert domain(0) is ints
+        assert domain(c_uint(0)) is ints
+        with pytest.raises(ArgumentError):
+            domain(0.0)
+
+    x, y, z = smt.Ints("x y z", ctx)
+    add = (x + y).decl()
+    assert add.arity() == 2
+    assert str(add(x, y, z)) == "x + y + z"
+    assert add.domain(2) is ints
+
+
+def test_get_id_is_cached_on_each_z3_wrapper(monkeypatch):
+    import z3
+
+    x = smt.Int("cached_id")
+    f = smt.Function("cached_id_fn", smt.IntSort(), smt.IntSort())
+    q = smt.ForAll([x], f(x) == x, patterns=[f(x)])
+    calls = 0
+    original = z3.z3.Z3_get_ast_id
+
+    def count(ctx, ast):
+        nonlocal calls
+        calls += 1
+        return original(ctx, ast)
+
+    monkeypatch.setattr(z3.z3, "Z3_get_ast_id", count)
+    wrappers = (x.sort(), f, x, q, q.pattern(0))
+    for wrapper in wrappers:
+        assert wrapper.get_id() == wrapper.get_id()
+    assert calls == len(wrappers)
