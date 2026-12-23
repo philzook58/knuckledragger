@@ -39,6 +39,7 @@ Representation:
   runs as a loop.
 """
 
+import re
 from dataclasses import dataclass
 
 import z3
@@ -436,7 +437,9 @@ class _Module:
         # One recursive group, so heap types may mention each other.
         rec = "\n  (rec\n    " + "\n    ".join(types) + ")" if types else ""
         functions += self.functions
-        return "(module" + rec + runtime + "\n" + "\n".join(functions) + ")\n"
+        return (
+            "(module" + rec + _reachable(runtime + "\n" + "\n".join(functions)) + ")\n"
+        )
 
 
 class _Function:
@@ -890,6 +893,28 @@ def compile_module(
 
 
 # Op tables and runtime helpers.
+
+
+def _reachable(items: str) -> str:
+    """The top-level ``items`` without the functions nothing calls: the
+    runtime and per-sort helpers a module does not use. Exported functions
+    and everything other than a function are kept."""
+    parts = re.split(r"\n  (?=\()", items)
+    named: dict[str, int] = {}
+    for k, part in enumerate(parts):
+        match = re.match(r"\(func (\$[^\s()]+)", part)
+        if match and "(export" not in part.split("\n", 1)[0]:
+            named[match.group(1)] = k
+    live = set(range(len(parts))) - set(named.values())
+    todo = list(live)
+    while todo:
+        for name in re.findall(
+            r"(?:call|ref\.func|func) (\$[^\s()]+)", parts[todo.pop()]
+        ):
+            if name in named and named[name] not in live:
+                live.add(named[name])
+                todo.append(named[name])
+    return "\n  ".join(part for k, part in enumerate(parts) if k in live)
 
 
 def _runtime(typ: str) -> str:
