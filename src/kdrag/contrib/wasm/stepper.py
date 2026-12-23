@@ -11,6 +11,7 @@ from kdrag.contrib.wasm._compile import _is_heap, _Module, bit_width, wasm_type
 __all__ = ["Stepper"]
 
 MAX_INDEX_BITS = 26
+MAX_TABLE_BITS = 20
 
 
 class Stepper:
@@ -172,6 +173,7 @@ class Stepper:
             fns.append(module.fresh_name("stepper.case"))
             module.add_function(fns[-1], scalars, rs)
         stop = ""
+        next_call = None
         if on is None:
             next_fn = fns[0]
         else:
@@ -197,24 +199,40 @@ class Stepper:
                     f" (then {tree(ks[:mid], x, leaf)}) (else {tree(ks[mid:], x, leaf)}))"
                 )
 
-            next_fn = module.fresh_name("stepper.next")
             types = " ".join(wasm_type(r.sort()) for r in results[0])
-            dispatch = tree(
-                keys,
-                f"(local.get {q[on.get_id()]})",
-                lambda k: "" if k is None else f"(return_call {fn[k]} {args})",
-            )
-            module.functions.append(
-                f"  (func {next_fn} {params} (result {types})\n    {dispatch}\n    (unreachable))"
-            )
-            known = tree(
-                keys,
-                f"(global.get {g[on.get_id()]})",
-                lambda k: " (result i32)"
-                if k is None
-                else f"({typ}.eq (global.get {g[on.get_id()]}) ({typ}.const {k}))",
-            )
-            stop += f"\n      (br_if $done (i32.eqz {known}))"
+            on_get = f"(global.get {g[on.get_id()]})"
+            if on.sort().size() <= MAX_TABLE_BITS:
+                # a table of the cases, indexed by `on`
+                module.functions.append(
+                    f"  (type $case (func {params} (result {types})))\n"
+                    f"  (table $cases {1 << on.sort().size()} funcref)\n"
+                    + "\n".join(
+                        f"  (elem (table $cases) (i32.const {k}) func {fn[k]})"
+                        for k in keys
+                    )
+                )
+                next_call = f"(call_indirect $cases (type $case) {state} {on_get})"
+                stop += (
+                    f"\n      (br_if $done (ref.is_null (table.get $cases {on_get})))"
+                )
+            else:
+                next_fn = module.fresh_name("stepper.next")
+                dispatch = tree(
+                    keys,
+                    f"(local.get {q[on.get_id()]})",
+                    lambda k: "" if k is None else f"(return_call {fn[k]} {args})",
+                )
+                module.functions.append(
+                    f"  (func {next_fn} {params} (result {types})\n    {dispatch}\n    (unreachable))"
+                )
+                known = tree(
+                    keys,
+                    on_get,
+                    lambda k: " (result i32)"
+                    if k is None
+                    else f"({typ}.eq {on_get} ({typ}.const {k}))",
+                )
+                stop += f"\n      (br_if $done (i32.eqz {known}))"
         locs, decls, pop = unpack("r", results[0])
         it = iter(locs)
         body = []
@@ -238,7 +256,7 @@ class Stepper:
             f'  (func (export "run") (param $n i64) (result i64) (local $k i64) {decls}\n'
             f"    (block $done (loop $step\n"
             f"      (br_if $done (i64.ge_u (local.get $k) (local.get $n))){stop}\n"
-            f"      (call {next_fn} {state}) {pop}"
+            f"      {next_call or f'(call {next_fn} {state})'} {pop}"
             + "".join("\n      " + b for b in body)
             + "\n      (local.set $k (i64.add (local.get $k) (i64.const 1)))\n"
             "      (br $step)))\n    (local.get $k))"
