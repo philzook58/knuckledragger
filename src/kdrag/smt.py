@@ -80,20 +80,15 @@ def _install_z3_sort_caches(z3_pkg):
     z.SortRef.__eq__ = _fast_identity(z.SortRef.__eq__, True)
     z.SortRef.__ne__ = _fast_identity(z.SortRef.__ne__, False)
 
-    z.ExprRef._kd_sort = None
-
-    def _cache_expr_sort(original):
+    def _intern_expr_sort(original):
         @functools.wraps(original)
         def sort(self):
-            result = self._kd_sort
+            raw = z.Z3_get_sort(self.ctx_ref(), self.as_ast())
+            cache = _sort_cache(self.ctx)
+            result = cache.get(raw.value)
             if result is None:
-                raw = z.Z3_get_sort(self.ctx_ref(), self.as_ast())
-                cache = _sort_cache(self.ctx)
-                result = cache.get(raw.value)
-                if result is None:
-                    result = original(self)
-                    cache[raw.value] = result
-                self._kd_sort = result
+                result = original(self)
+                cache[raw.value] = result
             return result
 
         return sort
@@ -112,7 +107,7 @@ def _install_z3_sort_caches(z3_pkg):
         z.FPRef,
         z.SeqRef,
     ):
-        expr_type.sort = _cache_expr_sort(expr_type.sort)
+        expr_type.sort = _intern_expr_sort(expr_type.sort)
 
     @functools.wraps(z.BoolRef.sort)
     def _bool_sort(self):
