@@ -95,6 +95,7 @@ def test_sorts_and_declarations_from_different_contexts_compare_unequal():
 
 def test_sort_caching_semantics():
     import gc
+    import weakref
 
     # Interning within a context and isolation across contexts
     c1, c2 = smt.Context(), smt.Context()
@@ -127,8 +128,9 @@ def test_sort_caching_semantics():
     assert isinstance(fe, smt.ArithRef)
     assert fe.sort() is smt.IntSort(c1)
 
-    # Dynamic sorts are weakly cached and freed on GC
+    # Explicit contexts weakly intern scalar and dynamic sorts.
     c3 = smt.Context()
+    scalar = weakref.ref(smt.IntSort(c3))
     for i in range(500):
         s = smt.DeclareSort(f"TmpSort_{i}", c3)
         smt.Const("v", s).sort()
@@ -136,9 +138,8 @@ def test_sort_caching_semantics():
     gc.collect()
     cache = getattr(c3, "_kd_sorts", None)
     if cache is not None:
+        assert scalar() is None
         assert len(cache) == 0
-    del c1, c2, c3
-    gc.collect()
 
 
 def test_sort_cache_preserves_third_party_overrides():

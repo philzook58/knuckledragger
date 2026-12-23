@@ -32,19 +32,6 @@ def _install_z3_sort_caches(z3_pkg):
             ctx._kd_sorts = cache
         return cache
 
-    orig_ctx_del = z.Context.__del__
-
-    def _ctx_del(self):
-        self._kd_bool_sort = None
-        self._kd_int_sort = None
-        self._kd_real_sort = None
-        cache = getattr(self, "_kd_sorts", None)
-        if cache is not None:
-            cache.clear()
-        orig_ctx_del(self)
-
-    z.Context.__del__ = _ctx_del
-
     orig_to_sort_ref = z._to_sort_ref
 
     def _to_sort_ref(raw, ctx):
@@ -59,40 +46,26 @@ def _install_z3_sort_caches(z3_pkg):
 
     z._to_sort_ref = _to_sort_ref
 
-    def _cache_scalar_sort(original, make_sort, attr):
+    def _cache_scalar_sort(original, make_sort):
+        # Explicit contexts only use weak interning so their wrappers can
+        # release the native context as soon as the last reference is gone.
+        main_sort = None
+
         @functools.wraps(original)
         def sort(ctx=None):
+            nonlocal main_sort
             ctx = z._get_ctx(ctx)
-            result = getattr(ctx, attr, None)
-            if result is None:
-                result = _to_sort_ref(make_sort(ctx.ref()), ctx)
-                setattr(ctx, attr, result)
-            return result
+            if ctx is not z._main_ctx:
+                return _to_sort_ref(make_sort(ctx.ref()), ctx)
+            if main_sort is None or main_sort.ctx is not ctx:
+                main_sort = _to_sort_ref(make_sort(ctx.ref()), ctx)
+            return main_sort
 
         return sort
 
-    z.BoolSort = z3_pkg.BoolSort = _cache_scalar_sort(
-        z.BoolSort, z.Z3_mk_bool_sort, "_kd_bool_sort"
-    )
-    z.IntSort = z3_pkg.IntSort = _cache_scalar_sort(
-        z.IntSort, z.Z3_mk_int_sort, "_kd_int_sort"
-    )
-    z.RealSort = z3_pkg.RealSort = _cache_scalar_sort(
-        z.RealSort, z.Z3_mk_real_sort, "_kd_real_sort"
-    )
-
-    orig_sort_kind = z.SortRef.kind
-    z.SortRef._kd_kind = None
-
-    @functools.wraps(orig_sort_kind)
-    def _sort_kind(self):
-        kind = self._kd_kind
-        if kind is None:
-            kind = orig_sort_kind(self)
-            self._kd_kind = kind
-        return kind
-
-    z.SortRef.kind = _sort_kind
+    z.BoolSort = z3_pkg.BoolSort = _cache_scalar_sort(z.BoolSort, z.Z3_mk_bool_sort)
+    z.IntSort = z3_pkg.IntSort = _cache_scalar_sort(z.IntSort, z.Z3_mk_int_sort)
+    z.RealSort = z3_pkg.RealSort = _cache_scalar_sort(z.RealSort, z.Z3_mk_real_sort)
 
     def _fast_identity(original, result):
         @functools.wraps(original)
@@ -147,18 +120,6 @@ def _install_z3_sort_caches(z3_pkg):
 
     z.BoolRef.sort = _bool_sort
 
-    # Lambda expressions share QuantifierRef with Boolean quantifiers.
-    orig_quant_sort = z.QuantifierRef.sort
-
-    @functools.wraps(orig_quant_sort)
-    def _quant_sort(self):
-        result = self._kd_sort
-        if result is None:
-            result = orig_quant_sort(self)
-            self._kd_sort = result
-        return result
-
-    z.QuantifierRef.sort = _quant_sort
     z._kd_sort_caches_installed = True
 
 
