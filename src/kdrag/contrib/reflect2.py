@@ -108,7 +108,8 @@ and these intrinsics, which have a translation built in:
 - `store(f, i, v)` is the function `f` changed to give `v` at `i`. In Python an array is a function, so
   read it with `f(i)`. `f[i]` also works in a definition, but not in Python.
 - `p._replace(x=1)` is the struct `p` with some fields changed.
-- `len`, `abs`, `min` and `max` of two arguments, and `range` in a `for`.
+- `len`, `abs`, `min` and `max` of two arguments, and `range` in a `for`. The bounds of a `range` are
+  Int or BitVec; for BitVec the loop compares signed and steps with wrapping `+`.
 
 `x in (1, 2)` is `Or(x == 1, x == 2)`.
 
@@ -1103,15 +1104,19 @@ class _Reflector:
         return [self.coerce(stmt, env[x], params[x].sort(), name=x) for x in names]
 
     def range(self, stmt, args: list[ast.expr], env: Env):
+        """The start, end and step of a `range`. The bounds are Int or one BitVec sort, like `+`."""
         match args:
             case [hi]:
-                lo, step = smt.IntVal(0), 1
+                lo, step = ast.Constant(0), 1
             case [lo, hi]:
-                lo, step = self.check(lo, INT, env), 1
+                step = 1
             case [lo, hi, by]:
-                lo, step = self.check(lo, INT, env), _numeral(self.infer(by, env))
+                step = _numeral(self.infer(by, env))
                 if not step or not _names(by).isdisjoint(self.locals):
                     raise self.error(by, "the step must be a nonzero literal")
             case _:
                 raise self.error(stmt, "range takes 1 to 3 arguments")
-        return lo, self.check(hi, INT, env), step
+        start, stop = self.both(lo, hi, env)
+        if not (smt.is_int(stop) or smt.is_bv(stop)):
+            raise self.error(hi, f"range of {stop.sort()}, expected Int or BitVec")
+        return start, stop, step

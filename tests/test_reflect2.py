@@ -397,6 +397,36 @@ def test_annotations_of_variables():
     agree(scale, Bytes, Int, Bytes, on=[([1, 2, 3], 9), ([1, 2, 3], 0), ([], 0)])
 
 
+def test_bitvector_range():
+    def up(n):
+        acc: Annotated[int, BV8] = 0
+        for i in range(n):
+            acc += i + 1
+        return acc
+
+    def steps(lo, hi):
+        acc: Annotated[int, BV8] = 0
+        for i in range(lo, hi, 2):
+            acc += i
+        for i in range(hi, lo, -3):
+            acc += i
+        for i in range(lo, 5):  # the numeral takes lo's sort
+            acc += 1
+        return acc
+
+    small = range(-6, 12)
+    agree(up, BV8, BV8, on=[(n,) for n in small])
+    agree(steps, BV8, BV8, BV8, on=[(a, b) for a in small for b in small])
+    with pytest.raises(SyntaxError, match="expected BitVec"):
+
+        @reflect(BV8, Int, BV8)
+        def mixed(lo, hi):
+            acc: Annotated[int, BV8] = 0
+            for i in range(lo, hi):
+                acc += 1
+            return acc
+
+
 def test_long_list():
     @reflect(IntList, IntList)
     def running(xs):
