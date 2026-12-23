@@ -1,7 +1,7 @@
 # # Welcome to Knuckledragger!
 #
 # From a checkout, install with `python -m pip install -e .`
-# and run `python tutorial.py`.
+# and run `python examples/tutorial.py`.
 #
 # The documentation for Knuckledragger is available at
 # https://www.philipzucker.com/knuckledragger/.

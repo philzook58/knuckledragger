@@ -27,9 +27,7 @@ pip install "knuckledragger[all]"   # plus every optional solver and backend (eg
 
 ## Getting Started
 
-Run the [tutorial](tutorial.py) with `python tutorial.py` from a checkout with
-Knuckledragger installed. The [short talk](examples/short_talk.py) is also
-available as a [video](https://youtu.be/ENwKBC8dN4M).
+[Short talk](examples/short_talk.py) ([video](https://youtu.be/ENwKBC8dN4M))
 
 ```python
 from kdrag import Inductive, Proof, Theorem, axiom, cond, define, prove

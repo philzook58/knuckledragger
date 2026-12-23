@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 @pytest.mark.parametrize(
     "script",
     [
-        "tutorial.py",
+        "examples/tutorial.py",
         "examples/nng.py",
         "examples/short_talk.py",
         "examples/LoVe/05_function.py",
