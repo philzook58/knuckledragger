@@ -14,7 +14,7 @@ def simp1(t: smt.ExprRef) -> smt.ExprRef:
     """simplify a term using z3 built in simplifier"""
     expr = smt.FreshConst(t.sort(), prefix="knuckle_goal")
     G = smt.Goal()
-    for v in kd.kernel.defns.values():
+    for v in kd.definitions.defns.values():
         G.add(v.ax.thm)
     G.add(expr == t)
     G2 = smt.Then(smt.Tactic("demodulator"), smt.Tactic("simplify")).apply(G)[0]
@@ -26,7 +26,7 @@ def simp2(t: smt.ExprRef) -> smt.ExprRef:
     """simplify a term using z3 built in simplifier"""
     expr = smt.FreshConst(t.sort(), prefix="knuckle_goal")
     G = smt.Goal()
-    for v in kd.kernel.defns.values():
+    for v in kd.definitions.defns.values():
         G.add(v.ax.thm)
     G.add(expr == t)
     G2 = smt.Tactic("elim-predicates").apply(G)[0]
@@ -38,7 +38,7 @@ def simp2(t: smt.ExprRef) -> smt.ExprRef:
 #    """factor a term using z3 built in tactic"""
 #    expr = smt.FreshConst(t.sort(), prefix="knuckle_goal")
 #    G = smt.Goal()
-#    for v in kd.kernel.defns.values():
+#    for v in kd.definitions.defns.values():
 #        G.add(v.ax.thm)
 #    G.add(expr == t)
 #    G2 = smt.Tactic("factor").apply(G)[0]
@@ -64,7 +64,7 @@ def unfold(
         decls = kd.utils.defined_decls(e)
     if len(decls) == 0:
         return e
-    e1, pf = kd.kernel.unfold(e, decls=decls)
+    e1, pf = kd.definitions.unfold(e, decls=decls)
     if trace is not None and not e1.eq(e):
         trace.append(pf)
     return e1

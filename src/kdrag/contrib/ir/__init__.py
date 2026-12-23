@@ -43,7 +43,7 @@ class Block:
         %0 = + %var0, %var0
         %1 = + %0, %var1
         """
-        defn = kd.kernel.defns.get(f)
+        defn = kd.definitions.defns.get(f)
         if defn is None:
             raise ValueError(f"Function {f} is not defined to knuckledragger")
         else:

@@ -35,7 +35,7 @@ def test_define_single_argument():
 
 
 def test_define_nullary():
-    f = kd.kernel.define("nullary_definition", [], smt.IntVal(42))
+    f = kd.define("nullary_definition", [], smt.IntVal(42))
     assert isinstance(f, smt.FuncDeclRef)
     assert f.arity() == 0
     kd.prove(f() == 42, by=[f.defn])

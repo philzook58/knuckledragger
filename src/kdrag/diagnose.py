@@ -7,6 +7,7 @@ import time
 
 import kdrag.config as config
 import kdrag.kernel as kernel
+import kdrag.definitions as definitions
 from kdrag.printers.pretty import pretty_goal
 import kdrag.smt as smt
 import kdrag.utils as utils
@@ -37,7 +38,7 @@ def repair(
     a suggested lemma, or drop a lemma (extra lemmas cause timeouts, not countermodels).
     """
     have = {pf.thm.get_id() for pf in by}
-    defns = [kernel.defns[d].ax for d in utils.defined_decls(thm)]
+    defns = [definitions.defns[d].ax for d in utils.defined_decls(thm)]
     defns = [d for d in defns if d.thm.get_id() not in have]
     tries = [by + [d] for d in defns]
     tries += [

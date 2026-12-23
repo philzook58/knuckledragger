@@ -208,7 +208,7 @@ def pattern_match(
         ):  # or smt.is_real_value(pat) or smt.is_true(pat) or smt.is_false(pat):
             constraints.append(smt.Eq(x, pat))
         elif smt.is_const(pat):  # possible variable
-            if pat.decl() in kd.kernel.defns:  # actually a defined constant
+            if pat.decl() in kd.definitions.defns:  # actually a defined constant
                 constraints.append(smt.Eq(x, pat))
             elif pat in subst:
                 constraints.append(smt.Eq(x, subst[pat]))  # non-linear patterns
@@ -326,7 +326,7 @@ def define_fun(eqs):
                     "Recursive call not structurally recursive on first argument"
                 )
 
-    f = kd.kernel.define(decl.name(), args, kd.cond(*cases))
+    f = kd.define(decl.name(), args, kd.cond(*cases))
     for n, ax in enumerate(axs):
         # TODO: Hmm. Cases may not be mutually exclusive so this could fail.
         setattr(f, "case" + str(n), kd.kernel.prove(ax, by=[f.defn]))

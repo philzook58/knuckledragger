@@ -10,6 +10,7 @@ calculus, equational reasoning, and numerical bounds.
 
 from . import smt
 from . import kernel
+from . import definitions
 from . import notation
 from . import utils
 from . import datatype
@@ -33,7 +34,7 @@ vprove = tactics.vprove
 axiom = kernel.axiom
 
 
-define = kernel.define
+define = definitions.define
 
 
 trigger = kernel.trigger
@@ -49,7 +50,7 @@ def define_const(name: str, body: smt.ExprRef) -> smt.ExprRef:
     >>> rewrite.unfold(x)
     42
     """
-    return kernel.define(name, [], body)()
+    return definitions.define(name, [], body)()
 
 
 

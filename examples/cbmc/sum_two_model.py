@@ -26,7 +26,7 @@ def sum_definitions(program: Program) -> tuple[FuncDeclRef, FuncDeclRef]:
         ),
         decreases=n,
     )
-    valid_bytes = kd.kernel.define_simple(
+    valid_bytes = kd.definitions.define_simple(
         f"{program.State}.valid_bytes",
         [world, p, n],
         And(

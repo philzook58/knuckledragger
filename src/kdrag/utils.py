@@ -753,7 +753,7 @@ def propagate_eqs(terms: list[smt.ExprRef], known: smt.BoolRef) -> list[smt.Bool
 
 def free_vars(t: smt.ExprRef) -> set[smt.ExprRef]:
     """
-    Return free variables in an expression. Looks at kernel.defns to determine if contacts are free.
+    Return free variables in an expression. Looks at definitions.defns to determine if contacts are free.
     If you have meaningful constants no registered there, this may not work.
 
     >>> x,y = smt.Ints("x y")
@@ -766,7 +766,7 @@ def free_vars(t: smt.ExprRef) -> set[smt.ExprRef]:
         t = todo.pop()
         if smt.is_var(t) or is_value(t) or smt.is_constructor(t):
             continue
-        if smt.is_const(t) and t.decl() not in kd.kernel.defns:
+        if smt.is_const(t) and t.decl() not in kd.definitions.defns:
             fvs.add(t)
         elif isinstance(t, smt.QuantifierRef):
             todo.append(t.body())
@@ -1017,7 +1017,7 @@ def defined_decls(t: smt.ExprRef) -> list[smt.FuncDeclRef]:
     >>> defined_decls(f(x,y) + g(1))
     [test_f]
     """
-    return [decl for decl in decls(t) if decl in kd.kernel.defns]
+    return [decl for decl in decls(t) if decl in kd.definitions.defns]
 
 
 def is_value(t: smt.ExprRef):
@@ -1382,8 +1382,8 @@ def lemma_db() -> dict[str, kd.kernel.Proof]:
                 decl = thm if isinstance(thm, smt.FuncDeclRef) else None
                 if isinstance(thm, smt.ExprRef) and smt.is_const(thm):
                     decl = thm.decl()
-                if decl is not None and decl in kd.kernel.defns:
-                    add(modname + "." + name + ".defn", kd.kernel.defns[decl].ax)
+                if decl is not None and decl in kd.definitions.defns:
+                    add(modname + "." + name + ".defn", kd.definitions.defns[decl].ax)
             # TODO: Scan GenericProof, SortDispatch objects, objects.
     return dict(best.values())
 
@@ -1450,7 +1450,7 @@ def search_expr(
             t_subst = kd.utils.pmatch_rec(rule.vs, rule.lhs, e, into_binder=True)
             if t_subst is None:
                 if (
-                    smt.is_const(rule.rhs) and rule.rhs not in kd.kernel.defns
+                    smt.is_const(rule.rhs) and rule.rhs not in kd.definitions.defns
                 ):  # Lots of trivial rules that match `== x`
                     continue
                 t_subst = kd.utils.pmatch_rec(rule.vs, rule.rhs, e, into_binder=True)

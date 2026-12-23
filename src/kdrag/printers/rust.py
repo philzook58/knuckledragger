@@ -322,7 +322,7 @@ class VerusModule:
             subprocess.run([fmtcmd, filename], check=True)
 
     def add_defn(self, f: smt.FuncDeclRef):
-        defn = kd.kernel.defns.get(f)
+        defn = kd.definitions.defns.get(f)
         if defn is None:
             raise ValueError(f"No definition found for function {f}")
         self.spec_funs[f.name()] = (defn.args, defn.body)
