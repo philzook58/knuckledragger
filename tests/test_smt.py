@@ -93,7 +93,7 @@ def test_sorts_and_declarations_from_different_contexts_compare_unequal():
     assert len({left, right}) == 2
 
 
-def test_sort_and_decl_caching_semantics():
+def test_sort_caching_semantics():
     import gc
 
     # Interning within a context and isolation across contexts
@@ -115,13 +115,6 @@ def test_sort_and_decl_caching_semantics():
     assert lam.sort() == smt.ArraySort(smt.IntSort(c1), smt.IntSort(c1))
     assert lam.sort() is lam.sort()
 
-    # Associative builtin decls accept i >= arity
-    y, z = smt.Ints("y z", c1)
-    add_d = (x + y).decl()
-    assert add_d.arity() == 2
-    assert str(add_d(x, y, z)) == "x + y + z"
-    assert add_d.domain(2) is smt.IntSort(c1)
-
     # Polymorphic datatypes and functions still instantiate sorts properly
     A = smt.DeclareTypeVar("A", c1)
     Pair = smt.Datatype("PairCacheTest", c1)
@@ -133,10 +126,6 @@ def test_sort_and_decl_caching_semantics():
     fe = poly_f(smt.IntVal(1, c1))
     assert isinstance(fe, smt.ArithRef)
     assert fe.sort() is smt.IntSort(c1)
-
-    # get_id() works and is cached across SortRef, FuncDeclRef, ExprRef, QuantifierRef
-    for obj in (smt.IntSort(c1), poly_f, x, q):
-        assert obj.get_id() == obj.get_id()
 
     # Dynamic sorts are weakly cached and freed on GC
     c3 = smt.Context()
@@ -150,3 +139,38 @@ def test_sort_and_decl_caching_semantics():
         assert len(cache) == 0
     del c1, c2, c3
     gc.collect()
+
+
+def test_sort_cache_preserves_third_party_overrides():
+    import subprocess
+    import sys
+    from textwrap import dedent
+
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            dedent("""
+                import z3
+
+                class TaggedSort(z3.ArithSortRef):
+                    pass
+
+                class TaggedInt(z3.ArithRef):
+                    def sort(self):
+                        return TaggedSort(super().sort().ast, self.ctx)
+
+                    def get_id(self):
+                        return 123456
+
+                import kdrag.smt
+
+                x = z3.Int("x")
+                tagged = TaggedInt(x.ast, x.ctx)
+                assert type(tagged.sort()) is TaggedSort
+                assert type(x.sort()) is z3.ArithSortRef
+                assert tagged.get_id() == 123456
+            """),
+        ],
+        check=True,
+    )
