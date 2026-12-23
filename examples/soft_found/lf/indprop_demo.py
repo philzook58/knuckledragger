@@ -34,8 +34,8 @@ div2 = define(
     "div2", [n], cond((n < 0, 0), (n == 0, 0), (n == 1, 0), default=div2(n - 2) + 1)
 )
 
-define("collatz_f", [n], If(even(n), div2(n), 3 * n + 1))
-define("collatz_f2", [n], If(n % 2 == 0, n / 2, 3 * n + 1))
+collatz_f = define("collatz_f", [n], If(even(n), div2(n), 3 * n + 1))
+collatz_f2 = define("collatz_f2", [n], If(n % 2 == 0, n / 2, 3 * n + 1))
 
 # TODO: There isn't much point here without a termination checker
 

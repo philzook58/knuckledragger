@@ -60,7 +60,7 @@ simp(Lambda([s], aeval(s, xvar + (Aexp.CONST(IntVal(10)) - Aexp.CONST(IntVal(1))
 from kdrag import Theorem
 
 
-@Theorem(ForAll([s, x], aeval(s, xvar + Aexp.CONST(1)) > aeval(s, xvar)))
+@Theorem(ForAll([s, x], aeval(s, Aexp.VAR(x) + Aexp.CONST(1)) > aeval(s, Aexp.VAR(x))))
 def aeval_add_one(l):
     l.fixes()
     l.unfold()
@@ -221,7 +221,7 @@ def ASSIGN(x, e):
     return Com.ASSIGN(x, e)
 
 
-Euclidean_dvision = prog(
+Euclidean_division = prog(
     ASSIGN("r", VAR("a")),
     ASSIGN("q", Aexp.CONST(0)),
     Com.WHILE(

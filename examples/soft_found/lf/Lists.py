@@ -43,7 +43,7 @@ natlist(nat.from_int(1), nat.from_int(2), nat.from_int(3))
 
 n, count = Consts("n count", nat.Nat)
 repeat = Function("repeat", nat.Nat, nat.Nat, NatList)
-define(
+repeat = define(
     "repeat",
     [n, count],
     If(count.is_Z, NatList.Nil, NatList.Cons(n, repeat(n, count.pred))),
@@ -52,11 +52,11 @@ define(
 
 length = Function("length", NatList, nat.Nat)
 l = Const("l", NatList)
-define("length", [l], If(l.is_Nil, nat.Nat.Z, nat.Nat.S(length(l.tail))))
+length = define("length", [l], If(l.is_Nil, nat.Nat.Z, nat.Nat.S(length(l.tail))))
 
 append = Function("append", NatList, NatList, NatList)
 l1, l2 = Consts("l1 l2", NatList)
-define(
+append = define(
     "append", [l1, l2], If(l1.is_Nil, l2, NatList.Cons(l1.head, append(l1.tail, l2)))
 )
 
