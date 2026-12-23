@@ -128,9 +128,13 @@ def test_sort_caching_semantics():
     assert isinstance(fe, smt.ArithRef)
     assert fe.sort() is smt.IntSort(c1)
 
-    # Explicit contexts weakly intern scalar and dynamic sorts.
+    # Explicit contexts share live sort wrappers without retaining them.
     c3 = smt.Context()
-    scalar = weakref.ref(smt.IntSort(c3))
+    live_expr = smt.Int("live_scalar", c3)
+    sort = live_expr.sort()
+    assert smt.Int("other_scalar", c3).sort() is sort
+    scalar = weakref.ref(sort)
+    del sort
     for i in range(500):
         s = smt.DeclareSort(f"TmpSort_{i}", c3)
         smt.Const("v", s).sort()
@@ -140,6 +144,7 @@ def test_sort_caching_semantics():
     if cache is not None:
         assert scalar() is None
         assert len(cache) == 0
+    assert live_expr.sort() == smt.IntSort(c3)
 
 
 def test_sort_cache_preserves_third_party_overrides():
