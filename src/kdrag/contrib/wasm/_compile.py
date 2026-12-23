@@ -445,6 +445,9 @@ class _Function:
         self.env: dict[int, str] = {}  # term id -> the local holding its value
         self.uses: dict[int, int] = {}  # term id -> number of parents
         self.locals: list[tuple[str, str]] = []
+        # Locals holding a value now, and ones free again after a branch, by type
+        self.live: list[tuple[str, str]] = []
+        self.free: dict[str, list[str]] = {}
         self.counter = 0
         for index, param in enumerate(params):
             assert smt.is_const(param), f"parameter {param} is not a constant"
@@ -470,10 +473,14 @@ class _Function:
         return "\n".join(lines)
 
     def fresh_local(self, typ: str, hint: str = "t") -> str:
-        """A new local of type ``typ``."""
-        self.counter += 1
-        local = f"${hint}{self.counter}"
-        self.locals.append((local, typ))
+        """A local of type ``typ`` not holding a value."""
+        if self.free.get(typ):
+            local = self.free[typ].pop()
+        else:
+            self.counter += 1
+            local = f"${hint}{self.counter}"
+            self.locals.append((local, typ))
+        self.live.append((local, typ))
         return local
 
     def fresh_label(self, hint: str) -> str:
@@ -500,9 +507,13 @@ class _Function:
 
     def branch(self, term: smt.ExprRef, tail: bool = False) -> str:
         """Code for ``term`` on a path that may not run: the locals it sets are forgotten after it."""
-        saved = dict(self.env)
+        saved, mark = dict(self.env), len(self.live)
         code = self.expr(term, tail)
         self.env = saved
+        # The locals the branch set are free for the next one
+        for local, typ in self.live[mark:]:
+            self.free.setdefault(typ, []).append(local)
+        del self.live[mark:]
         return code
 
     def expr(self, term: smt.ExprRef, tail: bool = False) -> str:
