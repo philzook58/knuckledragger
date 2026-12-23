@@ -55,6 +55,8 @@ def _union_operands(x: smt.ExprRef, y: object) -> tuple[smt.ExprRef, object]:
             kd.is_union_sort(s) and set(kd.union_parts(t)) <= set(kd.union_parts(s))
         ):
             return kd.union_cast(t, x), y
+    if y is None and kd.UnitSort() not in kd.union_parts(s):
+        return x, y
     if kd.is_union_sort(s):
         return x, kd.union_cast(s, y)
     return x, y
@@ -75,6 +77,15 @@ def If(a, b, c, ctx=None):
     """
     if b is None or c is None:
         b, c = (smt._py2expr(kd.UnitSort().tt if v is None else v) for v in (b, c))
+    elif isinstance(b, smt.ExprRef) != isinstance(c, smt.ExprRef):
+        # a literal next to a union may be a new summand: If(c, u, "err")
+        e, v = (b, c) if isinstance(b, smt.ExprRef) else (c, b)
+        if kd.is_union_sort(e.sort()):
+            try:
+                v = e.sort().cast(v)
+            except TypeError:
+                v = smt._py2expr(v)
+            b, c = (e, v) if isinstance(b, smt.ExprRef) else (v, e)
     if isinstance(b, smt.ExprRef) and isinstance(c, smt.ExprRef):
         s, t = b.sort(), c.sort()
         joins = kd.UnitSort() in (s, t) or kd.is_union_sort(s) or kd.is_union_sort(t)

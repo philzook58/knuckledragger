@@ -16,6 +16,7 @@ from . import datatype
 from . import rewrite
 from . import tactics
 from . import reflect
+import builtins
 import functools
 import re
 from .parsers import microlean
@@ -450,12 +451,13 @@ def union_cast(U: smt.SortRef, e: object) -> smt.ExprRef:
         if smt.is_if(e):
             cond, then, else_ = e.children()
             return smt.If(cond, union_cast(U, then), union_cast(U, else_))
-        cases = []
         for i in range(s.num_constructors()):
-            args = [s.accessor(i, 0)(e)] if s.constructor(i).arity() == 1 else [None]
             if smt.is_app(e) and e.decl().eq(s.constructor(i)):
                 return union_cast(U, e.arg(0) if e.num_args() == 1 else None)
-            cases.append((s.recognizer(i)(e), union_cast(U, *args)))
+        cases = []
+        for i in range(s.num_constructors()):
+            arg = s.accessor(i, 0)(e) if s.constructor(i).arity() == 1 else None
+            cases.append((s.recognizer(i)(e), union_cast(U, arg)))
         acc = cases[-1][1]
         for cond, v in reversed(cases[:-1]):
             acc = smt.If(cond, v, acc)
@@ -464,24 +466,22 @@ def union_cast(U: smt.SortRef, e: object) -> smt.ExprRef:
 
 
 def _union_literal(U: smt.SortRef, v: object) -> smt.ExprRef:
+    """A literal goes to the summand of its own sort. Only an `int` (not a `bool`) may go to
+    the one Real, BitVec or FP summand instead, as `int` does in z3."""
     parts = union_parts(U)
-    try:
-        e = smt._py2expr(v)
-        if e.sort() in parts:
-            return e
-    except smt.Z3Exception:
-        pass
-    cands = []
-    for p in parts:
-        try:
-            e = p.cast(v)
-        except (smt.Z3Exception, TypeError, AttributeError):
-            continue
-        if e.sort() == p:
-            cands.append(e)
-    if len(cands) != 1:
-        raise TypeError(f"{v!r} is not a value of exactly one summand of {U}: {cands}")
-    return cands[0]
+    e = smt._py2expr(v)
+    if e.sort() in parts:
+        return e
+    # `int` in this file is the kdrag.int submodule once anything imports it
+    if type(v) is builtins.int:
+        cands = [
+            p.cast(v)
+            for p in parts
+            if p == smt.RealSort() or isinstance(p, (smt.BitVecSortRef, smt.FPSortRef))
+        ]
+        if len(cands) == 1:
+            return cands[0]
+    raise TypeError(f"{v!r} is not a value of exactly one summand of {U}")
 
 
 @functools.cache

@@ -65,6 +65,32 @@ def test_literals_check_against_summands():
     kd.prove(ForAll([b], Implies(b == 3, b != None)))  # noqa: E711
 
 
+def test_literals_keep_their_sort():
+    u = smt.Const("u", I | None)
+    for v in [True, 3.0, "3"]:
+        with pytest.raises(TypeError, match="not a value of exactly one summand"):
+            u == v
+    b = smt.Const("b", BV8 | None)
+    with pytest.raises(TypeError):
+        b == True  # noqa: E712
+    with pytest.raises(TypeError):
+        smt.Const("w", R | BV8) == 3  # Real or BitVec?
+
+
+def test_none_on_union_without_none():
+    u = smt.Const("u", I | B)
+    assert (u == None) is False  # noqa: E711
+    assert None not in [u]
+
+
+def test_if_literal_next_to_union():
+    c = smt.Bool("c")
+    u = smt.Const("u", I | None)
+    assert If(c, u, 3).sort() == I | None
+    assert If(c, u, "err").sort() == I | smt.StringSort() | None
+    assert If(c, "err", u).sort() == I | smt.StringSort() | None
+
+
 def test_widening_is_linear():
     c, d = smt.Bools("c d")
     x = smt.Int("x")

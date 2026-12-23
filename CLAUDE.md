@@ -269,6 +269,7 @@ def sum_append(pf):
 - CFFI compilation should use `compile(tmpdir=...)` rather than change the process working directory.
 - `e == None` is Python `False` in z3py; no term is built, so `Implies(e == None, ...)` proves vacuously. kdrag's `==` and `!=` give `e == None_` when `e`'s sort is a union with a `None` summand; for other sorts the trap remains.
 - Union summands are exact sorts, and unions are not wired into z3py's `subsort`. Lifting z3py's Bool <: Int into unions made `Int | Bool | None` and `Int | None` subsorts of each other, and `==` coerced the larger into the smaller.
+- Inside `src/kdrag/__init__.py`, the name `int` becomes the `kdrag.int` submodule once anything imports it, so `type(v) is int` passes alone and fails in the full suite. Use `builtins.int`.
 
 - When restating nested quantified witnesses, match the definition's binder names and comparison direction (`RealVal(0) < t` versus `t > 0`) to avoid unstable equivalence searches.
 - `p == ForAll(...)` builds `ForAll(...) == p`, because `QuantifierRef`'s reflected `__eq__` wins. Use `smt.Eq(p, q)` when the orientation matters, such as a lemma meant for `rw`.
