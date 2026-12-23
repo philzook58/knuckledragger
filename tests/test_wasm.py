@@ -804,3 +804,47 @@ def test_clean_exit_with_live_wasm_function():
     )
     assert "Exception ignored" not in proc.stderr
     assert "wasmtime" not in proc.stderr
+
+
+def test_newtypes_are_their_field():
+    # A one-field, one-constructor datatype is held as its field: no struct
+    Addr = kd.Struct("Addr", ("addr", smt.BitVecSort(16)))
+    Wrap = kd.Struct("Wrap", ("inner", Addr))  # a newtype of a newtype
+    Box = kd.Struct("Box", ("items", IntList))  # of a heap sort
+    Flag = kd.Struct("Flag", ("on", smt.BoolSort()))
+    AddrList = kd.Inductive("AddrList")
+    AddrList.declare("ANil")
+    AddrList.declare("ACons", ("ahd", Wrap), ("atl", AddrList))
+    AddrList = AddrList.create()
+    x, y = smt.BitVecs("x y", 16)
+    a, b = Addr(x), Addr(y + 1)
+    w = Wrap(smt.If(smt.ULT(x, y), a, b))
+    box = Box(int_list([smt.BV2Int(x), 2]))
+    xs = AddrList.ACons(w, AddrList.ACons(Wrap(b), AddrList.ANil))
+    seq = smt.Unit(w) + smt.Unit(Wrap(a))
+    terms = [
+        Addr.addr(w.inner) + 1,
+        smt.If(a == b, x, y),
+        smt.If(w == Wrap(a), x, y),
+        Addr.addr(a.update_field(Addr.addr, x * 3)),
+        smt.If(Addr.is_Addr(a), x, y),
+        smt.If(Flag.on(Flag(smt.UGT(x, y))), x, y),
+        smt.Int2BV(IntList.head(box.items), 16),
+        smt.If(box == Box(int_list([smt.BV2Int(y), 2])), x, y),
+        Wrap.inner(AddrList.ahd(AddrList.atl(xs))).addr,
+        smt.If(xs == AddrList.ACons(w, AddrList.ACons(Wrap(b), AddrList.ANil)), x, y),
+        smt.If(seq[1] == Wrap(a), Addr.addr(seq[0].inner), y),
+        smt.If(seq == smt.Unit(Wrap(b)) + smt.Unit(Wrap(a)), x, y),
+        smt.Store(smt.K(smt.BitVecSort(16), a), x, b)[y].addr,
+    ]
+    for term in terms:
+        function = WasmFunction([x, y], term)
+        for name in ("Addr", "Wrap", "Box", "Flag"):
+            assert f"(type ${name} " not in function.wat, (name, term)
+        for p, q in [(2, 3), (7, 6), (5, 4), (0xFFFF, 0)]:
+            want = smt.simplify(
+                smt.substitute(
+                    term, (x, smt.BitVecVal(p, 16)), (y, smt.BitVecVal(q, 16))
+                )
+            )
+            assert function(p, q) == want.as_long(), (term, p, q)

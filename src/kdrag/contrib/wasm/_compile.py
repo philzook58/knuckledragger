@@ -49,6 +49,7 @@ import kdrag.smt as smt
 
 def wasm_type(sort: smt.SortRef) -> str:
     """The wasm value type that holds values of ``sort``."""
+    sort = _held_as(sort)
     if sort == smt.BoolSort(sort.ctx):
         return "i32"
     if sort == smt.IntSort(sort.ctx):
@@ -62,7 +63,26 @@ def wasm_type(sort: smt.SortRef) -> str:
 
 def _is_heap(sort: smt.SortRef) -> bool:
     """Datatypes, sequences and functions live on the Wasm GC heap."""
-    return isinstance(sort, (smt.DatatypeSortRef, smt.SeqSortRef, smt.ArraySortRef))
+    return isinstance(
+        _held_as(sort), (smt.DatatypeSortRef, smt.SeqSortRef, smt.ArraySortRef)
+    )
+
+
+def _is_newtype(sort: smt.SortRef) -> bool:
+    """A datatype with one constructor of one field, held as that field."""
+    return (
+        isinstance(sort, smt.DatatypeSortRef)
+        and sort.num_constructors() == 1
+        and sort.constructor(0).arity() == 1
+    )
+
+
+def _held_as(sort: smt.SortRef) -> smt.SortRef:
+    """The sort whose wasm values hold ``sort``: itself, or for a newtype what
+    its field is held as. Ends: z3 rejects a datatype built only from itself."""
+    while _is_newtype(sort):
+        sort = sort.constructor(0).domain(0)  # type: ignore
+    return sort
 
 
 def bit_width(sort: smt.SortRef) -> int:
@@ -143,6 +163,7 @@ def _apply_name(sort: smt.SortRef) -> str:
 
 def _same(sort: smt.SortRef, x: str, y: str, tail: bool = False) -> str:
     """Code comparing two values of ``sort``."""
+    sort = _held_as(sort)
     if _is_heap(sort):
         return f"({'return_call' if tail else 'call'} {_eq_name(sort)} {x} {y})"
     return f"({wasm_type(sort)}.eq {x} {y})"
@@ -368,6 +389,7 @@ class _Module:
 
     def use_sort(self, sort: smt.SortRef) -> None:
         """Record a heap sort, and the sorts it is built from."""
+        sort = _held_as(sort)
         if not _is_heap(sort):
             return
         name = _sort_key(sort)
@@ -677,6 +699,13 @@ class _Function:
     def datatype(self, term: smt.ExprRef, kind: int, args: list[smt.ExprRef]) -> str:
         """Compile a constructor, recognizer, accessor or field update. A wrong-constructor access traps."""
         decl = term.decl()
+        if _is_newtype(
+            term.sort() if kind == z3.Z3_OP_DT_CONSTRUCTOR else args[0].sort()
+        ):
+            # held as its field: the constructor and accessor are the identity
+            if kind in (z3.Z3_OP_DT_IS, z3.Z3_OP_DT_RECOGNISER):
+                return "(i32.const 1)"
+            return self.expr(args[-1])
         if kind == z3.Z3_OP_DT_CONSTRUCTOR:
             struct = _struct(term.sort(), decl)
             return f"(struct.new {struct} {' '.join(self.expr(arg) for arg in args)})"
