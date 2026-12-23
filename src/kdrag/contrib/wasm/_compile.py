@@ -827,6 +827,25 @@ class _Function:
             return self.mask(self.convert(self.expr(args[0]), "i64", typ), width, typ)
         raise NotImplementedError(f"cannot compile {term}")
 
+    def add_or_sub(self, op: str, x_code: str, y_code: str) -> str:
+        """``x + y`` or ``x - y``, trapping on overflow (Hacker's Delight 2-12).
+
+        Inline rather than a call, because wasmtime does not inline: in a loop
+        the call costs several times the arithmetic and its check. The operands
+        are computed in the ``if`` condition, not in a ``block``: a non-nullable
+        local set in a block is uninitialized after it, and a shared subterm of
+        an operand may be such a local.
+        """
+        x, y, r = (self.fresh_local("i64", hint) for hint in "xyr")
+        # Overflow iff r's sign differs from x's and from y's (add),
+        # or from x's while x and y differ in sign (sub).
+        other = r if op == "add" else x
+        r_code = f"(local.tee {r} (i64.{op} (local.tee {x} {x_code}) (local.tee {y} {y_code})))"
+        return f"""(if (result i64)
+      (i64.lt_s (i64.and (i64.xor {r_code} (local.get {x}))
+                         (i64.xor (local.get {other}) (local.get {y}))) (i64.const 0))
+      (then unreachable) (else (local.get {r})))"""
+
     def integer(self, term: smt.ExprRef, kind: int, args: list[smt.ExprRef]) -> str:
         """Compile an ``Int`` term."""
         if isinstance(term, smt.IntNumRef):
@@ -834,13 +853,21 @@ class _Function:
             if not -(1 << 63) <= value < (1 << 63):
                 raise NotImplementedError(f"{value} does not fit in i64")
             return f"(i64.const {value})"
+        if kind in _INT_ADD_SUB:
+            code = self.expr(args[0])
+            for arg in args[1:]:
+                code = self.add_or_sub(_INT_ADD_SUB[kind], code, self.expr(arg))
+            return code
         if kind in _INT_FOLD:
             code = self.expr(args[0])
             for arg in args[1:]:
                 code = f"(call {_INT_FOLD[kind]} {code} {self.expr(arg)})"
             return code
         if kind == z3.Z3_OP_UMINUS:
-            return f"(call $int.neg {self.expr(args[0])})"
+            x = self.fresh_local("i64", "x")
+            return f"""(if (result i64)
+      (i64.eq (local.tee {x} {self.expr(args[0])}) (i64.const -9223372036854775808))
+      (then unreachable) (else (i64.sub (i64.const 0) (local.get {x}))))"""
         if kind == z3.Z3_OP_BV2INT:
             source_width = bit_width(args[0].sort())
             code = self.convert(self.expr(args[0]), wasm_type(args[0].sort()), "i64")
@@ -927,21 +954,6 @@ def _runtime(typ: str) -> str:
 
 
 _INT_RUNTIME = """
-  (func $int.add (param $x i64) (param $y i64) (result i64) (local $r i64)
-    (local.set $r (i64.add (local.get $x) (local.get $y)))
-    (if (i64.lt_s (i64.and (i64.xor (local.get $x) (local.get $r))
-                           (i64.xor (local.get $y) (local.get $r))) (i64.const 0))
-      (then unreachable))
-    (local.get $r))
-  (func $int.sub (param $x i64) (param $y i64) (result i64) (local $r i64)
-    (local.set $r (i64.sub (local.get $x) (local.get $y)))
-    (if (i64.lt_s (i64.and (i64.xor (local.get $x) (local.get $y))
-                           (i64.xor (local.get $x) (local.get $r))) (i64.const 0))
-      (then unreachable))
-    (local.get $r))
-  (func $int.neg (param $x i64) (result i64)
-    (if (i64.eq (local.get $x) (i64.const -9223372036854775808)) (then unreachable))
-    (i64.sub (i64.const 0) (local.get $x)))
   (func $int.mul (param $x i64) (param $y i64) (result i64) (local $r i64)
     (local.set $r (i64.mul (local.get $x) (local.get $y)))
     ;; div_s itself traps for r = MIN, x = -1, which is an overflow too.
@@ -1011,9 +1023,8 @@ _INT_COMPARE = {
     z3.Z3_OP_GE: "ge_s",
     z3.Z3_OP_GT: "gt_s",
 }
+_INT_ADD_SUB = {z3.Z3_OP_ADD: "add", z3.Z3_OP_SUB: "sub"}
 _INT_FOLD = {
-    z3.Z3_OP_ADD: "$int.add",
-    z3.Z3_OP_SUB: "$int.sub",
     z3.Z3_OP_MUL: "$int.mul",
     z3.Z3_OP_IDIV: "$int.div",
     z3.Z3_OP_MOD: "$int.mod",
