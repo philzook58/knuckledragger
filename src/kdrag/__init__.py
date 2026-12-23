@@ -431,7 +431,8 @@ def union_cast(U: smt.SortRef, e: object) -> smt.ExprRef:
     >>> union_cast(U, smt.Const("u", smt.IntSort() | None))
     If(is(Int, u), Int(val_Int(u)), None_)
     >>> c, x = smt.Bool("c"), smt.Int("x")
-    >>> union_cast(U, smt.If(c, None, x))
+    >>> V = smt.IntSort() | None
+    >>> union_cast(U, smt.If(c, V.cast(None), V.cast(x)))
     If(c, None_, Int(x))
     """
     assert isinstance(U, smt.DatatypeSortRef) and is_union_sort(U)

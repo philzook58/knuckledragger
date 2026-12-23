@@ -14,7 +14,7 @@ Importing this module will add some syntactic sugar to smt.
 - Bool supports `&`, `|`, `~`
 - Sets support `|`, `&`, `~`, `-`, `<=`, `>=`
 - Sorts support `>>` for ArraySort and `|` for `kd.UnionSort`
-- `If` with a `None` or union branch joins the branch sorts; `==`, `!=` and function application inject into unions
+- Function application and `U.cast` inject into a union sort `U`; `u == None` is `u == None_`
 """
 
 from collections.abc import Callable
@@ -41,61 +41,15 @@ smt.DatatypeSortRef.cast = lambda self, val: (
 )
 
 
-def _union_operands(x: smt.ExprRef, y: object) -> tuple[smt.ExprRef, object]:
+def _union_none(x: smt.ExprRef, y: object) -> object:
     """
-    For `==` and `!=`: inject a summand, a smaller union or `None` into the union on the other side.
-    A sort without a `None` summand keeps z3py's `x == None`, which is Python `False`.
+    z3py's `x == None` is Python `False`, so `Implies(u == None, ...)` would prove vacuously.
+    For a union with a `None` summand it is `u == None_`.
     """
     s = x.sort()
-    if isinstance(y, smt.ExprRef):
-        t = y.sort()
-        if t == s:
-            return x, y
-        if kd.is_union_sort(t) and not (
-            kd.is_union_sort(s) and set(kd.union_parts(t)) <= set(kd.union_parts(s))
-        ):
-            return kd.union_cast(t, x), y
-    if y is None and kd.UnitSort() not in kd.union_parts(s):
-        return x, y
-    if kd.is_union_sort(s):
-        return x, kd.union_cast(s, y)
-    return x, y
-
-
-_z3_If = smt.If
-
-
-def If(a, b, c, ctx=None):
-    """
-    `smt.If`, where `None` is `Unit` and the branches may be unions of different summands.
-    Their sort is then the union of both. Two branches of other unrelated sorts are an error, as in z3.
-
-    >>> x, y = smt.Ints("x y")
-    >>> e = If(y == 0, None, x / y)
-    >>> e, e.sort()
-    (If(y == 0, None_, Int(x/y)), Union2_Int_Unit)
-    """
-    if b is None or c is None:
-        b, c = (smt._py2expr(kd.UnitSort().tt if v is None else v) for v in (b, c))
-    elif isinstance(b, smt.ExprRef) != isinstance(c, smt.ExprRef):
-        # a literal next to a union may be a new summand: If(c, u, "err")
-        e, v = (b, c) if isinstance(b, smt.ExprRef) else (c, b)
-        if kd.is_union_sort(e.sort()):
-            try:
-                v = e.sort().cast(v)
-            except TypeError:
-                v = smt._py2expr(v)
-            b, c = (e, v) if isinstance(b, smt.ExprRef) else (v, e)
-    if isinstance(b, smt.ExprRef) and isinstance(c, smt.ExprRef):
-        s, t = b.sort(), c.sort()
-        joins = kd.UnitSort() in (s, t) or kd.is_union_sort(s) or kd.is_union_sort(t)
-        if s != t and joins:
-            U = kd.UnionSort(s, t)
-            b, c = U.cast(b), U.cast(c)
-    return _z3_If(a, b, c, ctx)
-
-
-smt.If = If  # type: ignore[ty:invalid-assignment]
+    if y is None and kd.is_union_sort(s) and kd.UnitSort() in kd.union_parts(s):
+        return kd.union_cast(s, None)
+    return y
 
 smt.ArrayRef.__call__ = lambda self, *arg: self[arg]
 
@@ -479,12 +433,12 @@ gt.register(smt.RealSort(), lambda x, y: x > y)
 
 eq = SortDispatch(name="eq", default=smt.Eq)
 """Sort based dispatch for `==` syntax"""
-smt.ExprRef.__eq__ = lambda x, y: eq(*_union_operands(x, y))  # type: ignore[ty:invalid-assignment]
+smt.ExprRef.__eq__ = lambda x, y: eq(x, _union_none(x, y))  # type: ignore[ty:invalid-assignment]
 
 
 ne = SortDispatch(name="ne", default=smt.NEq)
 """Sort based dispatch for `!=` syntax"""
-smt.ExprRef.__ne__ = lambda x, y: ne(*_union_operands(x, y))  # type: ignore[ty:invalid-assignment]
+smt.ExprRef.__ne__ = lambda x, y: ne(x, _union_none(x, y))  # type: ignore[ty:invalid-assignment]
 
 wf = SortDispatch(name="wf")
 """`wf` is a special predicate for well-formedness. It is auto inserted by QForAll and QExists."""

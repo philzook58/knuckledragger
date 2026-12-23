@@ -267,7 +267,7 @@ def sum_append(pf):
 - There are no schema variables (FreshVar lives in `contrib.junk_drawer.freshvar`). State the ∀ first: `ForAll(...).by(...)`, or `ForAll(...).fun(lambda x, goal: goal.by(lemma(x)))` to keep the z3 query ground. Moving a free variable under a ∀ in a `prove` can make a passing step time out.
 - Define a function by choice with `kd.tactics.choose_fun(vs, Exists(...))`, which returns the functions and `|= ForAll(vs, Implies(ex, body[f(vs)]))` without a solver call, then `define(name, vs, f(*vs))`.
 - CFFI compilation should use `compile(tmpdir=...)` rather than change the process working directory.
-- `e == None` is Python `False` in z3py; no term is built, so `Implies(e == None, ...)` proves vacuously. kdrag's `==` and `!=` give `e == None_` when `e`'s sort is a union with a `None` summand; for other sorts the trap remains.
+- `e == None` is Python `False` in z3py; no term is built, so `Implies(e == None, ...)` proves vacuously. kdrag's `==` and `!=` give `e == None_` when `e`'s sort is a union with a `None` summand; for other sorts the trap remains. Other injections into a union are explicit, `U.cast(x)`, except in function application.
 - Union summands are exact sorts, and unions are not wired into z3py's `subsort`. Lifting z3py's Bool <: Int into unions made `Int | Bool | None` and `Int | None` subsorts of each other, and `==` coerced the larger into the smaller.
 - Inside `src/kdrag/__init__.py`, the name `int` becomes the `kdrag.int` submodule once anything imports it, so `type(v) is int` passes alone and fails in the full suite. Use `builtins.int`.
 
