@@ -360,6 +360,92 @@ def is_tuple(e: smt.ExprRef) -> bool:
     return isinstance(sort, smt.DatatypeSortRef) and is_tuple_sort(sort)
 
 
+def UnionSort(*sorts: smt.SortRef | None) -> smt.SortRef:
+    """
+    The union of sorts, like Python's `int | None`, also written `A | B`.
+    Unions flatten, drop repeats and order their summands by name, so `|` is associative and commutative.
+    `None` stands for `Unit`. A summand's constructor is named after its sort; `Unit`'s is `None_`.
+
+    >>> I, B = smt.IntSort(), smt.BoolSort()
+    >>> U = UnionSort(I, None)
+    >>> U, U.Int(3), U.None_
+    (Union2_Int_Unit, Int(3), None_)
+    >>> UnionSort(UnionSort(I, B), I) == UnionSort(B, UnionSort(I, I))
+    True
+    >>> UnionSort(I, I)
+    Int
+    """
+    parts: dict[smt.SortRef, None] = {}
+    for s in sorts:
+        parts.update(dict.fromkeys(union_parts(UnitSort() if s is None else s)))
+    ps = sorted(parts, key=_sort_name)
+    return ps[0] if len(ps) == 1 else _UnionSort(tuple(ps))
+
+
+@functools.cache
+def _UnionSort(parts: tuple[smt.SortRef, ...]) -> smt.DatatypeSortRef:
+    names = [_sort_name(p) for p in parts]
+    U = Inductive("_".join([f"Union{len(parts)}", *names]))
+    for p, name in zip(parts, names):
+        if p == UnitSort():
+            U.declare("None_")
+        else:
+            U.declare(name, ("val_" + name, p))
+    return U.create()
+
+
+def is_union_sort(s: smt.SortRef) -> bool:
+    return (
+        isinstance(s, smt.DatatypeSortRef)
+        and re.match(r"Union\d+_", s.name()) is not None
+    )
+
+
+def union_parts(s: smt.SortRef) -> tuple[smt.SortRef, ...]:
+    """The summands of a union sort. Any other sort is its own only summand."""
+    if not is_union_sort(s):
+        return (s,)
+    assert isinstance(s, smt.DatatypeSortRef)
+    return tuple(
+        s.constructor(i).domain(0) if s.constructor(i).arity() == 1 else UnitSort()
+        for i in range(s.num_constructors())
+    )
+
+
+def union_cast(U: smt.SortRef, e: object) -> smt.ExprRef:
+    """
+    Inject `e` into the union `U` at the summand of `e`'s sort. A smaller union is injected
+    summand by summand. `None` is `None_`.
+    The summand must be exact: lifting z3's Bool <: Int into unions would make
+    `Int | Bool` a subsort of `Int` and the other way round.
+
+    >>> U = smt.IntSort() | smt.BoolSort() | None
+    >>> union_cast(U, 3), union_cast(U, None)
+    (Int(3), None_)
+    >>> union_cast(U, smt.Const("u", smt.IntSort() | None))
+    If(is(Int, u), Int(val_Int(u)), None_)
+    """
+    assert isinstance(U, smt.DatatypeSortRef) and is_union_sort(U)
+    e = smt._py2expr(UnitSort().tt if e is None else e)
+    s = e.sort()
+    if s == U:
+        return e
+    if is_union_sort(s):
+        assert isinstance(s, smt.DatatypeSortRef)
+        acc = None
+        for i in reversed(range(s.num_constructors())):
+            c = s.constructor(i)
+            v = union_cast(U, s.accessor(i, 0)(e) if c.arity() == 1 else None)
+            acc = v if acc is None else smt.If(s.recognizer(i)(e), v, acc)
+        assert acc is not None
+        return acc
+    parts = union_parts(U)
+    if s not in parts:
+        raise TypeError(f"{e} has sort {s}, which is not a summand of {U}")
+    c = U.constructor(parts.index(s))
+    return c(e) if c.arity() == 1 else c()
+
+
 @functools.cache
 def _AStruct(key_types: tuple[tuple[str, smt.SortRef], ...]) -> smt.DatatypeSortRef:
     sort_name = "AStruct_" + "_".join(f"{k}_{v.sexpr()}" for k, v in key_types)

@@ -13,7 +13,8 @@ Importing this module will add some syntactic sugar to smt.
 - Expr overload by single dispatch
 - Bool supports `&`, `|`, `~`
 - Sets support `|`, `&`, `~`, `-`, `<=`, `>=`
-- Sorts supports `>>` for ArraySort
+- Sorts support `>>` for ArraySort and `|` for `kd.UnionSort`
+- `If` takes branches of unrelated sorts to their union; `==` and function application inject into unions
 """
 
 from collections.abc import Callable
@@ -24,6 +25,60 @@ from kdrag.cast import cast
 
 
 smt.SortRef.__rshift__ = lambda self, other: smt.ArraySort(self, other)  # type: ignore[ty:missing-attribute]
+smt.SortRef.__or__ = lambda self, other: kd.UnionSort(self, other)  # type: ignore[ty:invalid-assignment]
+smt.SortRef.__ror__ = lambda self, other: kd.UnionSort(other, self)  # type: ignore[ty:invalid-assignment]
+
+
+def _subsort_unions(cls: type[smt.SortRef]) -> None:
+    """
+    z3py coerces with `subsort` and `cast`: in `==` and `If`, and in function application.
+    Extend its `subsort` with injections into unions, which `kd.union_cast` builds.
+    """
+    z3_subsort = cls.subsort
+
+    def subsort(self: smt.SortRef, other: smt.SortRef) -> bool:
+        if z3_subsort(self, other):
+            return True
+        if not kd.is_union_sort(other):
+            return False
+        parts = kd.union_parts(other)
+        return all(p in parts for p in kd.union_parts(self))
+
+    cls.subsort = subsort  # type: ignore[ty:invalid-assignment]
+
+
+# the classes that define subsort
+for _cls in [smt.SortRef, smt.BoolSortRef, smt.ArithSortRef]:
+    _subsort_unions(_cls)
+
+_z3_datatype_cast = smt.DatatypeSortRef.cast
+smt.DatatypeSortRef.cast = lambda self, val: (
+    kd.union_cast(self, val) if kd.is_union_sort(self) else _z3_datatype_cast(self, val)
+)
+
+_z3_If = smt.If
+
+
+def If(a, b, c, ctx=None):
+    """
+    `smt.If`, but branches of unrelated sorts have the sort of their union. `None` is `Unit`.
+
+    >>> x, y = smt.Ints("x y")
+    >>> e = If(y == 0, None, x / y)
+    >>> e, e.sort()
+    (If(y == 0, None_, Int(x/y)), Union2_Int_Unit)
+    """
+    if b is None or c is None:
+        b, c = (smt._py2expr(kd.UnitSort().tt if v is None else v) for v in (b, c))
+    if isinstance(b, smt.ExprRef) and isinstance(c, smt.ExprRef):
+        s, t = b.sort(), c.sort()
+        if not (s == t or s.subsort(t) or t.subsort(s)):
+            U = kd.UnionSort(s, t)
+            b, c = U.cast(b), U.cast(c)
+    return _z3_If(a, b, c, ctx)
+
+
+smt.If = If  # type: ignore[ty:invalid-assignment]
 
 smt.ArrayRef.__call__ = lambda self, *arg: self[arg]
 
