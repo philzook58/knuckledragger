@@ -14,7 +14,7 @@ Importing this module will add some syntactic sugar to smt.
 - Bool supports `&`, `|`, `~`
 - Sets support `|`, `&`, `~`, `-`, `<=`, `>=`
 - Sorts support `>>` for ArraySort and `|` for `kd.UnionSort`
-- `If` takes branches of unrelated sorts to their union; `==` and function application inject into unions
+- `If` with a `None` or union branch joins the branch sorts; `==`, `!=` and function application inject into unions
 """
 
 from collections.abc import Callable
@@ -25,43 +25,48 @@ from kdrag.cast import cast
 
 
 smt.SortRef.__rshift__ = lambda self, other: smt.ArraySort(self, other)  # type: ignore[ty:missing-attribute]
-smt.SortRef.__or__ = lambda self, other: kd.UnionSort(self, other)  # type: ignore[ty:invalid-assignment]
-smt.SortRef.__ror__ = lambda self, other: kd.UnionSort(other, self)  # type: ignore[ty:invalid-assignment]
+def _sort_or(a: smt.SortRef, b: object) -> smt.SortRef:
+    if b is not None and not isinstance(b, smt.SortRef):
+        return NotImplemented
+    return kd.UnionSort(a, b)
 
 
-def _subsort_unions(cls: type[smt.SortRef]) -> None:
-    """
-    z3py coerces with `subsort` and `cast`: in `==` and `If`, and in function application.
-    Extend its `subsort` with injections into unions, which `kd.union_cast` builds.
-    """
-    z3_subsort = cls.subsort
+smt.SortRef.__or__ = _sort_or  # type: ignore[ty:invalid-assignment]
+smt.SortRef.__ror__ = _sort_or  # type: ignore[ty:invalid-assignment]
 
-    def subsort(self: smt.SortRef, other: smt.SortRef) -> bool:
-        if z3_subsort(self, other):
-            return True
-        if not kd.is_union_sort(other):
-            return False
-        parts = kd.union_parts(other)
-        return all(p in parts for p in kd.union_parts(self))
-
-    cls.subsort = subsort  # type: ignore[ty:invalid-assignment]
-
-
-# the classes that define subsort
-for _cls in [smt.SortRef, smt.BoolSortRef, smt.ArithSortRef]:
-    _subsort_unions(_cls)
-
+# Function application casts its arguments with `domain.cast`
 _z3_datatype_cast = smt.DatatypeSortRef.cast
 smt.DatatypeSortRef.cast = lambda self, val: (
     kd.union_cast(self, val) if kd.is_union_sort(self) else _z3_datatype_cast(self, val)
 )
+
+
+def _union_operands(x: smt.ExprRef, y: object) -> tuple[smt.ExprRef, object]:
+    """
+    For `==` and `!=`: inject a summand, a smaller union or `None` into the union on the other side.
+    A sort without a `None` summand keeps z3py's `x == None`, which is Python `False`.
+    """
+    s = x.sort()
+    if isinstance(y, smt.ExprRef):
+        t = y.sort()
+        if t == s:
+            return x, y
+        if kd.is_union_sort(t) and not (
+            kd.is_union_sort(s) and set(kd.union_parts(t)) <= set(kd.union_parts(s))
+        ):
+            return kd.union_cast(t, x), y
+    if kd.is_union_sort(s):
+        return x, kd.union_cast(s, y)
+    return x, y
+
 
 _z3_If = smt.If
 
 
 def If(a, b, c, ctx=None):
     """
-    `smt.If`, but branches of unrelated sorts have the sort of their union. `None` is `Unit`.
+    `smt.If`, where `None` is `Unit` and the branches may be unions of different summands.
+    Their sort is then the union of both. Two branches of other unrelated sorts are an error, as in z3.
 
     >>> x, y = smt.Ints("x y")
     >>> e = If(y == 0, None, x / y)
@@ -72,7 +77,8 @@ def If(a, b, c, ctx=None):
         b, c = (smt._py2expr(kd.UnitSort().tt if v is None else v) for v in (b, c))
     if isinstance(b, smt.ExprRef) and isinstance(c, smt.ExprRef):
         s, t = b.sort(), c.sort()
-        if not (s == t or s.subsort(t) or t.subsort(s)):
+        joins = kd.UnitSort() in (s, t) or kd.is_union_sort(s) or kd.is_union_sort(t)
+        if s != t and joins:
             U = kd.UnionSort(s, t)
             b, c = U.cast(b), U.cast(c)
     return _z3_If(a, b, c, ctx)
@@ -462,12 +468,12 @@ gt.register(smt.RealSort(), lambda x, y: x > y)
 
 eq = SortDispatch(name="eq", default=smt.Eq)
 """Sort based dispatch for `==` syntax"""
-smt.ExprRef.__eq__ = lambda x, y: eq(x, y)  # type: ignore[ty:invalid-assignment]
+smt.ExprRef.__eq__ = lambda x, y: eq(*_union_operands(x, y))  # type: ignore[ty:invalid-assignment]
 
 
 ne = SortDispatch(name="ne", default=smt.NEq)
 """Sort based dispatch for `!=` syntax"""
-smt.ExprRef.__ne__ = lambda x, y: ne(x, y)  # type: ignore[ty:invalid-assignment]
+smt.ExprRef.__ne__ = lambda x, y: ne(*_union_operands(x, y))  # type: ignore[ty:invalid-assignment]
 
 wf = SortDispatch(name="wf")
 """`wf` is a special predicate for well-formedness. It is auto inserted by QForAll and QExists."""

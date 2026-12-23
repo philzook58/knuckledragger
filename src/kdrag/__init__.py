@@ -375,6 +375,8 @@ def UnionSort(*sorts: smt.SortRef | None) -> smt.SortRef:
     >>> UnionSort(I, I)
     Int
     """
+    if not sorts:
+        raise ValueError("UnionSort needs at least one sort")
     parts: dict[smt.SortRef, None] = {}
     for s in sorts:
         parts.update(dict.fromkeys(union_parts(UnitSort() if s is None else s)))
@@ -414,36 +416,72 @@ def union_parts(s: smt.SortRef) -> tuple[smt.SortRef, ...]:
 
 def union_cast(U: smt.SortRef, e: object) -> smt.ExprRef:
     """
-    Inject `e` into the union `U` at the summand of `e`'s sort. A smaller union is injected
-    summand by summand. `None` is `None_`.
-    The summand must be exact: lifting z3's Bool <: Int into unions would make
+    Inject `e` into the union `U` at the summand of `e`'s sort. `None` is `None_`.
+    A Python literal goes to the summand of its own sort, else to the only summand that takes it.
+    A smaller union is widened through `If` and constructors, or else by cases.
+    Summands are exact: lifting z3's Bool <: Int into unions would make
     `Int | Bool` a subsort of `Int` and the other way round.
 
     >>> U = smt.IntSort() | smt.BoolSort() | None
     >>> union_cast(U, 3), union_cast(U, None)
     (Int(3), None_)
+    >>> union_cast(smt.RealSort() | None, 3)
+    Real(3)
     >>> union_cast(U, smt.Const("u", smt.IntSort() | None))
     If(is(Int, u), Int(val_Int(u)), None_)
+    >>> c, x = smt.Bool("c"), smt.Int("x")
+    >>> union_cast(U, smt.If(c, None, x))
+    If(c, None_, Int(x))
     """
     assert isinstance(U, smt.DatatypeSortRef) and is_union_sort(U)
-    e = smt._py2expr(UnitSort().tt if e is None else e)
+    parts = union_parts(U)
+    if e is None:
+        e = UnitSort().tt
+    elif not isinstance(e, smt.ExprRef):
+        e = _union_literal(U, e)
     s = e.sort()
     if s == U:
         return e
-    if is_union_sort(s):
+    if s in parts:
+        c = U.constructor(parts.index(s))
+        return c(e) if c.arity() == 1 else c()
+    if is_union_sort(s) and set(union_parts(s)) <= set(parts):
         assert isinstance(s, smt.DatatypeSortRef)
-        acc = None
-        for i in reversed(range(s.num_constructors())):
-            c = s.constructor(i)
-            v = union_cast(U, s.accessor(i, 0)(e) if c.arity() == 1 else None)
-            acc = v if acc is None else smt.If(s.recognizer(i)(e), v, acc)
-        assert acc is not None
+        if smt.is_if(e):
+            cond, then, else_ = e.children()
+            return smt.If(cond, union_cast(U, then), union_cast(U, else_))
+        cases = []
+        for i in range(s.num_constructors()):
+            args = [s.accessor(i, 0)(e)] if s.constructor(i).arity() == 1 else [None]
+            if smt.is_app(e) and e.decl().eq(s.constructor(i)):
+                return union_cast(U, e.arg(0) if e.num_args() == 1 else None)
+            cases.append((s.recognizer(i)(e), union_cast(U, *args)))
+        acc = cases[-1][1]
+        for cond, v in reversed(cases[:-1]):
+            acc = smt.If(cond, v, acc)
         return acc
+    raise TypeError(f"{e} has sort {s}, which is not a summand of {U}")
+
+
+def _union_literal(U: smt.SortRef, v: object) -> smt.ExprRef:
     parts = union_parts(U)
-    if s not in parts:
-        raise TypeError(f"{e} has sort {s}, which is not a summand of {U}")
-    c = U.constructor(parts.index(s))
-    return c(e) if c.arity() == 1 else c()
+    try:
+        e = smt._py2expr(v)
+        if e.sort() in parts:
+            return e
+    except smt.Z3Exception:
+        pass
+    cands = []
+    for p in parts:
+        try:
+            e = p.cast(v)
+        except (smt.Z3Exception, TypeError, AttributeError):
+            continue
+        if e.sort() == p:
+            cands.append(e)
+    if len(cands) != 1:
+        raise TypeError(f"{v!r} is not a value of exactly one summand of {U}: {cands}")
+    return cands[0]
 
 
 @functools.cache
