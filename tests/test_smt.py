@@ -91,3 +91,62 @@ def test_sorts_and_declarations_from_different_contexts_compare_unequal():
     right = smt.Function("same_name", right_sort, right_sort)
     assert len({left_sort, right_sort}) == 2
     assert len({left, right}) == 2
+
+
+def test_sort_and_decl_caching_semantics():
+    import gc
+
+    # Interning within a context and isolation across contexts
+    c1, c2 = smt.Context(), smt.Context()
+    assert smt.BoolSort(c1) is smt.BoolSort(c1)
+    assert smt.IntSort(c1) is smt.IntSort(c1)
+    assert smt.RealSort(c1) is smt.RealSort(c1)
+    assert smt.IntSort(c1) is not smt.IntSort(c2)
+    assert smt.IntSort(c1) != smt.IntSort(c2)
+
+    # ExprRef.sort() across subclasses (including QuantifierRef ForAll vs Lambda)
+    x = smt.Int("x", c1)
+    p = smt.Bool("p", c1)
+    q = smt.ForAll([x], p)
+    lam = smt.Lambda([x], x + 1)
+    assert x.sort() is smt.IntSort(c1)
+    assert p.sort() is smt.BoolSort(c1)
+    assert q.sort() is smt.BoolSort(c1)
+    assert lam.sort() == smt.ArraySort(smt.IntSort(c1), smt.IntSort(c1))
+    assert lam.sort() is lam.sort()
+
+    # Associative builtin decls accept i >= arity
+    y, z = smt.Ints("y z", c1)
+    add_d = (x + y).decl()
+    assert add_d.arity() == 2
+    assert str(add_d(x, y, z)) == "x + y + z"
+    assert add_d.domain(2) is smt.IntSort(c1)
+
+    # Polymorphic datatypes and functions still instantiate sorts properly
+    A = smt.DeclareTypeVar("A", c1)
+    Pair = smt.Datatype("PairCacheTest", c1)
+    Pair.declare("mk", ("fst", A), ("snd", A))
+    Pair = Pair.create_polymorphic([A])
+    e = Pair.mk(smt.IntVal(1, c1), smt.IntVal(2, c1))
+    assert not smt.eq(e.sort(), Pair.mk.range())
+    poly_f = smt.Function("poly_f", A, A)
+    fe = poly_f(smt.IntVal(1, c1))
+    assert isinstance(fe, smt.ArithRef)
+    assert fe.sort() is smt.IntSort(c1)
+
+    # get_id() works and is cached across SortRef, FuncDeclRef, ExprRef, QuantifierRef
+    for obj in (smt.IntSort(c1), poly_f, x, q):
+        assert obj.get_id() == obj.get_id()
+
+    # Dynamic sorts are weakly cached and freed on GC
+    c3 = smt.Context()
+    for i in range(500):
+        s = smt.DeclareSort(f"TmpSort_{i}", c3)
+        smt.Const("v", s).sort()
+    del s
+    gc.collect()
+    cache = getattr(c3, "_kd_sorts", None)
+    if cache is not None:
+        assert len(cache) == 0
+    del c1, c2, c3
+    gc.collect()

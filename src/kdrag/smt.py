@@ -6,8 +6,10 @@ This is a shim file to enable the use of cvc5 and vampire as default solvers.
 This is controlled by setting the environment variable KNUCKLE_SOLVER to "cvc5" or "vampire" before importing knuckledragger.
 """
 
+import functools
 import os
 import sys
+import weakref
 from . import config
 from typing import TypeAlias, Optional, Sequence, TypeGuard
 
@@ -17,9 +19,315 @@ VAMPIRESOLVER = "vampire"
 solver = os.getenv("KNUCKLE_SOLVER")
 
 
+def _all_subclasses(cls):
+    seen = []
+    stack = list(cls.__subclasses__())
+    while stack:
+        sub = stack.pop()
+        if sub not in seen:
+            seen.append(sub)
+            stack.extend(sub.__subclasses__())
+    return seen
+
+
+def _install_z3_caches(z3_pkg):
+    """Cache immutable Z3 sort, declaration, and AST-id metadata per wrapper/Context.
+
+    Avoids repeated ctypes calls and transient SortRef allocations inside Z3Py
+    (e.g., BoolSort(ctx), expr.sort(), FuncDeclRef.domain(i), AstRef.get_id()).
+    Sorts are interned per Context via WeakValueDictionary so distinct contexts
+    stay isolated and dynamically created sorts can still be garbage-collected.
+    """
+    z = z3_pkg.z3
+    if getattr(z, "_kd_caches_installed", False):
+        return
+    z._kd_caches_installed = True
+
+    def _sort_cache(ctx):
+        cache = getattr(ctx, "_kd_sorts", None)
+        if cache is None:
+            cache = weakref.WeakValueDictionary()
+            ctx._kd_sorts = cache
+            ctx._kd_bool_sort = None
+            ctx._kd_int_sort = None
+            ctx._kd_real_sort = None
+        return cache
+
+    _orig_ctx_del = z.Context.__del__
+
+    def _ctx_del(self):
+        self._kd_bool_sort = None
+        self._kd_int_sort = None
+        self._kd_real_sort = None
+        cache = getattr(self, "_kd_sorts", None)
+        if cache is not None:
+            cache.clear()
+            self._kd_sorts = None
+        _orig_ctx_del(self)
+
+    z.Context.__del__ = _ctx_del
+
+    # Cache scalar sorts per Context (skip if Z3Py already caches them natively).
+    if not hasattr(z.ExprRef, "_sort"):
+
+        @functools.wraps(z.BoolSort)
+        def _bool_sort(ctx=None):
+            ctx = z._get_ctx(ctx)
+            s = getattr(ctx, "_kd_bool_sort", None)
+            if s is None:
+                cache = _sort_cache(ctx)
+                raw = z.Z3_mk_bool_sort(ctx.ref())
+                s = cache.get(raw.value)
+                if s is None:
+                    s = z.BoolSortRef(raw, ctx)
+                    s._kd_kind = z.Z3_BOOL_SORT
+                    cache[raw.value] = s
+                ctx._kd_bool_sort = s
+            return s
+
+        @functools.wraps(z.IntSort)
+        def _int_sort(ctx=None):
+            ctx = z._get_ctx(ctx)
+            s = getattr(ctx, "_kd_int_sort", None)
+            if s is None:
+                cache = _sort_cache(ctx)
+                raw = z.Z3_mk_int_sort(ctx.ref())
+                s = cache.get(raw.value)
+                if s is None:
+                    s = z.ArithSortRef(raw, ctx)
+                    s._kd_kind = z.Z3_INT_SORT
+                    cache[raw.value] = s
+                ctx._kd_int_sort = s
+            return s
+
+        @functools.wraps(z.RealSort)
+        def _real_sort(ctx=None):
+            ctx = z._get_ctx(ctx)
+            s = getattr(ctx, "_kd_real_sort", None)
+            if s is None:
+                cache = _sort_cache(ctx)
+                raw = z.Z3_mk_real_sort(ctx.ref())
+                s = cache.get(raw.value)
+                if s is None:
+                    s = z.ArithSortRef(raw, ctx)
+                    s._kd_kind = z.Z3_REAL_SORT
+                    cache[raw.value] = s
+                ctx._kd_real_sort = s
+            return s
+
+        z.BoolSort = z3_pkg.BoolSort = _bool_sort
+        z.IntSort = z3_pkg.IntSort = _int_sort
+        z.RealSort = z3_pkg.RealSort = _real_sort
+
+        _orig_to_sort_ref = z._to_sort_ref
+
+        def _to_sort_ref(s, ctx):
+            if isinstance(s, z.Sort):
+                cache = _sort_cache(ctx)
+                res = cache.get(s.value)
+                if res is not None:
+                    return res
+                res = _orig_to_sort_ref(s, ctx)
+                cache[s.value] = res
+                return res
+            return _orig_to_sort_ref(s, ctx)
+
+        z._to_sort_ref = _to_sort_ref
+
+        z.SortRef._kd_kind = None
+        _orig_sort_kind = z.SortRef.kind
+
+        @functools.wraps(_orig_sort_kind)
+        def _sort_kind(self):
+            k = self._kd_kind
+            if k is None:
+                k = _orig_sort_kind(self)
+                self._kd_kind = k
+            return k
+
+        z.SortRef.kind = _sort_kind
+
+        _orig_ast_eq = z.AstRef.eq
+
+        def _ast_eq(self, other):
+            if self is other:
+                return True
+            return _orig_ast_eq(self, other)
+
+        z.AstRef.eq = _ast_eq
+
+        _orig_sort_eq = z.SortRef.__eq__
+
+        def _sort_eq(self, other):
+            if self is other:
+                return True
+            return _orig_sort_eq(self, other)
+
+        z.SortRef.__eq__ = _sort_eq
+
+        _orig_sort_ne = z.SortRef.__ne__
+
+        def _sort_ne(self, other):
+            if self is other:
+                return False
+            return _orig_sort_ne(self, other)
+
+        z.SortRef.__ne__ = _sort_ne
+
+        # Cache ExprRef.sort() across ExprRef and every subclass that overrides it.
+        z.ExprRef._kd_sort = None
+
+        def _wrap_expr_sort(orig_sort):
+            @functools.wraps(orig_sort)
+            def sort(self):
+                sr = self._kd_sort
+                if sr is None:
+                    raw = z.Z3_get_sort(self.ctx_ref(), self.as_ast())
+                    cache = _sort_cache(self.ctx)
+                    sr = cache.get(raw.value)
+                    if sr is None:
+                        sr = orig_sort(self)
+                        cache[raw.value] = sr
+                    self._kd_sort = sr
+                return sr
+
+            return sort
+
+        z.ExprRef.sort = _wrap_expr_sort(z.ExprRef.sort)
+        z.BoolRef.sort = lambda self: _bool_sort(self.ctx)
+
+        def _quant_sort(self):
+            sr = self._kd_sort
+            if sr is None:
+                sr = (
+                    z._sort(self.ctx, self.as_ast())
+                    if self.is_lambda()
+                    else _bool_sort(self.ctx)
+                )
+                self._kd_sort = sr
+            return sr
+
+        z.QuantifierRef.sort = _quant_sort
+
+        for sub in _all_subclasses(z.ExprRef):
+            if sub in (z.BoolRef, z.QuantifierRef):
+                continue
+            if "sort" in sub.__dict__:
+                sub.sort = _wrap_expr_sort(sub.__dict__["sort"])
+
+        def _check_same_sort(a, b, ctx=None):
+            if not isinstance(a, z.ExprRef) or not isinstance(b, z.ExprRef):
+                return False
+            if a.ctx is not b.ctx:
+                return False
+            sa = a.sort()
+            sb = b.sort()
+            return sa is sb or sa.eq(sb)
+
+        z._check_same_sort = _check_same_sort
+
+        # Cache ArraySortRef domain/range.
+        z.ArraySortRef._kd_domain = None
+        z.ArraySortRef._kd_domains_n = None
+        z.ArraySortRef._kd_range = None
+        _orig_arr_dom = z.ArraySortRef.domain
+        _orig_arr_dom_n = z.ArraySortRef.domain_n
+        _orig_arr_rng = z.ArraySortRef.range
+
+        def _arr_domain(self):
+            d = self._kd_domain
+            if d is None:
+                d = _orig_arr_dom(self)
+                self._kd_domain = d
+            return d
+
+        def _arr_domain_n(self, i):
+            dn = self._kd_domains_n
+            if dn is None:
+                dn = {}
+                self._kd_domains_n = dn
+            d = dn.get(i)
+            if d is None:
+                d = _orig_arr_dom_n(self, i)
+                dn[i] = d
+            return d
+
+        def _arr_range(self):
+            r = self._kd_range
+            if r is None:
+                r = _orig_arr_rng(self)
+                self._kd_range = r
+            return r
+
+        z.ArraySortRef.domain = _arr_domain
+        z.ArraySortRef.domain_n = _arr_domain_n
+        z.ArraySortRef.range = _arr_range
+
+    # Cache AstRef.get_id() lazily across AstRef and all subclasses.
+    if not hasattr(z.AstRef, "_id"):
+        for sub in _all_subclasses(z.AstRef):
+            if "get_id" in sub.__dict__:
+                delattr(sub, "get_id")
+        z.AstRef._kd_id = None
+        _orig_get_id = z.AstRef.get_id
+
+        @functools.wraps(_orig_get_id)
+        def _get_id(self):
+            i = self._kd_id
+            if i is None:
+                i = _orig_get_id(self)
+                self._kd_id = i
+            return i
+
+        z.AstRef.get_id = _get_id
+
+    # Cache FuncDeclRef arity, domain(i), and range().
+    if not hasattr(z.FuncDeclRef, "_domains"):
+        z.FuncDeclRef._kd_arity = None
+        z.FuncDeclRef._kd_domains = None
+        z.FuncDeclRef._kd_range = None
+        _orig_arity = z.FuncDeclRef.arity
+        _orig_domain = z.FuncDeclRef.domain
+        _orig_range = z.FuncDeclRef.range
+
+        @functools.wraps(_orig_arity)
+        def _fd_arity(self):
+            a = self._kd_arity
+            if a is None:
+                a = _orig_arity(self)
+                self._kd_arity = a
+            return a
+
+        @functools.wraps(_orig_domain)
+        def _fd_domain(self, i):
+            d = self._kd_domains
+            if d is None:
+                d = {}
+                self._kd_domains = d
+            sr = d.get(i)
+            if sr is None:
+                sr = _orig_domain(self, i)
+                d[i] = sr
+            return sr
+
+        @functools.wraps(_orig_range)
+        def _fd_range(self):
+            r = self._kd_range
+            if r is None:
+                r = _orig_range(self)
+                self._kd_range = r
+            return r
+
+        z.FuncDeclRef.arity = _fd_arity
+        z.FuncDeclRef.domain = _fd_domain
+        z.FuncDeclRef.range = _fd_range
+
+
 if solver is None or solver == Z3SOLVER:
     solver = "z3"
     import z3
+
+    _install_z3_caches(z3)
     from z3 import *
 
     _py2expr = z3.z3._py2expr
@@ -131,6 +439,9 @@ if solver is None or solver == Z3SOLVER:
 
     Z3Solver = Solver
 elif solver == VAMPIRESOLVER:
+    import z3
+
+    _install_z3_caches(z3)
     from z3 import *
     from kdrag.solvers import VampireSolver
 
