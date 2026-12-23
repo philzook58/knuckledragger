@@ -1004,3 +1004,91 @@ def test_modules_keep_only_called_helpers():
     f = WasmFunction([x, y], smt.UDiv(x, y) + 1)
     assert "$udiv.i32" in f.wat and "$int." not in f.wat
     assert f(7, 2) == 4 and f(7, 0) == 0
+
+
+def test_stepper_big_arrays():
+    # 64-bit indices are paged, BitVec(32) -> Int is held directly
+    B64 = smt.BitVecSort(64)
+    m8 = smt.Array("m8", B64, smt.BitVecSort(8))
+    m64 = smt.Array("m64", B64, B64)
+    d = smt.Array("d", smt.BitVecSort(32), smt.IntSort())
+    addr, acc = smt.Const("addr", B64), smt.Const("acc", smt.BitVecSort(8))
+    top = smt.BitVecVal(2**64 - 1, 64)
+    x = m8[addr ^ (1 << 40)] + m8[top]
+    step = {
+        m8: smt.Store(m8, addr, acc + x),
+        m64: smt.Store(m64, ~addr, m64[addr] + smt.ZeroExt(56, acc)),
+        d: smt.Store(d, smt.Extract(31, 0, addr), d[smt.Extract(31, 0, addr)] - 1),
+        acc: acc + x,
+        # pages that share a TLB entry, then far apart
+        addr: smt.If(
+            smt.Extract(0, 0, acc) == 1,
+            addr + (1 << 20),
+            addr * 6364136223846793005 + 1442695040888963407,
+        ),
+    }
+    init = {
+        m8: smt.Store(smt.K(B64, smt.BitVecVal(0x5A, 8)), top, smt.BitVecVal(3, 8)),
+        m64: smt.K(B64, smt.BitVecVal(2**64 - 1, 64)),
+        d: smt.K(smt.BitVecSort(32), smt.IntVal(7)),
+        addr: smt.BitVecVal(2**63 - 5, 64),
+        acc: smt.BitVecVal(1, 8),
+    }
+    m = Stepper(init, step)
+    state = dict(init)
+    for _ in range(60):
+        assert m.run(1) == 1
+        old = list(state.items())
+        state = state | {
+            v: smt.simplify(smt.substitute(t, *old)) for v, t in step.items()
+        }
+        a = state[addr].as_long()  # type: ignore
+        for var, i in [
+            (m8, a),
+            (m8, a ^ (1 << 40)),
+            (m64, a),
+            (m64, 2**64 - 1 - a),
+            (d, a % 2**32),
+        ]:
+            assert m.read(var, i) == smt.simplify(state[var][i]).py_value()
+        assert m.read(acc) == state[acc].py_value()
+    # load writes as write would, across pages
+    m.load(m8, 2**64 - 5000, bytes(range(256)) * 19)
+    assert [m.read(m8, 2**64 - 5000 + k) for k in (0, 4095, 4096, 4863)] == [
+        0,
+        255,
+        0,
+        255,
+    ]
+    assert m.read(m8, 2**64 - 5001) == smt.simplify(state[m8][2**64 - 5001]).py_value()
+    m.load(d, 2**32 - 2, [-3, 4])
+    assert [m.read(d, 2**32 - 2), m.read(d, 2**32 - 1), m.read(d, 0)] == [
+        -3,
+        4,
+        m.read(d, 0),
+    ]
+    m.reset()
+    assert m.read(m8, 2**64 - 5000) == 0x5A and m.read(m8, 2**64 - 1) == 3
+    with pytest.raises(IndexError):
+        m.load(d, 2**32 - 1, [1, 2])
+
+
+def test_stepper_table_offset():
+    # cases at the top of a 64-bit address space, through a table of 7
+    pc, x = smt.Const("pc", smt.BitVecSort(64)), smt.Int("x")
+    base = 2**64 - 8
+
+    def at(k):
+        return smt.BitVecVal(base + k, 64)
+
+    cases = {
+        base: {x: x + 1, pc: at(1)},
+        base + 1: {pc: smt.If(x < 3, at(0), at(6))},
+        base + 6: {x: x * 10, pc: at(-1)},
+    }
+    m = Stepper({pc: at(0), x: smt.IntVal(0)}, on=pc, cases=cases)
+    assert m.run(100) == 7 and m.read(x) == 30 and m.read(pc) == base - 1
+    assert "call_indirect" in m.wat
+    for stop in (base + 5, base + 7):
+        m.write(pc, stop)
+        assert m.run(100) == 0

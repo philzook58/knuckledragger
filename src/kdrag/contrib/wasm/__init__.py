@@ -68,7 +68,8 @@ __all__ = ["WasmFunction", "WasmTrap", "native_decide"]
 
 
 def new_engine() -> wasmtime.Engine:
-    """A wasmtime engine with tail calls and GC on, interruptible by epoch.
+    """A wasmtime engine with tail calls, GC and 64-bit and multiple memories
+    on, interruptible by epoch.
 
     Each function gets its own (a few microseconds), because the epoch that
     times out a call belongs to the engine.
@@ -77,6 +78,8 @@ def new_engine() -> wasmtime.Engine:
     config.wasm_tail_call = True
     config.wasm_function_references = True
     config.wasm_gc = True
+    config.wasm_memory64 = True
+    config.wasm_multi_memory = True
     config.epoch_interruption = True
     engine = wasmtime.Engine(config)
     _engines.add(engine)

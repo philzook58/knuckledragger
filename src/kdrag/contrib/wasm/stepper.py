@@ -10,8 +10,11 @@ from kdrag.contrib.wasm._compile import _is_heap, _Module, bit_width, wasm_type
 
 __all__ = ["Stepper"]
 
-MAX_INDEX_BITS = 26
-MAX_TABLE_BITS = 20
+MAX_TABLE_BITS = 20  # the most cases a dispatch table spans
+MAX_DIRECT_BITS = 40  # the most bytes, as bits, of an array held unpaged
+MAX_FILL_BITS = 24  # the most index bits of an array whose init is not K(c)
+PAGE_BITS = 12
+PAGE_SLOTS = 1 << 24  # of a paged array's hash table, at most half used: 32 GiB
 
 
 class Stepper:
@@ -22,11 +25,18 @@ class Stepper:
     all of them, all at once as in TLA+ or Verilog's ``<=``; the rest keep
     theirs. ``halt``, a term in the variables, stops ``run``.
 
-    A variable is a scalar (``Bool``, ``BitVec``, ``Int``), an array from
-    ``BitVec(w <= 26)`` to a scalar, or a record (a one-constructor datatype)
-    of these, which stands for one variable per field. An array's next value
-    must be writes to it: ``Store``, ``If`` and definitions built from them.
-    Definitions taking a record or an array variable are unfolded.
+    A variable is a scalar (``Bool``, ``BitVec(w <= 64)``, ``Int``), an array
+    from ``BitVec(w <= 64)`` to a scalar, or a record (a one-constructor
+    datatype) of these, which stands for one variable per field. An array's
+    next value must be writes to it: ``Store``, ``If`` and definitions built
+    from them. Definitions taking a record or an array variable are unfolded.
+    An array's ``init`` is stores into ``K(c)``, or any term if its index has
+    at most 24 bits; ``load`` fills large parts quickly.
+
+    An array lives in a linear memory, each entry stored xor its default, so
+    the zero pages wasmtime maps lazily read as ``K(c)``: a 64-bit address
+    space costs only the pages written. Arrays of up to 2^40 bytes are indexed
+    directly, larger ones through a page table.
 
     With ``on``, a scalar variable, ``cases`` replaces ``step``: it maps values
     of ``on`` to the step taken there, as for the program counter of a machine,
@@ -66,11 +76,17 @@ class Stepper:
         self.vars, init, steps, halt, self._fields = _split_records(init, steps, halt)
         for v in self.vars:
             sort = v.sort()
-            ok = isinstance(sort, smt.ArraySortRef) and _array_types(sort) is not None
-            if not smt.is_const(v) or not (ok or not _is_heap(sort)):
+            ok = (
+                isinstance(sort.domain(), smt.BitVecSortRef)
+                and _is_scalar(sort.domain())
+                and _is_scalar(sort.range())
+                if isinstance(sort, smt.ArraySortRef)
+                else _is_scalar(sort)
+            )
+            if not smt.is_const(v) or not ok:
                 raise TypeError(
                     f"{v} is not a constant of a scalar, record or array sort"
-                    f" (arrays from BitVec(w <= {MAX_INDEX_BITS}) to scalars)"
+                    " (arrays from BitVec(w <= 64) to scalars)"
                 )
         arrays = [v for v in self.vars if isinstance(v.sort(), smt.ArraySortRef)]
         scalars = [v for v in self.vars if not isinstance(v.sort(), smt.ArraySortRef)]
@@ -110,16 +126,24 @@ class Stepper:
         module = _Module()
         g = {v.get_id(): f"$var{k}" for k, v in enumerate(self.vars)}
         pos = {v.get_id(): k for k, v in enumerate(self.vars)}
+        # each array's stores into its base, applied by init after the base
+        stores: dict[int, list[tuple[smt.ExprRef, smt.ExprRef]]] = {}
+        self._mems: dict[int, _Mem] = {}
         for k, v in enumerate(self.vars):
             if v.get_id() in ids:
-                elem, get, size = _array_types(v.sort())  # type: ignore
-                module.functions.append(
-                    f"  (type $arr{k} (array (mut {elem})))\n"
-                    f"  (global $var{k} (ref $arr{k}) (array.new_default $arr{k} (i32.const {size})))"
-                )
-                module.state_arrays[v.get_id()] = (
-                    f"({get} $arr{k} (global.get $var{k}) (local.get $i))"
-                )
+                base, stores[k] = _stores(init[v.get_id()])
+                default = _value(smt.Select(base, smt.FreshConst(v.sort().domain())))
+                sort = v.sort()
+                assert isinstance(sort, smt.ArraySortRef)
+                if default is None and sort.domain().size() > MAX_FILL_BITS:
+                    raise TypeError(
+                        f"init {v} := {base}: not K(value) under stores, and the index"
+                        f" has more than {MAX_FILL_BITS} bits"
+                    )
+                mem = _Mem(k, sort, default)
+                self._mems[k] = mem
+                module.functions.append(mem.decls())
+                module.state_arrays[v.get_id()] = mem.read("(local.get $i)")
             else:
                 typ = wasm_type(v.sort())
                 module.functions.append(
@@ -136,37 +160,41 @@ class Stepper:
             )
             return locs, decls, " ".join(f"(local.set {loc})" for loc in reversed(locs))
 
-        # init: the scalars from one function, each array entry from another
+        # init: arrays not K(c) filled entry by entry, then the scalars and
+        # the stores from one function
         reset = []
-        if scalars:
+        for k, mem in self._mems.items():
+            if mem.fill:
+                v = self.vars[k]
+                index = smt.Const("i", v.sort().domain())
+                fill = module.fresh_name("stepper.fill")
+                base, _ = _stores(init[v.get_id()])
+                module.add_function(fill, [index], smt.Select(base, index))
+                reset.append(
+                    f"(local.set $i (i32.const 0)) (loop $fill{k}"
+                    f" {mem.write('(local.get $i)', f'(call {fill} (local.get $i))')}"
+                    f" (local.set $i (i32.add (local.get $i) (i32.const 1)))"
+                    f" (br_if $fill{k} (i32.lt_u (local.get $i) (i32.const {1 << mem.index_bits}))))"
+                )
+        inits = [init[v.get_id()] for v in scalars]
+        inits += [t for ws in stores.values() for w in ws for t in w]
+        decls = ""
+        if inits:
             init_fn = module.fresh_name("stepper.init")
-            inits = [init[v.get_id()] for v in scalars]
             module.add_function(init_fn, [], inits)
             locs, decls, pop = unpack("x", inits)
-            sets = " ".join(
-                f"(global.set {g[v.get_id()]} (local.get {loc}))"
-                for v, loc in zip(scalars, locs)
-            )
-            reset.append(f"(call {init_fn}) {pop} {sets}")
-        else:
-            decls = ""
-        for v in arrays:
-            k = pos[v.get_id()]
-            index = smt.Const("i", v.sort().domain())
-            fill = module.fresh_name("stepper.fill")
-            module.add_function(fill, [index], init[v.get_id()][index])
-            _, _, size = _array_types(v.sort())  # type: ignore
-            reset.append(
-                f"(local.set $i (i32.const 0)) (loop $fill{k}"
-                f" (array.set $arr{k} (global.get $var{k}) (local.get $i) (call {fill} (local.get $i)))"
-                f" (local.set $i (i32.add (local.get $i) (i32.const 1)))"
-                f" (br_if $fill{k} (i32.lt_u (local.get $i) (i32.const {size}))))"
-            )
-        module.functions.append(
-            f'  (func (export "init") (local $i i32) {decls}\n    '
-            + "\n    ".join(reset)
-            + ")"
-        )
+            it = iter(locs)
+            sets = [
+                f"(global.set {g[v.get_id()]} (local.get {next(it)}))" for v in scalars
+            ]
+            for k, ws in stores.items():
+                for _ in ws:
+                    i, x = next(it), next(it)
+                    sets.append(
+                        self._mems[k].write(f"(local.get {i})", f"(local.get {x})")
+                    )
+            reset.append(f"(call {init_fn}) {pop} " + " ".join(sets))
+        init_at = len(module.functions)
 
         fns = []
         for rs in results:
@@ -174,6 +202,7 @@ class Stepper:
             module.add_function(fns[-1], scalars, rs)
         stop = ""
         next_call = None
+        run_locals = ""
         if on is None:
             next_fn = fns[0]
         else:
@@ -201,19 +230,36 @@ class Stepper:
 
             types = " ".join(wasm_type(r.sort()) for r in results[0])
             on_get = f"(global.get {g[on.get_id()]})"
-            if on.sort().size() <= MAX_TABLE_BITS:
-                # a table of the cases, indexed by `on`
+            lo, span = keys[0], keys[-1] - keys[0] + 1
+            if span <= 1 << MAX_TABLE_BITS:
+                # a table of the cases, indexed by `on` - lo
                 module.functions.append(
                     f"  (type $case (func {params} (result {types})))\n"
-                    f"  (table $cases {1 << on.sort().size()} funcref)\n"
+                    f"  (table $cases {span} funcref)\n"
                     + "\n".join(
-                        f"  (elem (table $cases) (i32.const {k}) func {fn[k]})"
+                        f"  (elem (table $cases) (i32.const {k - lo}) func {fn[k]})"
                         for k in keys
                     )
                 )
-                next_call = f"(call_indirect $cases (type $case) {state} {on_get})"
+                at = (
+                    "(local.get $at)"
+                    if typ == "i32"
+                    else "(i32.wrap_i64 (local.get $at))"
+                )
+                next_call = f"(call_indirect $cases (type $case) {state} {at})"
+                run_locals = f"(local $at {typ})"
+                # wasmtime fills a fresh instance's table lazily, a slow path
+                # on each entry's first use: take it in init, not in run
+                reset.append(
+                    "(local.set $i (i32.const 0)) (loop $table"
+                    " (drop (table.get $cases (local.get $i)))"
+                    " (local.set $i (i32.add (local.get $i) (i32.const 1)))"
+                    f" (br_if $table (i32.lt_u (local.get $i) (i32.const {span}))))"
+                )
                 stop += (
-                    f"\n      (br_if $done (ref.is_null (table.get $cases {on_get})))"
+                    f"\n      (local.set $at ({typ}.sub {on_get} ({typ}.const {lo})))"
+                    f"\n      (br_if $done ({typ}.ge_u (local.get $at) ({typ}.const {span})))"
+                    f"\n      (br_if $done (ref.is_null (table.get $cases {at})))"
                 )
             else:
                 next_fn = module.fresh_name("stepper.next")
@@ -233,17 +279,21 @@ class Stepper:
                     else f"({typ}.eq {on_get} ({typ}.const {k}))",
                 )
                 stop += f"\n      (br_if $done (i32.eqz {known}))"
+        module.functions.insert(
+            init_at,
+            f'  (func (export "init") (local $i i32) {decls}\n    '
+            + "\n    ".join(reset)
+            + ")",
+        )
         locs, decls, pop = unpack("r", results[0])
         it = iter(locs)
         body = []
         for a in arrays:
-            k = pos[a.get_id()]
+            mem = self._mems[pos[a.get_id()]]
             for _ in range(width[a.get_id()]):
                 cond, i, x = next(it), next(it), next(it)
-                body.append(
-                    f"(if (local.get {cond}) (then (array.set $arr{k} (global.get $var{k})"
-                    f" (local.get {i}) (local.get {x}))))"
-                )
+                write = mem.write(f"(local.get {i})", f"(local.get {x})")
+                body.append(f"(if (local.get {cond}) (then {write}))")
         body += [
             f"(global.set {g[v.get_id()]} (local.get {next(it)}))" for v in stepped
         ]
@@ -253,7 +303,7 @@ class Stepper:
             stop += f"\n      (br_if $done (call {halt_fn} {state}))"
         # All of $next's reads happen before any write
         module.functions.append(
-            f'  (func (export "run") (param $n i64) (result i64) (local $k i64) {decls}\n'
+            f'  (func (export "run") (param $n i64) (result i64) (local $k i64) {run_locals} {decls}\n'
             f"    (block $done (loop $step\n"
             f"      (br_if $done (i64.ge_u (local.get $k) (local.get $n))){stop}\n"
             f"      {next_call or f'(call {next_fn} {state})'} {pop}"
@@ -264,12 +314,12 @@ class Stepper:
         for k, v in enumerate(self.vars):
             sort = v.sort()
             if isinstance(sort, smt.ArraySortRef):
-                vt = wasm_type(sort.range())
-                read = module.state_arrays[v.get_id()]
+                mem = self._mems[k]
+                read = mem.read("(local.get $i)")
+                write = mem.write("(local.get $i)", "(local.get $x)")
                 module.functions.append(
-                    f'  (func (export "read{k}") (param $i i32) (result {vt}) {read})\n'
-                    f'  (func (export "write{k}") (param $i i32) (param $x {vt})'
-                    f" (array.set $arr{k} (global.get $var{k}) (local.get $i) (local.get $x)))"
+                    f'  (func (export "read{k}") (param $i {mem.itype}) (result {mem.vtype}) {read})\n'
+                    f'  (func (export "write{k}") (param $i {mem.itype}) (param $x {mem.vtype}) {write})'
                 )
             else:
                 typ = wasm_type(sort)
@@ -280,13 +330,7 @@ class Stepper:
         self.wat = module.finish()
         self.definitions = module.definitions
         self._engine = new_engine()
-        self._store = _new_store(self._engine)
-        # Initializing the globals already checks the epoch deadline
-        self._store.set_epoch_deadline(1)
-        instance = wasmtime.Instance(
-            self._store, wasmtime.Module(self._engine, self.wat), []
-        )
-        self._exports = instance.exports(self._store)
+        self._module = wasmtime.Module(self._engine, self.wat)
         self.reset()
 
     def _export(self, name: str) -> wasmtime.Func:
@@ -295,7 +339,13 @@ class Stepper:
         return func
 
     def reset(self, timeout: float = 60.0) -> None:
-        """Set every variable to its ``init`` value."""
+        """Set every variable to its ``init`` value, in a fresh instance: its
+        memories are again untouched pages."""
+        self._store = _new_store(self._engine)
+        # Initializing the globals already checks the epoch deadline
+        self._store.set_epoch_deadline(1)
+        instance = wasmtime.Instance(self._store, self._module, [])
+        self._exports = instance.exports(self._store)
         _call(self._engine, self._store, self._export("init"), [], timeout)
 
     def run(self, n: int, timeout: float = 60.0) -> int:
@@ -303,6 +353,41 @@ class Stepper:
         result = _call(self._engine, self._store, self._export("run"), [n], timeout)
         assert isinstance(result, int)
         return result
+
+    def load(self, var: smt.ExprRef, start: int, values: bytes | list[int]) -> None:
+        """Write ``values`` into array variable ``var`` from index ``start``, as
+        ``write`` would one by one, but copying straight into its memory."""
+        k, sorts = self._var(var)
+        mem = self._mems.get(k)
+        if mem is None:
+            raise TypeError(f"{var} is not an array variable")
+        if not 0 <= start <= start + len(values) <= 1 << mem.index_bits:
+            raise IndexError(f"{var}: [{start}, {start + len(values)}) is out of range")
+        mask = (1 << bit_width(sorts[1])) - 1
+        default = mem.default & mask
+        data = (
+            bytes(values)
+            if mem.size == 1 and default == 0
+            else b"".join(
+                ((int(x) & mask) ^ default).to_bytes(mem.size, "little") for x in values
+            )
+        )
+        memory = self._exports[f"mem{k}"]
+        assert isinstance(memory, wasmtime.Memory)
+        if not mem.paged:
+            memory.write(self._store, data, start << mem.shift)
+            return
+        # page by page, each to the frame the page table gives it
+        per_page = 1 << (PAGE_BITS - mem.shift)
+        i = start
+        while i < start + len(values):
+            n = min(per_page - i % per_page, start + len(values) - i)
+            page = i // per_page
+            frame = self._export(f"frame{k}")(self._store, page, 1)
+            assert isinstance(frame, int)
+            chunk = data[(i - start) << mem.shift : (i - start + n) << mem.shift]
+            memory.write(self._store, chunk, frame + ((i % per_page) << mem.shift))
+            i += n
 
     def _var(self, var: smt.ExprRef) -> tuple[int, list[smt.SortRef]]:
         """The index of ``var`` (a variable or a field of one), and the sorts
@@ -344,18 +429,143 @@ class Stepper:
         _call(self._engine, self._store, self._export(f"write{k}"), wasm_args, timeout)
 
 
-def _array_types(sort: smt.ArraySortRef) -> tuple[str, str, int] | None:
-    """For an array a stepper can hold: its wasm element type, the instruction
-    reading one, and its length."""
-    key, value = sort.domain(), sort.range()
-    if not isinstance(key, smt.BitVecSortRef) or key.size() > MAX_INDEX_BITS:
-        return None
-    if _is_heap(value):
-        return None
-    width = bit_width(value)
-    if width <= 16:
-        return f"i{8 if width <= 8 else 16}", "array.get_u", 1 << key.size()
-    return wasm_type(value), "array.get", 1 << key.size()
+def _is_scalar(sort: smt.SortRef) -> bool:
+    return (
+        sort == smt.BoolSort(sort.ctx)
+        or sort == smt.IntSort(sort.ctx)
+        or isinstance(sort, smt.BitVecSortRef)
+        and sort.size() <= 64
+    )
+
+
+def _stores(
+    t: smt.ExprRef,
+) -> tuple[smt.ExprRef, list[tuple[smt.ExprRef, smt.ExprRef]]]:
+    """``t`` as stores into a base array: the base, and the stores in order."""
+    ws = []
+    while smt.is_store(t):
+        t, i, x = t.children()
+        ws.append((i, x))
+    return t, ws[::-1]
+
+
+def _value(t: smt.ExprRef) -> int | None:
+    """The wasm value of ``t`` if it simplifies to a value."""
+    t = smt.simplify(t)
+    if smt.is_true(t) or smt.is_false(t):
+        return int(smt.is_true(t))
+    if smt.is_bv_value(t) or smt.is_int_value(t):
+        return _to_wasm(t.as_long(), t.sort())
+    return None
+
+
+class _Mem:
+    """How the array variable ``$var{k}`` is held: in the linear memory
+    ``$mem{k}``, each entry xor ``default``, so untouched (zero) memory reads
+    as ``default``. Up to 2^40 bytes directly, beyond that through a page
+    table: a hash table ``$pt{k}`` from page to frame of ``$mem{k}``, with a
+    direct-mapped TLB ``$tlb{k}`` in front."""
+
+    def __init__(self, k: int, sort: smt.ArraySortRef, default: int | None) -> None:
+        key = sort.domain()
+        assert isinstance(key, smt.BitVecSortRef)
+        self.k, self.index_bits = k, key.size()
+        self.itype, self.vtype = wasm_type(key), wasm_type(sort.range())
+        self.fill, self.default = default is None, default or 0
+        width = bit_width(sort.range())
+        self.size = 1 if width <= 8 else 2 if width <= 16 else 4 if width <= 32 else 8
+        self.shift = self.size.bit_length() - 1
+        suffix = {1: "8", 2: "16"}.get(self.size, "")
+        self.load_op = f"{self.vtype}.load{suffix}{'_u' if suffix else ''}"
+        self.store_op = f"{self.vtype}.store{suffix}"
+        bits = self.index_bits + self.shift
+        self.paged = bits > MAX_DIRECT_BITS
+        self.atype = "i64" if bits > 32 else "i32"
+        self.pages = 1 << max(0, min(bits, MAX_DIRECT_BITS) - 16)
+
+    def xor(self, x: str) -> str:
+        return (
+            f"({self.vtype}.xor {x} ({self.vtype}.const {self.default}))"
+            if self.default
+            else x
+        )
+
+    def addr(self, i: str) -> str:
+        """The address of entry ``i`` of a directly held array."""
+        if self.itype != self.atype:
+            i = f"(i64.extend_i32_u {i})"
+        return (
+            f"({self.atype}.shl {i} ({self.atype}.const {self.shift}))"
+            if self.shift
+            else i
+        )
+
+    def read(self, i: str) -> str:
+        if self.paged:
+            return f"(call $load{self.k} {i})"
+        return self.xor(f"({self.load_op} $mem{self.k} {self.addr(i)})")
+
+    def write(self, i: str, x: str) -> str:
+        if self.paged:
+            return f"(call $store{self.k} {i} {x})"
+        return f"({self.store_op} $mem{self.k} {self.addr(i)} {self.xor(x)})"
+
+    def decls(self) -> str:
+        k, typ = self.k, "i64 " if self.atype == "i64" else ""
+        memory = f'  (memory $mem{k} (export "mem{k}") {typ}{self.pages})'
+        if not self.paged:
+            return memory
+        per_page = PAGE_BITS - self.shift
+        offset = (
+            f"(i64.shl (i64.and (local.get $i) (i64.const {(1 << per_page) - 1}))"
+            f" (i64.const {self.shift}))"
+        )
+        page = f"(i64.shr_u (local.get $i) (i64.const {per_page}))"
+        # a slot or TLB entry is (page + 1, frame), 0 when empty
+        slot = "(i64.shl (local.get $slot) (i64.const 4))"
+        remember = (
+            f"(i64.store $tlb{k} (local.get $t) (local.get $key))"
+            f" (i64.store $tlb{k} offset=8 (local.get $t) (local.get $f))"
+        )
+        return f"""{memory}
+  (memory $pt{k} i64 {PAGE_SLOTS * 16 >> 16})
+  (memory $tlb{k} 1)
+  (global $frames{k} (mut i64) (i64.const 0))
+  (func $frame{k} (export "frame{k}") (param $page i64) (param $alloc i32) (result i64)
+    ;; the frame of $page, made if $alloc, else -1 if there is none
+    (local $key i64) (local $slot i64) (local $t i32) (local $f i64)
+    (local.set $key (i64.add (local.get $page) (i64.const 1)))
+    (local.set $t (i32.shl (i32.and (i32.wrap_i64 (local.get $page)) (i32.const 255)) (i32.const 4)))
+    (if (i64.eq (i64.load $tlb{k} (local.get $t)) (local.get $key))
+      (then (return (i64.load $tlb{k} offset=8 (local.get $t)))))
+    (local.set $slot (i64.and (i64.mul (local.get $page) (i64.const 0x9E3779B97F4A7C15)) (i64.const {PAGE_SLOTS - 1})))
+    (loop $probe
+      (if (i64.eq (i64.load $pt{k} {slot}) (local.get $key))
+        (then
+          (local.set $f (i64.load $pt{k} offset=8 {slot}))
+          {remember}
+          (return (local.get $f))))
+      (if (i64.eqz (i64.load $pt{k} {slot}))
+        (then
+          (if (i32.eqz (local.get $alloc)) (then (return (i64.const -1))))
+          (local.set $f (global.get $frames{k}))
+          ;; the table at most half full, so probes stay short
+          (if (i64.ge_u (local.get $f) (i64.const {PAGE_SLOTS // 2 << PAGE_BITS})) (then (unreachable)))
+          (global.set $frames{k} (i64.add (local.get $f) (i64.const {1 << PAGE_BITS})))
+          (i64.store $pt{k} {slot} (local.get $key))
+          (i64.store $pt{k} offset=8 {slot} (local.get $f))
+          {remember}
+          (return (local.get $f))))
+      (local.set $slot (i64.and (i64.add (local.get $slot) (i64.const 1)) (i64.const {PAGE_SLOTS - 1})))
+      (br $probe))
+    (unreachable))
+  (func $load{k} (param $i i64) (result {self.vtype}) (local $f i64)
+    (local.set $f (call $frame{k} {page} (i32.const 0)))
+    (if (result {self.vtype}) (i64.lt_s (local.get $f) (i64.const 0))
+      (then ({self.vtype}.const {self.default}))
+      (else {self.xor(f"({self.load_op} $mem{k} (i64.or (local.get $f) {offset}))")})))
+  (func $store{k} (param $i i64) (param $x {self.vtype})
+    ({self.store_op} $mem{k} (i64.or (call $frame{k} {page} (i32.const 1)) {offset}) {self.xor("(local.get $x)")}))"""
 
 
 def _is_record(sort: smt.SortRef) -> bool:
