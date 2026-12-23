@@ -804,3 +804,10 @@ def test_clean_exit_with_live_wasm_function():
     )
     assert "Exception ignored" not in proc.stderr
     assert "wasmtime" not in proc.stderr
+
+
+def test_modules_keep_only_called_helpers():
+    x, y = smt.BitVecs("x y", 8)
+    f = WasmFunction([x, y], smt.UDiv(x, y) + 1)
+    assert "$udiv.i32" in f.wat and "$int." not in f.wat
+    assert f(7, 2) == 4 and f(7, 0) == 0
