@@ -629,6 +629,9 @@ def check_recursion(
 _used: dict[smt.FuncDeclRef, str] = {}
 """The symbols in the bodies of definitions, and the name of a definition that uses each."""
 
+_defined: dict[smt.FuncDeclRef, Proof] = {}
+"""The definitional axiom of each symbol `define` has defined. Unlike `defns`, only `define` changes it."""
+
 
 # TODO: move define out of kernel?
 # declare + axiom of definition + make_defn.
@@ -666,7 +669,7 @@ def define(
     # TODO: enable this. Currently it causes to many libraries to break
     # f = declare(name, *sorts)
     # TODO: Check body only contain fresh_vars in args
-    if f in _used and not admit and (f not in defns or defns[f].ax.admit):
+    if f in _used and not admit and (f not in _defined or _defined[f].admit):
         raise ValueError(
             f"`{f}` is already used by `{_used[f]}`. Define it before that"
         )
@@ -679,22 +682,15 @@ def define(
     thm = smt.Eq(f(*args), body)
     if args:
         thm = smt.RawForAll(args, thm, patterns=[f(*args)])
-    def_ax = Proof(thm, reason, admit=admit)
-    defn = make_unfolding(def_ax)
-    if f not in defns or defns[f].ax.thm.eq(def_ax.thm):
-        defns[f] = defn
-    else:
+    if f in _defined and not _defined[f].thm.eq(thm):
         if config.strict_define:
-            raise ValueError(
-                "Redefining function",
-                f,
-                "from",
-                defns[f].ax,
-                "to",
-                def_ax.thm,
-            )
-        print("WARNING: Redefining function", f, "from", defns[f].ax, "to", def_ax.thm)
-        defns[f] = defn
+            raise ValueError("Redefining function", f, "from", _defined[f], "to", thm)
+        # Both definitions stay true, so the new one is only as good as an axiom.
+        print("WARNING: Redefining function", f, "from", _defined[f], "to", thm)
+        admit = True
+    def_ax = Proof(thm, reason, admit=admit)
+    _defined[f] = def_ax
+    defns[f] = make_unfolding(def_ax)
     for decl in symbols - {f, *[a.decl() for a in args]}:
         if smt.is_uninterp(decl):
             _used.setdefault(decl, name)

@@ -239,6 +239,22 @@ def test_rejected_definition_uses_nothing(monkeypatch):
     kd.define("rec_later", [n], n)
 
 
+def test_redefinition_is_admitted(monkeypatch):
+    # With strict_define off, both definitions stay true, so the second is an axiom
+    monkeypatch.setattr(kd.config, "strict_define", False)
+    kd.define("rec_twice", [n], n)
+    f = kd.define("rec_twice", [n], n + 1)
+    assert f.defn.admit
+
+
+def test_registered_unfolding_is_not_a_definition(monkeypatch):
+    # register_definition does not tell define that a symbol is already defined
+    monkeypatch.setattr(kd.config, "strict_define", True)
+    f = smt.Function("rec_registered", Z, Z)
+    kd.kernel.register_definition(kd.kernel.make_unfolding(kd.axiom(smt.ForAll([n], f(n) == n))))
+    assert not kd.define("rec_registered", [n], n + 1).defn.admit
+
+
 def test_recfunction():
     g = z3.RecFunction("rec_g", Z, Z)
     f = smt.Function("rec_f", Z, Z)
