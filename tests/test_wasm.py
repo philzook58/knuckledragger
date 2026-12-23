@@ -870,6 +870,13 @@ def test_flat_arrays_are_opaque():
         flat_array(U16, F.sort)
 
 
+def test_records_hold_flat_arrays():
+    F = flat_array(U16, U8)
+    R = kd.Struct("flat_record", ("mem", F.sort), ("n", U8))
+    r = R(F.set(F.const(0), 1, 7), smt.BitVecVal(2, 8))
+    assert WasmFunction([], F.get(r.mem, 1) + r.n)() == 9
+
+
 @pytest.mark.parametrize("width", [1, 6, 7, 20])
 def test_bitset_matches_python(width):
     rng = random.Random(width)

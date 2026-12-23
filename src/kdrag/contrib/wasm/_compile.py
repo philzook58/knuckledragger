@@ -770,7 +770,9 @@ class _Function:
     def datatype(self, term: smt.ExprRef, kind: int, args: list[smt.ExprRef]) -> str:
         """Compile a constructor, recognizer, accessor or field update. A wrong-constructor access traps."""
         decl = term.decl()
-        if term.sort() in FLAT_SORTS or args and args[0].sort() in FLAT_SORTS:
+        # The datatype this builds or takes apart
+        own = term.sort() if kind == z3.Z3_OP_DT_CONSTRUCTOR else args[0].sort()
+        if own in FLAT_SORTS:
             raise NotImplementedError(
                 f"cannot compile {term}: flat arrays are used through const, get, set and =="
             )
