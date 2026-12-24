@@ -250,7 +250,7 @@ _OPS = {
     ast.GtE: lambda x, y: x.__ge__(y),
 }
 
-# What to write instead of a statement that changes `x`, which is a list or an array.
+# What to write instead of a statement that changes `x`, which is a list, dict or array.
 # The other names stand for any expression. The first match is used.
 _INSTEAD = [
     ("list", "x.append(v)", "x = x + [v]"),
@@ -265,6 +265,10 @@ _INSTEAD = [
     ("list", "x[0] = v", "x = [v] + x[1:]"),
     ("list", "x[-1] = v", "x = x[:-1] + [v]"),
     ("list", "x[i] = v", "x = x[:i] + [v] + x[i + 1:]"),  # if i >= 0
+    ("dict", "x[k] = v", "x = x | {k: v}"),
+    ("dict", "x.update(v)", "x = x | v"),
+    ("dict", "x |= v", "x = x | v"),
+    ("dict", "x.clear()", "x = {}"),
     ("array", "x[i] = v", "x = store(x, i, v)"),
 ]
 
@@ -1051,14 +1055,6 @@ class _Reflector:
         names = (x for x, y in self.scope.items() if y is v and x not in self.locals)
         return next(names, None)
 
-    def is_list(self, e: ast.expr, sort: smt.SortRef, env: Env) -> bool:
-        """Is `e` a list of this sort? In Python `a += e` also takes tuples and others."""
-        try:
-            self.check(e, sort, env)
-        except SyntaxError:
-            return False
-        return True
-
     def instead(self, stmt: ast.stmt, env: Env) -> str | None:
         """How to write a statement that changes a variable in place without doing so, if we know."""
 
@@ -1068,6 +1064,8 @@ class _Reflector:
             sort = env[x.id].sort()
             if _is_seq(sort):
                 return "list"
+            if _dict_sorts(sort):
+                return "dict"
             if isinstance(sort, smt.ArraySortRef) and len(smt.domains(sort)) == 1:
                 return "array"
             return None
@@ -1100,10 +1098,16 @@ class _Reflector:
             x = binds["x"]
             if not isinstance(x, ast.Name) or kind(x) != sort_kind:
                 continue
-            if new == "x = x + v" and not self.is_list(
-                binds["v"], env[x.id].sort(), env
-            ):
-                return f"`{x.id} = {x.id} + ...` with a list"
+            if new in ("x = x + v", "x = x | v"):
+                # In Python `a += v` takes other things than `a + v` does, like tuples
+                op = ast.Add() if sort_kind == "list" else ast.BitOr()
+                e = ast.copy_location(ast.BinOp(x, op, binds["v"]), stmt)
+                try:
+                    self.infer(e, env)
+                except SyntaxError:
+                    hint = _fill(new, binds | {"v": ast.Constant(...)})
+                    what = "list" if sort_kind == "list" else "dict literal"
+                    return f"`{hint}` with a {what}"
             note = ""
             if sort_kind == "array":
                 name = self.name_of(store)

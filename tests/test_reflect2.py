@@ -935,6 +935,13 @@ def extends_by_tuple(x):
     return xs[0]
 
 
+def updates_by_dict(x):
+    d = {x: 1}
+    e = {x: 2}
+    d.update(e)
+    return d[x]
+
+
 def adds_tuple(x):
     xs = [x]
     xs += (1, 2)
@@ -1022,7 +1029,7 @@ def return_in_loop(x):
         (step_by_branch, "nonzero literal"),
         (two_sorts, "`y` has sort Int, expected Bool"),
         (appends, r"use `out = out \+ \[i \+ 1\]`"),
-        (sets_entry, "this changes a value"),
+        (sets_entry, r"use `d = d \| \{x: 2\}`"),
         (bare_empty_dict, "annotate"),
         (unpacks, r"`\*\*` is not supported"),
         (unions, "unsupported operator on Array"),
@@ -1037,6 +1044,7 @@ def return_in_loop(x):
         (sets_unknown_field, "this changes a value; assign a new one"),
         (sets_computed_index, r"use `xs = .*` if `1 - 2 >= 0`"),
         (extends_by_tuple, r"use `xs = xs \+ ...` with a list"),
+        (updates_by_dict, r"use `d = d \| ...` with a dict literal"),
         (adds_tuple, r"use `xs = xs \+ ...` with a list"),
         (unreachable_yield, "generators are not supported"),
         (unreachable_yield_value, "generators are not supported"),
@@ -1291,6 +1299,13 @@ MUTATIONS = {
         "a[i if i > 1 else 0] = 4",
         "a[i] *= i + 1",
     ],
+    dict[int, int]: [
+        "a[i] = 4",
+        "a[i] -= i + 1",
+        "a.update({i + 1: 4})",
+        "a |= {i: 4, 3: i}",
+        "a.clear()",
+    ],
     # Python does not allow these
     Fun: ["a[i] = 4", "a[i] += 4"],
     HintPoint: ["a.px = i", "a.py *= i + 1"],
@@ -1317,10 +1332,11 @@ def test_mutation_hints(t, old, tmp_path):
         reflect_(function(name, old))
     new = err.value.msg.split("`")[1]
     reflect_(function(name, new))
-    if typing.get_origin(t) is list:
+    if typing.get_origin(t) in (list, dict):
         f, g = function(name, old), function(name, new)
+        a = [7, 8, 9] if t == list[int] else {1: 5, 2: 6}
         for i in (1, 2):
-            assert g([7, 8, 9], i) == f([7, 8, 9], i)
+            assert g(a.copy(), i) == f(a.copy(), i)
 
 
 def test_hints_use_names_in_scope():
