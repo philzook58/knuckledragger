@@ -901,7 +901,26 @@ class R2Hole:
 
 
 type R2Term = R2Var | R2App | R2Hole
-type R2Terms = list[R2Var]
+
+
+@dataclass(frozen=True)
+class R2Point:
+    x: int
+    y: int
+
+
+@dataclass(frozen=True)
+class R2Dot:
+    at: R2Point
+
+
+@dataclass(frozen=True)
+class R2Flip:
+    shape: "R2Shape"
+
+
+type R2Points = list[R2Point]
+type R2Shape = R2Dot | R2Flip
 r2_module = SimpleNamespace(R2App=R2App)
 
 
@@ -930,10 +949,44 @@ def test_dataclasses():
         assert by_type.agrees(t, R2Var(2))
 
 
+def test_structs():
+    P = sort_of(R2Point)
+    kd.prove(P(1, 2).x == 1)
+
+    @reflect(R2Shape, R2Point)
+    def r2_center(s):
+        match s:
+            case R2Dot(p):
+                return p
+            case R2Flip(t):
+                p = r2_center(t)
+                return R2Point(p.y, -p.x)
+
+    @reflect(R2Point, int)
+    def r2_sum(p):
+        match p:
+            case R2Point(x, y):
+                return x + y
+
+    assert r2_center.agrees(R2Flip(R2Flip(R2Dot(R2Point(1, 2)))))
+    assert r2_sum.agrees(R2Point(1, 2))
+
+
+@dataclass(frozen=True)
+class R2Named:
+    name: int
+
+
+@dataclass(frozen=True)
+class R2Arg:
+    arg: int
+
+
 def test_type_aliases():
-    # A list of a dataclass is not a union of it, and a dataclass alone has no sort
-    with pytest.raises(NotImplementedError, match="R2Var"):
-        sort_of(R2Terms)
+    # A list of a dataclass is not a union of it
+    assert sort_of(R2Points).eq(smt.SeqSort(sort_of(R2Point)))
+    type Corner = R2Point
+    assert sort_of(Corner).eq(sort_of(R2Point))
     type Byte = Annotated[int, smt.BitVecSort(8)]
     assert sort_of(dict[int, Byte]).eq(smt.ArraySort(Int, smt.BitVecSort(8)))
 
@@ -958,6 +1011,7 @@ type R2Even = R2Succ
 type R2OddNat = R2Odd
 type R2Second = R2Rose | R2Var
 type R2Mixed = R2Rose | int
+type R2Both = R2Point | R2Rose
 
 
 @pytest.mark.parametrize(
@@ -967,10 +1021,14 @@ type R2Mixed = R2Rose | int
         (R2Even, NotImplementedError, "`R2Even` contains itself"),
         (R2Second, TypeError, r"\['R2Var'\] of `R2Second`"),
         (R2Mixed, NotImplementedError, "not supported"),
+        (R2Both, TypeError, r"\['R2Point'\] of `R2Both`"),
+        (R2Var, TypeError, "`R2Var` is a constructor of R2Term"),
+        (R2Named, TypeError, "field `name` of `R2Named`"),
+        (R2Arg, TypeError, "field `arg` of `R2Arg`"),
     ],
 )
-def test_unsupported_unions(t, error, msg):
-    sort_of(R2Term)
+def test_unsupported_types(t, error, msg):
+    sort_of(R2Term), sort_of(R2Point)
     for _ in range(2):  # the first failure leaves nothing behind
         with pytest.raises(error, match=msg):
             sort_of(t)

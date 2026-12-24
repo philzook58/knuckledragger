@@ -102,8 +102,8 @@ The constructors of a list are `[]` and `[x, *rest]`.
 >>> WasmFunction([], size(Tree.Node(Tree.Leaf, 5, Tree.Leaf)) == 1)()
 True
 
-Unless they come from dataclasses. `reflect` also takes Python types, and a named union of dataclasses is a
-datatype, which `sort_of` gives. Then the function runs in Python too.
+Unless they come from dataclasses. `reflect` also takes Python types, and `sort_of` gives their sorts. A named
+union of dataclasses is a datatype with them as its constructors. Then the function runs in Python too.
 
 >>> from dataclasses import dataclass
 >>> @dataclass(frozen=True)
@@ -127,6 +127,20 @@ datatype, which `sort_of` gives. Then the function runs in Python too.
 >>> E = sort_of(Expr)
 >>> kd.prove(evaluate(E.Num(5)) == 5, by=[evaluate.defn])
 |= evaluate(Num(5)) == 5
+
+A dataclass that is not in a union is a struct. It can't be both.
+
+>>> @dataclass(frozen=True)
+... class Pixel:
+...     x: int
+...     y: int
+>>> @reflect(Pixel, int, Pixel)
+... def shift(p, d):
+...     return Pixel(p.x + d, p.y)
+>>> shift.defn
+|= ForAll([p, d], shift(p, d) == Pixel(x(p) + d, y(p)))
+>>> shift(Pixel(1, 2), 3)
+Pixel(x=4, y=2)
 
 Calls can be to reflected functions, `kd.define`d functions, constructors, variables that are functions,
 and these intrinsics, which have a translation built in:
@@ -359,11 +373,12 @@ def sort_of(t: object) -> smt.SortRef:
         raise TypeError("a sort is not a Python type; use `Annotated`")
     if t is float:
         raise TypeError("`float` could be Real or Float64; use `Annotated`")
-    if isinstance(t, typing.TypeAliasType):
+    if isinstance(t, typing.TypeAliasType) or dataclasses.is_dataclass(t):
         if t not in _sorts:
             _sorts[t] = None  # while it is being made
             try:
-                _sorts[t] = _alias(t)
+                make = _alias if isinstance(t, typing.TypeAliasType) else _struct
+                _sorts[t] = make(t)  # type: ignore[ty:invalid-argument-type]
             finally:
                 if _sorts[t] is None:
                     del _sorts[t]
@@ -385,20 +400,38 @@ def sort_of(t: object) -> smt.SortRef:
     return sort_of_type(t)  # type: ignore[ty:invalid-argument-type]
 
 
-_sorts: dict[typing.TypeAliasType, typing.Any] = {}
+_sorts: dict[typing.Any, typing.Any] = {}
 _constructors: dict[type, smt.FuncDeclRef] = {}
 """The constructor that each dataclass stands for."""
+
+
+def _struct(cls: type) -> smt.SortRef:
+    """The struct of a dataclass that is not in a union."""
+    if cls in _constructors:
+        sort = _constructors[cls].range()
+        raise TypeError(f"`{cls.__name__}` is a constructor of {sort}, not a sort")
+    hints = typing.get_type_hints(cls, include_extras=True)
+    fields = [(f.name, sort_of(hints[f.name])) for f in dataclasses.fields(cls)]  # type: ignore[ty:invalid-argument-type]
+    for x, _ in fields:
+        hidden = (smt.DatatypeSortRef, smt.DatatypeRef)
+        if x in ("ast", "ctx") or any(hasattr(c, x) for c in hidden):
+            raise TypeError(
+                f"z3 already uses the name of the field `{x}` of `{cls.__name__}`"
+            )
+    sort = kd.Struct(cls.__name__, *fields)
+    _constructors[cls] = sort.constructor(0)
+    return sort
 
 
 def _alias(t: typing.TypeAliasType) -> smt.SortRef:
     """The datatype of a named union of dataclasses, or the sort of any other named type."""
     v = t.__value__
+    classes = typing.get_args(v)
     is_union = typing.get_origin(v) in (typing.Union, types.UnionType)
-    classes = typing.get_args(v) if is_union else (v,)
-    if not all(map(dataclasses.is_dataclass, classes)):
+    if not is_union or not all(map(dataclasses.is_dataclass, classes)):
         return sort_of(v)
     if used := [c.__name__ for c in classes if c in _constructors]:
-        raise TypeError(f"{used} of `{t}` are already in another union")
+        raise TypeError(f"{used} of `{t}` are already structs, or in another union")
     T = kd.Inductive(t.__name__)
     for c in classes:
         # Quoted types are looked up in the globals, where `t` may not be
