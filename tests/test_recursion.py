@@ -311,3 +311,94 @@ def test_ackermann():
         l.induct(_n, using=int_.induct_nat)
         l.auto(by=[ack.defn])
         l.auto(by=[ack.defn])
+
+
+def _rose(name):
+    T = kd.Inductive(name)
+    T.declare("leaf")
+    T.declare("node", ("kids", smt.SeqSort(smt.DatatypeSort(name))))
+    T = T.create()
+    t, ts = smt.Const("t", T), smt.Const("ts", smt.SeqSort(T))
+    f = smt.Function(name + "_f", T, smt.IntSort())
+    g = smt.Function(name + "_g", ts.sort(), smt.IntSort())
+    return T, t, ts, f, g
+
+
+def test_mutual_tree_and_list():
+    T, t, ts, f, g = _rose("MutRose1")
+    n = smt.Length(ts)
+    rest = f(ts[0]) + g(smt.SubSeq(ts, 1, n - 1))
+    f, g = kd.kernel.define_mutual(
+        (f.name(), [t], smt.If(t.is_node, 1 + g(t.kids), 1), t),
+        (g.name(), [ts], smt.If(n > 0, rest, 0), ts),
+    )
+    leaf = T.leaf
+    two = T.node(smt.Concat(smt.Unit(leaf), smt.Unit(leaf)))
+    assert kd.rewrite.full_simp(f(two)).eq(smt.IntVal(3))
+
+
+@pytest.mark.parametrize("case", ["bigger element", "same list", "no guard", "no size"])
+def test_mutual_refuses(case):
+    T, t, ts, f, g = _rose("MutBad_" + case.replace(" ", "_"))
+    n = smt.Length(ts)
+    tree = smt.If(t.is_node, 1 + g(t.kids), 0)
+    if case == "bigger element":
+        # The list gets shorter, but its element contains the old one. No functions satisfy this:
+        # g([leaf, leaf]) == 1 + g([node([leaf, leaf])]) == 2 + g([leaf, leaf])
+        lst = smt.If(n == 2, 1 + g(smt.Unit(T.node(ts))), smt.If(n == 1, f(ts[0]), 0))
+    elif case == "same list":
+        lst = 1 + g(ts)
+    elif case == "no size":
+        lst = f(ts[0])
+    else:
+        tree, lst = 1 + g(t.kids), smt.If(n > 0, f(ts[0]), 0)
+    with pytest.raises(kd.kernel.LemmaError, match="must decrease"):
+        kd.kernel.define_mutual((f.name(), [t], tree, t), (g.name(), [ts], lst, ts))
+    assert f not in kd.kernel.defns and g not in kd.kernel.defns
+
+
+def test_mutual_ints():
+    n = smt.Int("n")
+    B, Z = smt.BoolSort(), smt.IntSort()
+    even, odd = smt.Function("mut_even", Z, B), smt.Function("mut_odd", Z, B)
+    even, odd = kd.kernel.define_mutual(
+        ("mut_even", [n], smt.If(n <= 0, True, odd(n - 1)), n),
+        ("mut_odd", [n], smt.If(n <= 0, False, even(n - 1)), n),
+    )
+    assert smt.is_true(kd.rewrite.full_simp(even(4)))
+    p, q = smt.Function("mut_p", Z, Z), smt.Function("mut_q", Z, Z)
+    with pytest.raises(kd.kernel.LemmaError):
+        kd.kernel.define_mutual(("mut_p", [n], 1 + q(n), n), ("mut_q", [n], p(n), n))
+
+
+def test_child_in_a_list_is_smaller():
+    T, t, _, f, _ = _rose("MutRose2")
+    body = smt.If(smt.And(t.is_node, smt.Length(t.kids) == 2), 1 + f(t.kids[1]), 0)
+    assert kd.define(f.name(), [t], body) == f
+
+
+def test_induct_gives_hypotheses_for_list_elements():
+    T, t, ts, f, _ = _rose("MutRose3")
+    pf = kd.kernel.induct_inductive(t, smt.Lambda([t], f(t) >= 0))
+    kids = smt.Const("kids", ts.sort())
+    node = smt.ForAll(
+        kids,
+        smt.Implies(
+            smt.ForAll(t, smt.Implies(smt.Contains(kids, smt.Unit(t)), f(t) >= 0)),
+            f(T.node(kids)) >= 0,
+        ),
+    )
+    kd.prove(smt.Implies(smt.And(f(T.leaf) >= 0, node), f(t) >= 0), by=[pf])
+
+
+def test_certificate_refuses_mutual():
+    n = smt.Int("n")
+    p = smt.Function("cert_p", Z, Z)
+    q = smt.Function("cert_q", Z, Z)
+    p, q = kd.kernel.define_mutual(
+        ("cert_p", [n], smt.If(n <= 0, 0, q(n - 1)), n),
+        ("cert_q", [n], smt.If(n <= 0, 1, p(n - 1)), n),
+    )
+    pf = kd.prove(p(0) == 0, by=[p.defn])
+    with pytest.raises(ValueError, match="call each other"):
+        serialize_proof(pf)

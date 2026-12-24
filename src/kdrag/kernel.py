@@ -5,7 +5,7 @@ The kernel hold core proof datatypes and core inference rules. By and large, all
 import kdrag as kd
 import kdrag.smt as smt
 from dataclasses import dataclass
-from typing import Any, Callable, Iterable, Sequence
+from typing import Any, Callable, Iterable, NamedTuple, Sequence
 from . import config
 import itertools
 import tempfile
@@ -482,29 +482,45 @@ def _symbols(t: smt.ExprRef) -> set[smt.FuncDeclRef]:
     return seen
 
 
-def _below(y: smt.ExprRef, x: smt.ExprRef) -> smt.BoolRef:
+def _below(y: smt.ExprRef, x: smt.ExprRef, mixed=False) -> smt.BoolRef:
     """
     `y` is below `x` in a well-founded order: nothing descends forever.
     An Int must be nonnegative to go down, but it may step below 0.
+    A datatype goes down to its fields of the same sort, and to the elements of its sequences of that sort.
+
+    If `mixed`, this is one order for values of several sorts, like a tree and the list of its children.
+    Then a datatype also goes down to its other fields, and a sequence to its elements. A shorter sequence
+    must be a part of the longer one, since otherwise it could have an element that contains the longer one.
     """
-    if isinstance(x, smt.ArithRef) and x.is_int():
+    X, Y = x.sort(), y.sort()
+    # not `==`, which can be overloaded
+    if X == Y and isinstance(x, smt.ArithRef) and x.is_int():
         return smt.And(0 <= x, y < x)
-    elif isinstance(x, smt.BitVecRef):
+    elif X == Y and isinstance(x, smt.BitVecRef):
         return smt.ULT(y, x)
-    elif isinstance(x, smt.SeqRef):
-        return smt.Length(y) < smt.Length(x)
-    elif isinstance(x, smt.DatatypeRef):
+    elif X == Y and isinstance(x, smt.SeqRef):
+        shorter = smt.Length(y) < smt.Length(x)
+        return smt.And(smt.Contains(x, y), shorter) if mixed else shorter
+    elif mixed and isinstance(x, smt.SeqRef) and x.sort().basis() == Y:
+        return smt.Contains(x, smt.Unit(y))
+    elif isinstance(x, smt.DatatypeRef) and (X == Y or mixed):
         # z3 has a subterm predicate, but only for datatypes declared in SMT-LIB with `:subterm`
-        S = x.sort()
-        fields = [
-            # not `==`, which can be overloaded
-            smt.And(S.recognizer(i)(x), smt.Eq(y, S.accessor(i, j)(x)))
-            for i in range(S.num_constructors())
-            for j in range(S.constructor(i).arity())
-            if S.accessor(i, j).range() == S
-        ]
-        if fields:
-            return smt.Or(fields)
+        parts = []
+        for i in range(X.num_constructors()):
+            for j in range(X.constructor(i).arity()):
+                field = X.accessor(i, j)(x)
+                S = field.sort()
+                if S == Y:
+                    part = smt.Contains(field, y) if smt.is_seq(y) else smt.Eq(y, field)
+                elif isinstance(S, smt.SeqSortRef) and S.basis() == Y:
+                    part = smt.Contains(field, smt.Unit(y))
+                else:
+                    continue
+                parts.append(smt.And(X.recognizer(i)(x), part))
+        if parts:
+            return smt.Or(parts)
+    if mixed:
+        return smt.BoolVal(False)
     raise ValueError(f"Cannot recurse on {x} of sort {x.sort()}. Pass `decreases=`")
 
 
@@ -577,53 +593,107 @@ def check_recursion(
         if not args:
             raise ValueError(f"Constant `{f}` appears in its own definition", body)
         decreases = args[0]
-    measures = [decreases] if isinstance(decreases, smt.ExprRef) else list(decreases)
-    if any(f in _symbols(t) for t in measures):
-        raise ValueError(f"What decreases cannot depend on `{f}`", decreases)
+    return _check_group([Definition(f, args, body, decreases)])[0]
+
+
+class Definition(NamedTuple):
+    """One of the functions of `define_mutual`: `f(*args) == body`."""
+
+    f: smt.FuncDeclRef
+    args: list[smt.ExprRef]
+    body: smt.ExprRef
+    decreases: smt.ExprRef | Sequence[smt.ExprRef]
+
+
+def _check_group(defs: Sequence[Definition]) -> list[Proof]:
+    """
+    Check that there are functions that satisfy all of `defs`, whose bodies may call each other.
+    What decreases in a call is compared with what decreases in the caller.
+    """
+    fs = [d.f for d in defs]
+    names = ", ".join(f"`{f}`" for f in fs)
+    measures = [
+        [d.decreases] if isinstance(d.decreases, smt.ExprRef) else list(d.decreases)
+        for d in defs
+    ]
+    if len(set(map(len, measures))) != 1:
+        raise ValueError(f"The `decreases` of {names} differ in length", measures)
+    if any(f in _symbols(t) for f in fs for ts in measures for t in ts):
+        raise ValueError(f"What decreases cannot depend on {names}", measures)
+    inputs = [t for d in defs for t in (d.f(*d.args), d.body)]
+    inputs += [t for ts in measures for t in ts]
 
     def fresh(sorts) -> list[smt.ExprRef]:
-        return _fresh(itertools.repeat("c"), sorts, f(*args), body, *measures)
+        return _fresh(itertools.repeat("c"), sorts, *inputs)
 
-    ks: list[smt.ExprRef] = []
-    if isinstance(body, smt.QuantifierRef) and body.is_lambda():
-        ks = fresh(body.var_sort(i) for i in range(body.num_vars()))
-        body = smt.substitute_body(body, *ks)
-    # The arguments of a call `f(*ys)[*js]` in the body
-    ys, js = fresh(a.sort() for a in args), fresh(k.sort() for k in ks)
-    decreasing = smt.BoolVal(False)
-    for t in reversed(measures):
-        if isinstance(t, smt.QuantifierRef) and t.is_lambda():
-            t = smt.substitute_body(t, *ks)
-        t1 = smt.substitute(t, *zip([*args, *ks], [*ys, *js]))
-        # not `==`, which can be overloaded
-        decreasing = smt.Or(_below(t1, t), smt.And(smt.Eq(t1, t), decreasing))
+    # If a body is a `Lambda`, its variables are arguments too
+    bodies, indices = [], []
+    for n, d in enumerate(defs):
+        body, ks = d.body, []
+        if isinstance(body, smt.QuantifierRef) and body.is_lambda():
+            ks = fresh(body.var_sort(i) for i in range(body.num_vars()))
+            body = smt.substitute_body(body, *ks)
+        measures[n] = [
+            smt.substitute_body(t, *ks)
+            if isinstance(t, smt.QuantifierRef) and t.is_lambda()
+            else t
+            for t in measures[n]
+        ]
+        bodies.append(body)
+        indices.append(ks)
+    # One order has to do for all the functions, so what decreases may have several sorts
+    mixed = [len({t.sort() for t in ts}) > 1 for ts in zip(*measures)]
+    # The arguments of a call `f(*ys)[*js]` to each function
+    calls = [
+        (fresh(a.sort() for a in d.args), fresh(k.sort() for k in ks))
+        for d, ks in zip(defs, indices)
+    ]
 
-    def replace_calls(call: smt.ExprRef) -> smt.ExprRef:
-        """The body with `call` for each call `f(*ys)[*js]`"""
-        call = smt.Lambda(js, call) if js else call
-        # substitute_funs wants Var(0) to be the first argument, but that is the last binder
-        call = smt.Lambda(ys[::-1], call).body() if ys else call
-        return smt.substitute_funs(body, (f, call))
+    def call_f(n: int, ys, js) -> smt.ExprRef:
+        return smt.Select(fs[n](*ys), *js) if js else fs[n](*ys)
 
-    def call_f(ys, js) -> smt.ExprRef:
-        return smt.Select(f(*ys), *js) if js else f(*ys)
+    junk = [fresh([call_f(n, *calls[n]).sort()])[0] for n in range(len(defs))]
 
-    good = call_f(ys, js)
-    (junk,) = fresh([good.sort()])
-    if f in _symbols(replace_calls(junk)):
-        raise ValueError(f"`{f}` is used other than by calling it", body)
-    try:
-        return prove(smt.Eq(body, replace_calls(smt.If(decreasing, good, junk))))
-    except SolverFailure as e:
-        model = e.args[-1]
-        why = "z3 could not decide"
-        if isinstance(model, smt.ModelRef):
-            at = [[model.eval(x, model_completion=True) for x in xs] for xs in (args, ks)]
-            why = f"those in {call_f(*at)} may not"
-        raise LemmaError(
-            f"Recursive calls of `{f}` must decrease {', '.join(map(str, measures))}, but {why}.\n"
-            "Fix the base case, or pass what decreases as `decreases=`."
-        ) from e
+    def replace_calls(body: smt.ExprRef, results: list[smt.ExprRef]) -> smt.ExprRef:
+        """`body` with `results[n]` for each call `fs[n](*ys)[*js]`"""
+        new = []
+        for f, (ys, js), result in zip(fs, calls, results):
+            result = smt.Lambda(js, result) if js else result
+            # substitute_funs wants Var(0) to be the first argument, but that is the last binder
+            new.append((f, smt.Lambda(ys[::-1], result).body() if ys else result))
+        return smt.substitute_funs(body, *new)
+
+    pfs = []
+    for n, d in enumerate(defs):
+        if any(f in _symbols(replace_calls(bodies[n], junk)) for f in fs):
+            raise ValueError(f"{names} is used other than by calling it", d.body)
+        results = []
+        for m, (ys, js) in enumerate(calls):
+            decreasing = smt.BoolVal(False)
+            to_call = list(zip([*defs[m].args, *indices[m]], [*ys, *js]))
+            for t, t1, mix in reversed(list(zip(measures[n], measures[m], mixed))):
+                t1 = smt.substitute(t1, *to_call)
+                # not `==`, which can be overloaded
+                same = smt.Eq(t1, t) if t1.sort() == t.sort() else smt.BoolVal(False)
+                decreasing = smt.Or(_below(t1, t, mix), smt.And(same, decreasing))
+            results.append(smt.If(decreasing, call_f(m, ys, js), junk[m]))
+        try:
+            pfs.append(prove(smt.Eq(bodies[n], replace_calls(bodies[n], results))))
+        except SolverFailure as e:
+            model = e.args[-1]
+            why = "z3 could not decide"
+            if isinstance(model, smt.ModelRef):
+                at = [
+                    [model.eval(x, model_completion=True) for x in xs]
+                    for xs in (d.args, indices[n])
+                ]
+                why = f"those in {call_f(n, *at)} may not"
+            what = ", ".join(map(str, measures[n]))
+            raise LemmaError(
+                f"Recursive calls of {names} must decrease {what}, but {why}.\n"
+                "Fix the base case, or pass what decreases as `decreases=`."
+            ) from e
+    return pfs
 
 
 _used: dict[smt.FuncDeclRef, str] = {}
@@ -657,48 +727,86 @@ def define(
         smt.FuncDeclRef: The function declaration, including for zero arguments.
             Apply it with `()` to obtain a constant expression.
     """
-    if isinstance(args, smt.ExprRef):
-        args = [args]
-    if "!" in name:
-        raise ValueError("Names with `!` are reserved for fresh symbols", name)
-    sorts = [arg.sort() for arg in args] + [body.sort()]
-    f = smt.Function(name, *sorts)
-    # TODO: enable this. Currently it causes to many libraries to break
-    # f = declare(name, *sorts)
-    # TODO: Check body only contain fresh_vars in args
-    if f in _used and not admit and (f not in defns or defns[f].ax.admit):
-        raise ValueError(
-            f"`{f}` is already used by `{_used[f]}`. Define it before that"
-        )
-    symbols = _symbols(body)
+    args = [args] if isinstance(args, smt.ExprRef) else args
+    return _define([(name, args, body, decreases)], admit)[0]
+
+
+def define_mutual(
+    *defs: tuple[
+        str, list[smt.ExprRef], smt.ExprRef, smt.ExprRef | Sequence[smt.ExprRef]
+    ],
+) -> list[smt.FuncDeclRef]:
+    """
+    Define functions that call each other, each by its name, arguments, body and what decreases.
+    In every call, what decreases for the called function must be below what decreases for the caller.
+    It can go from a datatype to its fields, from a sequence to its elements, and to a part of a sequence.
+
+    >>> T, S = smt.DatatypeSort("Rose523"), smt.IntSort()
+    >>> Rose = Inductive("Rose523")
+    >>> Rose.declare("leaf")
+    >>> Rose.declare("node", ("kids", smt.SeqSort(T)))
+    >>> Rose = Rose.create()
+    >>> t, ts = smt.Const("t", Rose), smt.Const("ts", smt.SeqSort(Rose))
+    >>> size = smt.Function("size523", Rose, S)
+    >>> sizes = smt.Function("sizes523", smt.SeqSort(Rose), S)
+    >>> n = smt.Length(ts)
+    >>> rest = size(ts[0]) + sizes(smt.SubSeq(ts, 1, n - 1))
+    >>> size, sizes = define_mutual(
+    ...     ("size523", [t], smt.If(t.is_node, 1 + sizes(t.kids), 1), t),
+    ...     ("sizes523", [ts], smt.If(n > 0, rest, 0), ts),
+    ... )
+    >>> prove(size(Rose.node(smt.Empty(ts.sort()))) == 1, by=[size.defn, sizes.defn])
+    |= size523(node(Empty(Seq(Rose523)))) == 1
+    """
+    return _define(defs, False)
+
+
+def _define(defs, admit: bool) -> list[smt.FuncDeclRef]:
+    fs = []
+    for name, args, body, _ in defs:
+        if "!" in name:
+            raise ValueError("Names with `!` are reserved for fresh symbols", name)
+        f = smt.Function(name, *[arg.sort() for arg in args], body.sort())
+        # TODO: enable this. Currently it causes to many libraries to break
+        # f = declare(name, *sorts)
+        # TODO: Check body only contain fresh_vars in args
+        if f in _used and not admit and (f not in defns or defns[f].ax.admit):
+            raise ValueError(
+                f"`{f}` is already used by `{_used[f]}`. Define it before that"
+            )
+        if f in fs:
+            raise ValueError(f"`{f}` is defined twice")
+        fs.append(f)
+    symbols = [_symbols(body) for _, _, body, _ in defs]
     reason: list[Any] = ["definition"]
-    if f in symbols and not admit:
-        reason.append(check_recursion(f, args, body, decreases))
+    if len(defs) > 1:
+        group = [Definition(f, *d[1:]) for f, d in zip(fs, defs)]
+        # Each equation needs the checks of all of them
+        reason += [*_check_group(group), *[d.decreases for d in group]]
+    elif fs[0] in symbols[0] and not admit:
+        ((_, args, body, decreases),) = defs
+        reason.append(check_recursion(fs[0], args, body, decreases))
         if decreases is not None:
             reason.append(decreases)
-    thm = smt.Eq(f(*args), body)
-    if args:
-        thm = smt.RawForAll(args, thm, patterns=[f(*args)])
-    def_ax = Proof(thm, reason, admit=admit)
-    defn = make_unfolding(def_ax)
-    if f not in defns or defns[f].ax.thm.eq(def_ax.thm):
-        defns[f] = defn
-    else:
-        if config.strict_define:
-            raise ValueError(
-                "Redefining function",
-                f,
-                "from",
-                defns[f].ax,
-                "to",
-                def_ax.thm,
-            )
-        print("WARNING: Redefining function", f, "from", defns[f].ax, "to", def_ax.thm)
-        defns[f] = defn
-    for decl in symbols - {f, *[a.decl() for a in args]}:
-        if smt.is_uninterp(decl):
-            _used.setdefault(decl, name)
-    return f
+    axs = []
+    for f, (_, args, body, _) in zip(fs, defs):
+        thm = smt.Eq(f(*args), body)
+        if args:
+            thm = smt.RawForAll(args, thm, patterns=[f(*args)])
+        def_ax = Proof(thm, reason, admit=admit)
+        axs.append(def_ax)
+        if f in defns and not defns[f].ax.thm.eq(thm):
+            old = defns[f].ax
+            if config.strict_define:
+                raise ValueError("Redefining function", f, "from", old, "to", thm)
+            print("WARNING: Redefining function", f, "from", old, "to", thm)
+    # Only now, so that an error above defines nothing
+    for f, (name, args, _, _), def_ax, used in zip(fs, defs, axs, symbols):
+        defns[f] = make_unfolding(def_ax)
+        for decl in used - {f, *[a.decl() for a in args]}:
+            if smt.is_uninterp(decl):
+                _used.setdefault(decl, name)
+    return fs
 
 
 def define_simple(
@@ -1022,7 +1130,10 @@ def compose(ab: Proof, bc: Proof) -> Proof:
 
 
 def induct_inductive(x: smt.DatatypeRef, P: smt.QuantifierRef) -> Proof:
-    """Build a basic induction principle for an algebraic datatype"""
+    """
+    Build a basic induction principle for an algebraic datatype.
+    `P` is assumed of fields of the same sort, and of the elements of fields that are sequences of it.
+    """
     DT = x.sort()
     assert isinstance(DT, smt.DatatypeSortRef)
     """assert (
@@ -1037,6 +1148,12 @@ def induct_inductive(x: smt.DatatypeRef, P: smt.QuantifierRef) -> Proof:
         )
         head = P(constructor(*args))
         body = [P(arg) for arg in args if arg.sort() == DT]
+        for arg in args:
+            if isinstance(arg, smt.SeqRef) and arg.sort().basis() == DT:
+                (y,) = _fresh(["elem"], [DT], P, *args)
+                body.append(
+                    smt.ForAll([y], smt.Implies(smt.Contains(arg, smt.Unit(y)), P(y)))
+                )
         if len(args) == 0:
             hyps.append(head)
         else:
