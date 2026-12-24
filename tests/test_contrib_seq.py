@@ -57,5 +57,11 @@ def test_lemmas_at_sort(T):
             assert isinstance(lemma(*sorts), kd.Proof)
 
 
+# If this passes, z3 is fixed: add the sort to the list above and remove the note in the docs of `seq`
+@pytest.mark.xfail(strict=True, raises=ValueError, reason="z3 loops, issue #353")
+def test_contains_at_rounding_mode():
+    seq.contains_iff(smt.RNE().sort())
+
+
 def test_lemmas_are_cached():
     assert seq.filter_append(Int) is seq.filter_append(smt.IntSort())

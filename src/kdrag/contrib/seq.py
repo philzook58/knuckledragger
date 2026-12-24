@@ -35,6 +35,9 @@ first. With its definition in `by` too, z3 may time out.
 >>> in_range = smt.And(i >= 0, i < smt.Length(xs))
 >>> kd.prove(smt.Implies(smt.And(all(map(pos, xs)), in_range), xs[i] > 0), by=[all_map_iff(Int)])
 |= ...
+
+One sort does not work: at z3's `RoundingMode`, z3 5.5 never finishes on a goal that compares an `xs[i]`
+(issue #353). `contains_iff`, `any_map_iff`, `all_map_iff` and most lemmas about `filter` time out there.
 """
 
 import functools
