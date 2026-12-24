@@ -995,7 +995,36 @@ def test_map_and_foldl_match_z3():
         length(2)
 
 
-def test_long_foldl():
+def test_mapi_matches_z3():
+    i, x, m = smt.Ints("i x m")
+    Int = smt.IntSort()
+    functions = [
+        smt.Lambda([i, x], i * 10 + x + m),
+        smt.Lambda([i, x], kd.tuple_(i, x)),
+        smt.Lambda([i, x], smt.Unit(x) + smt.Unit(i)),
+        # The index of a map in the function of a map, whose index is captured
+        smt.Lambda([i, x], smt.SeqMapI(smt.Lambda([x, m], x + m + i), x, smt.Unit(i))),
+        smt.Store(smt.Lambda([i, x], m), 1, 2, 100),
+    ]
+    for n in range(4):
+        xs = seq_of([smt.IntVal(v) for v in range(1, n + 1)], Int)
+        for f in functions:
+            term = smt.SeqMapI(f, m, xs)
+            for value in (0, 1, -2):
+                expected = smt.simplify(smt.substitute(term, (m, smt.IntVal(value))))
+                kinds = {d.kind() for d in kd.utils.decls(expected)}
+                assert z3.Z3_OP_SEQ_MAPI not in kinds, expected
+                assert WasmFunction([m], term == expected)(value) is True, (term, value)
+
+    # The index traps on overflow, like any other Int
+    two = smt.Unit(smt.IntVal(0)) + smt.Unit(smt.IntVal(0))
+    last = WasmFunction([m], smt.SeqMapI(smt.Lambda([i, x], i), m, two)[1])
+    assert last(2**63 - 2) == 2**63 - 1
+    with pytest.raises(WasmTrap):
+        last(2**63 - 1)
+
+
+def test_long_mapi_and_foldl():
     # A loop, so it does not use the stack
     n = smt.Int("n")
     xs = smt.Const("xs", smt.SeqSort(smt.IntSort()))
@@ -1007,6 +1036,9 @@ def test_long_foldl():
     ones = doubled(17, smt.Unit(smt.IntVal(1)))
     total = smt.SeqFoldLeft(smt.Lambda([acc, x], acc + x), 0, ones)
     assert WasmFunction([], total)() == 2**17
+    indices = smt.SeqMapI(smt.Lambda([acc, x], acc), 0, ones)
+    total = smt.SeqFoldLeft(smt.Lambda([acc, x], acc + x), 0, indices)
+    assert WasmFunction([], total)() == sum(range(2**17))
 
 
 def test_clean_exit_with_live_wasm_function():
