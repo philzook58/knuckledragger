@@ -142,6 +142,25 @@ A dataclass that is not in a union is a struct. It can't be both.
 >>> shift(Pixel(1, 2), 3)
 Pixel(x=4, y=2)
 
+A dict is an array to options, so `k in d` is known. `d | {k: v}` is `d` with an entry added or changed.
+Where Python raises a `KeyError`, `d[k]` is unspecified, and a trap in WebAssembly.
+
+>>> @reflect(list[int], int, int)
+... def count(xs, x):
+...     counts: dict[int, int] = {}
+...     for y in xs:
+...         counts = counts | {y: counts.get(y, 0) + 1}
+...     return counts[x] if x in counts else 0
+>>> count.agrees([3, 1, 3], 3)
+True
+>>> @reflect(dict[int, int], int, dict[int, int])
+... def bump(d, k):
+...     return d | {k: d[k] + 1}
+>>> bump.defn
+|= ForAll([d, k], bump(d, k) == Store(d, k, Some(val(d[k]) + 1)))
+
+Dicts can't be compared, iterated over or measured with `len`. So `agrees` needs a result without one.
+
 Calls can be to reflected functions, `kd.define`d functions, constructors, variables that are functions,
 and these intrinsics, which have a translation built in:
 
@@ -313,6 +332,13 @@ def _lower(v: object, sort: smt.SortRef) -> smt.ExprRef:
         return mk(*[_lower(x, mk.domain(i)) for i, x in enumerate(v)])
     if isinstance(v, list) and _is_seq(sort):
         return _seq([_lower(x, sort.basis()) for x in v], sort)
+    # Not a defaultdict, which has values at all keys
+    if type(v) is dict and (sorts := _dict_sorts(sort)):
+        K, V = sorts
+        d = smt.K(K, V.None_)
+        for k, x in v.items():
+            d = smt.Store(d, _lower(k, K), V.Some(_lower(x, V.val.range())))
+        return d
     if isinstance(sort, smt.ArraySortRef) and callable(v):
         # Running a Python function on a term would take one side of each `if`
         if not isinstance(v, Reflected):
@@ -363,6 +389,21 @@ def _is_seq(s: smt.SortRef) -> TypeGuard[smt.SeqSortRef]:
     return isinstance(s, smt.SeqSortRef) and not s.is_string()
 
 
+def _dict_sorts(s: smt.SortRef) -> tuple[smt.SortRef, smt.DatatypeSortRef] | None:
+    """
+    The sort of the keys and the `OptionSort` of the values, if `s` is the sort of a dict.
+    A dict is an array to options, with `None_` at the keys it does not have.
+    """
+    if isinstance(s, smt.ArraySortRef) and len(smt.domains(s)) == 1:
+        V = s.range()
+        if isinstance(V, smt.DatatypeSortRef) and V.num_constructors() == 2:
+            some = V.constructor(1)
+            if some.name() == "Some" and V.eq(kd.OptionSort(some.domain(0))):
+                # `V` itself lacks attributes like `Some`
+                return s.domain(), kd.OptionSort(some.domain(0))
+    return None
+
+
 def sort_of(t: object) -> smt.SortRef:
     """
     The sort of a type.
@@ -395,7 +436,7 @@ def sort_of(t: object) -> smt.SortRef:
     if origin is tuple:
         return kd.TupleSort(*map(sort_of, args))
     if origin is dict:
-        return smt.ArraySort(*map(sort_of, args))
+        return smt.ArraySort(sort_of(args[0]), kd.OptionSort(sort_of(args[1])))
     if origin is Callable and args[0] and args[0] is not ...:
         return smt.ArraySort(*map(sort_of, [*args[0], args[1]]))
     return sort_of_type(t)  # type: ignore[ty:invalid-argument-type]
@@ -656,6 +697,9 @@ class _Reflector:
                 mk = sort.constructor(0)
                 sorts = [mk.domain(i) for i in range(len(elts))]
                 return mk(*[self.check(x, s, env) for x, s in zip(elts, sorts)])
+            case ast.Dict() if sorts := _dict_sorts(sort):
+                K, V = sorts
+                return self.updated(smt.K(K, V.None_), e, env)
             case ast.Lambda(_, body) if isinstance(sort, smt.ArraySortRef):
                 names, domain = self.names(e), smt.domains(sort)
                 if len(names) != len(domain):
@@ -732,10 +776,22 @@ class _Reflector:
                 return kd.tuple_(*[self.infer(x, env) for x in elts])
             case ast.List([x, *_]):
                 return self.check(e, smt.SeqSort(self.infer(x, env).sort()), env)
-            case ast.List() | ast.Lambda():
+            case ast.Dict([ast.expr() as k, *_], [v, *_]):
+                V = kd.OptionSort(self.infer(v, env).sort())
+                return self.check(e, smt.ArraySort(self.infer(k, env).sort(), V), env)
+            case ast.List() | ast.Dict() | ast.Lambda():
                 raise self.error(e, "cannot infer the sort here; annotate the variable")
             case ast.Call(ast.Attribute(base, "_replace"), [], keywords):
                 return self.replace(e, self.infer(base, env), keywords, env)
+            case ast.Call(ast.Attribute(base, "get"), args, []) if isinstance(
+                d := self.value(base, env), smt.ExprRef
+            ) and (sorts := _dict_sorts(d.sort())):
+                if len(args) != 2:
+                    raise self.error(e, "`get` needs a default")
+                K, V = sorts
+                x = smt.Select(d, self.check(args[0], K, env))
+                default = self.check(args[1], V.val.range(), env)
+                return smt.If(V.is_Some(x), V.val(x), default)
             case ast.Call(func, args, []):
                 return self.call(e, self.value(func, env), args, env)
             case ast.Subscript(base, index):
@@ -787,6 +843,8 @@ class _Reflector:
             if n <= 0:
                 raise self.error(right, "the exponent must be a positive literal")
             return self.infer(left, env) ** n
+        if isinstance(op, ast.BitOr) and isinstance(right, ast.Dict):
+            return self.updated(self.infer(left, env), right, env)
         x, y = self.both(left, right, env)
         if smt.is_int(x) and isinstance(op, ast.FloorDiv):
             return _floordiv(x, y)
@@ -794,16 +852,30 @@ class _Reflector:
             return _mod(x, y)
         if isinstance(op, ast.Div):
             raise self.error(e, "`/` is a float in Python; use `//`")
-        if type(op) not in _OPS or (
-            smt.is_bool(x) and isinstance(op, (ast.Add, ast.Sub, ast.Mult))
+        if (
+            type(op) not in _OPS
+            or _dict_sorts(x.sort())
+            or (smt.is_bool(x) and isinstance(op, (ast.Add, ast.Sub, ast.Mult)))
         ):
             raise self.error(e, f"unsupported operator on {x.sort()}")
         return _OPS[type(op)](x, y)
 
+    def updated(self, d: smt.ExprRef, e: ast.Dict, env: Env) -> smt.ExprRef:
+        """`d | e`"""
+        if not (sorts := _dict_sorts(d.sort())):
+            raise self.error(e, f"cannot add entries to {d.sort()}")
+        K, V = sorts
+        for k, v in zip(e.keys, e.values):
+            if k is None:
+                raise self.error(e, "`**` is not supported; use `d | {k: v}`")
+            some = V.Some(self.check(v, V.val.range(), env))
+            d = smt.Store(d, self.check(k, K, env), some)
+        return d
+
     def comparable(self, e, sort: smt.SortRef):
         """In Python two functions are equal only if they are the same object."""
         if _has_function(sort):
-            raise self.error(e, "functions cannot be compared")
+            raise self.error(e, "functions and dicts cannot be compared")
 
     def compare(self, e, left, op, right, env: Env) -> smt.BoolRef:
         match op:
@@ -821,6 +893,9 @@ class _Reflector:
                     self.comparable(e, sort)
                     x = self.check(left, sort.basis(), env)
                     return smt.Contains(xs, smt.Unit(x))
+                if sorts := _dict_sorts(sort):
+                    K, V = sorts
+                    return V.is_Some(smt.Select(xs, self.check(left, K, env)))
                 if isinstance(sort, smt.ArraySortRef) and sort.range().eq(BOOL):
                     return smt.Select(xs, self.check(left, sort.domain(), env))
                 raise self.error(e, f"`in` is not supported on {sort}")
@@ -895,6 +970,9 @@ class _Reflector:
                 case ast.Slice():
                     raise self.error(e, "slices with a step are not supported")
             return xs[self.index(index, n, env)]
+        if sorts := _dict_sorts(sort):
+            K, V = sorts
+            return V.val(smt.Select(xs, self.check(index, K, env)))
         if isinstance(sort, smt.ArraySortRef):
             domain = smt.domains(sort)
             many = isinstance(index, ast.Tuple) and len(domain) > 1
