@@ -1401,3 +1401,18 @@ def test_qualified_range():
         return t
 
     assert total.agrees(5)
+
+
+def test_smt_takes_types():
+    T, P = sort_of(R2Term), sort_of(R2Point)
+    assert smt.Const("t", R2Term).sort().eq(T)
+    assert [x.sort() for x in smt.Consts("x y", int)] == [smt.IntSort()] * 2
+    f = smt.Function("f", R2Term, R2Point, bool)
+    assert f.domain(0).eq(T) and f.domain(1).eq(P) and f.range() == smt.BoolSort()
+    assert smt.ArraySort(int, R2Point).eq(smt.IntSort() >> P)
+    assert smt.K(int, 3).sort().eq(smt.IntSort() >> int)
+    assert smt.Const("x", sort=int).eq(smt.Int("x"))
+    # A set still works as a sort
+    assert smt.Const("n", smt.FullSet(int)).assumes is not None
+    with pytest.raises(TypeError, match="Real or Float64"):
+        smt.Const("x", float)

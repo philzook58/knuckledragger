@@ -6,8 +6,10 @@ This is a shim file to enable the use of cvc5 and vampire as default solvers.
 This is controlled by setting the environment variable KNUCKLE_SOLVER to "cvc5" or "vampire" before importing knuckledragger.
 """
 
+import functools
 import os
 import sys
+import typing
 from . import config
 from typing import TypeAlias, Optional, Sequence, TypeGuard
 
@@ -661,3 +663,54 @@ BV8 = BitVecSort(8)
 BV16 = BitVecSort(16)
 BV32 = BitVecSort(32)
 BV64 = BitVecSort(64)
+
+
+def as_sort(t):
+    """
+    The sort of a Python type, by `kdrag.contrib.reflect2.sort_of`. Anything else is returned unchanged.
+    The functions here that take sorts call this on their arguments, so they also take Python types.
+
+    >>> as_sort(list[int])
+    Seq(Int)
+    >>> as_sort(IntSort())
+    Int
+    >>> f = Function("f", int, list[bool], bool)
+    >>> f.domain(1), f.range()
+    (Seq(Bool), Bool)
+    >>> Const("x", int) + 1
+    x + 1
+    >>> ArraySort(int, BV8)
+    Array(Int, BitVec(8))
+    """
+    if isinstance(t, (type, typing.TypeAliasType)) or typing.get_origin(t) is not None:
+        # Imported here because it is built on this module
+        from .contrib.reflect2 import sort_of
+
+        return sort_of(t)
+    return t
+
+
+def _takes_types(f):
+    """Call `as_sort` on each argument. None of these functions has another use for a type."""
+
+    @functools.wraps(f)
+    def wrapper(*args, **kwargs):
+        return f(*map(as_sort, args), **{k: as_sort(v) for k, v in kwargs.items()})
+
+    return wrapper
+
+
+Const = _takes_types(Const)
+Consts = _takes_types(Consts)
+FreshConst = _takes_types(FreshConst)
+Var = _takes_types(Var)
+Function = _takes_types(Function)
+FreshFunction = _takes_types(FreshFunction)
+Array = _takes_types(Array)
+ArraySort = _takes_types(ArraySort)
+K = _takes_types(K)
+SetSort = _takes_types(SetSort)
+EmptySet = _takes_types(EmptySet)
+FullSet = _takes_types(FullSet)
+SeqSort = _takes_types(SeqSort)
+Empty = _takes_types(Empty)
