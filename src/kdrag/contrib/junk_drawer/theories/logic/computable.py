@@ -10,11 +10,16 @@ computable = Function("computable", IntSet, BoolSort())
 # Can define them actually
 n, m = Ints("n m")
 A, B = Consts("A B", IntSet)
-bexists = Function("bexists", IntSet, IntSort(), BoolSort())
-bexists = define("bexist", [A, n], If(n < 0, False, Or(A[n], bexists(A, n - 1))))
+# kdrag.int has another "bexists"
+bexists = Function("bexist", IntSet, IntSort(), BoolSort())
+bexists = define(
+    "bexist", [A, n], If(n < 0, False, Or(A[n], bexists(A, n - 1))), decreases=n
+)
 
 bforall = Function("bforall", IntSet, IntSort(), BoolSort())
-bforall = define("bforall", [A, n], If(n < 0, True, And(A[n], bforall(A, n - 1))))
+bforall = define(
+    "bforall", [A, n], If(n < 0, True, And(A[n], bforall(A, n - 1))), decreases=n
+)
 
 # Kleene mu operator
 # https://en.wikipedia.org/wiki/%CE%9C_operator

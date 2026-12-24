@@ -42,6 +42,16 @@ jobs:
       - run: uv sync --locked --no-dev
       - run: uv run --no-sync python -c "import kdrag, kdrag.all, kdrag.solvers, kdrag.tactics"
       - run: uv run --no-sync python -c "import kdrag.int, kdrag.real, kdrag.zf"
+      - name: Import every module of contrib.analysis and contrib.zf
+        shell: bash
+        run: |
+          uv run --no-sync python - <<'EOF'
+          import importlib, pkgutil
+          import kdrag.contrib.analysis, kdrag.contrib.zf
+          for pkg in (kdrag.contrib.analysis, kdrag.contrib.zf):
+              for m in pkgutil.walk_packages(pkg.__path__, pkg.__name__ + "."):
+                  importlib.import_module(m.name)
+          EOF
 
   # Seed sweeps re-check whole proof modules in subprocesses and assert each
   # solver check is under 0.5s, so they get their own job.
@@ -75,15 +85,13 @@ jobs:
       - name: Install the project
         run: |
           uv sync --locked --all-extras --dev
-          uv pip install -e .[dev,yosys,pypcode,rust,solvers]
+          uv pip install -e .[dev,yosys,pypcode,solvers]
       - name: Run ty
         run: |
           uvx ty check
       - uses: cachix/install-nix-action@v31
         with:
           nix_path: nixpkgs=channel:nixos-unstable
-      - name: Set up Rust
-        uses: actions-rust-lang/setup-rust-toolchain@v1
       - name: Set up Lean
         run: | 
             curl https://elan.lean-lang.org/elan-init.sh -sSf | sh -s -- -y
@@ -95,13 +103,7 @@ jobs:
           sudo apt install -y default-jre libcurl4-openssl-dev
           #python -m pip install --upgrade pip
           #python -m pip install ruff pytest cvc5
-          #python -m pip install -e .[dev,yosys,pypcode,rust]
           SKIP_PROVER9=1 SKIP_GAPPA=1 bash ./src/kdrag/solvers/install.sh
-      #- name: Build kdragrs
-      #  run: |
-      #    cd rust/kdragrs
-      #    maturin develop
-      #    cd ../..
       - name: Lint with Ruff
         run: |
           uv run ruff check --output-format=github .

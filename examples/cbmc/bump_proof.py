@@ -5,7 +5,7 @@ from kdrag.contrib.cbmc import FrameRef, Function, Program, StateRef, WorldRef
 from kdrag.contrib.cbmc.memory import load_bytes
 from kdrag.contrib.cbmc.proof import (
     PCInvariant,
-    finish_never_fails,
+    finish_meets_spec,
     prove_invariant,
     saved_caller,
 )
@@ -25,7 +25,7 @@ from kdrag.smt import (
 
 
 def prove_bump(program: Program, statement: BoolRef) -> kd.Proof:
-    """Prove ``statement``, bump's contract, from facts at each PC."""
+    """Prove ``statement``, bump's contract, from an invariant at each PC."""
     wrapper = program.functions["bump"]
     original = program.functions["__CPROVER_contracts_original_bump"]
     frame_of, world_of = program.State.frame, program.State.world
@@ -43,14 +43,17 @@ def prove_bump(program: Program, statement: BoolRef) -> kd.Proof:
     # The contract's *p < INT_MAX, which the wrapper assumes.
     no_overflow = old < BitVecVal(2**31 - 1, 32)
 
-    # p's object keeps its size and (until the write) its bytes, CBMC's
-    # dead/freed trackers are unchanged, and p's object is older than every
-    # object allocated so far.
+    # p's object keeps its size and (until the write) its bytes, p's object
+    # stays alive and unfreed, and p's object is older than every object
+    # allocated so far.
     def unchanged(world: WorldRef, value: ExprRef) -> BoolRef:
         """``w`` agrees with the initial world on p's object, and *p is ``value``."""
         return And(
             size(world)[obj] == size(initial_world)[obj],
-            dead(world) == dead(initial_world),
+            Implies(
+                obj != program.pointer_object(dead(initial_world)),
+                obj != program.pointer_object(dead(world)),
+            ),
             freed(world) == freed(initial_world),
             Implies(UGE(next_object(world), 2), ULT(obj, next_object(world))),
             load_bytes(program, world, p, 4) == value,
@@ -85,8 +88,8 @@ def prove_bump(program: Program, statement: BoolRef) -> kd.Proof:
     ]
     (call,) = [pc for pc in pcs if wrapper.blocks[pc].callee is not None]
 
-    def wrapper_facts(state: StateRef) -> dict[int, BoolRef]:
-        """The facts at each PC of the wrapper."""
+    def wrapper_invariants(state: StateRef) -> dict[int, BoolRef]:
+        """The invariant at each PC of the wrapper."""
         frame, world = frame_of(state), world_of(state)
         checked = And(unchanged(world, old), tmp(frame) == p, rw_ok(world), no_overflow)
         returned = And(
@@ -110,8 +113,8 @@ def prove_bump(program: Program, statement: BoolRef) -> kd.Proof:
     # The original body writes *p = *p + 1.
     body = sorted(pc for pc in original.blocks if pc >= 0)
 
-    def original_facts(state: StateRef) -> dict[int, BoolRef]:
-        """The facts at each PC of the original body."""
+    def original_invariants(state: StateRef) -> dict[int, BoolRef]:
+        """The invariant at each PC of the original body."""
         frame, world = frame_of(state), world_of(state)
         running = And(
             unchanged(world, old),
@@ -127,7 +130,11 @@ def prove_bump(program: Program, statement: BoolRef) -> kd.Proof:
                 original.locals["bump::p"](frame) == p,
             ),
             **{pc: running for pc in body[:-1]},
-            body[-1]: And(unchanged(world, old + 1), rw_ok(world)),
+            body[-1]: And(
+                unchanged(world, old + 1),
+                rw_ok(world),
+                program.pointer_object(original.addresses["bump::p"](frame)) != obj,
+            ),
         }
 
     def called(stack: SeqRef) -> BoolRef:
@@ -146,11 +153,14 @@ def prove_bump(program: Program, statement: BoolRef) -> kd.Proof:
         program,
         program.entry("bump", p, world=initial_world),
         requires,
-        facts={wrapper.name: wrapper_facts, original.name: original_facts},
+        invariants={
+            wrapper.name: wrapper_invariants,
+            original.name: original_invariants,
+        },
         call_stacks={
             wrapper.name: lambda stack: Length(stack) == 0,
             original.name: called,
         },
     )
-    finish_never_fails(program, theorem, invariant, "bump")
+    finish_meets_spec(program, theorem, invariant, "bump")
     return theorem.qed()

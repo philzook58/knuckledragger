@@ -224,17 +224,24 @@ def _sum_cell_lengths(l):
         ]
     )
     cell = l.fix()
-    _, _, compare = l.intros()
-    l.have(
+    _, ih, compare = l.intros()
+    # The comparison for the first cell + 1 cells restricts to the first cell cells.
+    # Instantiate it at an explicit index: a one-shot `have` here depended on seed and import state (#235).
+    smaller = l.have(
         ForAll(
             i,
             i >= 0,
             i < cell,
             alpha * lengths[i]
             <= (hi[i] - lo[i]) * (xs[i + 1] - xs[i]) + 2 * alpha * eta,
-        ),
-        by=[],
+        )
     )
+    with l:
+        j = l.fix()
+        l.intros()
+        l.specialize(compare, j, keep=True)
+        l.auto()
+    l.specialize(ih, smaller)
     l.specialize(compare, cell)
     l.auto(
         by=[

@@ -76,7 +76,6 @@ def Seq(T: smt.SortRef) -> smt.SeqSortRef:
     Concat(x, y)
     """
     S = SeqSort(T)
-    smt.sort_registry[S.get_id()] = S
     x, y, z = Consts("x y z", S)
     empty = Empty(S)
     S.empty = empty

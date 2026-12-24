@@ -2,15 +2,63 @@
 Contextual conversion of Python values to an expected sort.
 
 ``cast(s, e)`` checks ``e`` against the sort ``s``; ``synth(e)`` infers a sort for ``e``.
-Python literals (numbers, strings, lists, tuples, dicts, sets, callables) are converted.
+Python literals (numbers, strings, lists, tuples, dicts, sets, dataclasses, callables) are converted.
 An ``ExprRef`` already has a sort and is only converted by a registered entry or Int to Real.
+
+The sort that ``synth`` infers is the one that `sort_of` in `kdrag.contrib.reflect2` gives the type.
 """
 
+import dataclasses
+import fractions
 from collections import UserDict
+from contextvars import ContextVar
 from functools import singledispatch
 from typing import Callable
 import kdrag.smt as smt
 import kdrag as kd
+
+_running: ContextVar[bool] = ContextVar("running", default=False)
+"""Is `cast` running a function on symbols?"""
+
+_raw_bool = smt.ExprRef.__bool__
+
+
+def _bool(self: smt.ExprRef) -> bool:
+    """
+    For z3 `x == y` is false unless both sides are the same term, so on symbols
+    `1 if x == 0 else 2` would silently be 2. Other formulas already raise.
+    """
+    b = _raw_bool(self)
+    if not b and _running.get() and smt.is_eq(self):
+        raise TypeError(
+            f"it is not known if `{self}` is true; build a term with `smt.If`, `smt.Or`, ..."
+        )
+    return b
+
+
+smt.ExprRef.__bool__ = _bool  # type: ignore[ty:invalid-assignment]
+
+
+def _run(f: Callable, *args: smt.ExprRef) -> object:
+    token = _running.set(True)
+    try:
+        return f(*args)
+    finally:
+        _running.reset(token)
+
+
+def _dataclass_constructor(e: object) -> smt.FuncDeclRef | None:
+    """The constructor that the class of `e` stands for, if `sort_of` has made its sort."""
+    if not dataclasses.is_dataclass(e):
+        return None
+    from kdrag.contrib.reflect2 import _constructors  # it is built on this module
+
+    return _constructors.get(type(e))
+
+
+def _construct(mk: smt.FuncDeclRef, args) -> smt.ExprRef:
+    return mk(*[cast(mk.domain(i), x) for i, x in enumerate(args)])
+
 
 # A UserDict, not a dict: Sphinx sorts dict keys to print them, and `<` on sorts is not a comparison.
 cast_table: UserDict[tuple[smt.SortRef | type, smt.SortRef], Callable] = UserDict()
@@ -32,6 +80,7 @@ def cast(s: smt.SortRef, e: object) -> smt.ExprRef:
 
     Functions become lambdas, sets become sets, and other values broadcast into arrays.
     Tuples and dicts build single constructor datatypes, positionally or by field name.
+    A dict is also an array to options. A dataclass is a constructor of the sort `sort_of` made.
 
     >>> cast(smt.RealSort(), smt.Int("n"))
     ToReal(n)
@@ -42,7 +91,18 @@ def cast(s: smt.SortRef, e: object) -> smt.ExprRef:
     >>> cast(smt.SeqSort(smt.RealSort()), [1, 2.5])
     Concat(Unit(1), Unit(5/2))
     >>> cast(kd.TupleSort(smt.IntSort(), smt.RealSort()), (1, 2))
-    Tuple_Int_Real(1, 2)
+    Tuple2_Int_Real(1, 2)
+    >>> cast(smt.ArraySort(smt.IntSort(), kd.OptionSort(smt.IntSort())), {1: 2})
+    Store(K(Int, None_), 1, Some(2))
+
+    A function is run once, on symbols. So it must build a term, like one with `smt.If`,
+    and can't branch on its arguments.
+
+    >>> cast(smt.ArraySort(smt.IntSort(), smt.IntSort()), lambda i: 1 if i == 0 else 2)
+    Traceback (most recent call last):
+    ...
+    TypeError: it is not known if `x!... == 0` is true; build a term with `smt.If`, `smt.Or`, ...
+
     >>> cast(smt.IntSort(), smt.Real("r"))
     Traceback (most recent call last):
     ...
@@ -60,8 +120,22 @@ def cast(s: smt.SortRef, e: object) -> smt.ExprRef:
     c = cast_table.get((type(e), s))
     if c is not None:
         return c(e)
+    mk = _dataclass_constructor(e)
+    if mk is not None and mk.range() == s:
+        return _construct(mk, [getattr(e, f.name) for f in dataclasses.fields(e)])  # type: ignore[ty:invalid-argument-type]
     if isinstance(s, smt.ArraySortRef):
         doms = smt.domains(s)
+        # Not a defaultdict, which has values at all keys
+        if type(e) is dict:
+            from kdrag.contrib.reflect2 import _dict_sorts
+
+            if sorts := _dict_sorts(s):
+                key, option = sorts
+                acc = smt.K(key, option.None_)
+                for k, x in e.items():
+                    x = option.Some(cast(option.val.range(), x))
+                    acc = smt.Store(acc, cast(key, k), x)
+                return acc
         if isinstance(e, (set, frozenset)) and isinstance(s.range(), smt.BoolSortRef):
             acc = smt.EmptySet(s.domain())
             for x in e:
@@ -69,7 +143,7 @@ def cast(s: smt.SortRef, e: object) -> smt.ExprRef:
             return acc
         if callable(e):
             vs = [smt.FreshConst(d, prefix="x") for d in doms]
-            return smt.Lambda(vs, cast(s.range(), e(*vs)))
+            return smt.Lambda(vs, cast(s.range(), _run(e, *vs)))
         v = cast(s.range(), e)
         if len(doms) == 1:
             return smt.K(doms[0], v)
@@ -122,20 +196,30 @@ def synth(e: object) -> smt.ExprRef:
     >>> synth(1)
     1
     >>> synth(1.5)
-    3/2
+    1.5
     >>> synth(True)
     True
     >>> synth("hello")
     "hello"
     >>> synth((1, 2))
-    Tuple_Int_Int(1, 2)
+    Tuple2_Int_Int(1, 2)
     >>> synth({1, 2})
     Store(Store(K(Int, False), 1, True), 2, True)
     >>> synth([1,2,4,6])
     Concat(Unit(1), Concat(Unit(2), Concat(Unit(4), Unit(6))))
     >>> synth(1+2j)
     C(1, 2)
+    >>> synth({1: True}).sort()
+    Array(Int, Option_Bool)
     """
+    if dataclasses.is_dataclass(e) and not isinstance(e, type):
+        mk = _dataclass_constructor(e)
+        if mk is None:
+            # Making a struct here would be wrong if it is in a union
+            raise TypeError(
+                f"call `sort_of` on `{type(e).__name__}` or its union first"
+            )
+        return cast(mk.range(), e)
     return smt._py2expr(e)
 
 
@@ -151,6 +235,11 @@ def _(e: int) -> smt.ExprRef:
 
 @synth.register
 def _(e: float) -> smt.ExprRef:
+    return smt.FPVal(e, smt.Float64())
+
+
+@synth.register
+def _(e: fractions.Fraction) -> smt.ExprRef:
     return smt.RealVal(e)
 
 
@@ -182,6 +271,16 @@ def _(e: list) -> smt.ExprRef:
             "Cannot infer one list element sort; use an explicit sequence cast"
         )
     return cast(smt.SeqSort(element_sort), elements)
+
+
+@synth.register
+def _(e: dict) -> smt.ExprRef:
+    if not e:
+        raise ValueError("Cannot infer the sort of an empty dict; use cast")
+    # Lists check that their elements have one sort
+    key, value = synth(list(e.keys())).sort(), synth(list(e.values())).sort()
+    assert isinstance(key, smt.SeqSortRef) and isinstance(value, smt.SeqSortRef)
+    return cast(smt.ArraySort(key.basis(), kd.OptionSort(value.basis())), e)
 
 
 @synth.register

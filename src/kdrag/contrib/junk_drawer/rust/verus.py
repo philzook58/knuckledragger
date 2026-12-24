@@ -34,10 +34,8 @@ def install():
         shutil.rmtree(tmp)
 
 
-install()
-
-
 def run_verus(args: list[str]) -> subprocess.CompletedProcess:
+    install()
     return subprocess.run(
         [verus_path] + args,
         capture_output=True,
@@ -45,7 +43,7 @@ def run_verus(args: list[str]) -> subprocess.CompletedProcess:
     )
 
 
-# There is already one in rust.py
+# There is already one in kdrag.printers.rust
 # @dataclass
 # class Module:
 #    name : str

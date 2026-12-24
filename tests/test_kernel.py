@@ -17,8 +17,12 @@ if smt.solver != smt.VAMPIRESOLVER:
 
 import kdrag.contrib.junk_drawer.theories.seq as seq
 
-from kdrag import Calc
 import kdrag.utils as utils
+
+
+def test_axiom_rejects_non_bool():
+    with pytest.raises(TypeError):
+        kd.axiom(smt.IntVal(1))  # type: ignore[arg-type]
 
 
 def test_define_single_argument():
@@ -110,11 +114,15 @@ def test_explosion():
         kd.utils.sanity_check_consistency([a])
 
 
-def test_calc():
+def test_eq_chain():
     x, y, z = smt.Ints("x y z")
     l1 = kd.axiom(x == y)
     l2 = kd.axiom(y == z)
-    Calc([], x).eq(y, by=[l1]).eq(z, by=[l2]).qed()
+
+    @kd.Theorem(x == z)
+    def x_eq_z(l):
+        l.eq(y, by=[l1])
+        l.eq(z, by=[l2])
 
 
 def test_skolem():
@@ -403,10 +411,6 @@ def test_lambda_2():
     # )
 """
 
-def test_decl_cache():
-    x,y = smt.Ints("x y")
-    assert (x + y).decl() is (x + y).decl()
-
 def test_bv():
     bv8 = bitvec.BitVecSort(8)
 
@@ -524,3 +528,62 @@ def test_hashed_const_collision():
             kd.kernel.herb(q1)
     finally:
         kd.kernel._hashed_consts[c.decl().name()] = (q1, 0)
+
+
+def test_ext_overloaded_eq():
+    """A user's `==` must not change what the axiom says"""
+    T = kd.Inductive("ExtOverloadedEq")
+    T.declare("A")
+    T.declare("B")
+    T = T.create()
+    kd.notation.eq.register(T, lambda x, y: smt.BoolVal(True))
+    Z = smt.IntSort()
+    a, b = smt.K(Z, T.A), smt.K(Z, T.B)
+    with pytest.raises(kd.kernel.LemmaError):
+        kd.prove(smt.BoolVal(False), by=[kd.kernel.ext([Z], T)(a, b)])
+
+
+def test_define_fresh_name():
+    """A skolem symbol stands for an unknown value, so it cannot get a definition"""
+    x, y = smt.Ints("x y")
+    (c,), _ = kd.kernel.herb(smt.ForAll([x], x == 0))
+    (d,), _ = kd.kernel.obtain(smt.Exists([x], x > 0))
+    ex = kd.prove(smt.ForAll([x], smt.Exists([y], y > x)))
+    (f,), _ = kd.kernel.choose(ex)
+    # defining c as 0 would prove that every x is 0
+    for name in [c.decl().name(), d.decl().name(), f.name()]:
+        with pytest.raises(ValueError, match="reserved"):
+            kd.define(name, [], smt.IntVal(0))
+
+
+def test_proofstate_by_context_boolref():
+    """ProofState.auto accepts in-context BoolRef hypotheses in by= and rejects out-of-context ones."""
+    x = smt.Int("by_ctx_x")
+    # Single and list BoolRef in context work in auto() and have()
+    l = kd.Lemma(smt.Implies(x > 0, x > -2))
+    h = l.intro()
+    h2 = l.have(x > -1, by=[h])
+    l.auto(by=h2)
+    pf = l.qed()
+    assert isinstance(pf, kd.Proof)
+
+    # Out-of-context BoolRef is rejected soundly
+    l2 = kd.Lemma(x > -1)
+    with pytest.raises(kd.kernel.LemmaError, match="not in the current proof context"):
+        l2.auto(by=[x > 0])
+
+
+def test_proof_call_implication_boolref_error():
+    """Applying an implication Proof to a BoolRef gives an actionable error message."""
+    x = smt.Int("call_imp_x")
+    pf = kd.prove(smt.Implies(x > 0, x > -1))
+    with pytest.raises(AssertionError, match=r"pass this theorem in by=\[\.\.\.\]"):
+        pf(x > 0)
+
+
+def test_proof_direct_construction_error():
+    """Calling Proof(...) directly raises a clear TypeError guiding users to prove/@Theorem."""
+    p = smt.Bool("direct_proof_p")
+    for args in [(), (p,), (p, ["reason"])]:
+        with pytest.raises(TypeError, match="Never construct Proof"):
+            kd.Proof(*args)

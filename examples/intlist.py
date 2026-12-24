@@ -9,7 +9,7 @@ This example demonstrates:
 """
 
 import kdrag as kd
-from kdrag import Calc, Inductive, Struct, Theorem, define, prove
+from kdrag import Inductive, Struct, Theorem, define, prove
 from kdrag.smt import (
     And,
     BoolSort,
@@ -226,7 +226,12 @@ def main():
     # ============================================================================
 
     mem = Function("mem", IntSort(), IntList, BoolSort())
-    mem = define("mem", [x, l], If(l.is_Nil, False, Or(l.head == x, mem(x, l.tail))))
+    mem = define(
+        "mem",
+        [x, l],
+        If(l.is_Nil, False, Or(l.head == x, mem(x, l.tail))),
+        decreases=l,
+    )
 
     print("Testing membership:")
     mem_test1 = prove(mem(2, list_123) == BoolVal(True), by=[mem.defn])
@@ -294,7 +299,12 @@ def main():
 
     map_f = Function("map", (IntSort() >> IntSort()), IntList, IntList)
     f = Const("f", IntSort() >> IntSort())
-    map_f = define("map", [f, l], If(l.is_Nil, Nil, Cons(f(l.head), map_f(f, l.tail))))
+    map_f = define(
+        "map",
+        [f, l],
+        If(l.is_Nil, Nil, Cons(f(l.head), map_f(f, l.tail))),
+        decreases=l,
+    )
 
     # Example: map (+1) over a list
     succ = Lambda([x], x + 1)
@@ -372,6 +382,7 @@ def main():
                 filter_f(pred, l.tail),
             ),
         ),
+        decreases=l,
     )
 
     # Example: filter positive numbers
@@ -610,6 +621,7 @@ def main():
         "all",
         [pred_var, l],
         If(l.is_Nil, True, And(pred_var(l.head), all_f(pred_var, l.tail))),
+        decreases=l,
     )
 
     # Test with concrete predicate
@@ -649,10 +661,10 @@ def main():
     print()
 
     # ============================================================================
-    # Prove properties using Calc (equational reasoning)
+    # Equational chains with Theorem and eq
     # ============================================================================
 
-    print("Demonstrating Calc for equational reasoning:")
+    print("Demonstrating an equational chain:")
 
     # In Lean/Rocq, calc is used for step-by-step equational proofs
     # Lean syntax:
@@ -664,15 +676,20 @@ def main():
     # Prove: length(l ++ (m ++ n)) = length(l) + length(m) + length(n)
     l_fresh, m_fresh, n_fresh = Consts("l_ex m_ex n_ex", IntList)
 
-    c = Calc(
-        [l_fresh, m_fresh, n_fresh], length(append(l_fresh, append(m_fresh, n_fresh)))
+    @Theorem(
+        ForAll(
+            [l_fresh, m_fresh, n_fresh],
+            length(append(l_fresh, append(m_fresh, n_fresh)))
+            == length(l_fresh) + length(m_fresh) + length(n_fresh),
+        )
     )
-    c.eq(length(append(append(l_fresh, m_fresh), n_fresh)), by=[append_assoc])
-    c.eq(length(append(l_fresh, m_fresh)) + length(n_fresh), by=[length_append])
-    c.eq(length(l_fresh) + length(m_fresh) + length(n_fresh), by=[length_append])
-    length_append_assoc_calc = c.qed()
+    def length_append_assoc_calc(l):
+        l_fresh, m_fresh, n_fresh = l.fixes()
+        l.eq(length(append(append(l_fresh, m_fresh), n_fresh)), by=[append_assoc])
+        l.eq(length(append(l_fresh, m_fresh)) + length(n_fresh), by=[length_append])
+        l.eq(length(l_fresh) + length(m_fresh) + length(n_fresh), by=[length_append])
 
-    print("Proved with Calc:")
+    print("Proved with an eq chain:")
     print("  length(l ++ (m ++ n)) = length(l) + length(m) + length(n)")
     print(f"  Result: {length_append_assoc_calc}")
     print()
@@ -754,7 +771,7 @@ def main():
     print("  3. Fun: term-style proofs of generic theorems")
     print("  4. simp: Simplification with unfolding")
     print("  5. rw: Rewriting with equalities")
-    print("  6. Calc: Equational reasoning chains")
+    print("  6. eq: Equational reasoning chains")
     print("  7. cases: Case analysis on datatypes")
     print("  8. sub: Managing subgoals")
     print("  9. Struct: Record types (IntPair)")

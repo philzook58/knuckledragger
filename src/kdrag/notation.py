@@ -210,16 +210,16 @@ class SortDispatch:
             )
         return res(*args, **kwargs)
 
-    def define(self, args, body):
+    def define(self, args, body, **kwargs):
         """
-        Shorthand to define a new function for this dispatch. Calls kdrag.define.
+        Shorthand to define a new function for this dispatch. Calls kdrag.define with any keyword arguments.
         Accepts a single argument or a list of arguments.
         """
         assert isinstance(self.name, str)
         if isinstance(args, smt.ExprRef):
             args = [args]
         sort = args[0].sort()
-        defn = kd.define(sort.sexpr() + "." + self.name, args, body)
+        defn = kd.define(sort.sexpr() + "." + self.name, args, body, **kwargs)
         self.register(sort, defn)
         return defn
 
@@ -248,7 +248,7 @@ def default_getitem(self: smt.ExprRef, ind: int) -> smt.ExprRef:
     """
     Enable indexing into the fields of a record datatype. Only works for single constructor datatypes.
     >>> kd.tuple_(smt.IntVal(3), smt.BoolVal(True))[0]
-    _0(Tuple_Int_Bool(3, True))
+    _0(Tuple2_Int_Bool(3, True))
     """
     if isinstance(self, smt.DatatypeRef):
         sort = self.sort()
@@ -413,6 +413,19 @@ smt.ExprRef.__eq__ = lambda x, y: eq(x, y)  # type: ignore[ty:invalid-assignment
 ne = SortDispatch(name="ne", default=smt.NEq)
 """Sort based dispatch for `!=` syntax"""
 smt.ExprRef.__ne__ = lambda x, y: ne(x, y)  # type: ignore[ty:invalid-assignment]
+
+
+def _char(c) -> smt.CharRef:
+    """A Python string of length 1 as a Char, so that `s[i] == "a"` works."""
+    return smt.CharVal(c) if isinstance(c, str) and len(c) == 1 else c
+
+
+# z3py's CharRef only has `<=`.
+eq.register(smt.CharSort(), lambda x, y: smt.Eq(x, _char(y)))
+ne.register(smt.CharSort(), lambda x, y: smt.NEq(x, _char(y)))
+lt.register(smt.CharSort(), lambda x, y: smt.Not(_char(y) <= x))
+ge.register(smt.CharSort(), lambda x, y: _char(y) <= x)
+gt.register(smt.CharSort(), lambda x, y: smt.Not(x <= _char(y)))
 
 wf = SortDispatch(name="wf")
 """`wf` is a special predicate for well-formedness. It is auto inserted by QForAll and QExists."""

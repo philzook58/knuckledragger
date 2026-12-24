@@ -9,7 +9,7 @@ from kdrag.contrib.cbmc.memory import (
     indexed_byte_bound,
     valid_byte_range,
 )
-from kdrag.contrib.cbmc.proof import PCInvariant, finish_never_fails, prove_invariant
+from kdrag.contrib.cbmc.proof import PCInvariant, finish_meets_spec, prove_invariant
 from kdrag.datatype import datatype_replace
 from kdrag.smt import (
     And,
@@ -19,6 +19,7 @@ from kdrag.smt import (
     BoolRef,
     Const,
     DatatypeRef,
+    Exists,
     ExprRef,
     Ext,
     ForAll,
@@ -40,7 +41,7 @@ type Copy = tuple[ExprRef, ExprRef, ExprRef, WorldRef]
 
 def copy_lemmas(
     program: Program, valid_copy: FuncDeclRef, copied_world: FuncDeclRef
-) -> tuple[kd.Proof, kd.Proof, kd.Proof, kd.Proof]:
+) -> tuple[kd.Proof, kd.Proof, kd.Proof, kd.Proof, kd.Proof, kd.Proof]:
     """Facts about the model: copying zero bytes, one more byte, and the source."""
     heap = program.World.heap
     world = Const("world", program.World)
@@ -106,7 +107,8 @@ def copy_lemmas(
         Or(ULE(dst + size, src), ULE(src + size, dst)),
     )
     # Source byte k is not among the first k destination bytes. As one
-    # 64-bit query this takes 1.5s or more, so split on which range is first.
+    # 64-bit query this takes 1.5s or more, so split on which range is first
+    # and prove each order from only the facts it needs.
     inside = kd.prove(
         ForAll(
             [src, size, count],
@@ -116,6 +118,49 @@ def copy_lemmas(
             ),
         )
     )
+    dst_first = kd.Lemma(
+        ForAll(
+            [dst, src, size, count],
+            ULE(dst, dst + size),
+            ULE(dst + size, src),
+            ULE(src, src + count),
+            Not(ULT(src + count - dst, count)),
+        )
+    )
+    d, s, n, k = dst_first.fixes()
+    no_wrap_dst, dst_below, no_wrap_src = dst_first.intros()
+    # Each 64-bit query sees only the facts it needs: extra adders make it slow.
+    dst_le_src = dst_first.have(ULE(d, s), by=[])
+    dst_first.clear(no_wrap_dst)
+    dst_first.clear(dst_below)
+    # Name the gap s - d: it fits below s, so adding k cannot wrap.
+    g = BitVec("g", 64)
+    gap = dst_first.have(Exists(g, g + d == s))
+    with dst_first:
+        dst_first.exists(s - d)
+        dst_first.auto()
+    g, gap = dst_first.obtain(gap)
+    gap_le_src = dst_first.have(ULE(g, s), by=[])
+    dst_first.clear(dst_le_src)
+    dst_first.have(ULE(k, g + k), by=[])
+    dst_first.clear(gap_le_src)
+    dst_first.clear(no_wrap_src)
+    dst_first.auto()
+    dst_first = dst_first.qed()
+    src_first = kd.Lemma(
+        ForAll(
+            [dst, src, size, count],
+            ULT(src + count, src + size),
+            ULE(src + size, dst),
+            ULE(src, src + count),
+            Not(ULT(src + count - dst, count)),
+        )
+    )
+    d, s, n, k = src_first.fixes()
+    src_first.intros()
+    src_first.have(ULT(s + k, d), by=[])
+    src_first.auto()
+    src_first = src_first.qed()
     outside = kd.Lemma(
         ForAll(
             [dst, src, size, count], Implies(ranges, Not(ULT(src + count - dst, count)))
@@ -125,8 +170,8 @@ def copy_lemmas(
     outside.intro()
     outside.have(And(ULE(r1, r1 + k1), ULT(r1 + k1, r1 + n1)), by=[inside(r1, n1, k1)])
     outside.cases(ULE(d1 + n1, r1), ULE(r1 + n1, d1))
-    outside.auto()  # the destination comes first
-    outside.auto()  # the source comes first: r + k < d
+    outside.auto(by=[dst_first(d1, r1, n1, k1)])
+    outside.auto(by=[src_first(d1, r1, n1, k1)])
     outside = outside.qed()
     apart = kd.Lemma(
         ForAll(
@@ -170,10 +215,38 @@ def copy_lemmas(
         ),
         unfold=[copied_world],
     )
-    return zero, step.qed(), source, same
+
+    # Lift indexed_byte_access and indexed_byte_bound through valid_copy so the
+    # loop body cases do not unfold valid_copy's range arithmetic or disjointness.
+    def lift(lemma: kd.Proof) -> kd.Proof:
+        goal = kd.Lemma(
+            ForAll(
+                [world, dst, src, size, count],
+                Implies(
+                    And(valid_copy(world, dst, src, size), ULT(count, size)),
+                    And(
+                        lemma(world, dst, size, count).thm.arg(1),
+                        lemma(world, src, size, count).thm.arg(1),
+                    ),
+                ),
+            )
+        )
+        w1, d1, r1, n1, k1 = goal.fixes()
+        goal.auto(
+            by=[
+                valid_copy.defn(w1, d1, r1, n1),
+                lemma(w1, d1, n1, k1),
+                lemma(w1, r1, n1, k1),
+            ]
+        )
+        return goal.qed()
+
+    byte_access = lift(indexed_byte_access(program))
+    byte_valid = lift(indexed_byte_bound(program))
+    return zero, step.qed(), source, same, byte_access, byte_valid
 
 
-def memcpy_facts(
+def memcpy_invariants(
     program: Program,
     valid_copy: FuncDeclRef,
     copied_world: FuncDeclRef,
@@ -186,7 +259,7 @@ def memcpy_facts(
 ]:
     """memcpy's loop invariant, for the call ``call(state)`` describes.
 
-    ``call(state)`` gives the expected copy. Returns memcpy, its facts, the
+    ``call(state)`` gives the expected copy. Returns memcpy, its invariants, the
     PCs of its declaration and loop body blocks, and its dst, src, size and
     i slots.
     """
@@ -201,8 +274,8 @@ def memcpy_facts(
     (back,) = memcpy.blocks[body].successors
     frame_of, world_of = program.State.frame, program.State.world
 
-    def facts(state: StateRef) -> dict[int, BoolRef]:
-        """The facts at each PC of memcpy."""
+    def at_pc(state: StateRef) -> dict[int, BoolRef]:
+        """The invariant at each PC of memcpy."""
         frame, world = frame_of(state), world_of(state)
         dst, src, size, start = call(state)
         common = And(
@@ -238,7 +311,7 @@ def memcpy_facts(
             RETURNED_PC: And(done, memcpy.return_value(frame) == dst),
         }
 
-    return memcpy, facts, (blocks[1], body), (dst_slot, src_slot, size_slot, i_slot)
+    return memcpy, at_pc, (blocks[1], body), (dst_slot, src_slot, size_slot, i_slot)
 
 
 def prove_memcpy(
@@ -280,10 +353,10 @@ def prove_entry(
     statement: BoolRef,
     valid_copy: FuncDeclRef,
     copied_world: FuncDeclRef,
-    lemmas: tuple[kd.Proof, kd.Proof, kd.Proof, kd.Proof],
+    lemmas: tuple[kd.Proof, kd.Proof, kd.Proof, kd.Proof, kd.Proof, kd.Proof],
 ) -> kd.Proof:
-    """Prove one entry point's spec, with memcpy's facts for each call it makes."""
-    copy_zero, copy_step, read_original, copy_same = lemmas
+    """Prove one entry point's spec, with memcpy's invariants for each call it makes."""
+    copy_zero, copy_step, read_original, copy_same, byte_access, byte_valid = lemmas
     frame_of, world_of, stack = (
         program.State.frame,
         program.State.world,
@@ -318,7 +391,7 @@ def prove_entry(
         dst_c, src_c, size_c, before = c
         return copied_world(before, dst_c, src_c, size_c)
 
-    facts: dict[str, Callable[[StateRef], dict[int, BoolRef]]] = {}
+    invariants: dict[str, Callable[[StateRef], dict[int, BoolRef]]] = {}
     call_stacks: dict[str, Callable[[SeqRef], BoolRef]] = {}
     if name == "memcpy":
 
@@ -351,8 +424,8 @@ def prove_entry(
                 If(at[0], w0, w1),
             )
 
-        def entry_facts(state: StateRef) -> dict[int, BoolRef]:
-            """The facts at each PC of the entry point.
+        def entry_invariants(state: StateRef) -> dict[int, BoolRef]:
+            """The invariant at each PC of the entry point.
 
             The world is the one after the calls completed so far; after the
             last call, the temporary and then the return value hold dst.
@@ -362,26 +435,26 @@ def prove_entry(
             for pc in [*blocks, RETURNED_PC]:
                 done = sum(c < pc for c in calls) if pc != RETURNED_PC else len(calls)
                 now = initial_world if done == 0 else copied(copies[done - 1])
-                fact = And(has_args(frame), world == now)
+                inv = And(has_args(frame), world == now)
                 if done == len(calls):
                     first = pc == min(
                         block_pc for block_pc in blocks if block_pc > calls[-1]
                     )
                     value = tmp(frame) if first else entry.return_value(frame)
-                    fact = And(fact, value == dst)
-                out[pc] = fact
+                    inv = And(inv, value == dst)
+                out[pc] = inv
             return out
 
-        facts[name] = entry_facts
+        invariants[name] = entry_invariants
         call_stacks[name] = lambda calls_: Length(calls_) == 0
         call_stacks["memcpy"] = lambda calls_: And(
             Length(calls_) == 1, has_args(calls_[0]), Or(*site(calls_))
         )
 
     memcpy, memcpy_invariant, (decl, body), (dst_slot, src_slot, size_slot, i_slot) = (
-        memcpy_facts(program, valid_copy, copied_world, call)
+        memcpy_invariants(program, valid_copy, copied_world, call)
     )
-    facts["memcpy"] = memcpy_invariant
+    invariants["memcpy"] = memcpy_invariant
     if name == "memcpy":
         call_stacks["memcpy"] = lambda calls_: Length(calls_) == 0
 
@@ -410,13 +483,10 @@ def prove_entry(
         if fn is memcpy and block.pc == body:
             # Byte i of each range is at copy_dst + i and copy_src + i; the copy so far
             # stores byte i next, and has not touched the source.
-            access = indexed_byte_access(program)
             return [
                 copy_step(copy_start, copy_dst, copy_src, i),
                 read_original(copy_start, copy_dst, copy_src, copy_size, i),
-                valid_copy.defn(copy_start, copy_dst, copy_src, copy_size),
-                access(copy_start, copy_dst, copy_size, i),
-                access(copy_start, copy_src, copy_size, i),
+                byte_access(copy_start, copy_dst, copy_src, copy_size, i),
                 *same,
             ]
         if fn is not memcpy and block.callee and len(copies) == 2:
@@ -443,23 +513,18 @@ def prove_entry(
             i_slot(frame),
         )
         copy_start = call(before)[3]
-        bound = indexed_byte_bound(program)
-        return [
-            valid_copy.defn(copy_start, copy_dst, copy_src, copy_size),
-            bound(copy_start, copy_dst, copy_size, i),
-            bound(copy_start, copy_src, copy_size, i),
-        ]
+        return [byte_valid(copy_start, copy_dst, copy_src, copy_size, i)]
 
     invariant: PCInvariant = prove_invariant(
         program,
         program.entry(name, *args, world=initial_world),
         requires,
-        facts=facts,
+        invariants=invariants,
         call_stacks=call_stacks,
         hints=hints,
         safety_hints=safety_hints,
     )
     # The final world is the last copy's.
     by = [copied_world.defn(c[3], *c[:3]) for c in copies]
-    finish_never_fails(program, theorem, invariant, name, by=by, timeout=5000)
+    finish_meets_spec(program, theorem, invariant, name, by=by, timeout=5000)
     return theorem.qed()

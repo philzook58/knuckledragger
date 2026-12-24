@@ -1,4 +1,5 @@
 import sys
+import types
 
 import kdrag as kd
 import kdrag.smt as smt
@@ -48,3 +49,13 @@ def test_lemma_db_skips_non_module_entries(monkeypatch):
 
     monkeypatch.setitem(sys.modules, "fake_js_proxy", Proxy())
     assert utils.lemma_db()
+
+
+def test_lemma_db_prefers_defining_module_over_all(monkeypatch):
+    pf = kd.prove(smt.BoolVal(True))
+    for name in ["pkg.all", "pkg.a_longer_module"]:
+        mod = types.ModuleType(name)
+        mod.lemma = pf
+        monkeypatch.setitem(sys.modules, name, mod)
+    names = [n for n, p in utils.lemma_db().items() if p is pf]
+    assert names == ["pkg.a_longer_module.lemma"]

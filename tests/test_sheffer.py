@@ -19,21 +19,23 @@ def test_sheffer():
     sh2 = kd.axiom(smt.ForAll([a, b], a | (b | ~b) == ~a))
     sh3 = kd.axiom(smt.ForAll([a, b, d], ~(a | (b | d)) == (~b | a) | (~d | a)))
 
-    c = kd.Calc([a, b], a | b)
-    c.eq(~(~(a | b)), by=[sh1])
-    c.eq(~(~(a | (~(~b)))), by=sh1)
-    c.eq(~~(~~b | a), by=[sh3, invert.defn])
-    c.eq((~~b) | a, by=[sh1])
-    c.eq(b | a, by=[sh1])
-    commut = c.qed()
+    @kd.Theorem(smt.ForAll([a, b], a | b == b | a))
+    def commut(l):
+        a, b = l.fixes()
+        l.eq(~(~(a | b)), by=[sh1])
+        l.eq(~(~(a | (~(~b)))), by=sh1)
+        l.eq(~~(~~b | a), by=[sh3, invert.defn])
+        l.eq((~~b) | a, by=[sh1])
+        l.eq(b | a, by=[sh1])
 
-    c = kd.Calc([a, b], a | ~a)
-    c.eq(~~(a | ~a), by=sh1)
-    c.eq(~((a | ~a) | (b | ~b)), by=sh2)
-    c.eq(~((b | ~b) | (a | ~a)), by=commut)
-    c.eq(~~(b | ~b), by=sh2)
-    c.eq(b | ~b, by=sh1)
-    all_bot = c.qed()
+    @kd.Theorem(smt.ForAll([a, b], a | ~a == b | ~b))
+    def all_bot(l):
+        a, b = l.fixes()
+        l.eq(~~(a | ~a), by=sh1)
+        l.eq(~((a | ~a) | (b | ~b)), by=sh2)
+        l.eq(~((b | ~b) | (a | ~a)), by=commut)
+        l.eq(~~(b | ~b), by=sh2)
+        l.eq(b | ~b, by=sh1)
 
     inf = kd.define("inf", [a, b], ~a | ~b)
     sup = kd.define("sup", [a, b], ~(a | b))
@@ -74,53 +76,59 @@ def test_sheffer():
 
     simp += [ident1, ident2, compl1, compl2]
 
-    c = kd.Calc([a], sup(a, top))
-    c.eq(inf(sup(a, top), top), by=ident2)
-    c.eq(inf(top, sup(a, top)), by=inf_comm)
-    c.eq(inf(sup(a, ~a), sup(a, top)), by=compl1)
-    c.eq(sup(a, inf(~a, top)), by=distrib1)
-    c.eq(sup(a, ~a), by=ident2)
-    c.eq(top, by=compl1)
-    bound1 = c.qed()
+    @kd.Theorem(smt.ForAll([a], sup(a, top) == top))
+    def bound1(l):
+        a = l.fix()
+        l.eq(inf(sup(a, top), top), by=ident2)
+        l.eq(inf(top, sup(a, top)), by=inf_comm)
+        l.eq(inf(sup(a, ~a), sup(a, top)), by=compl1)
+        l.eq(sup(a, inf(~a, top)), by=distrib1)
+        l.eq(sup(a, ~a), by=ident2)
+        l.eq(top, by=compl1)
 
     # this is where I first started talking to chatgpt
 
-    c = kd.Calc([a], inf(a, bot))
-    c.eq(sup(inf(a, bot), bot), by=ident1)
-    c.eq(sup(bot, inf(a, bot)), by=sup_comm)
-    c.eq(sup(inf(a, ~a), inf(a, bot)), by=compl2)
-    c.eq(inf(a, sup(~a, bot)), by=distrib2)
-    c.eq(inf(a, ~a), by=ident1)
-    c.eq(bot, by=compl2)
-    bound2 = c.qed()
+    @kd.Theorem(smt.ForAll([a], inf(a, bot) == bot))
+    def bound2(l):
+        a = l.fix()
+        l.eq(sup(inf(a, bot), bot), by=ident1)
+        l.eq(sup(bot, inf(a, bot)), by=sup_comm)
+        l.eq(sup(inf(a, ~a), inf(a, bot)), by=compl2)
+        l.eq(inf(a, sup(~a, bot)), by=distrib2)
+        l.eq(inf(a, ~a), by=ident1)
+        l.eq(bot, by=compl2)
 
-    c = kd.Calc([a, b], sup(a, inf(a, b)))
-    c.eq(sup(inf(a, top), inf(a, b)), by=ident2)
-    c.eq(inf(a, sup(top, b)), by=distrib2)
-    c.eq(inf(a, sup(b, top)), by=sup_comm)
-    c.eq(inf(a, top), by=bound1)
-    c.eq(a, by=ident2)
-    absorb1 = c.qed()
+    @kd.Theorem(smt.ForAll([a, b], sup(a, inf(a, b)) == a))
+    def absorb1(l):
+        a, b = l.fixes()
+        l.eq(sup(inf(a, top), inf(a, b)), by=ident2)
+        l.eq(inf(a, sup(top, b)), by=distrib2)
+        l.eq(inf(a, sup(b, top)), by=sup_comm)
+        l.eq(inf(a, top), by=bound1)
+        l.eq(a, by=ident2)
 
-    c = kd.Calc([a, b], inf(a, sup(a, b)))
-    c.eq(inf(sup(a, bot), sup(a, b)), by=ident1)
-    c.eq(sup(a, inf(bot, b)), by=distrib1)
-    c.eq(sup(a, inf(b, bot)), by=inf_comm)
-    c.eq(sup(a, bot), by=bound2)
-    c.eq(a, by=ident1)
-    absorb2 = c.qed()
+    @kd.Theorem(smt.ForAll([a, b], inf(a, sup(a, b)) == a))
+    def absorb2(l):
+        a, b = l.fixes()
+        l.eq(inf(sup(a, bot), sup(a, b)), by=ident1)
+        l.eq(sup(a, inf(bot, b)), by=distrib1)
+        l.eq(sup(a, inf(b, bot)), by=inf_comm)
+        l.eq(sup(a, bot), by=bound2)
+        l.eq(a, by=ident1)
 
-    c = kd.Calc([a], a)
-    c.eq(inf(a, sup(a, bot)), by=absorb2)  # Rewrite using absorb2: a ⊓ (a ⊔ bot) = a
-    c.eq(inf(a, a), by=ident1)  # Simplify sup(a, bot) = a using ident1
-    idemp2 = c.qed()
+    @kd.Theorem(smt.ForAll([a], a == inf(a, a)))
+    def idemp2(l):
+        a = l.fix()
+        l.eq(
+            inf(a, sup(a, bot)), by=absorb2
+        )  # Rewrite using absorb2: a ⊓ (a ⊔ bot) = a
+        l.eq(inf(a, a), by=ident1)  # Simplify sup(a, bot) = a using ident1
 
     simp += [bound1, bound2, absorb1, absorb2, idemp2]
 
     l = kd.Lemma(kd.QForAll([a, b], sup(a, b) == top, inf(a, b) == bot, b == ~a))
     _a, _b = l.fixes()
     l.intros()
-    l.symm()
     l.eq(inf(_b, top), by=[ident2])
     l.eq(inf(_b, sup(_a, ~_a)), by=[compl1])
     l.eq(sup(inf(_b, _a), inf(_b, ~_a)), by=[distrib2])
@@ -157,32 +165,33 @@ def test_sheffer():
     l.auto()
     cancel = l.qed()
 
-    c = kd.Calc([a, b], sup(a, sup(~a, b)))
-    c.eq(
-        inf(sup(a, sup(~a, b)), top), by=ident2
-    )  # Rewrite: a ⊔ (¬a ⊔ b) = (a ⊔ (¬a ⊔ b)) ⊓ u
-    c.eq(
-        inf(top, sup(a, sup(~a, b))), by=inf_comm
-    )  # Commute: u ⊓ (a ⊔ (¬a ⊔ b)) -> (a ⊔ (¬a ⊔ b)) ⊓ u
-    c.eq(inf(sup(a, ~a), sup(a, sup(~a, b))), by=compl1)  # Replace a ⊔ ¬a = u
-    c.eq(sup(a, inf(~a, sup(~a, b))), by=distrib1)  # Distribute sup over inf
-    c.eq(sup(a, ~a), by=[absorb2, compl1])  # Simplify: ¬a ⊓ (¬a ⊔ b) = ¬a
-    c.eq(top, by=compl1)  # Simplify a ⊔ ¬a = u
-    A1 = c.qed()
+    @kd.Theorem(smt.ForAll([a, b], sup(a, sup(~a, b)) == top))
+    def A1(l):
+        a, b = l.fixes()
+        l.eq(
+            inf(sup(a, sup(~a, b)), top), by=ident2
+        )  # Rewrite: a ⊔ (¬a ⊔ b) = (a ⊔ (¬a ⊔ b)) ⊓ u
+        l.eq(
+            inf(top, sup(a, sup(~a, b))), by=inf_comm
+        )  # Commute: u ⊓ (a ⊔ (¬a ⊔ b)) -> (a ⊔ (¬a ⊔ b)) ⊓ u
+        l.eq(inf(sup(a, ~a), sup(a, sup(~a, b))), by=compl1)  # Replace a ⊔ ¬a = u
+        l.eq(sup(a, inf(~a, sup(~a, b))), by=distrib1)  # Distribute sup over inf
+        l.eq(sup(a, ~a), by=[absorb2, compl1])  # Simplify: ¬a ⊓ (¬a ⊔ b) = ¬a
+        l.eq(top, by=compl1)  # Simplify a ⊔ ¬a = u
 
-    # c = kd.Calc([a,b], inf(a, sup(~a, b)) == bot)
-    c = kd.Calc([a, b], inf(a, inf(~a, b)))
-    c.eq(
-        sup(inf(a, inf(~a, b)), bot), by=ident1
-    )  # Rewrite: a ⊓ (¬a ⊓ b) = (a ⊓ (¬a ⊓ b)) ⊔ z
-    c.eq(
-        sup(bot, inf(a, inf(~a, b))), by=sup_comm
-    )  # Commute: z ⊔ (a ⊓ (¬a ⊓ b)) -> (a ⊓ (¬a ⊓ b)) ⊔ z
-    c.eq(sup(inf(a, ~a), inf(a, inf(~a, b))), by=compl2)  # Replace a ⊓ ¬a = z
-    c.eq(inf(a, sup(~a, inf(~a, b))), by=distrib2)  # Distribute inf over sup
-    c.eq(inf(a, ~a), by=[absorb1, compl2])  # Simplify: ¬a ⊔ (¬a ⊓ b) = ¬a
-    c.eq(bot, by=compl2)  # Simplify a ⊓ ¬a = z
-    A2 = c.qed()
+    @kd.Theorem(smt.ForAll([a, b], inf(a, inf(~a, b)) == bot))
+    def A2(l):
+        a, b = l.fixes()
+        l.eq(
+            sup(inf(a, inf(~a, b)), bot), by=ident1
+        )  # Rewrite: a ⊓ (¬a ⊓ b) = (a ⊓ (¬a ⊓ b)) ⊔ z
+        l.eq(
+            sup(bot, inf(a, inf(~a, b))), by=sup_comm
+        )  # Commute: z ⊔ (a ⊓ (¬a ⊓ b)) -> (a ⊓ (¬a ⊓ b)) ⊔ z
+        l.eq(sup(inf(a, ~a), inf(a, inf(~a, b))), by=compl2)  # Replace a ⊓ ¬a = z
+        l.eq(inf(a, sup(~a, inf(~a, b))), by=distrib2)  # Distribute inf over sup
+        l.eq(inf(a, ~a), by=[absorb1, compl2])  # Simplify: ¬a ⊔ (¬a ⊓ b) = ¬a
+        l.eq(bot, by=compl2)  # Simplify a ⊓ ¬a = z
 
     simp += [A1, A2]
 
@@ -232,55 +241,65 @@ def test_sheffer():
         by=[distrib1, absorb1, inf_comm, absorb2],
     )
 
-    c = kd.Calc([a, b, d], sup(sup(a, sup(b, d)), ~b))
-    c.eq(
-        sup(~b, sup(a, sup(b, d))), by=sup_comm
-    )  # Commute: (a ⊔ (b ⊔ c)) ⊔ bᶜ -> bᶜ ⊔ (a ⊔ (b ⊔ c))
-    c.eq(
-        inf(top, sup(~b, sup(a, sup(b, d)))), by=[inf_comm] + simp
-    )  # Rewrite: u ⊓ (bᶜ ⊔ (a ⊔ (b ⊔ c)))
-    c.eq(inf(sup(b, ~b), sup(~b, sup(a, sup(b, d)))), by=simp)  # Substitute u = b ⊔ bᶜ
-    c.eq(
-        inf(sup(~b, b), sup(~b, sup(a, sup(b, d)))), by=sup_comm
-    )  # Commute: (b ⊔ bᶜ) -> (bᶜ ⊔ b)
-    c.eq(sup(~b, inf(b, sup(a, sup(b, d)))), by=distrib1)  # Distribute inf over sup
-    c.eq(sup(~b, b), by=E1)  # Simplify using E₁: b ⊓ (a ⊔ (b ⊔ c)) = b
-    c.eq(top, by=[sup_comm] + simp)  # Substitute: bᶜ ⊔ b = u
-    F1 = c.qed()
+    @kd.Theorem(smt.ForAll([a, b, d], sup(sup(a, sup(b, d)), ~b) == top))
+    def F1(l):
+        a, b, d = l.fixes()
+        l.eq(
+            sup(~b, sup(a, sup(b, d))), by=sup_comm
+        )  # Commute: (a ⊔ (b ⊔ c)) ⊔ bᶜ -> bᶜ ⊔ (a ⊔ (b ⊔ c))
+        l.eq(
+            inf(top, sup(~b, sup(a, sup(b, d)))), by=[inf_comm] + simp
+        )  # Rewrite: u ⊓ (bᶜ ⊔ (a ⊔ (b ⊔ c)))
+        l.eq(
+            inf(sup(b, ~b), sup(~b, sup(a, sup(b, d)))), by=simp
+        )  # Substitute u = b ⊔ bᶜ
+        l.eq(
+            inf(sup(~b, b), sup(~b, sup(a, sup(b, d)))), by=sup_comm
+        )  # Commute: (b ⊔ bᶜ) -> (bᶜ ⊔ b)
+        l.eq(sup(~b, inf(b, sup(a, sup(b, d)))), by=distrib1)  # Distribute inf over sup
+        l.eq(sup(~b, b), by=E1)  # Simplify using E₁: b ⊓ (a ⊔ (b ⊔ c)) = b
+        l.eq(top, by=[sup_comm] + simp)  # Substitute: bᶜ ⊔ b = u
 
-    c = kd.Calc([a, b, d], sup(sup(a, sup(b, d)), ~d))
-    c.eq(
-        sup(sup(a, sup(d, b)), ~d), by=sup_comm
-    )  # Apply commutativity to reorder (b ⊔ c) -> (c ⊔ b)
-    # Apply F₁: (a ⊔ (c ⊔ b)) ⊔ cᶜ = u
-    c.eq(top, by=F1)  # Substitute: cᶜ ⊔ (a ⊔ (c ⊔ b)) = u
-    G1 = c.qed()
+    @kd.Theorem(smt.ForAll([a, b, d], sup(sup(a, sup(b, d)), ~d) == top))
+    def G1(l):
+        a, b, d = l.fixes()
+        l.eq(
+            sup(sup(a, sup(d, b)), ~d), by=sup_comm
+        )  # Apply commutativity to reorder (b ⊔ c) -> (c ⊔ b)
+        # Apply F₁: (a ⊔ (c ⊔ b)) ⊔ cᶜ = u
+        l.eq(top, by=F1)  # Substitute: cᶜ ⊔ (a ⊔ (c ⊔ b)) = u
 
     c = smt.Const("c", Stroke)
 
-    d = kd.Calc([a, b, c], inf(~sup(sup(a, b), c), a))
-    d.eq(inf(a, inf(inf(~a, ~b), ~c)), by=simp + [inf_comm])
-    d.eq(sup(inf(a, inf(inf(~a, ~b), ~c)), bot), by=ident1)  # Rewrite using identity
-    d.eq(
-        sup(bot, inf(a, inf(inf(~a, ~b), ~c))), by=sup_comm
-    )  # Commute bot ⊔ (...) -> (...) ⊔ bot
-    d.eq(
-        sup(inf(a, ~a), inf(a, inf(inf(~a, ~b), ~c))), by=compl2
-    )  # Substitute a ⊓ ¬a = z
-    d.eq(inf(a, sup(~a, inf(inf(~a, ~b), ~c))), by=distrib2)  # Distribute inf over sup
-    d.eq(
-        inf(a, sup(~a, inf(~c, inf(~a, ~b)))), by=inf_comm
-    )  # Reorder terms: (~b ⊓ (~a ⊓ ~c)) -> (~a ⊓ (~c ⊓ ~b))
-    d.eq(inf(a, ~a), by=E2)  # Apply E₂: ¬a ⊔ (¬a ⊓ (¬c ⊓ ¬b)) = ¬a
-    d.eq(bot, by=compl2)  # Simplify a ⊓ ¬a = z
-    H1 = d.qed()
+    @kd.Theorem(smt.ForAll([a, b, c], inf(~sup(sup(a, b), c), a) == bot))
+    def H1(l):
+        a, b, c = l.fixes()
+        l.eq(inf(a, inf(inf(~a, ~b), ~c)), by=simp + [inf_comm])
+        l.eq(
+            sup(inf(a, inf(inf(~a, ~b), ~c)), bot), by=ident1
+        )  # Rewrite using identity
+        l.eq(
+            sup(bot, inf(a, inf(inf(~a, ~b), ~c))), by=sup_comm
+        )  # Commute bot ⊔ (...) -> (...) ⊔ bot
+        l.eq(
+            sup(inf(a, ~a), inf(a, inf(inf(~a, ~b), ~c))), by=compl2
+        )  # Substitute a ⊓ ¬a = z
+        l.eq(
+            inf(a, sup(~a, inf(inf(~a, ~b), ~c))), by=distrib2
+        )  # Distribute inf over sup
+        l.eq(
+            inf(a, sup(~a, inf(~c, inf(~a, ~b)))), by=inf_comm
+        )  # Reorder terms: (~b ⊓ (~a ⊓ ~c)) -> (~a ⊓ (~c ⊓ ~b))
+        l.eq(inf(a, ~a), by=E2)  # Apply E₂: ¬a ⊔ (¬a ⊓ (¬c ⊓ ¬b)) = ¬a
+        l.eq(bot, by=compl2)  # Simplify a ⊓ ¬a = z
 
-    d = kd.Calc([a, b, c], inf(~sup(sup(a, b), c), b))
-    d.eq(inf(~sup(sup(b, a), c), b), by=sup_comm)  # Reorder: (a ⊔ b ⊔ c) -> (b ⊔ a ⊔ c)
-    d.eq(bot, by=H1)  # Apply \( H₁ \): \( \neg (b \lor a \lor c) \land b = z \)
-    I1 = d.qed()
-
-    d = kd.Calc([a, b, c], inf(~sup(sup(a, b), c), c))
+    @kd.Theorem(smt.ForAll([a, b, c], inf(~sup(sup(a, b), c), b) == bot))
+    def I1(l):
+        a, b, c = l.fixes()
+        l.eq(
+            inf(~sup(sup(b, a), c), b), by=sup_comm
+        )  # Reorder: (a ⊔ b ⊔ c) -> (b ⊔ a ⊔ c)
+        l.eq(bot, by=H1)  # Apply \( H₁ \): \( \neg (b \lor a \lor c) \land b = z \)
 
     J1 = kd.prove(
         smt.ForAll([a, b, c], inf(~sup(sup(a, b), c), c) == bot),

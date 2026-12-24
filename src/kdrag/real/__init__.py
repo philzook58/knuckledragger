@@ -155,10 +155,6 @@ floor_gt = prove(ForAll([x], x < floor(x) + 1), by=[floor.defn])
 ceil = define("ceil", [x], -floor(-x))
 ceil_le = prove(ForAll([x], x <= ceil(x)), by=[ceil.defn, floor_le])
 ceil_gt = prove(ForAll([x], ceil(x) - 1 < x), by=[ceil.defn, floor_gt])
-# c = kd.Calc([n, x], smt.ToReal(n) <= x)
-# c.eq(n <= smt.ToInt(x))
-# c.eq(smt.ToReal(n) <= floor(x), by=[floor.defn])
-# floor_minint = c.qed(defns=False)
 
 
 pow = define("pow", [x, y], x**y)
@@ -174,6 +170,7 @@ pownat = define(
     "pownat",
     [x, n],
     cond((n == 0, 1), (n > 0, x * pownat(x, n - 1)), default=pownat(x, n + 1) / x),
+    decreases=Abs(n),
 )
 
 # Basic lemmas for pownat.

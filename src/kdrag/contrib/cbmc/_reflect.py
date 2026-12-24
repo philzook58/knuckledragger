@@ -244,7 +244,12 @@ class _Reflector:
             except UnsupportedGoto as exc:
                 raise self.error(name, insn, exc) from exc
 
-    def collect_expr(self, expr: cp.exprt, variables: dict[str, cp.typet]) -> None:
+    def collect_expr(
+        self,
+        expr: cp.exprt,
+        variables: dict[str, cp.typet],
+        bound: frozenset[str] = frozenset(),
+    ) -> None:
         """Record the locals, globals and address-taken symbols in ``expr``."""
         op = expr.id()
         # INPUT/OUTPUT and their format arguments are trace annotations.
@@ -253,8 +258,18 @@ class _Reflector:
             cp.ID_output,
         ):
             return
+        if op in (cp.ID_forall, cp.ID_exists):
+            vars_expr, body = expr.operands()
+            bound_names = set(bound)
+            for v in vars_expr.operands():
+                self.lowering.sort(v.type())
+                bound_names.add(cp.to_symbol_expr(v).identifier())
+            self.collect_expr(body, variables, frozenset(bound_names))
+            return
         if op == cp.ID_symbol and expr.type().id() != cp.ID_code:
             name = cp.to_symbol_expr(expr).identifier()
+            if name in bound:
+                return
             self.lowering.sort(expr.type())
             symbol = self.symbols.lookup(name)
             if symbol is not None and symbol.is_static_lifetime:
@@ -264,17 +279,20 @@ class _Reflector:
                     and not name.startswith("__CPROVER_")
                 ):
                     raise UnsupportedGoto(f"unresolved external object {name}")
-                self.global_types[name] = expr.type()
-            else:
+                if name not in self.global_types:
+                    self.global_types[name] = expr.type()
+            elif name not in variables:
                 variables[name] = expr.type()
         if op == cp.ID_address_of:
             root = expr.operands()[0]
             while root.id() in (cp.ID_index, cp.ID_member):
                 root = root.operands()[0]
             if root.id() == cp.ID_symbol and root.type().id() != cp.ID_code:
-                self.address_taken.add(cp.to_symbol_expr(root).identifier())
+                root_name = cp.to_symbol_expr(root).identifier()
+                if root_name not in bound:
+                    self.address_taken.add(root_name)
         for sub in expr.operands():
-            self.collect_expr(sub, variables)
+            self.collect_expr(sub, variables, bound)
 
     def define(
         self, name: str, args: list[smt.ExprRef], body: smt.ExprRef
@@ -487,6 +505,20 @@ class _Reflector:
                 )
             ),
         )
+        no_stop = self.define(
+            "no_stop",
+            [before],
+            smt.Not(
+                smt.Exists(
+                    [state, event, next_state],
+                    smt.And(
+                        reach(before, state),
+                        event == STOPPED_EVENT,
+                        step(state, event, next_state),
+                    ),
+                )
+            ),
+        )
         functions = {n: info.fn for n, info in self.functions.items()}
         return Program(
             functions,
@@ -502,6 +534,7 @@ class _Reflector:
             trace,
             reach,
             no_fail,
+            no_stop,
             self.memory_ops,
         )
 
@@ -525,7 +558,8 @@ class _Reflector:
             # Out of object IDs at the j-th allocation: stop at a terminal PC
             # with event -1, unless an assertion before it already failed.
             stopped = symex.state_term(
-                symex.frame_at(STOPPED_PC), world=self.State.world(before)
+                _update_fields(symex.original, [(info.fn.pc, smt.IntVal(STOPPED_PC))]),
+                world=self.State.world(before),
             )
             body = smt.Or(
                 body,
@@ -673,8 +707,8 @@ class _Reflector:
         """Push the caller and enter the callee; ``__CPROVER_deallocate`` frees."""
         lowering = self.lowering
         name = cp.to_symbol_expr(insn.call_function()).identifier()
-        args = [lowering.convert(symex, arg) for arg in insn.call_arguments()]
         if name == "__CPROVER_deallocate":
+            args = [lowering.convert(symex, arg) for arg in insn.call_arguments()]
             # As in goto-symex: mark the object dead and nondeterministically
             # record it in __CPROVER_deallocated for goto_check_c's checks.
             obj = lowering.pointer_object(args[0])
@@ -687,9 +721,17 @@ class _Reflector:
                     symex.globals[n],
                 )
             return [symex.edge(after, event, self.successor(symex.info, insn))]
-        callee = self.functions[name].fn
-        if len(args) != len(callee.parameters):
+        callee_info = self.functions[name]
+        callee = callee_info.fn
+        call_args = insn.call_arguments()
+        if len(call_args) != len(callee.parameters):
             raise UnsupportedGoto("variadic or mismatched call arguments")
+        args = [
+            lowering.cast(
+                lowering.convert(symex, arg), arg.type(), callee_info.variables[param]
+            )
+            for arg, param in zip(call_args, callee.parameters)
+        ]
         # The caller is saved at the call block's PC; END_FUNCTION resumes it.
         saved = symex.frame_at(self.call_block_pc(symex.info, insn))
         stack = smt.Concat(symex.call_stack, smt.Unit(saved))
@@ -704,8 +746,10 @@ class _Reflector:
         self, symex: _SymexState, event: smt.ArithRef, after: StateRef
     ) -> list[smt.BoolRef]:
         """Return to the top-level caller, or pop and resume a saved call site."""
+        # goto_check_c instruments DEAD instructions for locals, not parameters;
+        # record dead parameters in __CPROVER_dead_object here.
         for n in symex.info.address_taken:
-            symex.dead(n)
+            symex.dead(n, record_dead=n in symex.info.parameters)
         depth = smt.Length(symex.call_stack)
         edges = [symex.edge(after, event, RETURNED_PC, depth == 0)]
         saved = symex.call_stack[depth - 1]
@@ -720,9 +764,12 @@ class _Reflector:
             resume.nondets = symex.nondets
             resume.checks = symex.checks
             if insn.call_lhs().is_not_nil():
-                if symex.return_value is None:
+                if symex.return_value is None or symex.info.return_type is None:
                     raise UnsupportedGoto("void call with a result destination")
-                self.lowering.assign(resume, insn.call_lhs(), symex.return_value)
+                ret_val = self.lowering.cast(
+                    symex.return_value, symex.info.return_type, insn.call_lhs().type()
+                )
+                self.lowering.assign(resume, insn.call_lhs(), ret_val)
             guard = smt.And(
                 depth > 0, caller_fn.recognizer(saved), caller_fn.pc(saved) == call_pc
             )
@@ -768,6 +815,8 @@ class _SymexState:
             fn.return_value(self.original) if fn.return_value is not None else None
         )
         self.rebase(reflector.State.world(before))
+        self.bound: dict[str, smt.ExprRef] = {}
+        self.quantifier_vars: list[smt.ExprRef] = []
         self.nondets: list[smt.ExprRef] = []
         # (guard, assertions so far) for each allocation
         self.capacity_guards: list[
@@ -780,7 +829,18 @@ class _SymexState:
         return _first_failure(self.checks, smt.IntVal(OK_EVENT))
 
     def nondet(self, sort: smt.SortRef, name: str) -> smt.ExprRef:
-        """A fresh value, existentially bound in the block definition."""
+        """A fresh value, existentially bound in the block definition.
+
+        Inside a quantifier, Skolemize over the bound variables as a fresh Z3
+        array so distinct bound values get independent nondeterministic choices.
+        """
+        if self.quantifier_vars:
+            table = smt.FreshConst(
+                smt.ArraySort(*(v.sort() for v in self.quantifier_vars), sort),
+                prefix=name,
+            )
+            self.nondets.append(table)
+            return smt.Select(table, *self.quantifier_vars)
         v = smt.FreshConst(sort, prefix=name)
         self.nondets.append(v)
         return v
@@ -799,13 +859,17 @@ class _SymexState:
                 self.nondet(lowering.sort(typ), _name(n)) if value is None else value
             )
 
-    def dead(self, n: str) -> None:
+    def dead(self, n: str, *, record_dead: bool = False) -> None:
         """End local ``n``'s lifetime, killing its object if it has one."""
         if n in self.addresses:
             p = self.addresses[n]
             obj = self.reflector.lowering.pointer_object(p)
             live = self.memory["live"]
             self.memory["live"] = smt.If(p == 0, live, smt.Store(live, obj, False))
+            dead_global = "__CPROVER_dead_object"
+            if record_dead and dead_global in self.globals:
+                record = smt.And(p != 0, self.nondet(smt.BoolSort(), "record_dead"))
+                self.globals[dead_global] = smt.If(record, p, self.globals[dead_global])
             self.addresses[n] = smt.BitVecVal(0, self.reflector.pointer_bits)
 
     def frame_at(self, pc: int) -> FrameRef:

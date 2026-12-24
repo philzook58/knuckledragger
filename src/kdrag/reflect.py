@@ -30,7 +30,7 @@ def sort_of_type(t: type | types.GenericAlias) -> smt.SortRef:
     >>> sort_of_type(dict[str, int])
     Array(String, Int)
     >>> sort_of_type(tuple[int, bool])
-    Tuple_Int_Bool
+    Tuple2_Int_Bool
     >>> sort_of_type(tuple)
     Unit
     """
@@ -44,7 +44,8 @@ def sort_of_type(t: type | types.GenericAlias) -> smt.SortRef:
         elif t is bool:
             return smt.BoolSort()
         elif t is float:
-            return smt.RealSort()  # Floats correspond to reals in SMT
+            assert sys.float_info.mant_dig == 53
+            return smt.Float64()
         elif t is str:
             return smt.StringSort()
         elif t is tuple:
@@ -407,24 +408,6 @@ def reify(s: smt.SortRef, x: object) -> smt.ExprRef:
         return smt.StringVal(x)
     else:
         raise ValueError(f"Cannot reify {x} as an expression")
-
-
-def infer_sort(x: object) -> smt.SortRef:
-    if isinstance(x, int):
-        return smt.IntSort()
-    elif isinstance(x, fractions.Fraction):
-        return smt.RealSort()
-    elif isinstance(x, bool):
-        return smt.BoolSort()
-    elif isinstance(x, str):
-        return smt.StringSort()
-    elif isinstance(x, list):
-        assert len(x) > 0
-        return smt.SeqSort(infer_sort(x[0]))
-    elif isinstance(x, KnuckleClosure):
-        return x.lam.sort()
-    else:
-        raise ValueError(f"Cannot infer sort of {x}")
 
 
 def nbe(x: smt.ExprRef) -> smt.ExprRef:
@@ -1205,10 +1188,10 @@ def reflect(f, globals=None, by=[]) -> smt.FuncDeclRef:
     ...     return x + 1
     >>> test_set_notation.contract
     |= ForAll(x,
-        Implies(And(x > 0),
-                Implies(And,
-                        And(And(And(test_set_notation(x) > x,
-                                test_set_notation(x) > 0))))))
+           Implies(x > 0,
+                   Implies(True,
+                           And(test_set_notation(x) > x,
+                               test_set_notation(x) > 0))))
     >>> myconst = kd.define_const("myconst12345", smt.IntVal(42))
     >>> @reflect
     ... def test_proof_call() -> "{y for y in int if y == myconst}":
@@ -1219,7 +1202,7 @@ def reflect(f, globals=None, by=[]) -> smt.FuncDeclRef:
     ...     else:
     ...         return 42
     >>> test_proof_call.contract
-    |= Implies(And, And(And(test_proof_call == myconst12345)))
+    |= Implies(True, test_proof_call == myconst12345)
     >>> @reflect
     ... def test_tuple(x : tuple[int, tuple[bool, int]]) -> bool:
     ...     (_, (b, y)) = x

@@ -75,7 +75,6 @@ def ReSort(S: smt.SortRef) -> smt.ReSortRef:
     re.diff(x, y)
     """
     T = smt.ReSort(S)
-    smt.sort_registry[T.get_id()] = T
     empty = Empty(T)
     zero = empty
     eps = Re(Empty(S))  # empty string acceptor

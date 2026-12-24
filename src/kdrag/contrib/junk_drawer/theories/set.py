@@ -71,7 +71,6 @@ def Set(T):
     |= ForAll([A, B], union(A, B) == union(B, A))
     """
     S = SetSort(T)
-    smt.sort_registry[S.get_id()] = S
     S.empty = EmptySet(T)
     S.full = FullSet(T)
     kd.notation.sub.register(S, SetDifference)

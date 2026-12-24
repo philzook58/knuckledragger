@@ -29,7 +29,6 @@ all = ["knuckledragger[solvers,pypcode,yosys]"]
 dev = ["pytest>=6.0", "pytest-xdist", "nbclient", "jupyter", "hypothesis>=6.124.1"]
 yosys = ["yowasp-yosys>=0.50.0.0.post858"]
 pypcode = ["cle>=9.2.148", "pypcode>=4.0.0", "click>=8.1.8"]
-rust = ["maturin[patchelf]>=1.8.6"]
 solvers = [
     "egglog >= 9.0.0",
     "python-flint>=0.9.0",
@@ -43,7 +42,8 @@ solvers = [
     "kdrag-eprover>=3.5.1",
     "kdrag-vampire>=5.1.0",
     "passagemath-kissat>=10.8.13; python_version < '3.15'",
-    "kdrag-cbmc>=0.1.0; sys_platform == 'linux' or (sys_platform == 'darwin' and platform_machine == 'arm64')",
+    "kdrag-cbmc>=0.2.0; sys_platform == 'linux' or (sys_platform == 'darwin' and platform_machine == 'arm64')",
+    "wasmtime>=44.0.0",
 ]
 
 [build-system]
@@ -108,7 +108,7 @@ exclude = [
 
 [tool.pytest.ini_options]
 norecursedirs = [
-    "rust/target",
+    "src/kdrag/contrib/junk_drawer/rust", # Opt-in Rust and Verus tests and doctests.
     "solvers/eprover",
     "solvers/gappa*",
     "solvers/Prover9",

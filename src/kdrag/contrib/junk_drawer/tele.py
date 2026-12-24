@@ -242,7 +242,7 @@ def HasType(ctx: Telescope, t0: smt.ExprRef, T: SubSort) -> smt.BoolRef:
 
     >>> x = smt.Int("x")
     >>> HasType([(x, Nat)], x+1, Pos)
-    Implies(And(x >= 0), x + 1 > 0)
+    Implies(x >= 0, x + 1 > 0)
     """
     tele = normalize(ctx)
     pctx = [P for _, P in tele]
@@ -258,7 +258,7 @@ def has_type(
     >>> x = smt.Int("x")
     >>> Nat = smt.Lambda([x], x >= 0)
     >>> has_type([(x, Nat)], x+1, Nat)
-    |= Implies(And(x >= 0), x + 1 >= 0)
+    |= Implies(x >= 0, x + 1 >= 0)
     """
     if by is None:
         by = []
@@ -301,8 +301,7 @@ def define(
     >>> m = smt.Int("m")
     >>> inc = define("test_inc", [(n,Nat)], Pos, n + 1)
     >>> inc.pre_post
-    |= ForAll(n!...,
-           Implies(And(n!... >= 0), test_inc(n!...) > 0))
+    |= ForAll(n!..., Implies(n!... >= 0, test_inc(n!...) > 0))
     >>> pred = define("pred", [(n, Pos)], Nat, n - 1)
     >>> myid = define("myid", [(n, Nat)], Nat, pred(inc(n)))
     """
@@ -422,7 +421,7 @@ def Id(x: smt.ExprRef, y: smt.ExprRef) -> SubSort:
     >>> x, y = smt.Ints("x y")
     >>> p = smt.Const("p", Unit)
     >>> has_type([x], Unit.tt, Id(x, x))
-    |= Implies(And(True), x == x)
+    |= Implies(True, x == x)
     >>> has_type([x, y, (p, Id(x,y))], Unit.tt, Id(y, x))
     |= Implies(And(True, True, x == y), y == x)
     """

@@ -1,5 +1,11 @@
 The [CBMC examples](cbmc/README.md) prove properties of reflected C programs.
 
+The [Verilog counter](verilog/counter.py) proves that the count is `tick % 10`
+at every tick using EBMC and both Yosys models. With `kdrag-cbmc` and the
+Knuckledragger `yosys` extra installed, run `python -m examples.verilog.counter`.
+
+The [reflect2 examples](reflect2/README.md) write the TD4 and Hack CPUs as Python functions.
+
 Continuity and limit lemmas live in
 [real/cont.py](../src/kdrag/real/cont.py).
 Run `uv run pytest tests/test_real_cont.py::test_analysis_proofs -s` for solver timings.

@@ -52,20 +52,10 @@ def test_abstract():
 
 def test_deriv():
     x = smt.Real("x")
-    c = kd.Calc([], deriv(X * X))
-    c.eq(deriv(X) * X + X * deriv(X), by=[axioms.deriv_mul(X, X)])
-    c.eq(const(1) * X + X * const(1), by=[axioms.deriv_ident])
-    """
-    # c.eq(X + X * const(1), by=[const.defn, fmul.defn])
-    _1 = kd.kernel.prove(
-        const(1) * X + X * const(1) == X + X,
-        by=[const.defn, fmul.defn],
-        solver=solvers.VampireTHFSolver,
-    )
-    c.eq(X + X, by=[const.defn, _1, fmul.defn])
-    c.eq(const(2) * X, by=[const.defn, fmul.defn])
-    derive_sq = c.qed()
-    """
+    @kd.Theorem(deriv(X * X) == const(1) * X + X * const(1))
+    def deriv_sq(l):
+        l.eq(deriv(X) * X + X * deriv(X), by=[axioms.deriv_mul(X, X)])
+        l.eq(const(1) * X + X * const(1), by=[axioms.deriv_ident])
 
 
 # disabled
@@ -77,20 +67,6 @@ def lim():
         by=[has_lim_mod.defn, const.defn, abs.defn],
     )
     kd.prove(has_lim(const(0), 0, 0), by=[has_lim_seal, const0_lim])
-    """
-    c = kd.Calc([], has_lim(const(0), 0, 0))
-    c.eq(
-        kd.QForAll(
-            [eps],
-            eps > 0,
-            smt.Exists(
-                [delta],
-                kd.QForAll([x], abs(x - 0) < delta, abs(const(0)(x) - 0) < eps),
-            ),
-        ),
-        by=[has_lim.defn],
-    )
-    """
     # l = kd.Lemma(has_lim(const(0), 0, 0))
     # l.fixes(eps)
     # l.

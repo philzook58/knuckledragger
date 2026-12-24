@@ -2,7 +2,19 @@
 
 <img src="https://raw.githubusercontent.com/philzook58/knuckledragger/main/docs/logo.webp" alt="drawing" width="200" align="left"/>
 
-Knuckledragger ([git repo](https://github.com/philzook58/knuckledragger)) is an attempt at creating a down to earth, highly automated interactive proof assistant in python. The goal is to support applications like software/hardware verification, calculus, equational reasoning, and numerical bounds.
+Knuckledragger ([git repo](https://github.com/philzook58/knuckledragger)) is a down to earth, highly automated interactive proof assistant in python. The goal is to support applications like software/hardware verification, calculus, equational reasoning, and numerical bounds. 
+
+It is shallowly built around z3py and the logic supported is monomorphic higher order logic. The logic is literally z3's flavor of SMTLIB.
+
+Let's get real. Since starting Knuckledragger in early 2024, AI has completely changed the equation. You can vibe prove if you want to. Knuckledragger is perfectly capable of being used like that. It is essentially trivial to prompt your way into what would have previously been considered notable proof developments. As examples, see `kdrag.contrib.analysis` and `kdrag.contrib.zf`. 
+
+I consider the familiarity and syntactic inflexibility of python (for specs and proofs), the high z3 automation, and the relative simplicity of the logic to be strengths when one is examining AI output.
+
+Some fun goodies in Knuckledragger:
+- `kdrag.contrib.pcode2` Ghidra P-Code Semantics for assembly
+- `kdrag,contrib.cbmc` CBMC semantics for C
+- `kdrag.contrib.yosys` Yosys and EBMC semantics for Verilog
+- `kdrag.contrib.wasm` wasmtime support for efficient execution of a subset of z3py
 
 <br clear="left"/>
 
@@ -18,7 +30,7 @@ pip install "knuckledragger[all]"   # plus every optional solver and backend (eg
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/philzook58/knuckledragger/blob/master/examples/short_talk.ipynb) [youtube](https://youtu.be/ENwKBC8dN4M)
 
 ```python
-from kdrag import Calc, Inductive, Proof, Theorem, axiom, cond, define, prove
+from kdrag import Inductive, Proof, Theorem, axiom, cond, define, prove
 from kdrag.kernel import LemmaError
 import kdrag.notation as notation
 # smt is literally a reexporting of z3
@@ -108,15 +120,16 @@ mul_assoc = axiom(ForAll([x, y, z], x * (y * z) == (x * y) * z))
 id_left = axiom(ForAll(x, e * x == x))
 inv_left = axiom(ForAll(x, inv(x) * x == e))
 
-# The Calc tactic can allow one to write explicit equational proofs
-c = Calc([x], x * inv(x))
-c.eq(e * (x * inv(x)), by=[id_left])
-c.eq((inv(inv(x)) * inv(x)) * (x * inv(x)), by=[inv_left])
-c.eq(inv(inv(x)) * ((inv(x) * x) * inv(x)), by=[mul_assoc])
-c.eq(inv(inv(x)) * (e * inv(x)), by=[inv_left])
-c.eq(inv(inv(x)) * inv(x), by=[id_left])
-c.eq(e, by=[inv_left])
-inv_right = c.qed()
+# The eq tactic allows explicit equational proofs, one step at a time
+@Theorem(ForAll([x], x * inv(x) == e))
+def inv_right(l):
+    x = l.fix()
+    l.eq(e * (x * inv(x)), by=[id_left])
+    l.eq((inv(inv(x)) * inv(x)) * (x * inv(x)), by=[inv_left])
+    l.eq(inv(inv(x)) * ((inv(x) * x) * inv(x)), by=[mul_assoc])
+    l.eq(inv(inv(x)) * (e * inv(x)), by=[inv_left])
+    l.eq(inv(inv(x)) * inv(x), by=[id_left])
+    l.eq(e, by=[inv_left])
 ```
 
 For more on using z3py
@@ -140,6 +153,7 @@ A recent summary talk of Knuckledragger was presented at NEPLS 2025
 
 ## Blog Posts
 
+- [Knuckledragger Update: Halmos Set Theory, Pretty Printing, and Emotions](https://www.philipzucker.com/knuckle5/)
 - [ZF style set theory in Knuckledragger I](https://www.philipzucker.com/zf_knuckle1/)
 - [Proving the Infinitude of Primes in Knuckledragger](https://www.philipzucker.com/knuckle_primes/)
 - [Proof Rules for MetaSMT](https://www.philipzucker.com/kdrag_proof_rules/)
@@ -168,40 +182,10 @@ A recent summary talk of Knuckledragger was presented at NEPLS 2025
 
 - [Z3](https://github.com/Z3Prover/z3): Knuckledragger has a superset of the capabilities of Z3 since it is built on top of it. Enables rigorous chaining of Z3 calls. Better facilities for higher order and quantifier reasoning.
 - [sympy](https://www.sympy.org/) and sage: More manual manipulation is to be expected, but also more logically sound. Everything is integrated in a cohesive fabric of first order logic.
-- Lean and Coq: No dependent types, larger trusted code base, a higher baseline of automation.
+- Lean and Rocq: No dependent types, larger trusted code base, a higher baseline of automation.
 - [Isabelle](https://isabelle.in.tum.de/) and [HOLpy](https://gitee.com/bhzhan/holpy): Knuckledragger is similar in many respects to the systems. It has a lack of parametric types and weaker higher order reasoning. Knuckledragger is a library, not a framework. Heavy reuse of already existing python things is preferred whenever possible (Jupyter, z3py, sympy, python idioms). It is seamlessly integrated with z3py.
-
-## Design
-
-It is not desirable or within my capabilities to build a giant universe in which to live. The goal is to take a subtle blade and bolt together things that already exist.
-
-Using widespread and commonly supported languages gives a huge leg up in terms of tooling and audience. Python is the modern lingua franca of computing. It has a first class interactive experience and extensive bindings to projects in other languages.
-
-Core functionality comes from [Z3](https://github.com/Z3Prover/z3). The Z3 python api is a de facto standard. The term and formula data structures of knuckledragger are literally z3 python terms and formula. To some degree, Knuckledragger is a metalayer to guide smt through proofs it could perhaps do on its own, but it would get lost.
-
-A hope is to be able to use easy access to [Jupyter](https://jupyter.org/), [copilot](https://copilot.microsoft.com/), ML ecosystems, [sympy](https://www.sympy.org/), [cvxpy](https://www.cvxpy.org/), [numpy](https://numpy.org/), [scipy](https://scipy.org/), [egglog](https://egglog-python.readthedocs.io/latest/), [Julia](https://github.com/JuliaPy/PythonCall.jl), [Prolog](https://www.swi-prolog.org/pldoc/man?section=janus-call-prolog), [Maude](https://fadoss.github.io/maude-bindings/), [calcium](https://fredrikj.net/calcium/), [flint](https://fredrikj.net/python-flint/), [Mathematica](https://reference.wolfram.com/language/WolframClientForPython/), and [sage](https://www.sagemath.org/) will make metaprogramming in this system very powerful. I maintain the option to just trust these results but hopefully they can be translated into arguments the kernel can understand.
-
-The core logic is more or less multi-sorted first order logic aka [SMT-LIB2](https://smt-lib.org/).
-
-Big features that ATPs do not often support are induction, definitions, and other axiom schema. Knuckledragger supports these.
-
-Other theorem provers of interest: [cvc5](https://cvc5.github.io/), [Vampire](https://vprover.github.io/), [eprover](https://wwwlehre.dhbw-stuttgart.de/~sschulz/E/E.html), [Twee](https://nick8325.github.io/twee/), [nanoCoP](https://leancop.de/nanocop/).
-
-The de Bruijn criterion is going to be bent or broken in certain senses. Attention is paid to what is kernel and what is not. Proof objects are basically trees recording chains of lemmas discharged by Automated Theorem Prover (ATP) calls. Soundness will be attempted, accidental misuse will be made difficult but not impossible.
-
-Isabelle and ACL2 are the strongest influences. If you want dependent type theory, you are at a level of investment and sophistication that it behooves you to be in another system. Should there be a strong automated DTT solver someday, I will reconsider.
-
-## FAQ
-
-- Is this for proving about properties about python programs?
-  - Not directly. Proving properties of general python programs in a highly assured manner is extremely difficult due to its extreme dynamic nature. There are a couple caveats to this answer.
-    1. Knuckledragger does enable you to model your algorithms and extract/interpret them to python.
-    2. A subset of purely-function, strongly-typed python can be reflected directly into the Knuckledragger logic.
-    3. Domain specific modelling of important python ecosystem libraries is a WIP.
-- Is Knuckledragger python specific?
-  - Python is a useful and important platform, but the core of the design can be ported to many languages. The design is based around the chaining of calls to z3 which gets you a lot of distance for free.
-    - [SBV](https://hackage.haskell.org/package/sbv-11.0/docs/Data-SBV-Tools-KnuckleDragger.html) - Haskell
-    - Yours here!
+- [ACL2](https://www.cs.utexas.edu/~moore/acl2/) - ACL2's starting point is a quantifier free equational theory of Lisp. The more I learn about it, the more I realize how they did it right. I think Knuckledragger has more of a notion of proof kernel than ACL2 has and Knuckledragger's logic looks more like a traditional logic with regular quantifiers.
+- F*, Liquid Haskell, Dafny, Verus, Frama-C, Why3 - These are other SMT based systems. Knuckledragger is not a programming language nor a shallow extension to one. Knuckledragger is a library and it is directly manipulating SMTLIB (z3), not translated to SMTLIB. This is highly restrictive, but like a haiku, there is beauty to be found in restriction. This removes a layer of complexity and mangling between the user and the solver.
 
 ## License & Citation
 

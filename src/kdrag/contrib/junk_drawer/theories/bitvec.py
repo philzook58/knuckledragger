@@ -41,7 +41,6 @@ def BitVecSort(N):
     |= ForAll([x, y], x + y == y + x)
     """
     S = smt.BitVecSort(N)
-    smt.sort_registry[S.get_id()] = S
     x, y, z = BitVecs("x y z", N)
     zero = BitVecVal(0, N)
     S.BVNot = (~x).decl()
@@ -158,6 +157,7 @@ to_int = kd.notation.to_int.define(
         BV2Int(x.val[0], is_signed=False)
         + 2 * to_int(BitVecN(SubSeq(x.val, 1, Length(x.val) - 1))),
     ),
+    decreases=x.val,
 )
 
 

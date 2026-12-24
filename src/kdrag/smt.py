@@ -6,8 +6,10 @@ This is a shim file to enable the use of cvc5 and vampire as default solvers.
 This is controlled by setting the environment variable KNUCKLE_SOLVER to "cvc5" or "vampire" before importing knuckledragger.
 """
 
+import functools
 import os
 import sys
+import typing
 from . import config
 from typing import TypeAlias, Optional, Sequence, TypeGuard
 
@@ -91,6 +93,16 @@ if solver is None or solver == Z3SOLVER:
         True
         """
         return _is_kind(x, z3.Z3_OP_DT_IS) or _is_kind(x, z3.Z3_OP_DT_RECOGNISER)
+
+    def is_recfunction(x: z3.ExprRef | z3.FuncDeclRef) -> bool:
+        """
+        Check if a function was made by `RecFunction`.
+        >>> is_recfunction(z3.RecFunction("f", z3.IntSort(), z3.IntSort()))
+        True
+        >>> is_recfunction(z3.Function("f", z3.IntSort(), z3.IntSort()))
+        False
+        """
+        return _is_kind(x, z3.Z3_OP_RECURSIVE)
 
     def is_power(x: z3.ExprRef) -> bool:
         """
@@ -266,6 +278,47 @@ NEq = ExprRef.__ne__
 # TODO: Overload them?
 RawForAll = ForAll
 RawExists = Exists
+RawAnd = And
+RawOr = Or
+
+
+def _nary(raw, unit: bool, args: tuple):
+    # A single list or generator holds the arguments
+    if len(args) == 1 and (isinstance(args[0], (list, tuple)) or hasattr(args[0], "__next__")):
+        args = tuple(args[0])
+    # Probes and an explicit Context keep the solver's own handling
+    if any(not isinstance(a, (ExprRef, bool)) for a in args):
+        return raw(*args)
+    if len(args) == 0:
+        return BoolVal(unit)
+    if len(args) == 1:
+        return BoolVal(args[0]) if isinstance(args[0], bool) else args[0]
+    return raw(*args)
+
+
+def And(*args) -> BoolRef:
+    """
+    Conjunction. `And()` is `True` and `And(p)` is `p`: SMT-LIB's `and`
+    takes at least two arguments, and some solvers reject the others.
+    `RawAnd` builds the term as given.
+
+    >>> p, q = Bools("p q")
+    >>> And(), And(p), And([p, q]), And(p, q, True)
+    (True, p, And(p, q), And(p, q, True))
+    """
+    return _nary(RawAnd, True, args)
+
+
+def Or(*args) -> BoolRef:
+    """
+    Disjunction. `Or()` is `False` and `Or(p)` is `p`. `RawOr` builds the term
+    as given.
+
+    >>> p, q = Bools("p q")
+    >>> Or(), Or(p), Or(x for x in [p, q])
+    (False, p, Or(p, q))
+    """
+    return _nary(RawOr, False, args)
 
 
 def ForAll(vs: list[ExprRef] | ExprRef, *hyp_conc, **kwargs) -> QuantifierRef:
@@ -358,238 +411,7 @@ ExprRef.__sub__ = lambda x, y: None
 
 FuncDeclRef.defn = None
 
-"""
-Caching.
-The CFFI interface to z3 is very costly. Caching calls can help some of that pain.
-"""
-
-
-AstRef._cache_id = None
-get_id_orig = AstRef.get_id
-
-
-def get_id(self):
-    if self._cache_id is None:
-        self._cache_id = get_id_orig(self)
-    return self._cache_id
-
-
-AstRef.get_id = get_id
-ExprRef.get_id = get_id
-FuncDeclRef.get_id = get_id
-
-
-def eq(x, y):
-    return x.get_id() == y.get_id()
-
-
-AstRef.eq = eq
-AstRef.__hash__ = lambda x: hash(x.get_id())
-SortRef.__eq__ = eq
-FuncDeclRef.__eq__ = eq
-SortRef.__ne__ = lambda x, y: not eq(x, y)
-FuncDeclRef.__ne__ = lambda x, y: not eq(x, y)
-
-
-decl_orig = ExprRef.decl
-ExprRef._cache_decl = None
-
-# Caching of decls so they can be tagged with properties
-# TODO: There are other ways of getting decls, so this is not a complete cache.
-decls: dict[int, FuncDeclRef] = {}
-
-
-def decl(self):
-    if self._cache_decl is None:
-        decl = decl_orig(self)
-        self._cache_decl = decl
-    else:
-        decl = self._cache_decl
-    id_ = decl.get_id()
-    if id_ in decls:
-        return decls[id_]
-    else:
-        decls[id_] = decl
-        return decl
-
-
-OldFunction = Function
-
-
-def Function(*args, **kwargs):
-    decl = OldFunction(*args, **kwargs)
-    if decl.get_id() not in decls:
-        decls[decl.get_id()] = decl
-    else:
-        decl = decls[decl.get_id()]
-    return decl
-
-
-ExprRef.decl = decl
-
-ExprRef._cache_args = None
-old_arg = ExprRef.arg
-
-
-def arg(self, i):
-    if self._cache_args is None:
-        self._cache_args = {}
-    a = self._cache_args.get(i, None)
-    if a is None:
-        a = old_arg(self, i)
-        self._cache_args[i] = a  # old_arg(self, i)
-    return a
-
-
-ExprRef.arg = arg
-
-ExprRef._cache_num_args = None
-
-num_args_orig = ExprRef.num_args
-
-
-def num_args(self):
-    if self._cache_num_args is None:
-        self._cache_num_args = num_args_orig(self)
-    return self._cache_num_args
-
-
-ExprRef.num_args = num_args
-
-ExprRef._is_app = None
-
-orig_is_app = is_app
-
-
-def is_app(self):
-    if self._is_app is None:
-        self._is_app = orig_is_app(self)
-    return self._is_app
-
-
-is_app = is_app
-
-ExprRef._cache_kind = None
-orig_kind = ExprRef.kind
-
-
-def expr_kind(self):
-    if self._cache_kind is None:
-        self._cache_kind = orig_kind(self)
-    return self._cache_kind
-
-
-ExprRef.kind = expr_kind
-
-SortRef._cache_kind = None
-orig_sort_kind = SortRef.kind
-
-
-def sort_kind(self):
-    if self._cache_kind is None:
-        self._cache_kind = orig_sort_kind(self)
-    return self._cache_kind
-
-
-SortRef.kind = sort_kind
-
-FuncDeclRef._cache_kind = None
-orig_func_kind = FuncDeclRef.kind
-
-
-def func_kind(self):
-    if self._cache_kind is None:
-        self._cache_kind = orig_func_kind(self)
-    return self._cache_kind
-
-
-FuncDeclRef.kind = func_kind
-
-ExprRef._cache_sort = None
-orig_sort = ExprRef.sort
-
-
-def sort(self):
-    if self._cache_sort is None:
-        self._cache_sort = orig_sort(self)
-    return self._cache_sort
-
-
-ExprRef.sort = sort
-
-"""
-sort_registry is for interning sorts.
-Properties can be naturally tagged onto sorts, which can then be looked up by id.
-"""
-
-sort_registry: dict[int, SortRef] = {}
-_orig_expr_sort = ExprRef.sort
-
-
-def _expr_sort(self):
-    T = _orig_expr_sort(self)
-    tid = T.get_id()
-    return sort_registry.get(tid, T)
-
-
-ExprRef.sort = _expr_sort
-
-
-_IntSort = IntSort
-IntS: SortRef = IntSort()
-sort_registry[IntS.get_id()] = IntS
-
-
-def IntSort(ctx=None) -> SortRef:
-    if ctx is None:
-        return IntS
-    else:
-        return _IntSort(ctx)
-
-
-_BoolSort = BoolSort
-BoolS: SortRef = BoolSort()
-sort_registry[BoolS.get_id()] = BoolS
-
-
-def BoolSort(ctx=None) -> SortRef:
-    if ctx is None:
-        return BoolS
-    else:
-        return _BoolSort(ctx)
-
-
-_RealSort = RealSort
-RealS: SortRef = RealSort()
-sort_registry[RealS.get_id()] = RealS
-
-
-def RealSort(ctx=None) -> SortRef:
-    if ctx is None:
-        return RealS
-    else:
-        return _RealSort(ctx)
-
-
-_DeclareSort = DeclareSort
-
-
-def DeclareSort(name):
-    """
-    Declare a sort with the given name.
-    >>> DeclareSort("MySort")
-    MySort
-    """
-    T = _DeclareSort(name)
-    tid = T.get_id()
-    if tid not in sort_registry:
-        sort_registry[tid] = T
-        return T
-    else:
-        return sort_registry[tid]
-
-
-# Implicit tags for properties
+# These properties belong to the Python wrapper that carries them.
 ExprRef.assumes = None
 ExprRef.prop = None
 FuncDeclRef.prop = None
@@ -841,3 +663,54 @@ BV8 = BitVecSort(8)
 BV16 = BitVecSort(16)
 BV32 = BitVecSort(32)
 BV64 = BitVecSort(64)
+
+
+def as_sort(t):
+    """
+    The sort of a Python type, by `kdrag.contrib.reflect2.sort_of`. Anything else is returned unchanged.
+    The functions here that take sorts call this on their arguments, so they also take Python types.
+
+    >>> as_sort(list[int])
+    Seq(Int)
+    >>> as_sort(IntSort())
+    Int
+    >>> f = Function("f", int, list[bool], bool)
+    >>> f.domain(1), f.range()
+    (Seq(Bool), Bool)
+    >>> Const("x", int) + 1
+    x + 1
+    >>> ArraySort(int, BV8)
+    Array(Int, BitVec(8))
+    """
+    if isinstance(t, (type, typing.TypeAliasType)) or typing.get_origin(t) is not None:
+        # Imported here because it is built on this module
+        from .contrib.reflect2 import sort_of
+
+        return sort_of(t)
+    return t
+
+
+def _takes_types(f):
+    """Call `as_sort` on each argument. None of these functions has another use for a type."""
+
+    @functools.wraps(f)
+    def wrapper(*args, **kwargs):
+        return f(*map(as_sort, args), **{k: as_sort(v) for k, v in kwargs.items()})
+
+    return wrapper
+
+
+Const = _takes_types(Const)
+Consts = _takes_types(Consts)
+FreshConst = _takes_types(FreshConst)
+Var = _takes_types(Var)
+Function = _takes_types(Function)
+FreshFunction = _takes_types(FreshFunction)
+Array = _takes_types(Array)
+ArraySort = _takes_types(ArraySort)
+K = _takes_types(K)
+SetSort = _takes_types(SetSort)
+EmptySet = _takes_types(EmptySet)
+FullSet = _takes_types(FullSet)
+SeqSort = _takes_types(SeqSort)
+Empty = _takes_types(Empty)

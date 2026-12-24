@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from functools import reduce
 import operator
-from typing import TYPE_CHECKING
+import re
+from typing import TYPE_CHECKING, cast
 
 import kdrag as kd
 from kdrag import smt
@@ -106,23 +107,39 @@ class Lowering:
             raise UnsupportedGoto(f"array without a positive constant size: {typ}")
         return array, size
 
-    def array_bound(self, array: cp.typet, index: smt.ExprRef) -> smt.BoolRef:
+    def array_bound(
+        self,
+        array: cp.typet,
+        index: smt.ExprRef,
+        index_typ: cp.typet | None = None,
+    ) -> smt.BoolRef:
         """``index`` is within the array type's size (always, for an infinite array)."""
         arr, length = self.array(array, infinite=True)
         if length is None:
             return smt.BoolVal(True)
         if smt.is_int(index):
             return smt.And(index >= 0, index < length)
-        natural = smt.BV2Int(index, is_signed=self.signed(arr.index_type()))
-        return smt.And(natural >= 0, natural < length)
+        assert isinstance(index, smt.BitVecRef)
+        signed = self.signed(arr.index_type() if index_typ is None else index_typ)
+        width = index.size()
+        if signed:
+            if length <= 1 << (width - 1):
+                return smt.ULT(index, smt.BitVecVal(length, width))
+            return cast(smt.BoolRef, index >= 0)
+        if length >= 1 << width:
+            return smt.BoolVal(True)
+        return smt.ULT(index, smt.BitVecVal(length, width))
 
-    def index(self, typ: cp.typet, value: smt.ExprRef) -> smt.ExprRef:
-        """``value`` resized to the index sort of array type ``t``."""
+    def index(
+        self,
+        typ: cp.typet,
+        value: smt.ExprRef,
+        value_typ: cp.typet | None = None,
+    ) -> smt.ExprRef:
+        """``value`` converted to the index sort of array type ``typ``."""
         array, _ = self.array(typ, infinite=True)
-        index = self.sort(array.index_type())
-        if isinstance(index, smt.BitVecSortRef) and isinstance(value, smt.ExprRef):
-            return _resize(value, index.size())
-        return value
+        src = array.index_type() if value_typ is None else value_typ
+        return self.cast(value, src, array.index_type())
 
     def member(self, typ: cp.typet, name: str) -> tuple[int, cp.typet]:
         """The bit offset and type of member ``name`` of a struct or union."""
@@ -197,18 +214,31 @@ class Lowering:
     def cast(self, value: smt.ExprRef, src: cp.typet, dst: cp.typet) -> smt.ExprRef:
         """C's conversion of ``value`` from type ``src`` to ``dst``."""
         target = self.sort(dst)
+        dst_followed = self.follow(dst)
+        src_followed = self.follow(src)
         if target == smt.BoolSort():
             return value if smt.is_bool(value) else smt.Distinct(value, 0)
         if isinstance(target, smt.BitVecSortRef):
-            if smt.is_bool(value) or self.follow(dst).id() == cp.ID_c_bool:
+            if smt.is_bool(value) or (
+                dst_followed.id() == cp.ID_c_bool and src_followed.id() != cp.ID_c_bool
+            ):
                 flag = value if smt.is_bool(value) else value != 0
                 return smt.If(flag, target.cast(1), target.cast(0))
-            if isinstance(value, smt.ExprRef):
-                return _resize(value, target.size(), self.signed(src))
+            if isinstance(value, smt.BitVecRef):
+                # Match CBMC's bv_pointers: integer-to-pointer casts zero-extend.
+                signed = (
+                    False if dst_followed.id() == cp.ID_pointer else self.signed(src)
+                )
+                return _resize(value, target.size(), signed)
             if smt.is_int(value):
                 return smt.Int2BV(value, target.size())
-        if target == smt.IntSort() and isinstance(value, smt.ExprRef):
-            return smt.BV2Int(value, is_signed=self.signed(src))
+        if target == smt.IntSort():
+            if smt.is_int(value):
+                return value
+            if smt.is_bool(value):
+                return smt.If(value, smt.IntVal(1), smt.IntVal(0))
+            if isinstance(value, smt.BitVecRef):
+                return smt.BV2Int(value, is_signed=self.signed(src))
         if target == value.sort():
             return value
         raise UnsupportedGoto(f"cast from {src} to {dst}")
@@ -226,6 +256,8 @@ class Lowering:
         self, pointer: smt.ExprRef, amount: int | smt.ExprRef
     ) -> smt.ExprRef:
         """``pointer`` moved by ``amount`` bytes within its object."""
+        if isinstance(amount, int) and amount == 0:
+            return pointer
         width = self.reflector.offset_bits
         off = (
             smt.BitVecVal(amount, width)
@@ -234,6 +266,102 @@ class Lowering:
         )
         return smt.Concat(
             self.pointer_object(pointer), self.pointer_offset(pointer) + off
+        )
+
+    def _invalid_oob_pointer(self) -> smt.ExprRef:
+        """An invalid pointer with maximal offset, failing bounds and validity checks."""
+        offset_bits = self.reflector.offset_bits
+        max_off = (1 << offset_bits) - 1
+        return smt.BitVecVal((1 << offset_bits) | max_off, self.reflector.pointer_bits)
+
+    def pointer_offset_add(
+        self,
+        pointer: smt.ExprRef,
+        terms: list[tuple[smt.ExprRef, bool]],
+        scale: int,
+        *,
+        subtract: bool = False,
+    ) -> smt.ExprRef:
+        """Move ``pointer`` by ``sum(v * scale)`` bytes without wrapping ``offset_bits``.
+
+        If the exact byte offset leaves ``[0, 2^offset_bits - 1]`` (negative or
+        overflowing the offset field), return an invalid out-of-bounds pointer so
+        pointer-arithmetic and dereference checks fail instead of wrapping into
+        bounds.
+        """
+        offset_bits = self.reflector.offset_bits
+        max_off = (1 << offset_bits) - 1
+        if not terms:
+            return pointer
+        off = self.pointer_offset(pointer)
+        if len(terms) == 1 and smt.is_int(terms[0][0]):
+            base = smt.BV2Int(off, is_signed=False)
+            delta = terms[0][0] * scale
+            new_off = base - delta if subtract else base + delta
+            moved = smt.Concat(
+                self.pointer_object(pointer), smt.Int2BV(new_off, offset_bits)
+            )
+            return smt.If(
+                smt.And(new_off >= 0, new_off <= max_off),
+                moved,
+                self._invalid_oob_pointer(),
+            )
+        bv_terms = []
+        for v, is_signed in terms:
+            if not isinstance(v, smt.BitVecRef):
+                raise UnsupportedGoto(f"non-bitvector pointer offset {v}")
+            bv_terms.append((v, is_signed))
+        # Fast path for single byte offset (e.g. char *p + (ptrdiff_t)i):
+        # avoids widening adders and keeps the moved term syntactically matching
+        # `pointer_plus` (used by `memory.indexed_byte_access`).
+        if len(bv_terms) == 1 and scale == 1:
+            v, is_signed = bv_terms[0]
+            v_low = _resize(v, offset_bits, is_signed)
+            moved_off = off - v_low if subtract else off + v_low
+            moved = smt.Concat(self.pointer_object(pointer), moved_off)
+            pos_no_wrap = smt.UGE(off, v_low) if subtract else smt.ULE(off, moved_off)
+            if not is_signed:
+                if v.size() > offset_bits:
+                    in_range = smt.And(
+                        smt.Extract(v.size() - 1, offset_bits, v) == 0, pos_no_wrap
+                    )
+                else:
+                    in_range = pos_no_wrap
+            else:
+                neg_no_wrap = (
+                    smt.UGT(moved_off, off) if subtract else smt.ULT(moved_off, off)
+                )
+                if v.size() > offset_bits:
+                    high = smt.Extract(v.size() - 1, offset_bits, v)
+                    in_range = smt.Or(
+                        smt.And(high == 0, pos_no_wrap),
+                        smt.And(
+                            high == smt.BitVecVal(-1, v.size() - offset_bits),
+                            neg_no_wrap,
+                        ),
+                    )
+                else:
+                    in_range = smt.If(v >= 0, pos_no_wrap, neg_no_wrap)
+            return smt.If(in_range, moved, self._invalid_oob_pointer())
+        delta_low = sum(
+            _resize(v, offset_bits, is_signed) * scale for v, is_signed in bv_terms
+        )
+        moved = self.pointer_plus(pointer, -delta_low if subtract else delta_low)
+        max_v = max(v.size() for v, _ in bv_terms)
+        wide = (
+            max(
+                max_v + 1 + scale.bit_length() + len(bv_terms).bit_length(),
+                offset_bits + 1,
+            )
+            + 1
+        )
+        base = smt.ZeroExt(wide - offset_bits, off)
+        delta = sum(_resize(v, wide, is_signed) * scale for v, is_signed in bv_terms)
+        new_off = base - delta if subtract else base + delta
+        return smt.If(
+            smt.ULE(new_off, smt.BitVecVal(max_off, wide)),
+            moved,
+            self._invalid_oob_pointer(),
         )
 
     def allocate(
@@ -324,12 +452,20 @@ class Lowering:
             return kd.define(f"{prefix}.fresh", [heap, obj, contents], body)
         elif name.startswith("load"):
             n = int(name[4:])  # n > 1: single bytes are plain selects
+            if n > 1 << reflector.offset_bits:
+                raise UnsupportedGoto(
+                    f"load of {n} bytes exceeds offset width {reflector.offset_bits}"
+                )
             body = smt.Concat(
                 *(heap[self.pointer_plus(p, i)] for i in reversed(range(n)))
             )
             return kd.define(f"{prefix}.{name}", [heap, p], body)
         else:
             n = int(name[5:])
+            if n > 1 << reflector.offset_bits:
+                raise UnsupportedGoto(
+                    f"store of {n} bytes exceeds offset width {reflector.offset_bits}"
+                )
             v = smt.BitVec("v", 8 * n)
             body = heap
             for i in range(n):
@@ -376,6 +512,8 @@ class Lowering:
         op = expr.id()
         if op == cp.ID_symbol:
             name = cp.to_symbol_expr(expr).identifier()
+            if name in symex.bound:
+                return False
             return name in symex.addresses or name in self.reflector.static
         if op in (cp.ID_index, cp.ID_member):
             return self.in_memory(symex, expr.operands()[0])
@@ -394,14 +532,10 @@ class Lowering:
             return self.convert(symex, args[0])
         if op == cp.ID_index:
             index = self.convert(symex, args[1])
-            width = self.reflector.offset_bits
-            index = (
-                smt.Int2BV(index, width)
-                if smt.is_int(index)
-                else _resize(index, width, self.signed(args[1].type()))
-            )
-            return self.pointer_plus(
-                self.address(symex, args[0]), index * self.nbytes(expr.type())
+            return self.pointer_offset_add(
+                self.address(symex, args[0]),
+                [(index, self.signed(args[1].type()))],
+                self.nbytes(expr.type()),
             )
         if op == cp.ID_member:
             field = cp.to_member_expr(expr).get_component_name()
@@ -420,6 +554,8 @@ class Lowering:
         match op:
             case cp.ID_symbol:
                 name = cp.to_symbol_expr(expr).identifier()
+                if name in symex.bound:
+                    return symex.bound[name]
                 if name in symex.values:
                     return symex.values[name]
                 if name in symex.globals:
@@ -433,7 +569,11 @@ class Lowering:
                 if typ.id() == cp.ID_pointer and value == cp.ID_NULL:
                     return reflector.ptr.cast(0)
                 number = cp.numeric_cast(expr)
-                if number is None and isinstance(sort, smt.BitVecSortRef):
+                if (
+                    number is None
+                    and isinstance(sort, smt.BitVecSortRef)
+                    and re.fullmatch(r"[0-9a-fA-F]+", value)
+                ):
                     number = cp.bvrep2integer(value, sort.size(), self.signed(typ))
                 if number is None:
                     raise UnsupportedGoto(f"constant {expr}")
@@ -471,10 +611,18 @@ class Lowering:
                     )
                     for n, v in zip(names, bound.operands())
                 ]
-                symex.values.update(zip(names, vs))
-                result = self.convert(symex, body)
-                for n in names:
-                    del symex.values[n]
+                saved = {n: symex.bound[n] for n in names if n in symex.bound}
+                symex.bound.update(zip(names, vs))
+                symex.quantifier_vars.extend(vs)
+                try:
+                    result = self.convert(symex, body)
+                finally:
+                    del symex.quantifier_vars[-len(vs) :]
+                    for n in names:
+                        if n in saved:
+                            symex.bound[n] = saved[n]
+                        else:
+                            del symex.bound[n]
                 quantifier = smt.ForAll if op == cp.ID_forall else smt.Exists
                 return quantifier(vs, result)
         values = [self.convert(symex, arg) for arg in args]
@@ -562,7 +710,11 @@ class Lowering:
                 return func(a, d)
             case cp.ID_equal | cp.ID_notequal:
                 if args[0].type().id() == cp.ID_array:
-                    values = [self.to_bits(v, a.type()) for a, v in zip(args, values)]
+                    _, length = self.array(args[0].type(), infinite=True)
+                    if length is not None:
+                        values = [
+                            self.to_bits(v, a.type()) for a, v in zip(args, values)
+                        ]
                 equal = smt.Eq(values[0], values[1])
                 return equal if op == cp.ID_equal else smt.Not(equal)
             case cp.ID_not:
@@ -576,11 +728,12 @@ class Lowering:
             case cp.ID_implies:
                 return smt.Implies(*values)
             case cp.ID_index:
-                arr, index = values
+                arr, raw_index = values
                 assert isinstance(arr, smt.ArrayRef)
-                index = self.index(args[0].type(), index)
+                bound = self.array_bound(args[0].type(), raw_index, args[1].type())
+                index = self.index(args[0].type(), raw_index, args[1].type())
                 return smt.If(
-                    self.array_bound(args[0].type(), index),
+                    bound,
                     arr[index],
                     symex.nondet(self.sort(typ), "array_oob"),
                 )
@@ -606,7 +759,7 @@ class Lowering:
             case cp.ID_with:
                 if typ.id() != cp.ID_array or len(values) != 3:
                     raise UnsupportedGoto(f"aggregate update {expr}")
-                return self.update_array(typ, *values)
+                return self.update_array(typ, *values, args[1].type())
             case (
                 cp.ID_overflow_plus
                 | cp.ID_overflow_minus
@@ -654,6 +807,20 @@ class Lowering:
                 return symex.memory["dynamic"][self.pointer_object(values[0])]
             case cp.ID_r_ok | cp.ID_w_ok | cp.ID_rw_ok:
                 raise UnsupportedGoto("r_ok outside rewrite_rw_ok")
+            case cp.ID_extractbits:
+                packed = self.to_bits(values[0], args[0].type())
+                assert isinstance(packed, smt.BitVecRef)
+                bits = self.bits(typ)
+                low = smt.simplify(values[1])
+                if smt.is_bv_value(low):
+                    bit = low.as_long()
+                elif smt.is_int_value(low):
+                    bit = low.as_long()
+                else:
+                    raise UnsupportedGoto(f"nonconstant extractbits {expr}")
+                if bit < 0 or bit + bits > packed.size():
+                    raise UnsupportedGoto(f"out-of-range extractbits {expr}")
+                return self.from_bits(smt.Extract(bit + bits - 1, bit, packed), typ)
             case cp.ID_byte_extract_little_endian:
                 packed = self.to_bits(values[0], args[0].type())
                 assert isinstance(packed, smt.BitVecRef)
@@ -674,7 +841,6 @@ class Lowering:
         self, symex: _SymexState, expr: cp.exprt, values: list[smt.ExprRef]
     ) -> smt.ExprRef:
         """A pointer plus or minus integers, or the difference of two pointers."""
-        reflector = self.reflector
         args = expr.operands()
         indexes = [i for i, arg in enumerate(args) if arg.type().id() == cp.ID_pointer]
         if len(indexes) == 2 and expr.id() == cp.ID_minus:
@@ -690,13 +856,13 @@ class Lowering:
             raise UnsupportedGoto(f"pointer arithmetic {expr}")
         p = indexes[0]
         scale = self.nbytes(cp.to_pointer_type(args[p].type()).base_type())
-        delta = sum(
-            _resize(v, reflector.offset_bits, self.signed(arg.type())) * scale
+        terms = [
+            (v, self.signed(arg.type()))
             for i, (arg, v) in enumerate(zip(args, values))
             if i != p
-        )
-        return self.pointer_plus(
-            values[p], delta if expr.id() == cp.ID_plus else -delta
+        ]
+        return self.pointer_offset_add(
+            values[p], terms, scale, subtract=expr.id() == cp.ID_minus
         )
 
     def array_value(self, expr: cp.exprt, values: list[smt.ExprRef]) -> smt.ExprRef:
@@ -719,13 +885,17 @@ class Lowering:
         return out
 
     def update_array(
-        self, typ: cp.typet, array: smt.ExprRef, index: smt.ExprRef, value: smt.ExprRef
+        self,
+        typ: cp.typet,
+        array: smt.ExprRef,
+        index: smt.ExprRef,
+        value: smt.ExprRef,
+        index_typ: cp.typet | None = None,
     ) -> smt.ExprRef:
         """``array`` with ``index`` set to ``value``; unchanged when out of bounds."""
-        index = self.index(typ, index)
-        return smt.If(
-            self.array_bound(typ, index), smt.Store(array, index, value), array
-        )
+        bound = self.array_bound(typ, index, index_typ)
+        idx = self.index(typ, index, index_typ)
+        return smt.If(bound, smt.Store(array, idx, value), array)
 
     def assign(self, symex: _SymexState, lhs: cp.exprt, value: smt.ExprRef) -> None:
         """Assign ``value`` to the lvalue ``lhs``."""
@@ -741,6 +911,7 @@ class Lowering:
                 self.convert(symex, base),
                 self.convert(symex, index),
                 value,
+                index.type(),
             )
             self.assign(symex, base, updated)
         elif lhs.id() == cp.ID_member:

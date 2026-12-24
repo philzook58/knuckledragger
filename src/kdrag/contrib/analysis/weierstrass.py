@@ -148,6 +148,7 @@ bernstein = define(
         Polynomial.constant(a[k]),
         _polynomial_mix(bernstein(a, u, n - 1, k), bernstein(a, u, n - 1, k + 1), u),
     ),
+    decreases=n,
 )
 
 blend = Function(
@@ -157,6 +158,7 @@ blend = define(
     "analysis.bernstein_blend",
     [a, t, n, k],
     If(n <= 0, a[k], (1 - t) * blend(a, t, n - 1, k) + t * blend(a, t, n - 1, k + 1)),
+    decreases=n,
 )
 
 
@@ -406,7 +408,11 @@ def _weierstrass_approximation_nondegenerate(l):
     ordered, _, _ = l.intros()
     interval = real.icc(lo, hi)
     l.have(is_compact(interval), by=[is_compact_icc(lo, hi)])
-    l.have(Exists(x, interval[x]), by=[real.icc.defn(lo, hi)])
+    # Give the witness rather than leave z3 to find one for the existential.
+    l.have(Exists(x, interval[x]))
+    with l:
+        l.exists(lo)
+        l.auto(by=[real.icc.defn(lo, hi)])
     bound = l.have(
         Exists(M, M > 0, ForAll(x, interval[x], real.abs(f[x]) <= M)),
         by=[_exists_abs_bound_of_cont_on_compact(f, interval)],

@@ -1,14 +1,78 @@
-"""
-Importing verilog to SMT via Yosys
+"""Import Verilog into SMT via Yosys.
+
+``VerilogModule`` imports a function from inputs and state to outputs and
+updated state. ``VerilogModuleRel`` imports a relation between complete frames,
+with separate initial-state, hierarchy, assumption and assertion predicates.
+
+Import the same modulo-10 counter both ways.
+
+>>> from pathlib import Path
+>>> from tempfile import TemporaryDirectory
+>>> with TemporaryDirectory() as directory:
+...     source = Path(directory) / "counter.v"
+...     _ = source.write_text('''
+... module mod10_counter(input clk, output reg [3:0] count);
+...     initial count = 4'd0;
+...     always @(posedge clk)
+...         count <= count == 4'd9 ? 4'd0 : count + 4'd1;
+... endmodule
+... ''')
+...     functional = VerilogModule.from_file("mod10_counter", source)
+...     relational = VerilogModuleRel.from_file("mod10_counter", ["count"], source)
+
+In the functional model each call returns the current outputs and the next
+state. The clock edge is implicit in the call. Yosys exports initialization
+constraints on the constant ``mod10_counter-initial``.
+
+>>> inputs = smt.Const("inputs", functional.input_sort)
+>>> start = smt.Const("mod10_counter-initial", functional.state_sort)
+>>> state = smt.Const("state", functional.state_sort)
+>>> def count_at(state):
+...     return functional.trans_fun(inputs, state).first.mod10_counter_Outputs_count
+>>> next_state = functional.trans_fun(inputs, state).second
+>>> base = kd.prove(
+...     smt.Implies(smt.And(*functional.init_constrs), smt.ULE(count_at(start), 9)),
+...     unfold=[functional.trans_fun],
+... )
+>>> preserve = kd.prove(
+...     kd.QForAll([inputs, state], smt.ULE(count_at(state), 9),
+...                smt.ULE(count_at(next_state), 9)),
+...     unfold=[functional.trans_fun],
+... )
+
+In the relational model the wire accessor reads the count from a frame and
+``step`` relates two frames.
+
+>>> before, after = smt.Consts("before after", relational.state_sort)
+>>> count = relational.wires["count"]
+>>> base = kd.prove(
+...     kd.QForAll([before], relational.initial(before), smt.ULE(count(before), 9)),
+...     unfold=[relational.initial, count],
+... )
+>>> preserve = kd.prove(
+...     kd.QForAll([before, after], relational.step(before, after),
+...                smt.ULE(count(before), 9), smt.ULE(count(after), 9)),
+...     unfold=[relational.step, count],
+... )
+
+Each base and preservation proof gives the range at every tick by induction.
+See ``examples/verilog/counter.py`` for a trace-level proof using both models
+and EBMC.
 """
 
-import kdrag.smt as smt
-import subprocess
 import json
-from dataclasses import dataclass, field
-import kdrag as kd
 import os
+import re
 import shutil
+import subprocess
+from dataclasses import dataclass, field
+from itertools import count, groupby
+from pathlib import Path
+
+import kdrag as kd
+from kdrag import smt
+
+from . import _smt2
 
 
 def call_yosys_functional(mod_name, verilog_filename):
@@ -46,22 +110,121 @@ def call_yosys_functional(mod_name, verilog_filename):
     return open(os.path.join(directory, f"functional_{mod_name}.smt2"), "r").read()
 
 
-def read_yosys_relational(filepath: str) -> str:
-    filename = os.path.split(filepath)[-1]
-    filepath1 = os.path.join("/tmp", filename)
-    if filepath1 != filepath:
-        shutil.copy(filepath, filepath1)
-    outfile = "kdrag_verilog.smt2"
-    yosys_command = f"read_verilog {filename}; \
-        hierarchy -check; proc; opt; check -assert; \
-        write_smt2 -bv {outfile}"
-    res = subprocess.run(
-        ["yowasp-yosys", "-p", yosys_command], cwd="/tmp", capture_output=True
+def _run_yosys(
+    filepath: str | Path,
+    *sources: str | Path,
+    top: str | None,
+    executable: str | Path | None,
+    passes: tuple[str, ...],
+    flatten: bool = False,
+) -> str:
+    paths = [Path(source).absolute() for source in (filepath, *sources)]
+    directory = paths[0].parent
+    names = [os.path.relpath(path, directory) for path in paths]
+    if any('"' in name or "\n" in name or "\r" in name for name in names):
+        raise ValueError("Yosys source paths cannot contain quotes or line breaks")
+    if top is not None and not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_$]*", top):
+        raise ValueError(f"expected a Verilog top-level identifier, got {top!r}")
+    prepare = f"prep -top {top}" if top is not None else "prep"
+    if flatten:
+        prepare += " -flatten"
+    reads = []
+    for systemverilog, files in groupby(
+        names, key=lambda name: Path(name).suffix.lower() in (".sv", ".svh")
+    ):
+        dialect = " -sv" if systemverilog else ""
+        quoted = " ".join(f'"{name}"' for name in files)
+        reads.append(f"read_verilog -formal{dialect} {quoted}")
+    script = "; ".join([*reads, prepare, *passes])
+    executable = executable or shutil.which("yosys") or shutil.which("yowasp-yosys")
+    if executable is None:
+        raise FileNotFoundError("install yosys or yowasp-yosys")
+    result = subprocess.run(
+        [os.fspath(executable), "-Q", "-q", "-p", script],
+        cwd=directory,
+        capture_output=True,
+        text=True,
+        check=False,
     )
-    if res.returncode != 0:
-        raise Exception("Yosys error:", res.stderr.decode())
+    if result.returncode:
+        raise RuntimeError(
+            f"Yosys exited with status {result.returncode}\n{result.stderr}"
+        )
+    return result.stdout
 
-    return open(os.path.join("/tmp", outfile), "r").read()
+
+# Inspect a flattened copy so two child instances driven by different parent
+# nets cannot look like one clock merely because their ports have the same name.
+_clock_snapshot = (
+    "design -push-copy",
+    "setattr -mod -unset keep_hierarchy",
+    "setattr -unset keep_hierarchy",
+    "flatten",
+    "write_json",
+    "design -pop",
+)
+
+
+def _checked_smt2(output: str) -> str:
+    output = output.lstrip()
+    design, end = json.JSONDecoder().raw_decode(output)
+    for name, module in design["modules"].items():
+        clocks = set()
+        for cell in module["cells"].values():
+            params = cell["parameters"]
+            for port in ("CLK", "RD_CLK", "WR_CLK"):
+                polarity = params.get(f"{port}_POLARITY")
+                if polarity is None:
+                    continue
+                bits = cell["connections"][port]
+                enabled = params.get(f"{port}_ENABLE", "1" * len(bits))
+                clocks.update(
+                    (bit, polarity[-1 - i])
+                    for i, bit in enumerate(bits)
+                    if enabled[-1 - i] == "1"
+                )
+        inputs = {
+            bit
+            for port in module["ports"].values()
+            if port["direction"] == "input"
+            for bit in port["bits"]
+        }
+        if len(clocks) > 1 or any(
+            bit not in inputs or edge not in ("0", "1") for bit, edge in clocks
+        ):
+            raise ValueError(
+                f"Yosys model {name!r} requires one shared input clock with one edge"
+            )
+    return output[end:].lstrip()
+
+
+def read_yosys_relational(
+    filepath: str | Path,
+    *sources: str | Path,
+    top: str | None = None,
+    executable: str | Path | None = None,
+) -> str:
+    """Export a sampled, single-clock design as a hierarchy-preserving relation.
+
+    ``top=None`` exports all modules without selecting a top. Each exported
+    module can use one edge of a shared input clock, or be combinational.
+    Use ``.sv`` or ``.svh`` for SystemVerilog sources.
+    """
+    return _checked_smt2(
+        _run_yosys(
+            filepath,
+            *sources,
+            top=top,
+            executable=executable,
+            passes=(
+                "async2sync",
+                "dffunmap",
+                *_clock_snapshot,
+                "setundef -undriven -anyseq",
+                "write_smt2 -stdt -wires",
+            ),
+        )
+    )
 
 
 @dataclass
@@ -118,10 +281,21 @@ class VerilogModule:
         )
 
 
+_rel_namespaces = count()
+
+
 @dataclass
 class VerilogModuleRel:
-    """
-    A relational model of a verilog module using yosys write_smt2 backend
+    """A sampled transition system from Yosys ``write_smt2``.
+
+    ``initial`` includes the hierarchy constraints and both Yosys initial-state
+    conditions. ``step`` includes the hierarchy constraints on both frames
+    and marks the successor as noninitial. ``trans``, ``init`` and
+    ``init_unconstr`` expose the original ``_t``, ``_is`` and ``_i``
+    predicates. Assertions and assumptions are exposed separately and are
+    left to the caller to apply. Yosys lowers clocked checks into registered
+    checks, so a failed check sampled at an edge is observed in the successor
+    frame.
     """
 
     name: str
@@ -132,54 +306,92 @@ class VerilogModuleRel:
     asserts: smt.FuncDeclRef
     assumes: smt.FuncDeclRef
     wires: dict[str, smt.FuncDeclRef]
+    invar: smt.FuncDeclRef
+    initial: smt.FuncDeclRef
+    step: smt.FuncDeclRef
 
     @classmethod
-    def from_file(cls, name: str, wire_names: list[str], filepath: str):
-        # https://yosyshq.readthedocs.io/projects/yosys/en/0.33/cmd/write_smt2.html
-        yosys_smt = read_yosys_relational(filepath)
-        smtlib = [yosys_smt]
+    def from_file(
+        cls,
+        name: str,
+        wire_names: list[str],
+        filepath: str | Path,
+        *sources: str | Path,
+        executable: str | Path | None = None,
+    ):
+        text = read_yosys_relational(
+            filepath, *sources, top=name, executable=executable
+        )
+        return cls.from_smt2(name, wire_names, text)
 
-        state_sort = smt.DeclareSort(f"|{name}_s|")
-        st, next_st = smt.Consts("state next_state", state_sort)
-
-        # asserts can be read out by z3.parse_smt2_string. `define-fun` are automatically unfolded in the parser
-        smtlib.append(f"""
-        (declare-const state    |{name}_s|)
-        (declare-const next_state |{name}_s|)
-        """)
-        smtlib.append(f"""
-        (assert (|{name}_is| state))
-        (assert (|{name}_i| state))
-        (assert (|{name}_t| state next_state)) ; transition relation
-        (assert (|{name}_a| state)) ; true if all assertions
-        (assert (|{name}_u| state)) ; true is all assumptions
-        """)
+    @classmethod
+    def from_smt2(cls, name: str, wire_names: list[str], text: str):
+        """Import Yosys definitions with a fresh state sort for this model."""
+        if any("|" in symbol or "\\" in symbol for symbol in [name, *wire_names]):
+            raise ValueError(
+                "Yosys SMT symbols cannot contain vertical bars or backslashes"
+            )
+        probe = smt.FreshFunction(*([smt.BoolSort()] * (8 + len(wire_names))))
+        exprs = [
+            f"(|{name}_is| s)",
+            f"(|{name}_i| s)",
+            f"(|{name}_h| s)",
+            f"(|{name}_h| n)",
+            f"(|{name}_t| s n)",
+            f"(|{name}_a| s)",
+            f"(|{name}_u| s)",
+        ]
         for wire in wire_names:
-            wire_name = f"|{name}_n {wire}|"
-            # dummy equality. Easiest way
-            smtlib.append(f"(assert (= ({wire_name} state) ({wire_name} state)))")
-        smt_asserts = smt.parse_smt2_string("\n".join(smtlib))
-        assert len(smt_asserts) == 5 + len(wire_names)
-        init = kd.define(f"|{name}_is|", [st], smt_asserts[0])
-        init_unconstr = kd.define(f"|{name}_i|", [st], smt_asserts[1])
-        trans = kd.define(f"|{name}_t|", [st, next_st], smt_asserts[2])
-        asserts = kd.define(f"|{name}_a|", [st], smt_asserts[3])
-        assumes = kd.define(f"|{name}_u|", [st], smt_asserts[4])
-        wires = {}
+            value = f"(|{name}_n {wire}| s)"
+            exprs.append(f"(= {value} {value})")
+        # Parse one binder so its state sort and the parameters in every
+        # imported body come from the same SMT-LIB declaration.
+        query = f"(assert (forall ((s |{name}_s|) (n |{name}_s|)) ({probe.name()} {' '.join(exprs)})))"
+        prefix = f"yosys.{name}.{next(_rel_namespaces)}"
+        parsed = smt.parse_smt2_string(
+            _smt2.namespace(f"{text}\n{query}", f"{prefix}.smt"),
+            decls={probe.name(): probe},
+        )
+        if len(parsed) != 1:
+            raise ValueError(
+                "expected Yosys SMT definitions without top-level assertions"
+            )
+        binder = parsed[0]
+        assert isinstance(binder, smt.QuantifierRef)
+        (st, next_st), body = kd.utils.open_binder(binder)
+        is_initial, initial, here, there, transition, asserts, assumes, *accessors = (
+            body.children()
+        )
+        if any(not smt.is_eq(accessor) for accessor in accessors):
+            raise ValueError("expected equality probes for the Yosys wire expressions")
 
-        for wire_name, expr in zip(wire_names, smt_asserts[5:]):
-            assert smt.is_eq(expr)
-            expr = expr.arg(0)
-            wires[wire_name] = kd.define(f"|{name}_n {wire_name}|", [st], expr)
+        def define(label, term):
+            return kd.define(f"{prefix}.{label}", st, term)
+
         return cls(
             name=name,
-            state_sort=state_sort,
-            init=init,
-            init_unconstr=init_unconstr,
-            trans=trans,
-            asserts=asserts,
-            assumes=assumes,
-            wires=wires,
+            state_sort=st.sort(),
+            init=define("is", is_initial),
+            init_unconstr=define("i", initial),
+            trans=kd.define(f"{prefix}.t", [st, next_st], transition),
+            asserts=define("a", asserts),
+            assumes=define("u", assumes),
+            wires={
+                wire: define(f"wire.{wire}", accessor.arg(0))
+                for wire, accessor in zip(wire_names, accessors, strict=True)
+            },
+            invar=define("h", here),
+            initial=define("initial", smt.And(is_initial, initial, here)),
+            step=kd.define(
+                f"{prefix}.step",
+                [st, next_st],
+                smt.And(
+                    here,
+                    there,
+                    transition,
+                    smt.Not(smt.substitute(is_initial, (st, next_st))),
+                ),
+            ),
         )
 
 
@@ -207,11 +419,11 @@ class SmtModInfo:
 
 
 def smt_metadata(filename):
-    modinfo = dict()
+    modinfo = {}
     curmod = None
     topmod = None
-    with open(filename) as f:
-        for stmt in f.readlines():
+    with open(filename, encoding="utf-8") as f:
+        for stmt in f:
             # extracted from
             # https://github.com/YosysHQ/yosys/blob/176131b50e349b401f11a21286385ae4006dbbca/backends/smt2/smtio.py#L534
             if not stmt.startswith("; yosys-smt2-"):
@@ -244,13 +456,14 @@ def smt_metadata(filename):
                 curmod = fields[2]
                 modinfo[curmod] = SmtModInfo()
 
-            assert curmod is not None
+            if fields[1] == "yosys-smt2-topmod":
+                topmod = fields[2]
+
+            if curmod is None:
+                continue
 
             if fields[1] == "yosys-smt2-cell":
                 modinfo[curmod].cells[fields[3]] = fields[2]
-
-            if fields[1] == "yosys-smt2-topmod":
-                topmod = fields[2]
 
             if fields[1] == "yosys-smt2-input":
                 modinfo[curmod].inputs.add(fields[2])
@@ -286,27 +499,27 @@ def smt_metadata(filename):
 
             if fields[1] == "yosys-smt2-assert":
                 if len(fields) > 4:
-                    modinfo[curmod].asserts["%s_a %s" % (curmod, fields[2])] = (
-                        f"{fields[4]} ({fields[3]})"
+                    modinfo[curmod].asserts[f"{curmod}_a {fields[2]}"] = (
+                        f"{stmt.split(None, 4)[4].strip()} ({fields[3]})"
                     )
                 else:
-                    modinfo[curmod].asserts["%s_a %s" % (curmod, fields[2])] = fields[3]
+                    modinfo[curmod].asserts[f"{curmod}_a {fields[2]}"] = fields[3]
 
             if fields[1] == "yosys-smt2-cover":
                 if len(fields) > 4:
-                    modinfo[curmod].covers["%s_c %s" % (curmod, fields[2])] = (
-                        f"{fields[4]} ({fields[3]})"
+                    modinfo[curmod].covers[f"{curmod}_c {fields[2]}"] = (
+                        f"{stmt.split(None, 4)[4].strip()} ({fields[3]})"
                     )
                 else:
-                    modinfo[curmod].covers["%s_c %s" % (curmod, fields[2])] = fields[3]
+                    modinfo[curmod].covers[f"{curmod}_c {fields[2]}"] = fields[3]
 
             if fields[1] == "yosys-smt2-assume":
                 if len(fields) > 4:
-                    modinfo[curmod].assumes["%s_u %s" % (curmod, fields[2])] = (
-                        f"{fields[4]} ({fields[3]})"
+                    modinfo[curmod].assumes[f"{curmod}_u {fields[2]}"] = (
+                        f"{stmt.split(None, 4)[4].strip()} ({fields[3]})"
                     )
                 else:
-                    modinfo[curmod].assumes["%s_u %s" % (curmod, fields[2])] = fields[3]
+                    modinfo[curmod].assumes[f"{curmod}_u {fields[2]}"] = fields[3]
 
             if fields[1] == "yosys-smt2-maximize":
                 modinfo[curmod].maximize.add(fields[2])

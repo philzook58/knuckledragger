@@ -1,6 +1,6 @@
 """Proof lemmas for the reflected block and finite-trace definitions."""
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from functools import cache
 from itertools import count
@@ -86,14 +86,15 @@ def _block_cases(
     after: StateRef,
     by: Callable[[Function, Block], list[kd.Proof]],
     timeout: int = 5000,
+    blocks: Iterable[Block] | None = None,
 ) -> list[kd.Proof]:
     """Prove ``claim`` separately at each block of ``function``.
 
     Each case assumes the active frame is at that block and proves
     ``claim(function, block)`` with ``_step_at`` and ``by(function, block)``.
-    The claim depends on the block, so a case assumes only the facts at its
+    The claim depends on the block, so a case assumes only the invariant at its
     own PC; small cases are much faster. Two more cases cover ``RETURNED_PC`` and ``STOPPED_PC``, which
-    have no step. Pass the results to ``auto``, together with the facts that
+    have no step. Pass the results to ``auto``, together with the invariants that
     restrict which PCs are possible.
     """
     frame = program.State.frame(before)
@@ -101,7 +102,7 @@ def _block_cases(
         _step_at(program, function, None, pc)(before, event, after)
         for pc in (RETURNED_PC, STOPPED_PC)
     ]
-    for block in function.blocks.values():
+    for block in function.blocks.values() if blocks is None else blocks:
         guard = smt.And(function.recognizer(frame), function.pc(frame) == block.pc)
         try:
             cases.append(
@@ -146,17 +147,17 @@ class PCInvariant:
 
     ``reachable`` proves ``forall s, reach(start, s) -> invariant(s)``;
     ``step`` proves ``forall s e t, invariant(s) /\\ step(s, e, t) ->
-    (requires -> not e > 0) /\\ invariant(t)``; :func:`finish_never_fails`
-    uses both. ``facts[name, pc]`` is the opaque
-    definition of the facts at that PC.
+    (requires -> not e > 0) /\\ invariant(t)``; :func:`finish_meets_spec`
+    uses both. ``at_pc[name, pc]`` is the opaque definition of the
+    invariant at that PC.
     """
 
     reachable: kd.Proof
     step: kd.Proof
-    facts: dict[tuple[str, int], smt.FuncDeclRef]
+    at_pc: dict[tuple[str, int], smt.FuncDeclRef]
 
 
-def finish_never_fails(
+def finish_meets_spec(
     program: Program,
     goal: ProofState,
     invariant: PCInvariant,
@@ -165,11 +166,11 @@ def finish_never_fails(
     by: Sequence[kd.Proof] = (),
     timeout: int = 1000,
 ) -> None:
-    """Close a ``never_fails(function, ...)`` goal from ``invariant``.
+    """Close a ``meets_spec(function, ...)`` goal from ``invariant``.
 
     Open the input quantifiers and introduce the precondition first. No
     step fails, since every reachable state satisfies the invariant and
-    its steps have no failing event. A returned state has the facts at
+    its steps have no failing event. A returned state has the invariant at
     ``RETURNED_PC``, which, with ``by``, must give ``ensures``.
     """
     goal.split()
@@ -179,9 +180,9 @@ def finish_never_fails(
     before, event, after = cast(list[smt.ExprRef], witnesses)
     goal.auto(by=[invariant.reachable(before), invariant.step(before, event, after)])
     final = goal.fix()
-    returned = invariant.facts.get((function, RETURNED_PC))
-    facts = [] if returned is None else [returned.defn(final)]
-    goal.auto(by=[invariant.reachable(final), *facts, *by], timeout=timeout)
+    returned = invariant.at_pc.get((function, RETURNED_PC))
+    at_return = [] if returned is None else [returned.defn(final)]
+    goal.auto(by=[invariant.reachable(final), *at_return, *by], timeout=timeout)
 
 
 def prove_invariant(
@@ -189,22 +190,22 @@ def prove_invariant(
     start: StateRef,
     requires: smt.BoolRef,
     *,
-    facts: dict[str, Callable[[StateRef], dict[int, smt.BoolRef]]],
+    invariants: dict[str, Callable[[StateRef], dict[int, smt.BoolRef]]],
     call_stacks: dict[str, Callable[[smt.SeqRef], smt.BoolRef]],
     hints: Hints = lambda fn, block, before, event, after: [],
     timeout: int = 5000,
     safety_hints: Hints | None = None,
 ) -> PCInvariant:
-    """Prove that every state reachable from ``start`` satisfies per-PC facts.
+    """Prove that every state reachable from ``start`` satisfies per-PC invariants.
 
-    ``facts[name](state)`` gives the facts at each PC of that function; a PC
-    it leaves out cannot be reached, except ``RETURNED_PC`` and
-    ``STOPPED_PC``, which default to ``True``. ``call_stacks[name](call_stack)``
-    describes the call stack while that function is active. Under
-    ``requires``, every block is proved not to fail and to keep the
-    invariant, each in its own small z3 call that assumes only the facts at
-    its PC. The facts and call stacks are opaque definitions, unfolded only at
-    their block and its targets: successors, a callee's entry, or the
+    ``invariants[name](state)`` gives the invariant at each PC of that
+    function; a PC it leaves out cannot be reached, except ``RETURNED_PC``
+    and ``STOPPED_PC``, which default to ``True``.
+    ``call_stacks[name](call_stack)`` describes the call stack while that
+    function is active. Under ``requires``, every block is proved not to
+    fail and to keep the invariant, each in its own small z3 call that
+    assumes only the invariant at its PC. The invariants and call stacks
+    are opaque definitions, unfolded only at their block and its targets: successors, a callee's entry, or the
     caller's return site. ``hints(function, block, before, event, after)``
     adds lemma instances for a block's cases; ``safety_hints``, if given,
     replaces it for the safety cases, which often need much less.
@@ -212,16 +213,16 @@ def prove_invariant(
     from .memory import memory_lemmas
 
     State, frame, stack = program.State, program.State.frame, program.State.call_stack
-    names = list(facts)
+    names = list(invariants)
     state = smt.Const("state", State)
     calls = smt.Const("call_stack", smt.SeqSort(program.Frame))
     n = next(_invariants)
-    facts_at = {
-        (name, pc): kd.define(f"{State}.{name}.at{pc}.{n}", [state], fact)
+    at_pc = {
+        (name, pc): kd.define(f"{State}.{name}.at{pc}.{n}", [state], inv)
         for name in names
-        for pc, fact in facts[name](state).items()
+        for pc, inv in invariants[name](state).items()
     }
-    stack_facts = {
+    at_stack = {
         name: kd.define(
             f"{State}.{name}.call_stack.{n}", [calls], call_stacks[name](calls)
         )
@@ -229,25 +230,25 @@ def prove_invariant(
     }
 
     def holds(name: str, state: StateRef) -> smt.BoolRef:
-        """``name`` is the active function, at a PC whose facts hold.
+        """``name`` is the active function, at a PC whose invariant holds.
 
         Like Floyd's inductive assertions: one formula per PC. Returned and
-        stopped frames have no facts.
+        stopped frames have no invariants.
         """
         fn = program.functions[name]
         frame, pc = program.State.frame(state), fn.pc(program.State.frame(state))
-        pc_facts = {p: d for (fn_name, p), d in facts_at.items() if fn_name == name}
+        defs = {p: d for (fn_name, p), d in at_pc.items() if fn_name == name}
         return smt.And(
-            stack_facts[name](stack(state)),
+            at_stack[name](stack(state)),
             smt.And(
                 fn.recognizer(frame),
-                smt.Or(*(pc == p for p in [RETURNED_PC, STOPPED_PC, *pc_facts])),
-                *(smt.Implies(pc == p, d(state)) for p, d in pc_facts.items()),
+                smt.Or(*(pc == p for p in [RETURNED_PC, STOPPED_PC, *defs])),
+                *(smt.Implies(pc == p, d(state)) for p, d in defs.items()),
             ),
         )
 
     def invariant(state: StateRef) -> smt.BoolRef:
-        """Under ``requires``, some function's facts hold."""
+        """Under ``requires``, some function's invariant holds."""
         return smt.Implies(requires, smt.Or(*(holds(name, state) for name in names)))
 
     def targets(fn: Function, block: Block) -> list[tuple[str, int]]:
@@ -260,7 +261,7 @@ def prove_invariant(
             out += [
                 (caller.name, pc)
                 for caller in program.functions.values()
-                if caller.name in facts
+                if caller.name in invariants
                 for call in caller.blocks.values()
                 if call.callee == fn.name
                 for pc in call.successors
@@ -288,28 +289,29 @@ def prove_invariant(
         safety_hints = hints
 
     def here(fn: Function, block: Block) -> smt.BoolRef:
-        """The facts and call stack at ``block``, before its step."""
+        """The invariants and call stack at ``block``, before its step."""
         return smt.And(
-            facts_at[fn.name, block.pc](before), stack_facts[fn.name](stack(before))
+            at_pc[fn.name, block.pc](before), at_stack[fn.name](stack(before))
         )
 
     def own(fn: Function, block: Block, extra: Hints) -> list[kd.Proof]:
-        """The block's step, its own facts unfolded, and ``extra``'s hints."""
+        """The block's step, its own invariant unfolded, and ``extra``'s hints."""
         return [
             block.step.defn(before, event, after),
-            facts_at[fn.name, block.pc].defn(before),
-            stack_facts[fn.name].defn(stack(before)),
+            at_pc[fn.name, block.pc].defn(before),
+            at_stack[fn.name].defn(stack(before)),
             *memory,
             *extra(fn, block, before, event, after),
         ]
 
     def where(fn: Function, block: Block) -> list[kd.Proof]:
-        """Like ``own``, plus the facts at every place the block can go."""
+        """Like ``own``, plus the invariant at every place the block can go."""
         out = own(fn, block, hints)
         for target, pc in targets(fn, block):
-            out.append(stack_facts[target].defn(stack(after)))
-            if (target, pc) in facts_at:
-                out.append(facts_at[target, pc].defn(after))
+            if target in at_stack:
+                out.append(at_stack[target].defn(stack(after)))
+            if (target, pc) in at_pc:
+                out.append(at_pc[target, pc].defn(after))
         return out
 
     def safe(fn: Function, block: Block) -> smt.BoolRef:
@@ -333,29 +335,50 @@ def prove_invariant(
     cases = []
     for name in names:
         fn = program.functions[name]
+        reachable_blocks = [
+            block for block in fn.blocks.values() if (name, block.pc) in at_pc
+        ]
         cases += _block_cases(
-            program, fn, safe, before, event, after, own_safe, timeout
+            program,
+            fn,
+            safe,
+            before,
+            event,
+            after,
+            own_safe,
+            timeout,
+            blocks=reachable_blocks,
         )
-        cases += _block_cases(program, fn, keeps, before, event, after, where, timeout)
+        cases += _block_cases(
+            program,
+            fn,
+            keeps,
+            before,
+            event,
+            after,
+            where,
+            timeout,
+            blocks=reachable_blocks,
+        )
     preserve.auto(by=cases, timeout=timeout)
     step = preserve.qed()
     # The start state is some function's entry.
     (first,) = [
         fn
         for fn in program.functions.values()
-        if fn.name in facts
+        if fn.name in invariants
         if smt.simplify(frame(start)).decl() == fn.constructor
     ]
+    initial_by = [at_stack[first.name].defn(stack(start))]
+    if (first.name, first.entry_pc) in at_pc:
+        initial_by.append(at_pc[first.name, first.entry_pc].defn(start))
     initial = kd.prove(
         invariant(start),
-        by=[
-            facts_at[first.name, first.entry_pc].defn(start),
-            stack_facts[first.name].defn(stack(start)),
-        ],
+        by=initial_by,
         timeout=timeout,
     )
     reachable = _reachable_invariant(program, start, invariant, initial, step)
-    return PCInvariant(reachable, step, facts_at)
+    return PCInvariant(reachable, step, at_pc)
 
 
 _invariants = count()
