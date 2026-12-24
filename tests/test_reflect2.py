@@ -318,8 +318,15 @@ def test_lambdas_see_no_later_change():
     def comprehension_target(xs: list[int]) -> int:
         return len([call(lambda y: x * y, 2) for x in xs])
 
+    def iterated_over(x: int) -> int:
+        """The first `x` is the parameter, although the comprehension has its own."""
+        f: Fun = lambda y: len([x for x in [x, y]])
+        x += 1
+        return f(x)
+
     for f in [
         comprehension_target,
+        iterated_over,
         passed_down,
         assigned_later,
         loop_target,
@@ -340,6 +347,11 @@ def test_lambdas_see_no_later_change():
         x = f(x)
         return x
 
+    def own_target(x: int) -> int:
+        f: Callable[[list[int]], list[int]] = lambda ys: [x + 1 for x in ys if x > 0]
+        x += 1
+        return len(f([x, -1]))
+
     def in_a_loop(xs: list[int], n: int) -> int:
         total = 0
         for x in xs:
@@ -348,6 +360,7 @@ def test_lambdas_see_no_later_change():
 
     agree(assigned_once, on=[(7,)])
     agree(own_parameter, on=[(7,)])
+    agree(own_target, on=[(7,)])
     agree(in_a_loop, on=[(xs, 3) for xs in LISTS[::5]])
 
 
@@ -627,7 +640,7 @@ def test_comprehensions():
     def shadows(xs: list[int], k: int) -> list[int]:
         # The first `xs` is the parameter, and each other is an element. The last `n` is the global.
         positive = [xs > 0 for xs in xs if xs != k]
-        return [len(positive)] + [n for n in range(k)] + xs + [n]
+        return [len(positive)] + [n for n in [k]] + xs + [n]
 
     def in_a_loop(xs: list[int], k: int) -> list[int]:
         x, out = k, [k]
@@ -642,12 +655,9 @@ def test_comprehensions():
         ps = [(x, x + k) for x in xs]
         return [a * b for a, b in ps if a != 0]
 
-    def mapped(xs: list[int], k: int) -> list[int]:
-        return list(map(abs, filter(lambda x: x < k, map(lambda x: x - 1, xs))))
-
     def annotated(xs: list[int], k: int) -> list[int]:
         yss: list[list[int]] = [[] for x in xs]
-        return [len(yss), len(list(range(k, 3)))]
+        return [len(ys) + k for ys in yss]
 
     @reflect
     def of_entry(d: dict[int, list[int]], k: int) -> list[int]:
@@ -656,10 +666,10 @@ def test_comprehensions():
     assert of_entry.agrees({1: [2, 3]}, 1) and of_entry.agrees({1: [2, 3]}, 2)
 
     def quantified(xs: list[int], k: int) -> bool:
-        some = any(x == k for x in xs) or any(map(lambda x: x > k, xs))
-        return some and all([x >= 0 for x in xs]) and all(i < k for i in range(k))
+        bs = [x == k for x in xs]
+        return any(bs) and all([x >= 0 for x in xs])
 
-    for f in shadows, in_a_loop, nested, pairs, mapped, annotated, quantified:
+    for f in shadows, in_a_loop, nested, pairs, annotated, quantified:
         fun = agree(f, on=itertools.product(LISTS[::3], (-1, 0, 2)))
         for xs in LISTS[::9]:
             assert fun.agrees(xs, 2), (f, xs)
@@ -672,7 +682,7 @@ def test_comprehension_proof():
 
     @reflect
     def all_larger(xs: list[int], k: int) -> bool:
-        return all(x > k for x in xs)
+        return all([x > k for x in xs])
 
     xs = smt.Const("xs", sort_of(list[int]))
     k, i = smt.Ints("k i")
@@ -1099,23 +1109,16 @@ def two_fors(x: int) -> int:
     return len([z for y in [x] for z in [y]])
 
 
-def maps_lazily(x: int) -> int:
-    total = 0
-    for y in map(abs, [x]):
-        total += y
-    return total
-
-
-def maps_two(x: int) -> int:
-    return len(list(map(min, [x], [x])))
+def any_of_generator(x: int) -> bool:
+    return any(10 // y == 10 for y in [1, x])
 
 
 def any_int(x: int) -> int:
     return 1 if any([x]) else 0
 
 
-def steps(x: int) -> int:
-    return len([y for y in range(0, x, 2)])
+def comprehends_int(x: int) -> int:
+    return len([y for y in x])
 
 
 def len_of_two(x: int) -> int:
@@ -1197,10 +1200,9 @@ def return_in_loop(x: int) -> int:
         (sums, "`sum` is not a reflected"),
         (generates, "not a list"),
         (two_fors, "only one `for`"),
-        (maps_lazily, r"use `list\(map\(abs, \[x\]\)\)`"),
-        (maps_two, "unsupported arguments of `map`"),
+        (any_of_generator, "not a list"),
         (any_int, "`x` has sort Int, expected Bool"),
-        (steps, "step"),
+        (comprehends_int, "cannot loop over Int"),
         (len_of_two, "unsupported arguments of `len`"),
         (keyword_only, "only plain positional"),
         (with_default, "only plain positional"),

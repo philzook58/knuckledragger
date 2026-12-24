@@ -77,7 +77,7 @@ adds the sort when the type does not settle it, as for an int that should be a B
 ([3, 2], True)
 
 A list comprehension becomes the `map` and `filter` of `kdrag.contrib.seq`, which has lemmas about them.
-So do Python's `map` and `filter`. There can be only one `for`.
+It has one `for`, over a list.
 
 >>> from kdrag.contrib import seq
 >>> @reflect
@@ -94,21 +94,16 @@ True
 >>> kd.prove(thm, by=[squares.defn, seq.filter_append(smt.IntSort())])
 |= squares(Concat(xs, ys)) == Concat(squares(xs), squares(ys))
 
-`any` and `all` take a list of bools, or a generator.
+`any` and `all` take a list of bools. With a generator Python would stop at the first element that settles
+it, so that is an error, and `[...]` is needed.
 
 >>> @reflect
-... def is_prime(n: int) -> bool:
-...     return n > 1 and all(n % d != 0 for d in range(2, n))
->>> [n for n in range(20) if is_prime(n)]
-[2, 3, 5, 7, 11, 13, 17, 19]
->>> is_prime.wasm(97)
-True
-
-In Python `map(f, xs)`, `filter(p, xs)`, a `range` and a generator are not lists, and most can be used only
-once. So they can only be given to `any`, `all`, `list`, `map`, `filter` or a comprehension. Elsewhere,
-make a list. In Python `any` and `all` stop once they know the result. WebAssembly goes through the whole
-list, so it traps if any element does. There it also makes the list of a `range`, and traps if that has
-more than a few thousand numbers. A `for` loop does not.
+... def all_above(xs: list[int], n: int) -> bool:
+...     return all([x > n for x in xs])
+>>> all_above.defn
+|= ForAll([xs, n],
+       all_above(xs, n) ==
+       Not(Contains(seq.map(Lambda(x, x > n), xs), Unit(False))))
 
 Values are immutable, so `xs += [x]` on a list is an error, which says what to write instead. A lambda
 can only use variables that are assigned once, outside of loops and comprehensions. In Python it would
@@ -195,7 +190,7 @@ and these intrinsics, which have a translation built in:
   read it with `f(i)`. `f[i]` also works in a definition, but not in Python.
 - `dataclasses.replace(p, x=1)` is the struct `p` with some fields changed.
 - `len`, `abs`, `min` and `max` of two arguments, and `range` in a `for`.
-- `any`, `all`, `list`, `map` of one list, and `filter`.
+- `any` and `all` of a list.
 
 `x in (1, 2)` is `Or(x == 1, x == 2)`.
 
@@ -570,7 +565,7 @@ def _stores(*nodes: ast.AST) -> list[str]:
     """
     out = []
     for n in nodes:
-        if isinstance(n, (ast.ListComp, ast.GeneratorExp)):
+        if isinstance(n, ast.ListComp):
             continue
         if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store):
             out.append(n.id)
@@ -590,9 +585,14 @@ def _names(*nodes: ast.AST) -> set[str]:
 
 
 def _free(e: ast.AST) -> set[str]:
-    """The names that `e` uses, except the parameters of lambdas in it."""
+    """The names that `e` uses, except those that lambdas and comprehensions in it bind."""
     if isinstance(e, ast.Lambda):
         return _free(e.body) - {arg.arg for arg in e.args.args}
+    if isinstance(e, ast.ListComp) and len(e.generators) == 1:
+        [gen] = e.generators
+        # The list is evaluated outside
+        inside = set().union(*map(_free, [e.elt, *gen.ifs]))
+        return _free(gen.iter) | (inside - _stored(gen.target))
     if isinstance(e, ast.Name):
         return {e.id}
     return set().union(*map(_free, ast.iter_child_nodes(e)))
@@ -975,10 +975,7 @@ class _Reflector:
         return d
 
     def comprehension(
-        self,
-        e: ast.ListComp | ast.GeneratorExp,
-        env: Env,
-        sort: smt.SortRef | None = None,
+        self, e: ast.ListComp, env: Env, sort: smt.SortRef | None = None
     ) -> smt.SeqRef:
         """
         `[y for x in xs if p]` is `map(lambda x: y, filter(lambda x: p, xs))`.
@@ -987,8 +984,10 @@ class _Reflector:
         if len(e.generators) > 1:
             raise self.error(e, "only one `for` is supported in a comprehension")
         [gen] = e.generators
-        xs = self.iterable(gen.iter, env)
-        name = gen.target.id.strip("!") if isinstance(gen.target, ast.Name) else "x"
+        xs = self.infer(gen.iter, env)
+        if not isinstance(xs, smt.SeqRef) or not _is_seq(xs.sort()):
+            raise self.error(gen.iter, f"cannot loop over {xs.sort()}")
+        name = gen.target.id if isinstance(gen.target, ast.Name) else "x"
         x = smt.FreshConst(xs.sort().basis(), name)
         # Its variables are not those outside with the same names
         own = _stored(gen.target)
@@ -1008,48 +1007,6 @@ class _Reflector:
             test = tests[0] if len(tests) == 1 else smt.And(*tests)
             xs = seq.filter(smt.Lambda(*_bind({name: x}, test)), xs)
         return xs if y.eq(x) else seq.map(smt.Lambda(*_bind({name: x}, y)), xs)
-
-    def iterable(
-        self, e: ast.expr, env: Env, sort: smt.SortRef | None = None
-    ) -> smt.SeqRef:
-        """The elements of something that is iterated over at once."""
-        f = None
-        if isinstance(e, ast.Call) and isinstance(e.func, ast.Name):
-            f = self.value(e.func, env)
-        match e:
-            case ast.GeneratorExp():
-                return self.comprehension(e, env, sort)
-            case ast.Call(_, args, []) if f is range:
-                lo, hi, step = self.range(e, args, env)
-                if step != 1:
-                    raise self.error(e, "a step is only supported in a `for` loop")
-                return seq.range(lo, hi)
-            case ast.Call(_, [g, xs], []) if f is map or f is filter:
-                # `map(g, xs)` is `(g(x) for x in xs)`, and `filter(g, xs)` is `(x for x in xs if g(x))`
-                if isinstance(g, ast.Lambda):
-                    names, body = self.names(g), g.body
-                    if len(names) != 1:
-                        raise self.error(g, "expected 1 parameter")
-                    [x] = names
-                else:
-                    x = "x!"  # not a Python name, so it cannot clash with one
-                    body = ast.Call(g, [ast.Name(x, ast.Load())], [])
-                elt = body if f is map else ast.Name(x, ast.Load())
-                gen = ast.comprehension(
-                    ast.Name(x, ast.Store()), xs, [body] if f is filter else [], 0
-                )
-                e = ast.copy_location(ast.GeneratorExp(elt, [gen]), e)
-                return self.comprehension(ast.fix_missing_locations(e), env, sort)
-            case ast.Call(g) if f is map or f is filter:
-                raise self.error(e, f"unsupported arguments of `{ast.unparse(g)}`")
-        t = (
-            self.infer(e, env)
-            if sort is None
-            else self.check(e, smt.SeqSort(sort), env)
-        )
-        if not isinstance(t, smt.SeqRef) or not _is_seq(t.sort()):
-            raise self.error(e, f"cannot loop over {t.sort()}")
-        return t
 
     def comparable(self, e, sort: smt.SortRef):
         """In Python two functions are equal only if they are the same object."""
@@ -1121,16 +1078,12 @@ class _Reflector:
             x, y = self.both(*args, env)
             return smt.If(x <= y if f is min else x >= y, x, y)
         elif (f is any or f is all) and len(args) == 1:
-            bs = self.iterable(args[0], env, BOOL)
+            bs = self.check(args[0], smt.SeqSort(BOOL), env)
+            assert isinstance(bs, smt.SeqRef)
             return seq.any(bs) if f is any else seq.all(bs)
-        elif f is list and len(args) == 1:
-            return self.iterable(args[0], env)
-        elif f is map or f is filter or f is range:
-            name = ast.unparse(e)
-            raise self.error(e, f"this is not a list in Python; use `list({name})`")
         else:
             name = ast.unparse(e.func)
-            known = store, dataclasses.replace, len, abs, min, max, any, all, list
+            known = store, dataclasses.replace, len, abs, min, max, any, all
             if any(f is g for g in known):
                 raise self.error(e, f"unsupported arguments of `{name}`")
             raise self.error(e, f"`{name}` is not a reflected or defined function")
