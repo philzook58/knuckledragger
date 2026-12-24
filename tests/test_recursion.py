@@ -360,3 +360,27 @@ def test_ackermann():
         l.induct(_n, using=int_.induct_nat)
         l.auto(by=[ack.defn])
         l.auto(by=[ack.defn])
+
+
+def test_kernel_guards_calls_that_may_not_decrease():
+    # The kernel accepts any recursive body: a call that may not decrease returns f!undef
+    f = smt.Function("rec_kernel_guarded", Z, Z)
+    defn = kd.kernel.define("rec_kernel_guarded", [n], smt.If(n == 0, 1, n * f(n - 1)))
+    undef = smt.Int("rec_kernel_guarded!undef")
+    assert kd.prove(f(-1) == -undef, by=[defn.ax])
+
+
+def test_failed_check_defines_nothing():
+    f = smt.Function("rec_retry", Z, Z)
+    with pytest.raises(LemmaError):
+        kd.define("rec_retry", [n], smt.If(n == 0, 1, n * f(n - 1)))
+    assert f not in kd.kernel._defined
+    f = kd.define("rec_retry", [n], smt.If(n <= 0, 1, n * f(n - 1)))
+    assert kd.prove(f(3) == 6, by=[f.defn])
+
+
+def test_partial_keeps_guards():
+    f = smt.Function("rec_partial", Z, Z)
+    f = kd.define("rec_partial", [n], smt.If(n == 0, 1, n * f(n - 1)), partial=True)
+    assert f.defn is kd.kernel._defined[f]
+    kd.prove(f(3) == 6, by=[f.defn])

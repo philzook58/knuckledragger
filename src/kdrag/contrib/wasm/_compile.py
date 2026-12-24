@@ -535,9 +535,9 @@ class _Function:
         decl, kind, args = term.decl(), term.decl().kind(), term.children()
         if kind == z3.Z3_OP_UNINTERPRETED:
             if decl not in kd.definitions.defns:
-                raise NotImplementedError(
-                    f"{term} is neither a parameter nor a defined function"
-                )
+                # Nothing is known about it, like the `f!undef` of a guarded definition.
+                # A trap claims no value, so this is sound for any value it could have.
+                return "(unreachable)"
             op = "return_call" if tail else "call"
             name = self.module.function_name(decl)
             return f"({op} {name} {' '.join(self.expr(arg) for arg in args)})"

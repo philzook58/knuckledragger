@@ -28,6 +28,19 @@ Traceback (most recent call last):
 ...
 kdrag.contrib.wasm.WasmTrap: ...
 
+A symbol that is neither a parameter nor defined traps, since nothing is known
+about its value. In particular a ``partial`` definition traps where a recursive
+call does not decrease (here ``n == 0`` misses the negative numbers):
+
+>>> fact = smt.Function("partial_fact", smt.IntSort(), smt.IntSort())
+>>> fact = kd.define("partial_fact", [n], smt.If(n == 0, 1, n * fact(n - 1)), partial=True)
+>>> WasmFunction([n], fact(n))(5)
+120
+>>> WasmFunction([n], fact(n))(-1)
+Traceback (most recent call last):
+...
+kdrag.contrib.wasm.WasmTrap: ...
+
 ``native_decide`` proves a closed goal by running it:
 
 >>> native_decide(sum_to(100_000, 0) == 5000050000).reason[0]
@@ -126,6 +139,10 @@ class WasmFunction:
                 raise NotImplementedError(
                     f"{sort} values cannot cross the wasm boundary, only Bool, BitVec and Int"
                 )
+        # Inside definitions an unknown symbol traps, but here it is more likely a missing parameter
+        free = kd.utils.free_vars(body) - set(self.params)
+        if free:
+            raise NotImplementedError(f"{', '.join(map(str, free))} is not a parameter")
         self.wat, self.definitions = compile_module({"main": (self.params, body)})
         self._engine = new_engine()
         self._store = _new_store(self._engine)

@@ -759,15 +759,22 @@ def free_vars(t: smt.ExprRef) -> set[smt.ExprRef]:
     >>> x,y = smt.Ints("x y")
     >>> free_vars(smt.Lambda([x], x + y + 1))
     {y}
+    >>> free_vars(smt.Unit(y))
+    {y}
     """
     fvs = set()
     todo = [t]
+    seen = set()  # terms share subterms, which would otherwise be visited once per path
     while todo:
         t = todo.pop()
-        if smt.is_var(t) or is_value(t) or smt.is_constructor(t):
+        if t.get_id() in seen:
             continue
-        if smt.is_const(t) and t.decl() not in kd.definitions.defns:
-            fvs.add(t)
+        seen.add(t.get_id())
+        if smt.is_var(t):
+            continue
+        if smt.is_const(t):
+            if smt.is_uninterp(t.decl()) and t.decl() not in kd.definitions.defns:
+                fvs.add(t)
         elif isinstance(t, smt.QuantifierRef):
             todo.append(t.body())
         elif smt.is_app(t):

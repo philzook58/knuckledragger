@@ -34,21 +34,142 @@ def is_defined(x: smt.ExprRef) -> bool:
     return smt.is_app(x) and x.decl() in defns
 
 
+def check_recursion(
+    f: smt.FuncDeclRef,
+    args: list[smt.ExprRef],
+    body: smt.ExprRef,
+    decreases: smt.ExprRef | Sequence[smt.ExprRef] | None = None,
+) -> kernel.Proof | str:
+    """
+    Check that the guards `kernel.define` puts on the recursive calls in `body` are true, so that
+    `f(*args) == body`. Return `|= ForAll([*args, junk], guarded == body)`, where `guarded` returns
+    `junk` from each call that does not decrease, or "tail recursive", when there are no guards.
+
+    >>> n, m = smt.Ints("n m")
+    >>> fact = smt.Function("fact", smt.IntSort(), smt.IntSort())
+    >>> check_recursion(fact, [n], smt.If(n <= 0, 1, n * fact(n - 1)))
+    |= ...
+    >>> check_recursion(fact, [n], smt.If(n == 0, 1, n * fact(n - 1)))
+    Traceback (most recent call last):
+        ...
+    LemmaError: Recursive calls of `fact` must decrease n, but those in fact(-1) may not.
+    Fix the base case, or pass what decreases as `decreases=`.
+
+    `decreases` is a term that decreases instead.
+
+    >>> sum_to = smt.Function("sum_to", smt.IntSort(), smt.IntSort(), smt.IntSort())
+    >>> body = smt.If(m >= n, 0, m + sum_to(m + 1, n))
+    >>> check_recursion(sum_to, [m, n], body, decreases=n - m)
+    |= ...
+
+    A list is compared lexicographically: a term may grow if one before it decreases.
+
+    >>> ack = smt.Function("ack", smt.IntSort(), smt.IntSort(), smt.IntSort())
+    >>> body = smt.If(m <= 0, n + 1, smt.If(n <= 0, ack(m - 1, 1), ack(m - 1, ack(m, n - 1))))
+    >>> check_recursion(ack, [m, n], body, decreases=[m, n])
+    |= ...
+
+    If the body is a `Lambda`, the index can decrease. Then `decreases` is a `Lambda` too.
+
+    >>> a = smt.Array("a", smt.IntSort(), smt.IntSort())
+    >>> cumsum = smt.Function("cumsum", a.sort(), a.sort())
+    >>> body = smt.Lambda([n], smt.If(n <= 0, 0, cumsum(a)[n - 1] + a[n]))
+    >>> check_recursion(cumsum, [a], body, decreases=smt.Lambda([n], n))
+    |= ...
+
+    If every call is a tail call, some function satisfies the equation even if the calls never end.
+    So this does not show that they do. Pass `decreases` to check it.
+
+    >>> check_recursion(fact, [n], smt.If(n == 0, 1, fact(n - 1)))
+    'tail recursive'
+    """
+    if decreases is None and kernel._is_tail_recursive(f, body):
+        return "tail recursive"
+    sort = body.sort()
+    if isinstance(body, smt.QuantifierRef) and body.is_lambda():
+        sort = sort.range()
+    junk = smt.FreshConst(sort, prefix="junk")
+    thm = smt.ForAll(
+        [*args, junk], smt.Eq(kernel.guard(f, args, body, decreases, junk), body)
+    )
+    # Prove it for fresh constants, so that a counterexample says where a call does not decrease
+    cs, herb = kernel.herb(thm)
+    try:
+        return kernel.modus(herb, kernel.prove(herb.thm.arg(0)))
+    except kernel.SolverFailure as e:
+        model = e.args[-1]
+        why = "z3 could not decide"
+        if isinstance(model, smt.ModelRef):
+            at = [model.eval(c, model_completion=True) for c in cs[: len(args)]]
+            why = f"those in {f(*at)} may not"
+        what = decreases if decreases is not None else args[0]
+        what = ", ".join(map(str, [what] if isinstance(what, smt.ExprRef) else what))
+        raise kernel.LemmaError(
+            f"Recursive calls of `{f}` must decrease {what}, but {why}.\n"
+            "Fix the base case, or pass what decreases as `decreases=`."
+        ) from e
+
+
+def _unguard(
+    defn: kernel.Unfolding,
+    check: kernel.Proof,
+    args: list[smt.ExprRef],
+    body: smt.ExprRef,
+) -> kernel.Proof:
+    """`|= ForAll(args, f(*args) == body)` from the guarded definition and `check_recursion`"""
+    f = defn.decl
+    thm = smt.Eq(f(*args), body)
+    # A constant cannot call itself, so there are arguments
+    thm = smt.RawForAll(args, thm, patterns=[f(*args)])
+    cs, herb = kernel.herb(thm)
+    undef = smt.Const(f"{f.name()}!undef", check.thm.var_sort(len(args)))
+    # f(cs) == guarded(cs) == body(cs)
+    eq = kernel.trans(kernel.instan(cs, defn.ax), kernel.instan([*cs, undef], check))
+    return kernel.modus(herb, eq)
+
+
 def define(
     name: str,
     args: smt.ExprRef | list[smt.ExprRef],
     body: smt.ExprRef,
     decreases: smt.ExprRef | Sequence[smt.ExprRef] | None = None,
     admit=False,
+    partial=False,
 ) -> smt.FuncDeclRef:
     """
     Define a function with `kernel.define` and register its definition.
+
+    If the body calls the function, `check_recursion` proves that the guards `kernel.define` puts on
+    the calls are true, and the registered definition is `f(*args) == body` without them.
+    With `partial=True`, the registered definition keeps the guards instead of being checked.
+    A call that does not decrease is then `f!undef`, which `contrib.wasm` compiles to a trap.
+
+    >>> n = smt.Int("n")
+    >>> fact = smt.Function("define_fact", smt.IntSort(), smt.IntSort())
+    >>> define("define_fact", [n], smt.If(n <= 0, 1, n * fact(n - 1))).defn
+    |= ForAll(n, define_fact(n) == If(n <= 0, 1, n*define_fact(n - 1)))
+    >>> bad = smt.Function("define_partial", smt.IntSort(), smt.IntSort())
+    >>> define("define_partial", [n], smt.If(n == 0, 1, n * bad(n - 1)), partial=True).defn
+    |= ForAll(n, define_partial(n) == If(n == 0, 1, n* If(..., define_partial(n - 1), define_partial!undef)))
 
     Returns:
         smt.FuncDeclRef: The function declaration, including for zero arguments.
             Apply it with `()` to obtain a constant expression.
     """
-    defn = kernel.define(name, args, body, decreases=decreases, admit=admit)
+    args = [args] if isinstance(args, smt.ExprRef) else args
+    f = smt.Function(name, *[a.sort() for a in args], body.sort())
+    check = None
+    # A redefinition fails or returns the definition before the slow check; a new definition is
+    # checked before it is made, so that a failure leaves nothing defined.
+    redefined = f in kernel._defined
+    if redefined:
+        defn = kernel.define(name, args, body, decreases=decreases, admit=admit)
+    if not admit and not partial and f in kernel._symbols(body):
+        check = check_recursion(f, args, body, decreases)
+    if not redefined:
+        defn = kernel.define(name, args, body, decreases=decreases, admit=admit)
+    if isinstance(check, kernel.Proof):
+        defn = kernel.make_unfolding(_unguard(defn, check, args, body))
     register_definition(defn)
     return defn.decl
 

@@ -46,12 +46,20 @@ def serialize_proof(proof: kernel.Proof) -> str:
                 case ["axiom", *_data]:
                     pf = axiom(p.thm)
                 # TODO: should probably wrap this
-                case ["definition"] | ["definition", _]:
+                case ["definition"] | ["definition", "tail recursive"]:
                     pf = define(p.thm)
-                case ["definition", _, decreases]:
+                case ["definition", "guarded", *_]:
                     raise ValueError(
-                        f"Certificates cannot record what decreases: {decreases}", p
+                        "Certificates cannot record partial definitions", p
                     )
+                case _ if (ax := _checked_definition(p)) is not None:
+                    # Replaying it runs `kd.define`, which checks the recursion again
+                    if ax.reason[-1] is not None:
+                        raise ValueError(
+                            f"Certificates cannot record what decreases: {ax.reason[-1]}",
+                            p,
+                        )
+                    pf = define(p.thm)
                 case _:
                     raise ValueError(f"Unknown proof reason: {p.reason}")
             mapping[id] = pf
@@ -61,6 +69,25 @@ def serialize_proof(proof: kernel.Proof) -> str:
     s.add(export(worker(proof)))
     return s.sexpr()
     # return worker(proof).serialize()
+
+
+def _checked_definition(p: kernel.Proof) -> kernel.Proof | None:
+    """
+    If `p` is the equation `kd.define` proved from a guarded definition, the guarded definition.
+    """
+    try:
+        f, _, _ = _open_definition(p.thm)
+    except AssertionError:
+        return None
+    d, ax = kd.definitions.defns.get(f), kernel._defined.get(f)
+    if (
+        d is None
+        or d.ax is not p
+        or ax is None
+        or ax.reason[:2] != ["definition", "guarded"]
+    ):
+        return None
+    return ax
 
 
 def _open_definition(
