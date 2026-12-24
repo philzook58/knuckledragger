@@ -2,10 +2,12 @@
 Reflection is trusted, not proved, so compare the definitions with the Python they came from.
 """
 
+import builtins
 import functools
 import itertools
 import linecache
 import runpy
+import types
 import typing
 from collections import defaultdict
 from collections.abc import Callable
@@ -921,6 +923,40 @@ def sets_unknown_field(x):
     return p.px
 
 
+def sets_computed_index(x):
+    xs = [x]
+    xs[1 - 2] = 1
+    return xs[0]
+
+
+def extends_by_tuple(x):
+    xs = [x]
+    xs.extend((1, 2))
+    return xs[0]
+
+
+def adds_tuple(x):
+    xs = [x]
+    xs += (1, 2)
+    return xs[0]
+
+
+def unreachable_yield(x):
+    return x + 1
+    yield x
+
+
+def unreachable_yield_value(x):
+    return x + 1
+    y = yield x  # noqa: F841
+
+
+def loops_over_missing(x):
+    for i in itertools.rang(x):
+        x += i
+    return x
+
+
 def loops_over_copy(x):
     xs = [x]
     for y in xs.copy():
@@ -999,6 +1035,12 @@ def return_in_loop(x):
         (sorts_in_place, "the value of this is not used"),
         (sets_negated_index, r"use `xs = .*` if `-x >= 0`"),
         (sets_unknown_field, "this changes a value; assign a new one"),
+        (sets_computed_index, r"use `xs = .*` if `1 - 2 >= 0`"),
+        (extends_by_tuple, r"use `xs = xs \+ ...` with a list"),
+        (adds_tuple, r"use `xs = xs \+ ...` with a list"),
+        (unreachable_yield, "generators are not supported"),
+        (unreachable_yield_value, "generators are not supported"),
+        (loops_over_missing, "no attribute 'rang'"),
         (loops_over_copy, "no attribute 'copy'"),
         (sums, "`sum` is not a reflected"),
         (comprehends, "unsupported expression"),
@@ -1279,3 +1321,51 @@ def test_mutation_hints(t, old, tmp_path):
         f, g = function(name, old), function(name, new)
         for i in (1, 2):
             assert g([7, 8, 9], i) == f([7, 8, 9], i)
+
+
+def test_hints_use_names_in_scope():
+    """Names that are not in the function are not suggested without their import."""
+    Alias, put = HintPoint, store
+
+    def set_field(p):
+        p.px = 1
+        return p, Alias
+
+    def set_unnamed_field(p):
+        p.px = 1
+        return p
+
+    def set_entry(f):
+        f[0] = 1
+        return f, put
+
+    def set_entry_without_import(f):
+        f[0] = 1
+        return f
+
+    def hint(t, f):
+        # Without the globals of this module
+        g = types.FunctionType(f.__code__, {}, closure=f.__closure__)
+        with pytest.raises(SyntaxError) as err:
+            reflect(t, t)(g)
+        return err.value.msg
+
+    assert "use `p = Alias(1, p.py)`" in hint(HintPoint, set_field)
+    assert (
+        hint(HintPoint, set_unnamed_field) == "this changes a value; assign a new one"
+    )
+    assert "use `f = put(f, 0, 1)`" in hint(Fun, set_entry)
+    assert hint(Fun, set_entry_without_import).endswith(
+        "use `f = store(f, 0, 1)` after `from kdrag.contrib.reflect2 import store`"
+    )
+
+
+def test_qualified_range():
+    @reflect(Int, Int)
+    def total(n):
+        t = 0
+        for i in builtins.range(n):
+            t += i
+        return t
+
+    assert total.agrees(5)

@@ -251,21 +251,21 @@ _OPS = {
 }
 
 # What to write instead of a statement that changes `x`, which is a list or an array.
-# The other names stand for any expression. The first match is used, if its condition holds.
+# The other names stand for any expression. The first match is used.
 _INSTEAD = [
-    ("list", "x.append(v)", "x = x + [v]", None),
-    ("list", "x.extend(v)", "x = x + v", None),
-    ("list", "x += v", "x = x + v", None),
-    ("list", "x.insert(0, v)", "x = [v] + x", None),
-    ("list", "x.pop()", "x = x[:-1]", None),
-    ("list", "x.pop(0)", "x = x[1:]", None),
-    ("list", "y = x.pop()", "y, x = x[-1], x[:-1]", None),
-    ("list", "y = x.pop(0)", "y, x = x[0], x[1:]", None),
-    ("list", "x.clear()", "x = []", None),
-    ("list", "x[0] = v", "x = [v] + x[1:]", None),
-    ("list", "x[-1] = v", "x = x[:-1] + [v]", None),
-    ("list", "x[i] = v", "x = x[:i] + [v] + x[i + 1:]", "i >= 0"),
-    ("array", "x[i] = v", "x = store(x, i, v)", None),
+    ("list", "x.append(v)", "x = x + [v]"),
+    ("list", "x.extend(v)", "x = x + v"),
+    ("list", "x += v", "x = x + v"),
+    ("list", "x.insert(0, v)", "x = [v] + x"),
+    ("list", "x.pop()", "x = x[:-1]"),
+    ("list", "x.pop(0)", "x = x[1:]"),
+    ("list", "y = x.pop()", "y, x = x[-1], x[:-1]"),
+    ("list", "y = x.pop(0)", "y, x = x[0], x[1:]"),
+    ("list", "x.clear()", "x = []"),
+    ("list", "x[0] = v", "x = [v] + x[1:]"),
+    ("list", "x[-1] = v", "x = x[:-1] + [v]"),
+    ("list", "x[i] = v", "x = x[:i] + [v] + x[i + 1:]"),  # if i >= 0
+    ("array", "x[i] = v", "x = store(x, i, v)"),
 ]
 
 
@@ -653,6 +653,8 @@ class _Reflector:
         if hasattr(f, "__wrapped__"):
             # The source is that of the function inside
             raise self.error(fun, "`reflect` must be the innermost decorator")
+        if inspect.isgeneratorfunction(f):  # even if the `yield` is unreachable
+            raise self.error(fun, "generators are not supported")
         names = self.names(fun)
         if len(names) != len(domain):
             raise self.error(
@@ -868,7 +870,10 @@ class _Reflector:
                         msg = f"{v.sort()} has no field `{attr}`"
                         raise self.error(e, msg) from err
                     return v.sort().accessor(0, i)(v)
-                return getattr(v, attr)
+                try:
+                    return getattr(v, attr)
+                except AttributeError as err:
+                    raise self.error(e, str(err)) from err
             case _:
                 return self.infer(e, env)
 
@@ -1041,6 +1046,19 @@ class _Reflector:
 
     # Statements
 
+    def name_of(self, v: object) -> str | None:
+        """A name for `v` in the function, if it has one."""
+        names = (x for x, y in self.scope.items() if y is v and x not in self.locals)
+        return next(names, None)
+
+    def is_list(self, e: ast.expr, sort: smt.SortRef, env: Env) -> bool:
+        """Is `e` a list of this sort? In Python `a += e` also takes tuples and others."""
+        try:
+            self.check(e, sort, env)
+        except SyntaxError:
+            return False
+        return True
+
     def instead(self, stmt: ast.stmt, env: Env) -> str | None:
         """How to write a statement that changes a variable in place without doing so, if we know."""
 
@@ -1069,21 +1087,36 @@ class _Reflector:
                 fields = [sort.accessor(0, i).name() for i in range(mk.arity())]
                 if sort.num_constructors() > 1 or field not in fields:
                     return None
-                if any(mk.eq(mk1) for mk1 in _constructors.values()):
-                    # A dataclass has no `_replace`
-                    args = [v if y == field else f"{x}.{y}" for y in fields]
-                    return f"`{x} = {mk.name()}({', '.join(args)})`"
+                for cls, mk1 in _constructors.items():
+                    if mk1.eq(mk):  # a dataclass has no `_replace`
+                        name = self.name_of(cls)
+                        args = [v if y == field else f"{x}.{y}" for y in fields]
+                        return name and f"`{x} = {name}({', '.join(args)})`"
                 return f"`{x} = {x}._replace({field}={v})`"
-        for sort_kind, old, new, cond in _INSTEAD:
+        for sort_kind, old, new in _INSTEAD:
             binds: dict[str, ast.expr] = {}
-            if _unify(ast.parse(old).body[0], stmt, binds) and (
-                kind(binds["x"]) == sort_kind
+            if not _unify(ast.parse(old).body[0], stmt, binds):
+                continue
+            x = binds["x"]
+            if not isinstance(x, ast.Name) or kind(x) != sort_kind:
+                continue
+            if new == "x = x + v" and not self.is_list(
+                binds["v"], env[x.id].sort(), env
             ):
-                hint = f"`{_fill(new, binds)}`"
-                # A literal is not -1 here, and `x[i + 1:]` is right for the others
-                if cond is not None and _names(binds["i"]):
-                    hint += f" if `{_fill(cond, binds)}`"
-                return hint
+                return f"`{x.id} = {x.id} + ...` with a list"
+            note = ""
+            if sort_kind == "array":
+                name = self.name_of(store)
+                binds["store"] = ast.Name(name or "store")
+                if name is None:
+                    note = f" after `from {__name__} import store`"
+            elif "i" in binds:
+                match binds["i"]:
+                    case ast.Constant() | ast.UnaryOp(ast.USub(), ast.Constant()):
+                        pass  # not -1, which is matched before, so `x[i + 1:]` is right
+                    case i:
+                        note = f" if `{ast.unparse(i)} >= 0`"
+            return f"`{_fill(new, binds)}`{note}"
         return None
 
     def assigned(self, target: ast.expr, value: ast.expr, env: Env) -> smt.ExprRef:
@@ -1286,10 +1319,7 @@ class _Reflector:
 
     def constructor(self, e: ast.expr, env: Env) -> smt.FuncDeclRef | None:
         """The declaration that the class of a pattern refers to."""
-        try:
-            f = self.value(e, env)
-        except AttributeError as err:
-            raise self.error(e, str(err)) from err
+        f = self.value(e, env)
         if isinstance(f, type):
             return _constructors.get(f)
         if isinstance(f, smt.DatatypeSortRef) and f.num_constructors() == 1:
@@ -1318,7 +1348,7 @@ class _Reflector:
                 def head(vs):
                     return self.check(test, BOOL, vs), vs, {}
 
-            case ast.For(ast.Name(i), ast.Call(ast.Name() as f, args, []), body) if (
+            case ast.For(ast.Name(i), ast.Call(f, args, []), body) if (
                 self.value(f, env) is range
             ):
                 lo, stop, step = self.range(stmt, args, env)
