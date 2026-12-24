@@ -40,8 +40,9 @@ Representation:
 - A sequence is a Wasm GC array: ``Length`` is ``array.len``, ``Nth`` is
   ``array.get`` (trapping out of range, which z3 leaves unspecified), and
   ``Concat``, ``At`` and ``Extract`` are helpers that copy into a new array.
-  ``Contains``, ``SeqMap`` and ``SeqFoldLeft`` are loops. The last two call
-  their function on every element, so they trap if it traps on any.
+  ``Contains``, ``SeqMap``, ``SeqMapI`` and ``SeqFoldLeft`` are loops. All but
+  ``Contains`` call their function on every element, so they trap if it traps on
+  any.
 - A function value ``Array(A, B)`` is defunctionalized, as in MLton: a struct
   type per way of building one (``K``, ``Store``, and each lambda in the
   program, holding the variables it captures), and ``Select`` is a generated
@@ -301,13 +302,20 @@ def _contains(sort: smt.SeqSortRef) -> str:
     unreachable)"""
 
 
-def _map(sort: smt.ArraySortRef) -> str:
-    """``SeqMap`` of a function of ``sort``."""
-    domain, result = smt.SeqSort(sort.domain()), smt.SeqSort(sort.range())
+def _map(sort: smt.ArraySortRef, *, indexed: bool = False) -> str:
+    """Emit the loop for ``SeqMap`` or ``SeqMapI``."""
+    element = sort.domain_n(1) if indexed else sort.domain()
+    domain, result = smt.SeqSort(element), smt.SeqSort(sort.range())
     s, r = _type_name(domain), _type_name(result)
-    f_s_i = f"(call {_apply_name(sort)} (local.get $f) (array.get {s} (local.get $s) (local.get $i)))"
+    name, start_param, index_arg = "$map", "", ""
+    if indexed:
+        name, start_param = "$mapi", " (param $start i64)"
+        index_arg = (
+            " (call $int.add (local.get $start) (i64.extend_i32_u (local.get $i)))"
+        )
+    f_s_i = f"(call {_apply_name(sort)} (local.get $f){index_arg} (array.get {s} (local.get $s) (local.get $i)))"
     # array.new needs an initial element: the first one of the result.
-    return f"""  (func $map.{_sort_key(sort)} (param $f {wasm_type(sort)}) (param $s {wasm_type(domain)}) (result {wasm_type(result)}) (local $r {wasm_type(result)}) (local $i i32)
+    return f"""  (func {name}.{_sort_key(sort)} (param $f {wasm_type(sort)}){start_param} (param $s {wasm_type(domain)}) (result {wasm_type(result)}) (local $r {wasm_type(result)}) (local $i i32)
     (if (i32.eqz (array.len (local.get $s))) (then (return (array.new_fixed {r} 0))))
     (local.set $r (array.new {r} {f_s_i} (array.len (local.get $s))))
     (loop $next
@@ -455,7 +463,7 @@ class _Module:
         self.lambdas: dict[tuple[int, tuple[int, ...]], _Lambda] = {}
         self.pending_lambdas: list[_Lambda] = []
         self.strings: dict[tuple[int, ...], str] = {}  # contents -> data segment
-        self.sequence_loops: dict[str, str] = {}  # contains, map, foldl: name -> code
+        self.sequence_loops: dict[str, str] = {}  # name -> code
         self.datatype_positions: dict[
             tuple[int, smt.DatatypeSortRef], dict[smt.FuncDeclRef, tuple[int, int]]
         ] = {}
@@ -1266,6 +1274,7 @@ _DATATYPE_OPS = (
 _SEQUENCE_LOOPS = {
     z3.Z3_OP_SEQ_CONTAINS: ("contains", _contains),
     z3.Z3_OP_SEQ_MAP: ("map", _map),
+    z3.Z3_OP_SEQ_MAPI: ("mapi", lambda sort: _map(sort, indexed=True)),
     z3.Z3_OP_SEQ_FOLDL: ("foldl", _foldl),
 }
 _SEQUENCE_OPS = (

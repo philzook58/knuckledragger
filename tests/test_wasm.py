@@ -995,7 +995,31 @@ def test_map_and_foldl_match_z3():
         length(2)
 
 
-def test_long_foldl():
+def test_mapi_matches_z3():
+    i, j, x, y, start = smt.Ints("i j x y start")
+    xs = seq_of([smt.IntVal(1), smt.IntVal(2)], smt.IntSort())
+    # The inner function captures the outer index.
+    inner = smt.Lambda([j, y], i * 10 + j + y)
+    nested = smt.Lambda([i, x], smt.SeqMapI(inner, x, smt.Unit(x)))
+    stored = smt.Store(smt.Lambda([i, x], i * 10 + x), -1, 2, 100)
+    for f, source in ((nested, xs), (stored, xs), (stored, smt.Empty(xs.sort()))):
+        term = smt.SeqMapI(f, start, source)
+        expected = smt.simplify(smt.substitute(term, (start, smt.IntVal(-2))))
+        assert all(d.kind() != z3.Z3_OP_SEQ_MAPI for d in kd.utils.decls(expected))
+        assert WasmFunction([start], term == expected)(-2) is True, term
+
+
+def test_mapi_index_overflow():
+    # The index traps on overflow, like any other Int
+    i, x, start = smt.Ints("i x start")
+    xs = seq_of([smt.IntVal(0), smt.IntVal(0)], smt.IntSort())
+    last = WasmFunction([start], smt.SeqMapI(smt.Lambda([i, x], i), start, xs)[1])
+    assert last(2**63 - 2) == 2**63 - 1
+    with pytest.raises(WasmTrap):
+        last(2**63 - 1)
+
+
+def test_long_mapi_and_foldl():
     # A loop, so it does not use the stack
     n = smt.Int("n")
     xs = smt.Const("xs", smt.SeqSort(smt.IntSort()))
@@ -1003,10 +1027,13 @@ def test_long_foldl():
     doubled = kd.define(
         "doubled_wasm", [n, xs], smt.If(n <= 0, xs, doubled(n - 1, xs + xs))
     )
-    x, acc = smt.Ints("x acc")
+    x, i, acc = smt.Ints("x i acc")
     ones = doubled(17, smt.Unit(smt.IntVal(1)))
     total = smt.SeqFoldLeft(smt.Lambda([acc, x], acc + x), 0, ones)
     assert WasmFunction([], total)() == 2**17
+    indices = smt.SeqMapI(smt.Lambda([i, x], i), 0, ones)
+    total = smt.SeqFoldLeft(smt.Lambda([acc, x], acc + x), 0, indices)
+    assert WasmFunction([], total)() == sum(range(2**17))
 
 
 def test_clean_exit_with_live_wasm_function():
