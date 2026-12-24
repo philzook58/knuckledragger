@@ -20,6 +20,7 @@ import pytest
 
 import kdrag as kd
 from kdrag import smt
+from kdrag.contrib import seq
 from kdrag.contrib.reflect2 import reflect, sort_of, store
 from kdrag.contrib.wasm import WasmFunction, WasmTrap
 
@@ -314,7 +315,24 @@ def test_lambdas_see_no_later_change():
             total = total + call(lambda y: x * y, 2)
         return total
 
-    for f in [passed_down, assigned_later, loop_target, nested, matched_later]:
+    def comprehension_target(xs: list[int]) -> int:
+        return len([call(lambda y: x * y, 2) for x in xs])
+
+    def iterated_over(x: int) -> int:
+        """The first `x` is the parameter, although the comprehension has its own."""
+        f: Fun = lambda y: len([x for x in [x, y]])
+        x += 1
+        return f(x)
+
+    for f in [
+        comprehension_target,
+        iterated_over,
+        passed_down,
+        assigned_later,
+        loop_target,
+        nested,
+        matched_later,
+    ]:
         with pytest.raises(SyntaxError, match="may change after it"):
             reflect(f)
 
@@ -329,6 +347,11 @@ def test_lambdas_see_no_later_change():
         x = f(x)
         return x
 
+    def own_target(x: int) -> int:
+        f: Callable[[list[int]], list[int]] = lambda ys: [x + 1 for x in ys if x > 0]
+        x += 1
+        return len(f([x, -1]))
+
     def in_a_loop(xs: list[int], n: int) -> int:
         total = 0
         for x in xs:
@@ -337,6 +360,7 @@ def test_lambdas_see_no_later_change():
 
     agree(assigned_once, on=[(7,)])
     agree(own_parameter, on=[(7,)])
+    agree(own_target, on=[(7,)])
     agree(in_a_loop, on=[(xs, 3) for xs in LISTS[::5]])
 
 
@@ -607,6 +631,76 @@ def test_dicts():
         WasmFunction([], lookup.term({1: 7}, 2))()
     with pytest.raises(smt.Z3Exception):  # in Python it has a value at 2
         lookup.term(defaultdict(int), 2)
+
+
+n = 10
+
+
+def test_comprehensions():
+    def shadows(xs: list[int], k: int) -> list[int]:
+        # The first `xs` is the parameter, and each other is an element. The last `n` is the global.
+        positive = [xs > 0 for xs in xs if xs != k]
+        return [len(positive)] + [n for n in [k]] + xs + [n]
+
+    def in_a_loop(xs: list[int], k: int) -> list[int]:
+        x, out = k, [k]
+        for y in xs:
+            out = out + [x for x in xs if x == y]
+        return out + [x]
+
+    def nested(xs: list[int], k: int) -> list[int]:
+        return [len([y for y in xs if y < x]) for x in xs if x > 0 if x != k]
+
+    def pairs(xs: list[int], k: int) -> list[int]:
+        ps = [(x, x + k) for x in xs]
+        return [a * b for a, b in ps if a != 0]
+
+    def annotated(xs: list[int], k: int) -> list[int]:
+        yss: list[list[int]] = [[] for x in xs]
+        return [len(ys) + k for ys in yss]
+
+    @reflect
+    def of_entry(d: dict[int, list[int]], k: int) -> list[int]:
+        return [x + 1 for x in d.get(k, [])]
+
+    assert of_entry.agrees({1: [2, 3]}, 1) and of_entry.agrees({1: [2, 3]}, 2)
+
+    def quantified(xs: list[int], k: int) -> bool:
+        bs = [x == k for x in xs]
+        return any(bs) and all([x >= 0 for x in xs])
+
+    for f in shadows, in_a_loop, nested, pairs, annotated, quantified:
+        fun = agree(f, on=itertools.product(LISTS[::3], (-1, 0, 2)))
+        for xs in LISTS[::9]:
+            assert fun.agrees(xs, 2), (f, xs)
+
+
+def test_comprehension_proof():
+    @reflect
+    def larger(xs: list[int], k: int) -> list[int]:
+        return [x for x in xs if x > k]
+
+    @reflect
+    def all_larger(xs: list[int], k: int) -> bool:
+        return all([x > k for x in xs])
+
+    xs = smt.Const("xs", sort_of(list[int]))
+    k, i = smt.Ints("k i")
+
+    @kd.Theorem(smt.ForAll([xs, k], all_larger(larger(xs, k), k)))
+    def all_larger_larger(l):
+        l.fixes()
+        l.unfold(all_larger.decl, larger.decl)
+        l.auto(by=[seq.all_filter(Int)])
+
+    # What `all` says about one element. With `all_larger.defn` in `by`, z3 finds this only sometimes.
+    in_range = smt.And(i >= 0, i < smt.Length(xs))
+
+    @kd.Theorem(smt.ForAll([xs, k, i], in_range, all_larger(xs, k), xs[i] > k))
+    def larger_of_all_larger(l):
+        l.fixes()
+        l.unfold(all_larger.decl)
+        l.auto(by=[seq.all_map_iff(Int)])
 
 
 def test_dict_proof():
@@ -1007,8 +1101,24 @@ def sums(x: int) -> int:
     return sum([x])
 
 
-def comprehends(x: int) -> int:
-    return len([y for y in [x]])
+def generates(x: int) -> int:
+    return len(y for y in [x])
+
+
+def two_fors(x: int) -> int:
+    return len([z for y in [x] for z in [y]])
+
+
+def any_of_generator(x: int) -> bool:
+    return any(10 // y == 10 for y in [1, x])
+
+
+def any_int(x: int) -> int:
+    return 1 if any([x]) else 0
+
+
+def comprehends_int(x: int) -> int:
+    return len([y for y in x])
 
 
 def len_of_two(x: int) -> int:
@@ -1088,7 +1198,11 @@ def return_in_loop(x: int) -> int:
         (loops_over_missing, "no attribute 'rang'"),
         (loops_over_copy, "no attribute 'copy'"),
         (sums, "`sum` is not a reflected"),
-        (comprehends, "unsupported expression"),
+        (generates, "not a list"),
+        (two_fors, "only one `for`"),
+        (any_of_generator, "not a list"),
+        (any_int, "`x` has sort Int, expected Bool"),
+        (comprehends_int, "cannot loop over Int"),
         (len_of_two, "unsupported arguments of `len`"),
         (keyword_only, "only plain positional"),
         (with_default, "only plain positional"),
