@@ -42,6 +42,7 @@ Representation:
   ``Concat``, ``At`` and ``Extract`` are helpers that copy into a new array.
   ``Contains``, ``SeqMap`` and ``SeqFoldLeft`` are loops. The last two call
   their function on every element, so they trap if it traps on any.
+  A literal, i.e. a ``Concat`` of only ``Unit``s, is one ``array.new_fixed``.
 - A function value ``Array(A, B)`` is defunctionalized, as in MLton: a struct
   type per way of building one (``K``, ``Store``, and each lambda in the
   program, holding the variables it captures), and ``Select`` is a generated
@@ -881,8 +882,33 @@ class _Function:
             f"(struct.get {struct} {j} (ref.cast (ref {struct}) {self.expr(args[0])}))"
         )
 
+    def literal(self, term: smt.ExprRef) -> list[smt.ExprRef] | None:
+        """The elements of a ``Concat`` with only ``Unit`` leaves, else ``None``.
+
+        z3 nests ``Concat(Unit(a), Unit(b), Unit(c))`` as binary nodes. A shared
+        inner ``Concat`` counts as a leaf: it is compiled once, into a local.
+        """
+        elements, todo = [], term.children()[::-1]
+        while todo:
+            part = todo.pop()
+            shared = self.uses.get(part.get_id(), 0) > 1
+            if smt.is_app_of(part, z3.Z3_OP_SEQ_UNIT):
+                if shared:  # as in [e, e], where both Units are one term
+                    self.keep(part.arg(0))
+                elements.append(part.arg(0))
+            elif smt.is_app_of(part, z3.Z3_OP_SEQ_CONCAT) and not shared:
+                todo.extend(part.children()[::-1])
+            else:
+                return None
+        return elements
+
     def sequence(self, term: smt.ExprRef, kind: int, args: list[smt.ExprRef]) -> str:
         """Compile a sequence operation. ``Nth`` out of range traps (z3 leaves it unspecified)."""
+        if kind == z3.Z3_OP_SEQ_CONCAT:
+            elements = self.literal(term)
+            if elements is not None:
+                values = " ".join(self.expr(element) for element in elements)
+                return f"(array.new_fixed {_type_name(term.sort())} {len(elements)} {values})"
         codes = [self.expr(arg) for arg in args]
         if kind == z3.Z3_OP_SEQ_LENGTH:
             return f"(i64.extend_i32_u (array.len {codes[0]}))"
