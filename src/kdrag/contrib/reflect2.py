@@ -176,7 +176,6 @@ use their Knuckledragger operators: `<` on BitVec is signed, and `+` wraps.
 
 A recursive function is checked by `kd.define`: its first argument must decrease in recursive calls,
 unless they are all tail calls. Loops become tail calls, so whether they terminate is not checked.
-Outside of loops, `raise` gives some unknown value.
 
 After an `if` or `match` each variable is a conditional term. But if a branch contains a `return`,
 `break` or `continue`, the statements after it are compiled once per branch that can reach them.
@@ -471,7 +470,7 @@ def _bind(params: Env, body: smt.ExprRef) -> tuple[list[smt.ExprRef], smt.ExprRe
 def _may_exit(stmt: ast.stmt) -> bool:
     """May `stmt` go anywhere other than to the next statement?"""
     match stmt:
-        case ast.Return() | ast.Break() | ast.Continue() | ast.Raise():
+        case ast.Return() | ast.Break() | ast.Continue():
             return True
         case ast.If(_, yes, no):
             return any(map(_may_exit, yes + no))
@@ -996,8 +995,6 @@ class _Reflector:
                     if value is None:
                         raise self.error(stmt, "return needs a value")
                     return self.check(value, self.result, env)
-                case ast.Raise() if exits is None:
-                    return kd.Undef(self.result)
                 case ast.Break() if exits is not None:
                     return exits.leave(env)
                 case ast.Continue() if exits is not None:

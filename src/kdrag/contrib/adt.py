@@ -143,6 +143,35 @@ def fields(cls: type) -> list[str]:
     return [f.name for f in dataclasses.fields(cls)]  # type: ignore[ty:invalid-argument-type]
 
 
+def _is_plain(cls: type) -> bool:
+    """
+    Does Python make, match and compare values of `cls` like a constructor applied to all the fields in order?
+    Not with options like `kw_only` or `compare=False`, nor with an `__eq__`, `__init__` or `__post_init__` of its own.
+    """
+    fs = dataclasses.fields(cls)  # type: ignore[ty:invalid-argument-type]
+    # What `dataclass` generates for the same fields without any options
+    plain = dataclasses.make_dataclass(
+        cls.__name__,
+        [
+            (
+                f.name,
+                object,
+                dataclasses.field(default=f.default, default_factory=f.default_factory),
+            )
+            for f in fs
+        ],
+        frozen=cls.__dataclass_params__.frozen,  # type: ignore[ty:missing-attribute]
+    )
+
+    def code(c: type, method: str):
+        code = getattr(getattr(c, method), "__code__", None)
+        return code and (code.co_code, code.co_names, code.co_consts)
+
+    return getattr(cls, "__match_args__", None) == tuple(fields(cls)) and all(
+        code(cls, m) == code(plain, m) for m in ("__init__", "__eq__")
+    )
+
+
 def _is_union(t: object) -> bool:
     return typing.get_origin(t) in (typing.Union, types.UnionType)
 
@@ -163,12 +192,17 @@ def _alias(t: typing.TypeAliasType) -> smt.SortRef:
     parts = list(typing.get_args(v)) if _is_union(v) else [v]
     if not any(map(is_dataclass, parts)):
         return _parts([v], t, v)[0]
-    constructors = []
     for cls in parts:
         if not is_dataclass(cls):
             raise TypeError(f"`{t}` has dataclasses, so it cannot also have `{cls}`")
-        if not cls.__dataclass_params__.eq:  # type: ignore[ty:missing-attribute]
-            raise TypeError(f"`{cls.__name__}` does not compare its fields")
+        if not _is_plain(cls):
+            raise TypeError(
+                f"`{cls.__name__}` is not a plain dataclass, which takes, matches and compares all its fields in order"
+            )
+        if any(is_dataclass(c) and c is not cls and issubclass(cls, c) for c in parts):
+            raise TypeError(f"`{cls.__name__}` inherits from another class in `{t}`")
+    constructors = []
+    for cls in parts:
         # Quoted types are looked up in the globals, where `t` may not be
         hints = typing.get_type_hints(cls, localns={t.__name__: t}, include_extras=True)
         # Not just the name of the field: z3py sets these on the sort, where `name` would hide `sort.name()`

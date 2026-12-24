@@ -1,5 +1,5 @@
 import runpy
-from dataclasses import dataclass
+from dataclasses import InitVar, dataclass, field
 from pathlib import Path
 from typing import Annotated, Callable
 
@@ -84,6 +84,19 @@ def test_annotated_and_record():
     kd.prove(
         smt.ForAll([s, a, b], jump_adt(s, a, b).AdtCpu_pc == b + a), by=[jump_adt.defn]
     )
+
+
+def test_raise():
+    # `test_datatype` has one that cannot be reached
+    with pytest.raises(SyntaxError, match="unsupported"):
+
+        @reflect(AdtTerm, AdtTerm)
+        def partial_adt(t):
+            match t:
+                case AdtLam(b):
+                    return b
+                case _:
+                    raise ValueError(t)
 
 
 def test_fields():
@@ -397,6 +410,7 @@ type AdtList = list[AdtList]
 type AdtMixed = AdtZero | int
 type AdtNested = AdtZero | AdtTerm
 type AdtIds = AdtById
+type AdtFamily = AdtParent | AdtChild
 type AdtGeneric[X] = AdtZero | X
 
 
@@ -406,7 +420,9 @@ type AdtGeneric[X] = AdtZero | X
         (AdtZero, TypeError, "needs a named union"),
         (AdtMixed, TypeError, "cannot also have"),
         (AdtNested, TypeError, "cannot also have"),
-        (AdtIds, TypeError, "does not compare"),
+        (AdtIds, TypeError, "not a plain dataclass"),
+        # In Python `case AdtParent()` matches both
+        (AdtFamily, TypeError, "inherits from"),
         (int | str, NotImplementedError, "neither"),
         (AdtZero | AdtVar, NotImplementedError, "neither"),
         (AdtZero | AdtVar | None, NotImplementedError, "neither"),
@@ -422,6 +438,86 @@ def test_refused(t, error, match):
     for _ in range(2):  # a failure leaves nothing behind
         with pytest.raises(error, match=match):
             sort_of(t)
+
+
+def test_plain_dataclasses():
+    @dataclass(order=True)
+    class Fine:
+        x: int
+        y: list[int] = field(default_factory=list, repr=False)
+
+        def double(self):
+            return self.x * 2
+
+    type AdtFine = Fine
+    assert sort_of(AdtFine).num_constructors() == 1
+
+    @dataclass(frozen=True)
+    class KwOnly:
+        x: int
+        y: int = field(kw_only=True)
+
+    @dataclass(frozen=True)
+    class NotCompared:
+        x: int = field(compare=False)
+
+    @dataclass(frozen=True)
+    class NotTaken:
+        x: int = field(init=False, default=1)
+
+    @dataclass(frozen=True)
+    class OwnEq:
+        x: int
+
+        def __eq__(self, other):
+            return True
+
+    @dataclass
+    class OwnInit:
+        x: int
+
+        def __init__(self, x):
+            self.x = x + 1
+
+    @dataclass
+    class PostInit:
+        x: int
+
+        def __post_init__(self):
+            self.x += 1
+
+    @dataclass(frozen=True)
+    class Extra:
+        x: int
+        y: InitVar[int]
+
+    @dataclass(frozen=True)
+    class OwnMatch:
+        __match_args__ = ("y", "x")
+        x: int
+        y: int
+
+    @dataclass(frozen=True, match_args=False)
+    class NoMatch:
+        x: int
+
+    for cls in [
+        *(KwOnly, NotCompared, NotTaken, OwnEq, OwnInit, PostInit, Extra),
+        *(OwnMatch, NoMatch, AdtById),
+    ]:
+        type AdtOdd1 = cls
+        with pytest.raises(TypeError, match="not a plain dataclass"):
+            sort_of(AdtOdd1)
+
+
+@dataclass(frozen=True)
+class AdtParent:
+    x: int
+
+
+@dataclass(frozen=True)
+class AdtChild(AdtParent):
+    y: int
 
 
 type AdtSmall = AdtVar | AdtZero
