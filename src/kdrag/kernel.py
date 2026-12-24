@@ -606,11 +606,7 @@ _used: dict[smt.FuncDeclRef, str] = {}
 """The symbols in the bodies of definitions, and the name of a definition that uses each."""
 
 _defined: dict[smt.FuncDeclRef, Proof] = {}
-"""
-The definitional axiom of each symbol `define` has defined.
-It is the first definition: a later different one is admitted, and not recorded here. The one exception is
-an admitted definition, which the same definition without `admit` replaces.
-"""
+"""The first definitional axiom for each symbol, upgraded if the same equation is checked later."""
 
 
 def define(
@@ -645,23 +641,25 @@ def define(
     # TODO: enable this. Currently it causes to many libraries to break
     # f = declare(name, *sorts)
     # TODO: Check body only contain fresh_vars in args
-    if f in _used and not admit and (f not in _defined or _defined[f].admit):
+    previous = _defined.get(f)
+    if not admit and (previous is None or previous.admit) and f in _used:
         raise ValueError(
             f"`{f}` is already used by `{_used[f]}`. Define it before that"
         )
-    thm = smt.Eq(f(*args), body)
+    lhs = f(*args)
+    thm = smt.Eq(lhs, body)
     if args:
-        thm = smt.RawForAll(args, thm, patterns=[f(*args)])
-    # Before checking the recursion, which can be slow
-    old = _defined.get(f)
-    if old is not None and old.thm.eq(thm) and (admit or not old.admit):
-        return make_unfolding(old)
-    if old is not None and not old.thm.eq(thm):
-        if config.strict_define:
-            raise ValueError("Redefining function", f, "from", old, "to", thm)
-        # Both definitions stay true, so the new one is only as good as an axiom.
-        print("WARNING: Redefining function", f, "from", old, "to", thm)
-        admit = True
+        thm = smt.RawForAll(args, thm, patterns=[lhs])
+    if previous is not None:
+        if previous.thm.eq(thm):
+            if admit or not previous.admit:
+                return make_unfolding(previous)
+        else:
+            if config.strict_define:
+                raise ValueError("Redefining function", f, "from", previous, "to", thm)
+            # The previous axiom still holds, so admitting the new equation is required.
+            print("WARNING: Redefining function", f, "from", previous, "to", thm)
+            admit = True
     symbols = _symbols(body)
     reason: list[Any] = ["definition"]
     if f in symbols and not admit:
@@ -669,12 +667,14 @@ def define(
         if decreases is not None:
             reason.append(decreases)
     def_ax = Proof(thm, reason, admit=admit)
-    if old is None or (old.admit and not admit):
+    defn = make_unfolding(def_ax)
+    if previous is None or not admit:
         _defined[f] = def_ax
-    for decl in symbols - {f, *[a.decl() for a in args]}:
+    for decl in symbols - {f, *(a.decl() for a in args)}:
         if smt.is_uninterp(decl):
             _used.setdefault(decl, name)
-    return make_unfolding(def_ax)
+    return defn
+
 
 
 def unfold_defns(
