@@ -766,10 +766,54 @@ def test_store_over_a_closure():
     assert [function(10, k) for k in (-1, 0, 1, 5)] == [9, 100, 11, 15]
 
 
-def test_multi_index_arrays_are_not_compiled():
-    x, y = smt.Ints("x y")
-    with pytest.raises(NotImplementedError, match="multi-index"):
-        WasmFunction([], smt.Lambda([x, y], x + y)[1, 2])
+def test_multi_index_arrays():
+    # One index per parameter: a Store keyed by both indices over a lambda.
+    # (z3's K takes a single domain sort.)
+    x, y, m = smt.Ints("x y m")
+    f = smt.Store(smt.Store(smt.Lambda([x, y], m * x + y), 1, 2, 100), 2, 1, -1)
+    function = WasmFunction([m, x, y], f[x, y])
+    for args in [(10, 1, 2), (10, 2, 1), (10, 1, 3), (10, 3, 1), (-4, 5, 6)]:
+        values = [smt.IntVal(a) for a in args]
+        expected = smt.simplify(smt.substitute(function.body, *zip([m, x, y], values)))
+        assert function(*args) == expected.as_long()
+
+
+def test_multi_index_store_differs_in_second_index():
+    # Index sorts differ (Int, BitVec(8)), so swapped key fields would not
+    # validate. The outer Store differs from the inner one only in its second
+    # key: a read at the inner key must fall through the outer Store to the
+    # inner one, and a read at neither falls through both to the lambda,
+    # which captures m.
+    i, m = smt.Ints("i m")
+    b = smt.BitVec("b", 8)
+    lam = smt.Lambda([i, b], m * i + smt.BV2Int(b))
+    f = smt.Store(smt.Store(lam, 1, 2, 100), 1, 3, 200)
+    function = WasmFunction([m, i, b], f[i, b])
+    for args in [
+        (10, 1, 2),
+        (10, 1, 3),
+        (10, 1, 4),
+        (10, 2, 2),
+        (10, 2, 3),
+        (-4, 0, 255),
+    ]:
+        values = [smt.IntVal(args[0]), smt.IntVal(args[1]), smt.BitVecVal(args[2], 8)]
+        expected = smt.simplify(smt.substitute(function.body, *zip([m, i, b], values)))
+        assert function(*args) == expected.as_long()
+    assert [function(10, 1, k) for k in (2, 3, 4)] == [100, 200, 14]
+
+
+def test_multi_index_array_sort_names_do_not_collide():
+    A = kd.Enum("IndexA", ["a"])
+    B = kd.Enum("IndexB", ["b"])
+    Joined = kd.Enum("IndexA*IndexB", ["joined"])
+    x = smt.Const("x", A)
+    y = smt.Const("y", B)
+    z = smt.Const("z", Joined)
+
+    binary = smt.Lambda([x, y], smt.IntVal(5))
+    unary = smt.Lambda(z, smt.IntVal(4))
+    assert WasmFunction([], binary[A.a, B.b] + unary[Joined.joined])() == 9
 
 
 def test_sequences_and_functions_compose():

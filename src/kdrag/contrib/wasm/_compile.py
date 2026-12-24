@@ -81,11 +81,11 @@ def _container_bits(typ: str) -> int:
 
 
 def _escape(name: str) -> str:
-    """``name`` with ``~ . < >`` and the characters WAT forbids written as ``~hex~``.
+    """``name`` with ``~ . < > *`` and the characters WAT forbids written as ``~hex~``.
 
     Different names stay different, and the result never contains ``.``: every
     identifier the compiler makes up has one, so it cannot meet an escaped name.
-    ``<`` and ``>`` are left free to bracket the parts of a sort's name.
+    ``<`` and ``>`` bracket sort names, and ``*`` separates array index sorts.
     """
     return "".join(
         c if c.isascii() and (c.isalnum() or c in _NAME_CHARS) else f"~{ord(c):x}~"
@@ -93,7 +93,7 @@ def _escape(name: str) -> str:
     )
 
 
-_NAME_CHARS = "!#$%&'*+-/:=?@\\^_`|"  # WAT identifier characters, but . ~ < >
+_NAME_CHARS = "!#$%&'+-/:=?@\\^_`|"  # WAT identifier characters except . ~ < > *
 
 
 def _identifier(name: str) -> str:
@@ -109,9 +109,8 @@ def _sort_key(sort: smt.SortRef) -> str:
     if isinstance(sort, smt.SeqSortRef):
         return f".seq<{_sort_key(sort.basis())}>"
     if isinstance(sort, smt.ArraySortRef):
-        if z3.Z3_get_array_arity(sort.ctx_ref(), sort.as_ast()) != 1:
-            raise NotImplementedError(f"cannot compile multi-index arrays {sort}")
-        return f".array<{_sort_key(sort.domain())}><{_sort_key(sort.range())}>"
+        domain = "*".join(_sort_key(d) for d in smt.domains(sort))
+        return f".array<{domain}><{_sort_key(sort.range())}>"
     if sort == smt.BoolSort(sort.ctx):
         return ".bool"
     if sort == smt.IntSort(sort.ctx):
@@ -153,7 +152,7 @@ def _parts(sort: smt.SortRef) -> list[smt.SortRef]:
     if isinstance(sort, smt.SeqSortRef):
         return [sort.basis()]
     if isinstance(sort, smt.ArraySortRef):
-        return [sort.domain(), sort.range()]
+        return smt.domains(sort) + [sort.range()]
     assert isinstance(sort, smt.DatatypeSortRef)
     return [
         sort.constructor(i).domain(j)
@@ -240,9 +239,12 @@ def _apply(sort: smt.ArraySortRef, lambdas: list["_Lambda"]) -> str:
     """``Select`` on ``sort``: dispatch on how the function value was built.
 
     ``K(v)`` is ``v`` everywhere; ``Store(f, k, v)`` is ``v`` at ``k`` and ``f``
-    elsewhere; a lambda calls its body with the variables it captured.
+    elsewhere; a lambda calls its body with the variables it captured. A
+    multi-index array takes one parameter per index.
     """
     name, result = _type_name(sort), wasm_type(sort.range())
+    domains = smt.domains(sort)
+    indices = " ".join(f"(local.get $a{k})" for k in range(len(domains)))
 
     def field(struct: str, j: int) -> str:
         return f"(struct.get {struct} {j} (ref.cast (ref {struct}) (local.get $f)))"
@@ -250,19 +252,27 @@ def _apply(sort: smt.ArraySortRef, lambdas: list["_Lambda"]) -> str:
     code = "unreachable"  # every value is built by K, Store or a lambda
     for lam in reversed(lambdas):
         fields = " ".join(field(lam.struct, j) for j in range(len(lam.captured)))
-        call = f"(return_call {lam.function} {fields} (local.get $a))"
+        call = f"(return_call {lam.function} {fields} {indices})"
         code = f"(if (result {result}) (ref.test (ref {lam.struct}) (local.get $f)) (then {call}) (else {code}))"
+    # A Store's fields: the base, one key per index, then the value.
     store = f"{name}.Store"
-    key_is_a = _same(sort.domain(), field(store, 1), "(local.get $a)")
+    base, value = field(store, 0), field(store, 1 + len(domains))
+    # Compare keys left to right and stop at the first that differs: _same
+    # may be a call (datatypes, floats) or trap (functions).
+    key_is_a = "(i32.const 1)"
+    for k, domain in reversed(list(enumerate(domains))):
+        same = _same(domain, field(store, 1 + k), f"(local.get $a{k})")
+        key_is_a = f"(if (result i32) {same} (then {key_is_a}) (else (i32.const 0)))"
     at_store = (
-        f"(if (result {result}) {key_is_a} (then {field(store, 2)})"
-        f" (else (return_call {_apply_name(sort)} {field(store, 0)} (local.get $a))))"
+        f"(if (result {result}) {key_is_a} (then {value})"
+        f" (else (return_call {_apply_name(sort)} {base} {indices})))"
     )
     code = f"(if (result {result}) (ref.test (ref {store}) (local.get $f)) (then {at_store}) (else {code}))"
     const = f"{name}.K"
     code = f"(if (result {result}) (ref.test (ref {const}) (local.get $f)) (then {field(const, 0)}) (else {code}))"
+    params = "".join(f" (param $a{k} {wasm_type(d)})" for k, d in enumerate(domains))
     return (
-        f"  (func {_apply_name(sort)} (param $f (ref {name})) (param $a {wasm_type(sort.domain())})"
+        f"  (func {_apply_name(sort)} (param $f (ref {name})){params}"
         f" (result {result})\n    {code})"
     )
 
@@ -300,7 +310,8 @@ def _array_types(sort: smt.ArraySortRef, lambdas: list["_Lambda"]) -> list[str]:
         f"(type {name} (sub (struct)))",
         f"(type {name}.K (sub final {name} (struct (field {wasm_type(sort.range())}))))",
         f"(type {name}.Store (sub final {name} (struct (field (ref {name}))"
-        f" (field {wasm_type(sort.domain())}) (field {wasm_type(sort.range())}))))",
+        + "".join(f" (field {wasm_type(d)})" for d in smt.domains(sort))
+        + f" (field {wasm_type(sort.range())}))))",
     ]
     for lam in lambdas:
         fields = "".join(f" (field {wasm_type(c.sort())})" for c in lam.captured)
@@ -411,8 +422,8 @@ class _Module:
                 self.add_function(self.names[decl], definition.args, definition.body)
             else:
                 lam = self.pending_lambdas.pop()
-                (variable,), body = kd.utils.open_binder(lam.term)
-                self.add_function(lam.function, lam.captured + [variable], body)
+                variables, body = kd.utils.open_binder(lam.term)
+                self.add_function(lam.function, lam.captured + variables, body)
         runtime = _runtime("i32") + _runtime("i64") + _INT_RUNTIME
         types: list[str] = []
         functions: list[str] = []
@@ -558,7 +569,8 @@ class _Function:
             return "(unreachable)"
         if kind == z3.Z3_OP_SELECT:
             op = "return_call" if tail else "call"
-            return f"({op} {_apply_name(args[0].sort())} {self.expr(args[0])} {self.expr(args[1])})"
+            codes = " ".join(self.expr(arg) for arg in args)
+            return f"({op} {_apply_name(args[0].sort())} {codes})"
         if kind in (z3.Z3_OP_STORE, z3.Z3_OP_CONST_ARRAY):
             struct = "Store" if kind == z3.Z3_OP_STORE else "K"
             codes = " ".join(self.expr(arg) for arg in args)
