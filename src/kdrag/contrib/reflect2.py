@@ -151,8 +151,28 @@ True
 >>> bump.defn
 |= ForAll([d, k], bump(d, k) == Store(d, k, Some(val(d[k]) + 1)))
 
-Dicts can't be compared, iterated over or measured with `len`. So `agrees` needs a result without one.
-Any array to options counts as a dict. If it is really a function, read it with `f(i)`.
+A set is an array to bools. `s | {x}` and `s - {x}` are `s` with an element added or removed. The empty set
+is `set()`. `s | t`, `s & t` and `s - t` of any two sets work in proofs, but not in WebAssembly.
+
+>>> @reflect
+... def distinct(xs: list[int]) -> int:
+...     seen: set[int] = set()
+...     n = 0
+...     for x in xs:
+...         if x not in seen:
+...             seen, n = seen | {x}, n + 1
+...     return n
+>>> distinct([3, 1, 3]), distinct.agrees([3, 1, 3])
+(2, True)
+>>> @reflect
+... def swap(s: set[int], x: int, y: int) -> set[int]:
+...     return s - {x} | {y}
+>>> swap.defn
+|= ForAll([s, x, y], swap(s, x, y) == Store(Store(s, x, False), y, True))
+
+Dicts and sets can't be compared, iterated over or measured with `len`. So `agrees` needs a result without
+one. Any array to options counts as a dict, and any array to bools as a set. If it is really a function,
+read it with `f(i)`.
 
 Calls can be to reflected functions, `kd.define`d functions, dataclasses, variables that are functions,
 and these intrinsics, which have a translation built in:
@@ -233,7 +253,7 @@ _OPS = {
     ast.GtE: lambda x, y: x.__ge__(y),
 }
 
-# What to write instead of a statement that changes `x`, which is a list, dict or array.
+# What to write instead of a statement that changes `x`, which is a list, dict, set or array.
 # The other names stand for any expression. The first match is used.
 _INSTEAD = [
     ("list", "x.append(v)", "x = x + [v]"),
@@ -252,6 +272,14 @@ _INSTEAD = [
     ("dict", "x.update(v)", "x = x | v"),
     ("dict", "x |= v", "x = x | v"),
     ("dict", "x.clear()", "x = {}"),
+    ("set", "x.add(v)", "x = x | {v}"),
+    ("set", "x.remove(v)", "x = x - {v}"),
+    ("set", "x.discard(v)", "x = x - {v}"),
+    ("set", "x.update(v)", "x = x | v"),
+    ("set", "x |= v", "x = x | v"),
+    ("set", "x &= v", "x = x & v"),
+    ("set", "x -= v", "x = x - v"),
+    ("set", "x.clear()", "x = set()"),
     ("array", "x[i] = v", "x = store(x, i, v)"),
 ]
 
@@ -339,6 +367,11 @@ def _lower(v: object, sort: smt.SortRef) -> smt.ExprRef:
         for k, x in v.items():
             d = smt.Store(d, _lower(k, K), V.Some(_lower(x, V.val.range())))
         return d
+    if isinstance(v, set) and _is_set(sort):
+        s = smt.K(sort.domain(), False)
+        for x in v:
+            s = smt.Store(s, _lower(x, sort.domain()), True)
+        return s
     if isinstance(sort, smt.ArraySortRef) and callable(v):
         # Running a Python function on a term would take one side of each `if`
         if not isinstance(v, Reflected):
@@ -406,6 +439,15 @@ def _dict_sorts(s: smt.SortRef) -> tuple[smt.SortRef, smt.DatatypeSortRef] | Non
     return None
 
 
+def _is_set(s: smt.SortRef) -> TypeGuard[smt.ArraySortRef]:
+    """A set is an array to bools. So is a function to bools."""
+    return (
+        isinstance(s, smt.ArraySortRef)
+        and len(smt.domains(s)) == 1
+        and s.range().eq(BOOL)
+    )
+
+
 def sort_of(t: object) -> smt.SortRef:
     """
     The sort of a type.
@@ -439,6 +481,8 @@ def sort_of(t: object) -> smt.SortRef:
         return kd.TupleSort(*map(sort_of, args))
     if origin is dict:
         return smt.ArraySort(sort_of(args[0]), kd.OptionSort(sort_of(args[1])))
+    if origin is set:
+        return smt.ArraySort(sort_of(args[0]), BOOL)
     if origin is Callable and args[0] and args[0] is not ...:
         return smt.ArraySort(*map(sort_of, [*args[0], args[1]]))
     return sort_of_type(t)  # type: ignore[ty:invalid-argument-type]
@@ -745,6 +789,12 @@ class _Reflector:
             case ast.Dict() if sorts := _dict_sorts(sort):
                 K, V = sorts
                 return self.updated(smt.K(K, V.None_), e, env)
+            case ast.Set() if _is_set(sort):
+                return self.stored(smt.K(sort.domain(), False), e, True, env)
+            case ast.Call(func, [], []) if (
+                _is_set(sort) and self.value(func, env) is set
+            ):
+                return smt.K(sort.domain(), False)
             case ast.Lambda(_, body) if isinstance(sort, smt.ArraySortRef):
                 names, domain = self.names(e), smt.domains(sort)
                 if len(names) != len(domain):
@@ -824,6 +874,10 @@ class _Reflector:
             case ast.Dict([ast.expr() as k, *_], [v, *_]):
                 V = kd.OptionSort(self.infer(v, env).sort())
                 return self.check(e, smt.ArraySort(self.infer(k, env).sort(), V), env)
+            case ast.Set([x, *_]):
+                return self.check(
+                    e, smt.ArraySort(self.infer(x, env).sort(), BOOL), env
+                )
             case ast.List() | ast.Dict() | ast.Lambda():
                 raise self.error(e, "cannot infer the sort here; annotate the variable")
             case ast.Call(ast.Attribute(base, "get"), args, []) if isinstance(
@@ -896,6 +950,9 @@ class _Reflector:
             return self.infer(left, env) ** n
         if isinstance(op, ast.BitOr) and isinstance(right, ast.Dict):
             return self.updated(self.infer(left, env), right, env)
+        if isinstance(op, (ast.BitOr, ast.Sub)) and isinstance(right, ast.Set):
+            present = isinstance(op, ast.BitOr)
+            return self.stored(self.infer(left, env), right, present, env)
         x, y = self.both(left, right, env)
         if smt.is_int(x) and isinstance(op, ast.FloorDiv):
             return _floordiv(x, y)
@@ -923,10 +980,20 @@ class _Reflector:
             d = smt.Store(d, self.check(k, K, env), some)
         return d
 
+    def stored(self, s, e: ast.Set, present: bool, env: Env) -> smt.ExprRef:
+        """`s | e` if `present`, else `s - e`"""
+        if not _is_set(s.sort()):
+            raise self.error(e, f"{s.sort()} is not a set")
+        elem = s.sort().domain()
+        self.comparable(e, elem)
+        for x in e.elts:
+            s = smt.Store(s, self.check(x, elem, env), present)
+        return s
+
     def comparable(self, e, sort: smt.SortRef):
         """In Python two functions are equal only if they are the same object."""
         if _has_function(sort):
-            raise self.error(e, "functions and dicts cannot be compared")
+            raise self.error(e, "functions, dicts and sets cannot be compared")
 
     def compare(self, e, left, op, right, env: Env) -> smt.BoolRef:
         match op:
@@ -947,7 +1014,8 @@ class _Reflector:
                 if sorts := _dict_sorts(sort):
                     K, V = sorts
                     return V.is_Some(smt.Select(xs, self.check(left, K, env)))
-                if isinstance(sort, smt.ArraySortRef) and sort.range().eq(BOOL):
+                if _is_set(sort):
+                    self.comparable(e, sort.domain())
                     return smt.Select(xs, self.check(left, sort.domain(), env))
                 raise self.error(e, f"`in` is not supported on {sort}")
             case ast.NotIn():
@@ -989,12 +1057,16 @@ class _Reflector:
         elif f is abs and len(args) == 1:
             x = self.infer(args[0], env)
             return smt.If(x >= 0, x, -x)
+        elif f is set and not args:
+            raise self.error(e, "cannot infer the sort here; annotate the variable")
         elif (f is min or f is max) and len(args) == 2:
             x, y = self.both(*args, env)
             return smt.If(x <= y if f is min else x >= y, x, y)
         else:
             name = ast.unparse(e.func)
-            if any(f is g for g in (store, dataclasses.replace, len, abs, min, max)):
+            if any(
+                f is g for g in (store, dataclasses.replace, len, abs, set, min, max)
+            ):
                 raise self.error(e, f"unsupported arguments of `{name}`")
             raise self.error(e, f"`{name}` is not a reflected or defined function")
         if len(args) != len(domain):
@@ -1051,21 +1123,23 @@ class _Reflector:
     def instead(self, stmt: ast.stmt, env: Env) -> str | None:
         """How to write a statement that changes a variable in place without doing so, if we know."""
 
-        def kind(x: ast.expr) -> str | None:
+        def kinds(x: ast.expr) -> list[str]:
             if not isinstance(x, ast.Name) or x.id not in env:
-                return None
+                return []
             sort = env[x.id].sort()
             if _is_seq(sort):
-                return "list"
+                return ["list"]
             if _dict_sorts(sort):
-                return "dict"
+                return ["dict"]
+            if _is_set(sort):
+                return ["set", "array"]
             if isinstance(sort, smt.ArraySortRef) and len(smt.domains(sort)) == 1:
-                return "array"
-            return None
+                return ["array"]
+            return []
 
         match stmt:
             case ast.AugAssign(ast.Subscript(x, i) as target, op, value):
-                read = ast.Call(x, [i], []) if kind(x) == "array" else target
+                read = ast.Call(x, [i], []) if "array" in kinds(x) else target
                 stmt = ast.Assign([target], ast.BinOp(read, op, value))
             case ast.AugAssign(ast.Attribute() as target, op, value):
                 stmt = ast.Assign([target], ast.BinOp(target, op, value))
@@ -1082,7 +1156,7 @@ class _Reflector:
             if not _unify(ast.parse(old).body[0], stmt, binds):
                 continue
             x = binds["x"]
-            if not isinstance(x, ast.Name) or kind(x) != sort_kind:
+            if not isinstance(x, ast.Name) or sort_kind not in kinds(x):
                 continue
             if new in ("x = x + v", "x = x | v"):
                 # In Python `a += v` takes other things than `a + v` does, like tuples
@@ -1092,7 +1166,7 @@ class _Reflector:
                     self.infer(e, env)
                 except SyntaxError:
                     hint = _fill(new, binds | {"v": ast.Constant(...)})
-                    what = "list" if sort_kind == "list" else "dict literal"
+                    what = "dict literal" if sort_kind == "dict" else sort_kind
                     return f"`{hint}` with a {what}"
             note = ""
             if sort_kind == "array":
