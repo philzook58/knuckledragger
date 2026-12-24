@@ -165,10 +165,15 @@ class WasmFunction:
         self.params = list(params)
         self.body = body
         for sort in [param.sort() for param in self.params] + [body.sort()]:
-            if _is_heap(sort) or isinstance(sort, smt.DatatypeSortRef):
-                # wasmtime-py 47 cannot pass a GC reference: anyref fails, externref arrives as None.
+            if (
+                _is_heap(sort)
+                or isinstance(sort, smt.DatatypeSortRef)
+                or wasm_type(sort) == "v128"
+            ):
+                # wasmtime-py 47 cannot pass a GC reference: anyref fails, externref
+                # arrives as None. On a v128 it aborts the process.
                 raise NotImplementedError(
-                    f"{sort} values cannot cross the wasm boundary, only Bool, BitVec, Int, Char and floats"
+                    f"{sort} values cannot cross the wasm boundary, only Bool, BitVec(w <= 64), Int, Char and floats"
                 )
         self.wat, self.definitions = compile_module(
             {"main": (self.params, body)}, equations
