@@ -239,6 +239,45 @@ def test_rejected_definition_uses_nothing(monkeypatch):
     kd.define("rec_later", [n], n)
 
 
+def test_redefinition_is_admitted(monkeypatch):
+    # With strict_define off, both definitions stay true, so the second is an axiom
+    monkeypatch.setattr(kd.config, "strict_define", False)
+    first = kd.define("rec_twice", [n], n).defn
+    f = kd.define("rec_twice", [n], n + 1)
+    assert f.defn.admit
+    # The first definition stays the kernel's
+    assert kd.kernel._defined[f] is first
+
+
+def test_identical_redefinition_after_registering(monkeypatch):
+    # Defining it the same way again keeps the kernel's definition and registers it again
+    monkeypatch.setattr(kd.config, "strict_define", True)
+    f = kd.define("rec_same", [n], n + 1)
+    first = f.defn
+    other = kd.prove(smt.ForAll([n], f(n) == 1 + n), by=[first])
+    kd.kernel.register_definition(kd.kernel.make_unfolding(other))
+    assert kd.define("rec_same", [n], n + 1).defn is first
+    assert kd.kernel._defined[f] is first
+
+
+def test_rejected_redefinition_changes_nothing(monkeypatch):
+    monkeypatch.setattr(kd.config, "strict_define", True)
+    f = kd.define("rec_rejected", [n], n + 1)
+    defined, registered = kd.kernel._defined[f], kd.kernel.defns[f]
+    with pytest.raises(ValueError, match="Redefining"):
+        kd.define("rec_rejected", [n], n + 2)
+    assert kd.kernel._defined[f] is defined and kd.kernel.defns[f] is registered
+
+
+def test_registered_unfolding_is_not_a_definition(monkeypatch):
+    # register_definition does not tell define that a symbol is already defined
+    monkeypatch.setattr(kd.config, "strict_define", True)
+    f = smt.Function("rec_registered", Z, Z)
+    kd.kernel.register_definition(kd.kernel.make_unfolding(kd.axiom(smt.ForAll([n], f(n) == n))))
+    assert f not in kd.kernel._defined
+    assert not kd.define("rec_registered", [n], n + 1).defn.admit
+
+
 def test_recfunction():
     g = z3.RecFunction("rec_g", Z, Z)
     f = smt.Function("rec_f", Z, Z)
@@ -313,92 +352,115 @@ def test_ackermann():
         l.auto(by=[ack.defn])
 
 
-def _rose(name):
-    T = kd.Inductive(name)
-    T.declare("leaf")
-    T.declare("node", ("kids", smt.SeqSort(smt.DatatypeSort(name))))
-    T = T.create()
-    t, ts = smt.Const("t", T), smt.Const("ts", smt.SeqSort(T))
-    f = smt.Function(name + "_f", T, smt.IntSort())
-    g = smt.Function(name + "_g", ts.sort(), smt.IntSort())
-    return T, t, ts, f, g
-
-
-def test_mutual_tree_and_list():
-    T, t, ts, f, g = _rose("MutRose1")
-    n = smt.Length(ts)
-    rest = f(ts[0]) + g(smt.SubSeq(ts, 1, n - 1))
-    f, g = kd.kernel.define_mutual(
-        (f.name(), [t], smt.If(t.is_node, 1 + g(t.kids), 1), t),
-        (g.name(), [ts], smt.If(n > 0, rest, 0), ts),
-    )
-    leaf = T.leaf
-    two = T.node(smt.Concat(smt.Unit(leaf), smt.Unit(leaf)))
-    assert kd.rewrite.full_simp(f(two)).eq(smt.IntVal(3))
-
-
-@pytest.mark.parametrize("case", ["bigger element", "same list", "no guard", "no size"])
-def test_mutual_refuses(case):
-    T, t, ts, f, g = _rose("MutBad_" + case.replace(" ", "_"))
-    n = smt.Length(ts)
-    tree = smt.If(t.is_node, 1 + g(t.kids), 0)
-    if case == "bigger element":
-        # The list gets shorter, but its element contains the old one. No functions satisfy this:
-        # g([leaf, leaf]) == 1 + g([node([leaf, leaf])]) == 2 + g([leaf, leaf])
-        lst = smt.If(n == 2, 1 + g(smt.Unit(T.node(ts))), smt.If(n == 1, f(ts[0]), 0))
-    elif case == "same list":
-        lst = 1 + g(ts)
-    elif case == "no size":
-        lst = f(ts[0])
-    else:
-        tree, lst = 1 + g(t.kids), smt.If(n > 0, f(ts[0]), 0)
-    with pytest.raises(kd.kernel.LemmaError, match="must decrease"):
-        kd.kernel.define_mutual((f.name(), [t], tree, t), (g.name(), [ts], lst, ts))
-    assert f not in kd.kernel.defns and g not in kd.kernel.defns
-
-
-def test_mutual_ints():
+def _mutual(name, bodies, **kwargs):
+    """Define functions of an Int by their bodies, which get all of them."""
     n = smt.Int("n")
-    B, Z = smt.BoolSort(), smt.IntSort()
-    even, odd = smt.Function("mut_even", Z, B), smt.Function("mut_odd", Z, B)
-    even, odd = kd.kernel.define_mutual(
-        ("mut_even", [n], smt.If(n <= 0, True, odd(n - 1)), n),
-        ("mut_odd", [n], smt.If(n <= 0, False, even(n - 1)), n),
+    fs = [smt.Function(f"mut_{name}{i}", Z, Z) for i in range(len(bodies))]
+    defs = [(f.name(), [n], body(n, *fs), n) for f, body in zip(fs, bodies)]
+    return fs, lambda: kd.kernel.define_mutual(*defs)
+
+
+def _tables():
+    return dict(kd.kernel.defns), dict(kd.kernel._defined), dict(kd.kernel._used)
+
+
+def test_mutual():
+    (p, q, r), run = _mutual(
+        "ok",
+        [
+            lambda n, p, q, r: smt.If(n <= 0, 0, q(n - 1) + r(n - 2)),
+            lambda n, p, q, r: smt.If(n <= 0, 1, r(n - 1)),
+            lambda n, p, q, r: smt.If(n <= 0, 2, p(n - 1) + r(n - 1)),
+        ],
     )
-    assert smt.is_true(kd.rewrite.full_simp(even(4)))
-    p, q = smt.Function("mut_p", Z, Z), smt.Function("mut_q", Z, Z)
-    with pytest.raises(kd.kernel.LemmaError):
-        kd.kernel.define_mutual(("mut_p", [n], 1 + q(n), n), ("mut_q", [n], p(n), n))
-
-
-def test_child_in_a_list_is_smaller():
-    T, t, _, f, _ = _rose("MutRose2")
-    body = smt.If(smt.And(t.is_node, smt.Length(t.kids) == 2), 1 + f(t.kids[1]), 0)
-    assert kd.define(f.name(), [t], body) == f
-
-
-def test_induct_gives_hypotheses_for_list_elements():
-    T, t, ts, f, _ = _rose("MutRose3")
-    pf = kd.kernel.induct_inductive(t, smt.Lambda([t], f(t) >= 0))
-    kids = smt.Const("kids", ts.sort())
-    node = smt.ForAll(
-        kids,
-        smt.Implies(
-            smt.ForAll(t, smt.Implies(smt.Contains(kids, smt.Unit(t)), f(t) >= 0)),
-            f(T.node(kids)) >= 0,
-        ),
-    )
-    kd.prove(smt.Implies(smt.And(f(T.leaf) >= 0, node), f(t) >= 0), by=[pf])
-
-
-def test_certificate_refuses_mutual():
-    n = smt.Int("n")
-    p = smt.Function("cert_p", Z, Z)
-    q = smt.Function("cert_q", Z, Z)
-    p, q = kd.kernel.define_mutual(
-        ("cert_p", [n], smt.If(n <= 0, 0, q(n - 1)), n),
-        ("cert_q", [n], smt.If(n <= 0, 1, p(n - 1)), n),
-    )
+    assert run() == [p, q, r]
+    # p(3) = q(2) + r(1) = r(1) + r(1), and r(1) = p(0) + r(0)
+    assert kd.rewrite.full_simp(p(3)).eq(smt.IntVal(4))
     pf = kd.prove(p(0) == 0, by=[p.defn])
     with pytest.raises(ValueError, match="call each other"):
         serialize_proof(pf)
+
+
+@pytest.mark.parametrize("bad", range(3))
+def test_mutual_cycle_of_three(bad):
+    """Two calls go down by 1 and the third goes up by 2, so the cycle never ends."""
+    step = [1, 1, 1]
+    step[bad] = -2
+    fs, run = _mutual(
+        f"cycle{bad}_",
+        [
+            lambda n, p, q, r: smt.If(n <= 0, 0, 1 + q(n - step[0])),
+            lambda n, p, q, r: smt.If(n <= 0, 0, 1 + r(n - step[1])),
+            lambda n, p, q, r: smt.If(n <= 0, 0, 1 + p(n - step[2])),
+        ],
+    )
+    before = _tables()
+    with pytest.raises(kd.kernel.LemmaError, match="must decrease n"):
+        run()
+    assert _tables() == before
+    assert not any(f in kd.kernel.defns for f in fs)
+
+
+def test_mutual_failure_defines_nothing(monkeypatch):
+    monkeypatch.setattr(kd.config, "strict_define", True)
+    n = smt.Int("n")
+    good = ("mut_good", [n], n + 1, n)
+    f, g = smt.Function("mut_fail", Z, Z), smt.Function("mut_good", Z, Z)
+    x = smt.Function("mut_other", Z, Z)
+    kd.define("mut_taken", [n], n)
+    kd.define("mut_uses", [n], smt.Function("mut_late", Z, Z)(n))
+    for bad, error in [
+        (("mut_fail", [n], 1 + g(n) + f(n) + x(n), n), "must decrease"),
+        (("mut_good", [n], n + 1, n), "defined twice"),
+        (("mut_taken", [n], n + 1, n), "Redefining"),
+        (("mut_late", [n], n + 1, n), "already used"),
+        (("mut_fail!", [n], n + 1, n), "reserved"),
+        (("mut_fail", [n], n + 1, n > 0), "same sorts"),
+        (("mut_fail", [n], n + 1, [n, n]), "same sorts"),
+        (("mut_fail", [n], n + 1, g(n)), "cannot depend"),
+        (("mut_fail", [n], smt.Map(g, smt.K(Z, n))[0], n), "other than by calling"),
+    ]:
+        before = _tables()
+        with pytest.raises((kd.kernel.LemmaError, ValueError), match=error):
+            kd.kernel.define_mutual(good, bad)
+        assert _tables() == before
+
+
+def test_mutual_measure_with_the_name_of_an_argument():
+    # `m` is 5 in the first and an argument in the second. No functions satisfy both: f(4) == 2 + f(4)
+    n, m = smt.Ints("n mut_m")
+    five = kd.define("mut_m", [], smt.IntVal(5))
+    assert five().eq(m)
+    f, g = smt.Function("mut_f5", Z, Z), smt.Function("mut_g5", Z, Z)
+    with pytest.raises(ValueError, match="an argument of `mut_g5`"):
+        kd.kernel.define_mutual(
+            ("mut_f5", [n], smt.If(m <= 0, 0, 1 + g(m - 1)), [m, smt.IntVal(0)]),
+            ("mut_g5", [m], 1 + f(m), [m, smt.IntVal(1)]),
+        )
+
+
+def test_mutual_redefinition_is_admitted(monkeypatch):
+    monkeypatch.setattr(kd.config, "strict_define", False)
+    n = smt.Int("n")
+    f, g = smt.Function("mut_re", Z, Z), smt.Function("mut_new", Z, Z)
+    first = kd.define("mut_re", [n], n).defn
+    kd.kernel.define_mutual(("mut_re", [n], n + 1, n), ("mut_new", [n], f(n), n))
+    # `g` was checked with the new `f`
+    assert f.defn.admit and g.defn.admit
+    assert kd.kernel._defined[f] is first
+
+
+def test_mutual_lambda_and_lexicographic():
+    n, m = smt.Ints("n m")
+    f = smt.Function("mut_row", Z, smt.ArraySort(Z, Z))
+    g = smt.Function("mut_cell", Z, Z, Z)
+    f, g = kd.kernel.define_mutual(
+        (
+            "mut_row",
+            [n],
+            smt.Lambda(m, smt.If(m <= 0, 1, g(n, m - 1) + f(n)[m - 1])),
+            [n, smt.Lambda(m, m)],
+        ),
+        ("mut_cell", [n, m], smt.If(n <= 0, m, f(n - 1)[m + 5]), [n, m]),
+    )
+    kd.prove(f(0)[1] == 1, by=[f.defn, g.defn])
