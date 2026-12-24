@@ -1,9 +1,13 @@
 """Tests for the optimizations listed at the top of ``kdrag.contrib.wasm._compile``."""
 
+import random
+
+import pytest
+
 import kdrag as kd
 import kdrag.smt as smt
-import pytest
 from kdrag.contrib.wasm import WasmFunction, WasmTrap, native_decide
+from kdrag.contrib.wasm.flat import bitset, flat_array
 
 from .test_wasm import seq_of
 
@@ -119,3 +123,107 @@ def test_equation_for_undefined_function():
     assert [f(k) for k in [-5, 87, 100, 101, 200]] == [91, 91, 91, 91, 190]
     with pytest.raises(NotImplementedError):
         WasmFunction([n], m91(n))
+
+
+# Flat arrays: persistent arrays by rerooting.
+
+U8, U16 = smt.BitVecSort(8), smt.BitVecSort(16)
+
+
+@pytest.mark.parametrize("sort", [U8, smt.BoolSort(), smt.IntSort()], ids=str)
+def test_flat_arrays_match_z3(sort):
+    # Old versions stay readable and writable after newer ones are written in
+    # place: z3 shares them, so they are read after later writes run.
+    rng = random.Random(0)
+    F = flat_array(U16, sort)
+
+    def addr() -> smt.BitVecRef:
+        return smt.BitVecVal(rng.choice([0, 1, 0xFFFF, rng.randrange(1 << 16)]), 16)
+
+    def value() -> smt.ExprRef:
+        n = rng.randrange(256)
+        if sort == smt.BoolSort():
+            return smt.BoolVal(n % 2 == 0)
+        return smt.IntVal((n - 128) << 40) if sort == smt.IntSort() else sort.cast(n)
+
+    for _ in range(15):
+        first = value()
+        versions = [(F.const(first), smt.K(U16, first))]
+        reads = []
+        for _ in range(20):
+            # 40% of the writes are to an old version
+            a, model = versions[-1] if rng.random() < 0.6 else rng.choice(versions)
+            k, v = addr(), value()
+            versions.append((F.set(a, k, v), smt.Store(model, k, v)))
+            a, model = rng.choice(versions)
+            k = addr()
+            reads.append(F.get(a, k) == smt.simplify(model[k]))
+        assert WasmFunction([], smt.And(reads))()
+        (a, model_a), (b, model_b) = rng.choice(versions), rng.choice(versions)
+        solver = smt.Solver()
+        solver.add(model_a != model_b)
+        assert WasmFunction([], a == b)() == (solver.check() == smt.unsat)
+    a = F.const(first)
+    changed = F.set(a, 1, value())
+    assert WasmFunction([], F.set(changed, 1, first) == a)()
+
+
+def test_flat_arrays_write_in_place():
+    # 655,350 read-modify-writes threading one array take a few hundredths of
+    # a second in place; copying 64 KiB per write takes seconds.
+    F = flat_array(U16, U8)
+    m = smt.Const("m", F.sort)
+    i, n = smt.BitVec("i", 16), smt.BitVec("n", 32)
+    acc = smt.BitVec("acc", 32)
+    bump = smt.Function("bump_wasm", F.sort, U16, F.sort)
+    step = F.set(m, i, F.get(m, i) + smt.Extract(7, 0, i))
+    bump = kd.define("bump_wasm", [m, i], smt.If(i == 0xFFFF, m, bump(step, i + 1)))
+    passes = smt.Function("passes_wasm", F.sort, n.sort(), F.sort)
+    passes = kd.define(
+        "passes_wasm", [m, n], smt.If(n == 0, m, passes(bump(m, 0), n - 1))
+    )
+    total = smt.Function("total_wasm", F.sort, U16, acc.sort(), acc.sort())
+    total = kd.define(
+        "total_wasm",
+        [m, i, acc],
+        smt.If(i == 0xFFFF, acc, total(m, i + 1, acc + smt.ZeroExt(24, F.get(m, i)))),
+    )
+    expected = sum((10 * (j & 0xFF)) & 0xFF for j in range(0xFFFF))
+    ran = native_decide(total(passes(F.const(0), 10), 0, 0) == expected, timeout=1)
+    # the operations the compiler replaced are among the definitions it relied on
+    assert all(f.defn in ran.reason for f in (F.const, F.get, F.set))
+
+
+def test_flat_arrays_are_opaque():
+    F = flat_array(U16, U8)
+    a = F.const(0)
+    x = smt.BitVec("x", 16)
+    inside = F.sort.mk(smt.Lambda([x], smt.Extract(7, 0, x)))
+    for term in (a.arr[3], F.get(inside, 3)):
+        with pytest.raises(NotImplementedError, match="const, get, set and =="):
+            WasmFunction([], term)
+    with pytest.raises(NotImplementedError, match="at most 31 bits"):
+        flat_array(smt.BitVecSort(32), U8)
+    with pytest.raises(NotImplementedError, match="hold Bool, Int or BitVec"):
+        flat_array(U16, F.sort)
+
+
+def test_records_hold_flat_arrays():
+    F = flat_array(U16, U8)
+    R = kd.Struct("flat_record", ("mem", F.sort), ("n", U8))
+    r = R(F.set(F.const(0), 1, 7), smt.BitVecVal(2, 8))
+    assert WasmFunction([], F.get(r.mem, 1) + r.n)() == 9
+
+
+@pytest.mark.parametrize("width", [1, 6, 7, 20])
+def test_bitset_matches_python(width):
+    rng = random.Random(width)
+    B = bitset(width)
+    k = smt.BitVec("k", width)
+    model = {rng.getrandbits(width) for _ in range(20)}
+    s = B.empty
+    for x in model:
+        s = B.add(s, smt.BitVecVal(x, width))
+    mem = WasmFunction([k], B.mem(s, k))
+    near = {x ^ (1 << b) for x in model for b in (0, 5, 6) if b < width}
+    assert all(mem(x) == (x in model) for x in model | near)

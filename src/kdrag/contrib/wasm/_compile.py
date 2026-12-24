@@ -47,6 +47,9 @@ Representation:
   type per way of building one (``K``, ``Store``, and each lambda in the
   program, holding the variables it captures), and ``Select`` is a generated
   ``$apply`` that dispatches on it. A lambda's body is a wasm function.
+- A ``flat.flat_array`` is a persistent array by rerooting: see ``_flat``. Calls to
+  its ``const``, ``get`` and ``set`` become operations on it instead of calls to
+  their definitions, and nothing else may build one or look inside.
 - ``==`` on a datatype or sequence is structural equality; on a function value
   it returns true on the same reference and traps otherwise. ``Contains``
   compares elements with it, so it can trap if they contain functions. Heap
@@ -71,6 +74,7 @@ import z3
 
 import kdrag as kd
 import kdrag.smt as smt
+from kdrag.contrib.wasm.flat import FLAT_OPS, FLAT_SORTS
 
 
 def _cached(f: Callable) -> Callable:
@@ -221,6 +225,8 @@ def _parts(sort: smt.SortRef) -> list[smt.SortRef]:
     if isinstance(sort, smt.ArraySortRef):
         return smt.domains(sort) + [sort.range()]
     assert isinstance(sort, smt.DatatypeSortRef)
+    if sort in FLAT_SORTS:
+        return list(FLAT_SORTS[sort])
     return [
         sort.constructor(i).domain(j)
         for i in range(sort.num_constructors())
@@ -405,6 +411,81 @@ def _function_equality(sort: smt.ArraySortRef) -> str:
     )
 
 
+def _flat(sort: smt.SortRef) -> tuple[list[str], list[str]]:
+    """Types and helpers for a flat array: a persistent array by rerooting (Baker).
+
+    A value is a node. The newest version holds the data array; an older one is
+    a diff ``(i, old, next)``: the same as ``next`` except that index ``i`` holds
+    ``old``. ``set`` on the newest version writes in place, makes the new node,
+    and turns the old node into a diff, so every version keeps its contents and
+    writing in place is never observable. ``set`` on an old version copies.
+    """
+    name, typ, key = _type_name(sort), wasm_type(sort), _sort_key(sort)
+    domain, range_ = FLAT_SORTS[sort]
+    data, size = f"{name}.data", 1 << bit_width(domain)
+    idx, val, bits = wasm_type(domain), wasm_type(range_), bit_width(range_)
+    storage = "i8" if bits <= 8 else "i16" if bits <= 16 else val
+    get = "array.get_u" if storage in ("i8", "i16") else "array.get"
+
+    def newest(array: str) -> str:
+        return f"(struct.new {name} {array} ({idx}.const 0) ({val}.const 0) (ref.null {name}))"
+
+    types = [
+        f"(type {data} (array (mut {storage})))",
+        # data (null for a diff), diff index, diff value, next version
+        f"(type {name} (struct (field (mut (ref null {data}))) (field (mut {idx}))"
+        f" (field (mut {val})) (field (mut (ref null {name})))))",
+    ]
+    functions = [
+        f"""  (func $const.{key} (param $x {val}) (result {typ})
+    {newest(f"(array.new {data} (local.get $x) (i32.const {size}))")})""",
+        f"""  (func $get.{key} (param $v {typ}) (param $i {idx}) (result {val}) (local $n (ref null {name}))
+    (local.set $n (local.get $v))
+    (loop $walk (result {val})
+      (if (result {val}) (ref.is_null (struct.get {name} 0 (local.get $n)))
+        (then (if (result {val}) ({idx}.eq (struct.get {name} 1 (local.get $n)) (local.get $i))
+          (then (struct.get {name} 2 (local.get $n)))
+          (else (local.set $n (struct.get {name} 3 (local.get $n))) (br $walk))))
+        (else ({get} {data} (struct.get {name} 0 (local.get $n)) (local.get $i))))))""",
+        # The contents of v in a new data array.
+        f"""  (func $copy.{key} (param $v {typ}) (result (ref {data})) (local $d (ref null {data})) (local $src (ref null {data}))
+    (local.set $src (struct.get {name} 0 (local.get $v)))
+    (if (ref.is_null (local.get $src))
+      (then
+        (local.set $d (call $copy.{key} (ref.as_non_null (struct.get {name} 3 (local.get $v)))))
+        (array.set {data} (local.get $d) (struct.get {name} 1 (local.get $v)) (struct.get {name} 2 (local.get $v))))
+      (else
+        (local.set $d (array.new_default {data} (i32.const {size})))
+        (array.copy {data} {data} (local.get $d) (i32.const 0) (local.get $src) (i32.const 0) (i32.const {size}))))
+    (ref.as_non_null (local.get $d)))""",
+        f"""  (func $set.{key} (param $v {typ}) (param $i {idx}) (param $x {val}) (result {typ}) (local $d (ref null {data})) (local $new (ref null {name}))
+    (local.set $d (struct.get {name} 0 (local.get $v)))
+    (if (ref.is_null (local.get $d))
+      (then
+        (local.set $new {newest(f"(call $copy.{key} (local.get $v))")})
+        (local.set $d (struct.get {name} 0 (local.get $new))))
+      (else
+        (local.set $new {newest("(local.get $d)")})
+        (struct.set {name} 1 (local.get $v) (local.get $i))
+        (struct.set {name} 2 (local.get $v) ({get} {data} (local.get $d) (local.get $i)))
+        (struct.set {name} 3 (local.get $v) (local.get $new))
+        (struct.set {name} 0 (local.get $v) (ref.null {data}))))
+    (array.set {data} (local.get $d) (local.get $i) (local.get $x))
+    (ref.as_non_null (local.get $new)))""",
+        f"""  (func {_eq_name(sort)} (param $a {typ}) (param $b {typ}) (result i32) (local $x (ref null {data})) (local $y (ref null {data})) (local $k i32)
+    (if (ref.eq (local.get $a) (local.get $b)) (then (return (i32.const 1))))
+    (local.set $x (call $copy.{key} (local.get $a)))
+    (local.set $y (call $copy.{key} (local.get $b)))
+    (loop $next
+      (if ({val}.ne ({get} {data} (local.get $x) (local.get $k)) ({get} {data} (local.get $y) (local.get $k)))
+        (then (return (i32.const 0))))
+      (local.set $k (i32.add (local.get $k) (i32.const 1)))
+      (br_if $next (i32.lt_u (local.get $k) (i32.const {size}))))
+    (i32.const 1))""",
+    ]
+    return types, functions
+
+
 def _datatype_types(sort: smt.DatatypeSortRef) -> list[str]:
     """An abstract struct type for ``sort``, and a final subtype per constructor."""
     name = _type_name(sort)
@@ -513,8 +594,16 @@ class _Module:
         return candidate
 
     def function_name(self, decl: smt.FuncDeclRef) -> str:
-        """The wasm name of a defined function symbol, queuing it for compilation."""
-        if decl not in self.names:
+        """The wasm name of a defined function symbol, queuing it for compilation.
+
+        An operation on flat arrays is a helper that stands for its definition.
+        """
+        if decl not in self.names and decl in FLAT_OPS:
+            op = FLAT_OPS[decl]
+            sort = decl.range() if op == "const" else decl.domain(0)
+            self.names[decl] = f"${op}.{_sort_key(sort)}"
+            self.definitions.append(kd.kernel.defns[decl])
+        elif decl not in self.names:
             self.names[decl] = self.fresh_name(decl.name())
             self.pending.append(decl)
         return self.names[decl]
@@ -577,7 +666,11 @@ class _Module:
         types: list[str] = []
         functions: list[str] = []
         for sort in self.heap_sorts.values():
-            if isinstance(sort, smt.DatatypeSortRef):
+            if sort in FLAT_SORTS:
+                flat_types, flat_functions = _flat(sort)
+                types += flat_types
+                functions += flat_functions
+            elif isinstance(sort, smt.DatatypeSortRef):
                 types += _datatype_types(sort)
                 functions.append(_equality(sort))
             elif isinstance(sort, smt.SeqSortRef):
@@ -876,6 +969,12 @@ class _Function:
     def datatype(self, term: smt.ExprRef, kind: int, args: list[smt.ExprRef]) -> str:
         """Compile a constructor, recognizer, accessor or field update. A wrong-constructor access traps."""
         decl = term.decl()
+        # The datatype this builds or takes apart
+        own = term.sort() if kind == z3.Z3_OP_DT_CONSTRUCTOR else args[0].sort()
+        if own in FLAT_SORTS:
+            raise NotImplementedError(
+                f"cannot compile {term}: flat arrays are used through const, get, set and =="
+            )
         if kind == z3.Z3_OP_DT_CONSTRUCTOR:
             struct = _struct(term.sort(), decl)
             return f"(struct.new {struct} {' '.join(self.expr(arg) for arg in args)})"
