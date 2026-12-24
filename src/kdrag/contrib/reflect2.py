@@ -102,6 +102,30 @@ The constructors of a list are `[]` and `[x, *rest]`.
 >>> WasmFunction([], size(Tree.Node(Tree.Leaf, 5, Tree.Leaf)) == 1)()
 True
 
+Unless they come from dataclasses. `reflect` also takes Python types instead of sorts, and a named union of
+dataclasses is a datatype (see `kdrag.contrib.adt`). Then the function runs in Python too.
+
+>>> from dataclasses import dataclass
+>>> @dataclass(frozen=True)
+... class Leaf:
+...     pass
+>>> @dataclass(frozen=True)
+... class Node:
+...     left: "BinTree"
+...     key: int
+...     right: "BinTree"
+>>> type BinTree = Leaf | Node
+>>> @reflect(BinTree, int)
+... def total(t):
+...     match t:
+...         case Node(l, key, r):
+...             return total(l) + key + total(r)
+...         case _:
+...             return 0
+>>> t = Node(Leaf(), 1, Node(Leaf(), 2, Leaf()))
+>>> total(t), total.agrees(t)
+(3, True)
+
 Calls can be to reflected functions, `kd.define`d functions, constructors, variables that are functions,
 and these intrinsics, which have a translation built in:
 
@@ -139,6 +163,7 @@ use their Knuckledragger operators: `<` on BitVec is signed, and `+` wraps.
 
 A recursive function is checked by `kd.define`: its first argument must decrease in recursive calls,
 unless they are all tail calls. Loops become tail calls, so whether they terminate is not checked.
+Outside of loops, `raise` gives some unknown value.
 
 After an `if` or `match` each variable is a conditional term. But if a branch contains a `return`,
 `break` or `continue`, the statements after it are compiled once per branch that can reach them.
@@ -161,7 +186,8 @@ from typing import NamedTuple, TypeGuard
 import kdrag as kd
 import kdrag.smt as smt
 from kdrag.cast import cast
-from kdrag.reflect import sort_of_type
+from kdrag.contrib import adt
+from kdrag.contrib.adt import sort_of
 
 __all__ = ["Reflected", "reflect", "store"]
 
@@ -229,11 +255,12 @@ class Reflected(smt.FuncDeclRef):
         return bool(WasmFunction([], smt.Eq(self.term(*args), value))())
 
 
-def reflect(*sorts: smt.SortRef) -> Callable[[types.FunctionType], Reflected]:
+def reflect(*sorts: typing.Any) -> Callable[[types.FunctionType], Reflected]:
     """
     Define the function that a Python function computes. `sorts` are its argument sorts, then its result sort.
+    Python types stand for their sorts, by `kdrag.contrib.adt.sort_of`.
     """
-    *domain, result = sorts
+    *domain, result = [s if isinstance(s, smt.SortRef) else sort_of(s) for s in sorts]
 
     def decorate(f: types.FunctionType) -> Reflected:
         return _Reflector(f, domain, result).define()
@@ -261,6 +288,12 @@ def _lower(v: object, sort: smt.SortRef) -> smt.ExprRef:
     """A Python value as a term."""
     if isinstance(v, smt.ExprRef):
         return cast(sort, v)
+    if adt.is_dataclass(type(v)):
+        values = [getattr(v, x) for x in adt.fields(type(v))]
+        t = adt.build(type(v), sort, lambda i, s: _lower(values[i], s))
+        if t is None:
+            raise TypeError(f"{v} is not a value of {sort}")
+        return t
     if isinstance(v, tuple) and _is_tuple(sort, len(v)):
         mk = sort.constructor(0)
         return mk(*[_lower(x, mk.domain(i)) for i, x in enumerate(v)])
@@ -314,32 +347,6 @@ def _is_tuple(s: smt.SortRef, n: int) -> TypeGuard[smt.DatatypeSortRef]:
 
 def _is_seq(s: smt.SortRef) -> TypeGuard[smt.SeqSortRef]:
     return isinstance(s, smt.SeqSortRef) and not s.is_string()
-
-
-def _sort_of(t: object) -> smt.SortRef:
-    """
-    The sort of a type.
-
-    >>> _sort_of(Callable[[int, typing.Annotated[int, smt.BitVecSort(8)]], list[bool]])
-    Array(Int, BitVec(8), Seq(Bool))
-    """
-    if isinstance(t, smt.SortRef):
-        raise TypeError("a sort is not a Python type; use `Annotated`")
-    if t is float:
-        raise TypeError("`float` could be Real or Float64; use `Annotated`")
-    origin, args = typing.get_origin(t), typing.get_args(t)
-    if origin is typing.Annotated:
-        sorts = [arg for arg in args[1:] if isinstance(arg, smt.SortRef)]
-        return sorts[0] if sorts else _sort_of(args[0])
-    if origin is list:
-        return smt.SeqSort(_sort_of(args[0]))
-    if origin is tuple:
-        return kd.TupleSort(*map(_sort_of, args))
-    if origin is dict:
-        return smt.ArraySort(*map(_sort_of, args))
-    if origin is Callable and args[0] and args[0] is not ...:
-        return smt.ArraySort(*map(_sort_of, [*args[0], args[1]]))
-    return sort_of_type(t)  # type: ignore[ty:invalid-argument-type]
 
 
 def _has_function(s: smt.SortRef) -> bool:
@@ -414,7 +421,7 @@ def _bind(params: Env, body: smt.ExprRef) -> tuple[list[smt.ExprRef], smt.ExprRe
 def _may_exit(stmt: ast.stmt) -> bool:
     """May `stmt` go anywhere other than to the next statement?"""
     match stmt:
-        case ast.Return() | ast.Break() | ast.Continue():
+        case ast.Return() | ast.Break() | ast.Continue() | ast.Raise():
             return True
         case ast.If(_, yes, no):
             return any(map(_may_exit, yes + no))
@@ -522,7 +529,7 @@ class _Reflector:
             # Since Python 3.14 a function does not capture names it only uses in annotations
             raise self.error(ann, f"{err}; define it at module level") from err
         try:
-            return _sort_of(t)
+            return sort_of(t)
         except TypeError as err:
             raise self.error(ann, str(err)) from err
         except NotImplementedError as err:
@@ -562,8 +569,27 @@ class _Reflector:
                     )
                 vs = {x: smt.FreshConst(s, x) for x, s in zip(names, domain)}
                 return smt.Lambda(*_bind(vs, self.check(body, sort.range(), env | vs)))
+            case ast.Call(ast.Name() as func) if (
+                adt.is_dataclass(cls := self.value(func, env))
+                and adt.find(cls, sort) is not None
+            ):
+                return self.construct(e, cls, sort, env)
             case _:
                 return self.coerce(e, self.infer(e, env), sort)
+
+    def construct(
+        self, e: ast.Call, cls: type, sort: smt.SortRef | None, env: Env
+    ) -> smt.ExprRef:
+        """A call of a dataclass, as a value of `sort`, or of the only datatype it is in."""
+        names = adt.fields(cls)
+        given = dict(zip(names, e.args)) | {kw.arg: kw.value for kw in e.keywords}
+        if len(e.args) + len(e.keywords) != len(names) or given.keys() != set(names):
+            raise self.error(e, f"`{cls.__name__}` takes {names}")
+        t = adt.build(cls, sort, lambda i, s: self.check(given[names[i]], s, env))
+        if t is None:
+            msg = f"`{cls.__name__}` is not in exactly one datatype here; annotate the variable"
+            raise self.error(e, msg)
+        return t
 
     def coerce(self, node, t: smt.ExprRef, sort: smt.SortRef, name=None):
         """Int literals are also BitVecs."""
@@ -630,6 +656,8 @@ class _Reflector:
                 raise self.error(e, "cannot infer the sort here; annotate the variable")
             case ast.Call(ast.Attribute(base, "_replace"), [], keywords):
                 return self.replace(e, self.infer(base, env), keywords, env)
+            case ast.Call(func, _, _) if adt.is_dataclass(cls := self.value(func, env)):
+                return self.construct(e, cls, None, env)
             case ast.Call(func, args, []):
                 return self.call(e, self.value(func, env), args, env)
             case ast.Subscript(base, index):
@@ -653,7 +681,21 @@ class _Reflector:
                     return getattr(builtins, x)
                 raise self.error(e, f"`{x}` is not defined")
             case ast.Attribute(base, attr):
-                return getattr(self.value(base, env), attr)
+                obj = self.value(base, env)
+                if not isinstance(obj, smt.DatatypeRef):
+                    return getattr(obj, attr)
+                classes = adt.classes(obj.sort())
+                if len(classes) > 1:
+                    msg = f"`match` on this {obj.sort()} to get its fields"
+                    raise self.error(e, msg)
+                if not classes:
+                    return getattr(obj, attr)
+                names = adt.fields(classes[0])
+                if attr not in names:
+                    raise self.error(
+                        e, f"`{classes[0].__name__}` has no field `{attr}`"
+                    )
+                return obj.sort().accessor(0, names.index(attr))(obj)
             case _:
                 return self.infer(e, env)
 
@@ -838,6 +880,8 @@ class _Reflector:
                     if value is None:
                         raise self.error(stmt, "return needs a value")
                     return self.check(value, self.result, env)
+                case ast.Raise() if exits is None:
+                    return kd.Undef(self.result)
                 case ast.Break() if exits is not None:
                     return exits.leave(env)
                 case ast.Continue() if exits is not None:
@@ -931,10 +975,12 @@ class _Reflector:
             every = [sort.recognizer(i)(x) for i in range(sort.num_constructors())]
         elif _is_seq(sort):
             every = [smt.Length(x) == 0, smt.Length(x) >= 1]
-        alone = [conds[0] for conds in tests if len(conds) == 1]
-        covered = every and all(any(c.eq(d) for d in alone) for c in every)
-        if [] not in tests and not covered:
-            arms.append((smt.BoolVal(True), [], env))  # go on after the match
+        for n in range(1, len(tests) + 1):
+            alone = [conds[0] for conds in tests[:n] if len(conds) == 1]
+            covered = every and all(any(c.eq(d) for d in alone) for c in every)
+            if [] in tests[:n] or covered:
+                return arms[:n]  # nothing is left for the other cases
+        arms.append((smt.BoolVal(True), [], env))  # go on after the match
         return arms
 
     def pattern(self, p: ast.pattern, x, env: Env) -> tuple[list[smt.ExprRef], Env]:
@@ -961,6 +1007,19 @@ class _Reflector:
                             conds = [sort.recognizer(i)(x)]
             case ast.MatchSingleton(bool(v)) if sort.eq(BOOL):
                 conds = [x if v else smt.Not(x)]
+            case ast.MatchClass(ast.Name() as cls, ps, names, qs) if adt.is_dataclass(
+                c := self.value(cls, env)
+            ):
+                at = adt.find(c, sort)
+                if at is None:
+                    raise self.error(p, f"`{c.__name__}` is not in {sort}")
+                T, i = at
+                conds = [T.recognizer(i)(x)] if T.num_constructors() > 1 else []
+                fields = adt.fields(c)
+                if len(ps) > len(fields) or not set(names) <= set(fields[len(ps) :]):
+                    raise self.error(p, f"`{c.__name__}` has the fields {fields}")
+                given = [*zip(fields, ps), *zip(names, qs)]
+                parts = [(q, T.accessor(i, fields.index(f))(x)) for f, q in given]
             case ast.MatchOr(ps) if not _stored(p):
                 alts = [self.pattern(q, x, env)[0] for q in ps]
                 conds = [smt.Or(*[smt.And(*alt) for alt in alts])]
