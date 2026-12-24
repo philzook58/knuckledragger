@@ -626,6 +626,54 @@ def test_dict_proof():
     )
 
 
+def set_ops(s: set[int], k: int) -> tuple[bool, bool, bool, bool, bool, int]:
+    t = s | {k, 2}
+    t = t - {k + 1}
+    new: set[int] = {0}
+    if k == 1:
+        new = set()
+    for x in range(k):
+        new = new | {x * x}
+    return k in t, k + 1 not in t, 3 in t, 4 in new, 0 in new, len([k in {k, 1}])
+
+
+def test_sets():
+    f = reflect(set_ops)
+    for s, k in itertools.product([set(), {1}, {1, 3, 4}], range(4)):
+        assert f.agrees(s, k)
+
+    @reflect
+    def two_sets(s: set[int], t: set[int], k: int) -> tuple[bool, bool, bool]:
+        return k in s | t, k in s & t, k in s - t
+
+    # WebAssembly does not have these
+    for k in range(4):
+        args = {1, 2}, {2, 3}, k
+        kd.prove(
+            two_sets.term(*args) == kd.tuple_(*two_sets(*args)), by=[two_sets.defn]
+        )
+
+    @reflect
+    def low(s: set[Byte], x: Byte) -> bool:
+        return x in s | {1, 2}
+
+    assert low.agrees({7}, 7) and low.agrees({7}, 1) and low.agrees({7}, 3)
+
+
+def test_set_proof():
+    @reflect
+    def move(s: set[int], x: int, y: int) -> set[int]:
+        return s - {x} | {y}
+
+    s = smt.Const("s", sort_of(set[int]))
+    x, y = smt.Ints("x y")
+    back = move(move(s, x, y), y, x)
+    kd.prove(
+        smt.ForAll([s, x, y], s[x], smt.Not(s[y]), back == s),
+        by=[move.defn],
+    )
+
+
 def test_python_term_and_wasm_calls():
     @reflect
     def fib(n: int) -> int:
@@ -718,7 +766,7 @@ def float_result(x: int) -> float:
     return x
 
 
-def set_parameter(x: set[int]) -> int:
+def frozenset_parameter(x: frozenset[int]) -> int:
     return 0
 
 
@@ -796,8 +844,8 @@ def sort_local(x: int) -> int:
     return x
 
 
-def set_local(x: int) -> int:
-    y: set[int] = x
+def frozenset_local(x: int) -> int:
+    y: frozenset[int] = x
     return x
 
 
@@ -933,6 +981,35 @@ def function_key(x: int) -> int:
     return 1 if f in {f: 1} else 0
 
 
+def bare_empty_set(x: int) -> int:
+    s = set()
+    return x
+
+
+def set_of_list(x: int) -> int:
+    s: set[int] = set([x])
+    return 1 if x in s else 0
+
+
+def equal_sets(x: int) -> int:
+    return 1 if {x} == {1} else 0
+
+
+def function_element(x: int) -> int:
+    f: Fun = lambda y: x + y
+    return 1 if f in {f} else 0
+
+
+def adds_element_to_int(x: int) -> int:
+    return x | {x}
+
+
+def updates_by_list(x: int) -> int:
+    s = {x}
+    s.update([1])
+    return x
+
+
 def adds_entry_to_int(x: int) -> int:
     return x | {x: 1}
 
@@ -1041,7 +1118,7 @@ def return_in_loop(x: int) -> int:
         (no_result, "annotate the result"),
         (sort_parameter, "not a Python type; use `Annotated`"),
         (float_result, "could be Real or Float64"),
-        (set_parameter, "not supported; use `Annotated`"),
+        (frozenset_parameter, "not supported; use `Annotated`"),
         (no_return, "may reach its end"),
         (float_div, "use `//`"),
         (unbound, "`i` may be unbound"),
@@ -1055,11 +1132,11 @@ def return_in_loop(x: int) -> int:
         (float_local, "could be Real or Float64"),
         (undefined_local, "define it at module level"),
         (sort_local, "not a Python type; use `Annotated`"),
-        (set_local, "not supported; use `Annotated`"),
-        (equal_functions, "functions and dicts cannot be compared"),
-        (unequal_functions, "functions and dicts cannot be compared"),
-        (function_in_literal, "functions and dicts cannot be compared"),
-        (function_in_list, "functions and dicts cannot be compared"),
+        (frozenset_local, "not supported; use `Annotated`"),
+        (equal_functions, "functions, dicts and sets cannot be compared"),
+        (unequal_functions, "functions, dicts and sets cannot be compared"),
+        (function_in_literal, "functions, dicts and sets cannot be compared"),
+        (function_in_list, "functions, dicts and sets cannot be compared"),
         (truthy, "has sort Int, expected Bool"),
         (grows, r"use `xs = xs \+ \[1\]`"),
         (variable_step, "nonzero literal"),
@@ -1071,9 +1148,15 @@ def return_in_loop(x: int) -> int:
         (unpacks, r"`\*\*` is not supported"),
         (unions, "unsupported operator on Array"),
         (get_or_none, "`get` needs a default"),
-        (equal_dicts, "functions and dicts cannot be compared"),
+        (equal_dicts, "functions, dicts and sets cannot be compared"),
         (function_key, "functions cannot be keys"),
         (adds_entry_to_int, "cannot add entries to Int"),
+        (bare_empty_set, "annotate"),
+        (set_of_list, "unsupported arguments of `set`"),
+        (equal_sets, "functions, dicts and sets cannot be compared"),
+        (function_element, "functions, dicts and sets cannot be compared"),
+        (adds_element_to_int, "Int is not a set"),
+        (updates_by_list, r"use `s = s \| ...` with a set"),
         (sets_nested_item, "this changes a value"),
         (sets_slice, "this changes a value"),
         (sorts_in_place, "the value of this is not used"),
@@ -1354,8 +1437,19 @@ MUTATIONS = {
         "a |= {i: 4, 3: i}",
         "a.clear()",
     ],
+    set[int]: [
+        "a.add(i)",
+        "a.remove(i)",
+        "a.discard(i + 1)",
+        "a.update({i, 4})",
+        "a |= {i, 4}",
+        "a &= {i, 4}",
+        "a -= {i, 4} | {1}",
+        "a.clear()",
+    ],
     # Python does not allow these
     Fun: ["a[i] = 4", "a[i] += 4"],
+    Callable[[int], bool]: ["a[i] = True"],
     HintPoint: ["a.px = i", "a.py *= i + 1"],
 }
 
@@ -1381,9 +1475,9 @@ def test_mutation_hints(t, old, tmp_path):
     if t is HintPoint:  # frozen, so only the replacement runs
         want = HintPoint(3, 8) if "px" in old else HintPoint(7, 32)
         assert function(name, new)(HintPoint(7, 8), 3) == (want, 3)
-    if typing.get_origin(t) in (list, dict):
+    if typing.get_origin(t) in (list, dict, set):
         f, g = function(name, old), function(name, new)
-        a = [7, 8, 9] if t == list[int] else {1: 5, 2: 6}
+        a = {list: [7, 8, 9], dict: {1: 5, 2: 6}, set: {1, 2}}[typing.get_origin(t)]
         for i in (1, 2):
             assert g(a.copy(), i) == f(a.copy(), i)
 
