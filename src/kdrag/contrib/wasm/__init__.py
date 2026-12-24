@@ -186,9 +186,8 @@ def _native_axiom(thm: smt.BoolRef, function: WasmFunction) -> kd.Proof:
     the definitions it compiled."""
     digest = hashlib.sha256(function.wat.encode()).hexdigest()
     version = importlib.metadata.version("wasmtime")
-    return kd.axiom(
-        thm, by=["native_decide", f"wasmtime {version}", digest, *function.definitions]
-    )
+    defns = [definition.ax for definition in function.definitions]
+    return kd.axiom(thm, by=["native_decide", f"wasmtime {version}", digest, *defns])
 
 
 def native_decide(
@@ -199,7 +198,7 @@ def native_decide(
     Like Lean's ``native_decide``, this trusts the compiler in ``_compile`` and
     wasmtime, not just the kernel. The proof is an axiom whose reason names
     the wasmtime version, the hash of the module that ran, and the definitional
-    axioms of the functions it compiled.
+    axioms or ``equations`` of the functions it compiled.
     """
     if not isinstance(goal, smt.BoolRef):
         raise TypeError(f"native_decide: {goal} is not a Bool")

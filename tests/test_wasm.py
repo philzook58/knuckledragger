@@ -818,6 +818,10 @@ def test_equations_replace_definitions():
     loop = kd.prove(smt.ForAll([n], g(n) == g(n)))
     with pytest.raises(WasmTrap):
         WasmFunction([n], g(n), equations=[loop])(3, timeout=0.2)
+    with pytest.raises(ValueError):  # which one would win depends on the order
+        WasmFunction([n], g(n), equations=[g.defn, loop])
+    with pytest.raises(TypeError):
+        WasmFunction([n], g(n), equations=[g(n) == g(n)])  # type: ignore[list-item]
     # Only ForAll(xs, f(xs) == e), with xs the binders in order.
     m = smt.Int("m")
     h = smt.Function("eq_two_wasm", smt.IntSort(), smt.IntSort(), smt.IntSort())
@@ -828,6 +832,8 @@ def test_equations_replace_definitions():
         ),
         kd.prove(smt.ForAll([n], h(n, n) == 2 * n), by=[h.defn]),
         kd.prove(smt.ForAll([n, m], h(m, n) == n + m), by=[h.defn]),
+        kd.prove(smt.ForAll([n, m], g(n) == g(n) + 0 * m)),
+        kd.prove(smt.ForAll([n, m], n + m == m + n)),
         kd.prove(
             smt.ForAll([n], smt.Implies(n > 0, g(n) == g(n - 1) + 1)), by=[g.defn]
         ),
@@ -836,3 +842,21 @@ def test_equations_replace_definitions():
     for pf in bad:
         with pytest.raises(ValueError):
             WasmFunction([n], g(n), equations=[pf])
+
+
+def test_equation_for_undefined_function():
+    """McCarthy's 91 function: `define` rejects the nested recursion, so take a
+    choice function and prove the recursive equation for it."""
+    n, y = smt.Ints("n y")
+    (m91,), chosen = kd.tactics.choose_fun(
+        [n], smt.Exists([y], y == smt.If(n > 100, n - 10, 91))
+    )
+    eq = kd.prove(
+        smt.ForAll([n], m91(n) == smt.If(n > 100, n - 10, m91(m91(n + 11)))),
+        by=[chosen],
+    )
+    assert m91 not in kd.kernel.defns
+    f = WasmFunction([n], m91(n), equations=[eq])
+    assert [f(k) for k in [-5, 87, 100, 101, 200]] == [91, 91, 91, 91, 190]
+    with pytest.raises(NotImplementedError):
+        WasmFunction([n], m91(n))
