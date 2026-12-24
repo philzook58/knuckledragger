@@ -196,6 +196,14 @@ In a `match`, `case None` comes first, and the cases after it are about the `T`.
 >>> next_or_zero(None), next_or_zero(3), next_or_zero.agrees(None), next_or_zero.agrees(3)
 (0, 4, True, True)
 
+For a dict `d` with values in `T`, `d.get(k)` is a `T | None`.
+
+>>> @reflect
+... def lookup(d: dict[int, int], k: int) -> int | None:
+...     return d.get(k)
+>>> lookup.defn
+|= ForAll([d, k], lookup(d, k) == d[k])
+
 Calls can be to reflected functions, `kd.define`d functions, dataclasses, variables that are functions,
 and these intrinsics, which have a translation built in:
 
@@ -900,11 +908,15 @@ class _Reflector:
             case ast.Call(ast.Attribute(base, "get"), args, []) if isinstance(
                 d := self.value(base, env), smt.ExprRef
             ) and (sorts := _dict_sorts(d.sort())):
-                if len(args) != 2:
-                    raise self.error(e, "`get` needs a default")
+                if len(args) not in (1, 2):
+                    raise self.error(e, "`get` takes a key and maybe a default")
                 K, V = sorts
+                T = V.val.range()
                 x = smt.Select(d, self.check(args[0], K, env))
-                default = self.check(args[1], V.val.range(), env)
+                if len(args) == 1 and _option(T) is None:
+                    return x
+                # If the values can be None themselves, `get` gives None for those too
+                default = self.check([*args, ast.Constant(None)][1], T, env)
                 return smt.If(V.is_Some(x), V.val(x), default)
             case ast.Call(func, args, keywords):
                 f = self.value(func, env)

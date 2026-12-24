@@ -1222,7 +1222,7 @@ def return_in_loop(x: int) -> int:
         (bare_empty_dict, "annotate"),
         (unpacks, r"`\*\*` is not supported"),
         (unions, "unsupported operator on Array"),
-        (get_or_none, "`get` needs a default"),
+        (get_or_none, "has sort Option_Int, expected Int"),
         (equal_dicts, "functions and dicts cannot be compared"),
         (function_key, "functions and floats cannot be keys"),
         (adds_entry_to_int, "cannot add entries to Int"),
@@ -1880,6 +1880,21 @@ def test_optional_dicts():
     for d, k in itertools.product([None, {}, {1: None}, {1: 5}], range(2)):
         assert opt_lookup.agrees(d, k)
 
+    @reflect
+    def opt_get(d: dict[int, int], k: int) -> int:
+        v = d.get(k)
+        return -1 if v is None else v + 1
+
+    for d, k in itertools.product([{}, {1: 5}], range(2)):
+        assert opt_get.agrees(d, k)
+
+    @reflect
+    def opt_get_flat(d: dict[int, int | None], k: int) -> int | None:
+        return d.get(k)
+
+    for d, k in itertools.product([{}, {1: None}, {1: 5}], range(2)):
+        assert opt_get_flat.agrees(d, k)
+
 
 def test_optional_definitions():
     """A variable is itself after an `if` that does not assign it."""
@@ -1958,7 +1973,9 @@ def test_optional_errors(f, msg):
 
 
 def test_optional_sorts():
-    assert smt.sort_of(Optional[list[int]]).eq(kd.OptionSort(smt.SeqSort(smt.IntSort())))
+    assert smt.sort_of(Optional[list[int]]).eq(
+        kd.OptionSort(smt.SeqSort(smt.IntSort()))
+    )
     type MaybeInt = int | None
     assert smt.sort_of(MaybeInt).eq(kd.OptionSort(Int))
     with pytest.raises(TypeError, match="two ways to be None"):
