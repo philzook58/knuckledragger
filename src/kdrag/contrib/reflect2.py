@@ -79,8 +79,9 @@ Annotations of the parameters and the result are ignored, since the decorator ha
 >>> above([3, 1, 2], 1), above.agrees([3, 1, 2], 1)
 ([3, 2], True)
 
-Values are immutable, so `xs += [x]` on a list is an error. A lambda can only use variables that are
-assigned once, outside of loops. In Python it would see later changes to the others.
+Values are immutable, so `xs += [x]` on a list is an error, which says what to write instead. A lambda
+can only use variables that are assigned once, outside of loops. In Python it would see later changes to
+the others.
 
 A `match` can also take datatypes apart, but only in the definition, since their constructors are not
 Python classes. Such a function can't use `agrees`. Compare it with an expected value in WebAssembly.
@@ -248,6 +249,28 @@ _OPS = {
     ast.Gt: lambda x, y: x.__gt__(y),
     ast.GtE: lambda x, y: x.__ge__(y),
 }
+
+# What to write instead of a statement that changes `x`, which is a list, dict or array.
+# The other names stand for any expression. The first match is used.
+_INSTEAD = [
+    ("list", "x.append(v)", "x = x + [v]"),
+    ("list", "x.extend(v)", "x = x + v"),
+    ("list", "x += v", "x = x + v"),
+    ("list", "x.insert(0, v)", "x = [v] + x"),
+    ("list", "x.pop()", "x = x[:-1]"),
+    ("list", "x.pop(0)", "x = x[1:]"),
+    ("list", "y = x.pop()", "y, x = x[-1], x[:-1]"),
+    ("list", "y = x.pop(0)", "y, x = x[0], x[1:]"),
+    ("list", "x.clear()", "x = []"),
+    ("list", "x[0] = v", "x = [v] + x[1:]"),
+    ("list", "x[-1] = v", "x = x[:-1] + [v]"),
+    ("list", "x[i] = v", "x = x[:i] + [v] + x[i + 1:]"),  # if i >= 0
+    ("dict", "x[k] = v", "x = x | {k: v}"),
+    ("dict", "x.update(v)", "x = x | v"),
+    ("dict", "x |= v", "x = x | v"),
+    ("dict", "x.clear()", "x = {}"),
+    ("array", "x[i] = v", "x = store(x, i, v)"),
+]
 
 
 class Reflected(smt.FuncDeclRef):
@@ -546,6 +569,34 @@ def _free(e: ast.AST) -> set[str]:
     return set().union(*map(_free, ast.iter_child_nodes(e)))
 
 
+def _unify(pattern: object, e: object, binds: dict[str, ast.expr]) -> bool:
+    """Is `e` an instance of `pattern`? Sets `binds` to what the names in `pattern` stand for."""
+    if isinstance(pattern, ast.Name):
+        if not isinstance(e, ast.expr) or isinstance(e, ast.Slice):
+            return False
+        old = binds.setdefault(pattern.id, e)
+        return ast.unparse(old) == ast.unparse(e)
+    if isinstance(pattern, list) and isinstance(e, list):
+        return len(pattern) == len(e) and all(
+            _unify(p, x, binds) for p, x in zip(pattern, e)
+        )
+    if isinstance(pattern, ast.AST):
+        return type(pattern) is type(e) and all(
+            _unify(getattr(pattern, x), getattr(e, x), binds) for x in pattern._fields
+        )
+    return pattern == e
+
+
+def _fill(template: str, binds: dict[str, ast.expr]) -> str:
+    """`template` with expressions in place of its names, and parentheses where they need them."""
+
+    class Fill(ast.NodeTransformer):
+        def visit_Name(self, node):
+            return binds.get(node.id, node)
+
+    return ast.unparse(Fill().visit(ast.parse(template)))
+
+
 def _bind(params: Env, body: smt.ExprRef) -> tuple[list[smt.ExprRef], smt.ExprRef]:
     """
     Variables to bind in place of the fresh constants `params`, and `body` in terms of them.
@@ -606,6 +657,8 @@ class _Reflector:
         if hasattr(f, "__wrapped__"):
             # The source is that of the function inside
             raise self.error(fun, "`reflect` must be the innermost decorator")
+        if inspect.isgeneratorfunction(f):  # even if the `yield` is unreachable
+            raise self.error(fun, "generators are not supported")
         names = self.names(fun)
         if len(names) != len(domain):
             raise self.error(
@@ -633,13 +686,6 @@ class _Reflector:
         self.changing = {x for x in count if count[x] > 1} | _stored(*loops)
 
     def define(self) -> Reflected:
-        for n in ast.walk(self.fun):
-            match n:
-                case ast.Expr(ast.Call(ast.Attribute(ast.Name(x), "append"), [y])):
-                    new = f"{x} = {x} + [{ast.unparse(y)}]"
-                    raise self.error(n, f"this changes `{x}`; use `{new}`")
-                case ast.Expr(value) if not isinstance(value, ast.Constant):
-                    raise self.error(n, "the value of this is not used")
         while True:
             try:
                 body = self.block(self.fun.body, self.params, None)
@@ -828,7 +874,10 @@ class _Reflector:
                         msg = f"{v.sort()} has no field `{attr}`"
                         raise self.error(e, msg) from err
                     return v.sort().accessor(0, i)(v)
-                return getattr(v, attr)
+                try:
+                    return getattr(v, attr)
+                except AttributeError as err:
+                    raise self.error(e, str(err)) from err
             case _:
                 return self.infer(e, env)
 
@@ -1001,6 +1050,79 @@ class _Reflector:
 
     # Statements
 
+    def name_of(self, v: object) -> str | None:
+        """A name for `v` in the function, if it has one."""
+        names = (x for x, y in self.scope.items() if y is v and x not in self.locals)
+        return next(names, None)
+
+    def instead(self, stmt: ast.stmt, env: Env) -> str | None:
+        """How to write a statement that changes a variable in place without doing so, if we know."""
+
+        def kind(x: ast.expr) -> str | None:
+            if not isinstance(x, ast.Name) or x.id not in env:
+                return None
+            sort = env[x.id].sort()
+            if _is_seq(sort):
+                return "list"
+            if _dict_sorts(sort):
+                return "dict"
+            if isinstance(sort, smt.ArraySortRef) and len(smt.domains(sort)) == 1:
+                return "array"
+            return None
+
+        match stmt:
+            case ast.AugAssign(ast.Subscript(x, i) as target, op, value):
+                read = ast.Call(x, [i], []) if kind(x) == "array" else target
+                stmt = ast.Assign([target], ast.BinOp(read, op, value))
+            case ast.AugAssign(ast.Attribute() as target, op, value):
+                stmt = ast.Assign([target], ast.BinOp(target, op, value))
+        match stmt:
+            case ast.Assign([ast.Attribute(ast.Name(x), field)], value) if x in env:
+                sort, v = env[x].sort(), ast.unparse(value)
+                if not isinstance(sort, smt.DatatypeSortRef):
+                    return None
+                mk = sort.constructor(0)
+                fields = [sort.accessor(0, i).name() for i in range(mk.arity())]
+                if sort.num_constructors() > 1 or field not in fields:
+                    return None
+                for cls, mk1 in _constructors.items():
+                    if mk1.eq(mk):  # a dataclass has no `_replace`
+                        name = self.name_of(cls)
+                        args = [v if y == field else f"{x}.{y}" for y in fields]
+                        return name and f"`{x} = {name}({', '.join(args)})`"
+                return f"`{x} = {x}._replace({field}={v})`"
+        for sort_kind, old, new in _INSTEAD:
+            binds: dict[str, ast.expr] = {}
+            if not _unify(ast.parse(old).body[0], stmt, binds):
+                continue
+            x = binds["x"]
+            if not isinstance(x, ast.Name) or kind(x) != sort_kind:
+                continue
+            if new in ("x = x + v", "x = x | v"):
+                # In Python `a += v` takes other things than `a + v` does, like tuples
+                op = ast.Add() if sort_kind == "list" else ast.BitOr()
+                e = ast.copy_location(ast.BinOp(x, op, binds["v"]), stmt)
+                try:
+                    self.infer(e, env)
+                except SyntaxError:
+                    hint = _fill(new, binds | {"v": ast.Constant(...)})
+                    what = "list" if sort_kind == "list" else "dict literal"
+                    return f"`{hint}` with a {what}"
+            note = ""
+            if sort_kind == "array":
+                name = self.name_of(store)
+                binds["store"] = ast.Name(name or "store")
+                if name is None:
+                    note = f" after `from {__name__} import store`"
+            elif "i" in binds:
+                match binds["i"]:
+                    case ast.Constant() | ast.UnaryOp(ast.USub(), ast.Constant()):
+                        pass  # not -1, which is matched before, so `x[i + 1:]` is right
+                    case i:
+                        note = f" if `{ast.unparse(i)} >= 0`"
+            return f"`{_fill(new, binds)}`{note}"
+        return None
+
     def assigned(self, target: ast.expr, value: ast.expr, env: Env) -> smt.ExprRef:
         """The value of an assignment, at the sort of its target if that is known."""
         match target, value:
@@ -1070,9 +1192,13 @@ class _Reflector:
 
     def step(self, stmt: ast.stmt, env: Env) -> Env:
         """The variables after one statement that does not exit."""
+        if new := self.instead(stmt, env):
+            raise self.error(stmt, f"this changes a value in place; use {new}")
         match stmt:
             case ast.Pass() | ast.Expr(ast.Constant()):
                 return env
+            case ast.Expr():
+                raise self.error(stmt, "the value of this is not used")
             case ast.Assign(targets, value):
                 t = self.assigned(targets[0], value, env)
                 for target in targets:
@@ -1197,10 +1323,7 @@ class _Reflector:
 
     def constructor(self, e: ast.expr, env: Env) -> smt.FuncDeclRef | None:
         """The declaration that the class of a pattern refers to."""
-        try:
-            f = self.value(e, env)
-        except AttributeError as err:
-            raise self.error(e, str(err)) from err
+        f = self.value(e, env)
         if isinstance(f, type):
             return _constructors.get(f)
         if isinstance(f, smt.DatatypeSortRef) and f.num_constructors() == 1:
@@ -1264,6 +1387,11 @@ class _Reflector:
             }
             state = [x for x in params if x in changed]
             if not state:
+                # The body may have a better error, like for `out.append(x)`
+                true = smt.BoolVal(True)
+                self.block(
+                    body, head(params)[1], _Exits(lambda _: true, lambda _: true)
+                )
                 raise self.error(stmt, "the loop changes no variable bound before it")
             sorts = [params[x].sort() for x in state]
             result = sorts[0] if len(sorts) == 1 else kd.TupleSort(*sorts)

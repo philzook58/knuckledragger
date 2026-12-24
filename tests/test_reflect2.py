@@ -2,9 +2,13 @@
 Reflection is trusted, not proved, so compare the definitions with the Python they came from.
 """
 
+import builtins
 import functools
 import itertools
+import linecache
 import runpy
+import types
+import typing
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -851,9 +855,15 @@ def appends(x):
     return len(out)
 
 
-def sets_item(x):
+def sets_nested_item(x):
+    xs = [[x]]
+    xs[0][0] = 1
+    return xs[0][0]
+
+
+def sets_slice(x):
     xs = [x]
-    xs[0] = 1
+    xs[0:1] = [1]
     return xs[0]
 
 
@@ -893,6 +903,72 @@ def function_key(x):
 
 def adds_entry_to_int(x):
     return x | {x: 1}
+
+
+def sorts_in_place(x):
+    xs = [x]
+    xs.sort()
+    return xs[0]
+
+
+def sets_negated_index(x):
+    xs = [x]
+    xs[-x] = 1
+    return xs[0]
+
+
+def sets_unknown_field(x):
+    p = HintPoint(x, x)
+    p.pz = 1
+    return p.px
+
+
+def sets_computed_index(x):
+    xs = [x]
+    xs[1 - 2] = 1
+    return xs[0]
+
+
+def extends_by_tuple(x):
+    xs = [x]
+    xs.extend((1, 2))
+    return xs[0]
+
+
+def updates_by_dict(x):
+    d = {x: 1}
+    e = {x: 2}
+    d.update(e)
+    return d[x]
+
+
+def adds_tuple(x):
+    xs = [x]
+    xs += (1, 2)
+    return xs[0]
+
+
+def unreachable_yield(x):
+    return x + 1
+    yield x
+
+
+def unreachable_yield_value(x):
+    return x + 1
+    y = yield x  # noqa: F841
+
+
+def loops_over_missing(x):
+    for i in itertools.rang(x):
+        x += i
+    return x
+
+
+def loops_over_copy(x):
+    xs = [x]
+    for y in xs.copy():
+        x += y
+    return x
 
 
 def sums(x):
@@ -948,13 +1024,12 @@ def return_in_loop(x):
         (function_in_literal, "functions and dicts cannot be compared"),
         (function_in_list, "functions and dicts cannot be compared"),
         (truthy, "has sort Int, expected Bool"),
-        (grows, "this mutates `xs`"),
+        (grows, r"use `xs = xs \+ \[1\]`"),
         (variable_step, "nonzero literal"),
         (step_by_branch, "nonzero literal"),
         (two_sorts, "`y` has sort Int, expected Bool"),
         (appends, r"use `out = out \+ \[i \+ 1\]`"),
-        (sets_item, "this changes a value"),
-        (sets_entry, "this changes a value"),
+        (sets_entry, r"use `d = d \| \{x: 2\}`"),
         (bare_empty_dict, "annotate"),
         (unpacks, r"`\*\*` is not supported"),
         (unions, "unsupported operator on Array"),
@@ -962,6 +1037,19 @@ def return_in_loop(x):
         (equal_dicts, "functions and dicts cannot be compared"),
         (function_key, "functions cannot be keys"),
         (adds_entry_to_int, "cannot add entries to Int"),
+        (sets_nested_item, "this changes a value"),
+        (sets_slice, "this changes a value"),
+        (sorts_in_place, "the value of this is not used"),
+        (sets_negated_index, r"use `xs = .*` if `-x >= 0`"),
+        (sets_unknown_field, "this changes a value; assign a new one"),
+        (sets_computed_index, r"use `xs = .*` if `1 - 2 >= 0`"),
+        (extends_by_tuple, r"use `xs = xs \+ ...` with a list"),
+        (updates_by_dict, r"use `d = d \| ...` with a dict literal"),
+        (adds_tuple, r"use `xs = xs \+ ...` with a list"),
+        (unreachable_yield, "generators are not supported"),
+        (unreachable_yield_value, "generators are not supported"),
+        (loops_over_missing, "no attribute 'rang'"),
+        (loops_over_copy, "no attribute 'copy'"),
         (sums, "`sum` is not a reflected"),
         (comprehends, "unsupported expression"),
         (len_of_two, "unsupported arguments of `len`"),
@@ -1181,3 +1269,119 @@ def test_unsupported_types(t, error, msg):
     for _ in range(2):  # the first failure leaves nothing behind
         with pytest.raises(error, match=msg):
             sort_of(t)
+
+
+@dataclass(frozen=True)
+class HintPoint:
+    px: int
+    py: int
+
+
+sort_of(HintPoint)  # now functions can construct it
+
+HINTED = itertools.count()
+MUTATIONS = {
+    list[int]: [
+        "a.append(i + 1)",
+        "a.extend([i, i])",
+        "a += [i]",
+        "a.insert(0, i)",
+        "a.pop()",
+        "a.pop(0)",
+        "i = a.pop()",
+        "i = a.pop(0)",
+        "a.clear()",
+        "a[0] = i",
+        "a[-1] = i",
+        "a[-2] = i",
+        "a[1] = i",
+        "a[i] = 4",
+        "a[i if i > 1 else 0] = 4",
+        "a[i] *= i + 1",
+    ],
+    dict[int, int]: [
+        "a[i] = 4",
+        "a[i] -= i + 1",
+        "a.update({i + 1: 4})",
+        "a |= {i: 4, 3: i}",
+        "a.clear()",
+    ],
+    # Python does not allow these
+    Fun: ["a[i] = 4", "a[i] += 4"],
+    HintPoint: ["a.px = i", "a.py *= i + 1"],
+    kd.Struct("Reflect2Hint", ("px", Int), ("py", Int)): ["a.px = i"],
+}
+
+
+@pytest.mark.parametrize("t, old", [(t, x) for t, xs in MUTATIONS.items() for x in xs])
+def test_mutation_hints(t, old, tmp_path):
+    """The error for a mutation has a replacement that `reflect` takes and that does the same in Python."""
+
+    def function(name, stmt):
+        file = tmp_path / "hint.py"
+        file.write_text(f"def {name}(a, i):\n    {stmt}\n    return a, i\n")
+        linecache.checkcache(str(file))
+        scope = {"HintPoint": HintPoint, "store": store}
+        exec(compile(file.read_text(), str(file), "exec"), scope)
+        return scope[name]
+
+    name = f"hinted{next(HINTED)}"  # a name can be defined only once
+    sort = t if isinstance(t, smt.SortRef) else sort_of(t)
+    reflect_ = reflect(sort, Int, kd.TupleSort(sort, Int))
+    with pytest.raises(SyntaxError, match="changes a value in place") as err:
+        reflect_(function(name, old))
+    new = err.value.msg.split("`")[1]
+    reflect_(function(name, new))
+    if typing.get_origin(t) in (list, dict):
+        f, g = function(name, old), function(name, new)
+        a = [7, 8, 9] if t == list[int] else {1: 5, 2: 6}
+        for i in (1, 2):
+            assert g(a.copy(), i) == f(a.copy(), i)
+
+
+def test_hints_use_names_in_scope():
+    """Names that are not in the function are not suggested without their import."""
+    Alias, put = HintPoint, store
+
+    def set_field(p):
+        p.px = 1
+        return p, Alias
+
+    def set_unnamed_field(p):
+        p.px = 1
+        return p
+
+    def set_entry(f):
+        f[0] = 1
+        return f, put
+
+    def set_entry_without_import(f):
+        f[0] = 1
+        return f
+
+    def hint(t, f):
+        # Without the globals of this module
+        g = types.FunctionType(f.__code__, {}, closure=f.__closure__)
+        with pytest.raises(SyntaxError) as err:
+            reflect(t, t)(g)
+        return err.value.msg
+
+    assert "use `p = Alias(1, p.py)`" in hint(HintPoint, set_field)
+    assert (
+        hint(HintPoint, set_unnamed_field) == "this changes a value; assign a new one"
+    )
+    assert "use `f = put(f, 0, 1)`" in hint(Fun, set_entry)
+    assert hint(Fun, set_entry_without_import).endswith(
+        "use `f = store(f, 0, 1)` after `from kdrag.contrib.reflect2 import store`"
+    )
+
+
+def test_qualified_range():
+    @reflect(Int, Int)
+    def total(n):
+        t = 0
+        for i in builtins.range(n):
+            t += i
+        return t
+
+    assert total.agrees(5)
