@@ -1013,6 +1013,22 @@ class ProofState:
         `auto` discharges a goal using z3. It forwards all parameters to `kd.prove`
         """
         goalctx = self.top_goal()
+        if "by" in kwargs and kwargs["by"] is not None:
+            raw_by = kwargs["by"]
+            if isinstance(raw_by, (kd.kernel.Proof, smt.BoolRef)):
+                raw_by = [raw_by]
+            filtered_by = []
+            for p in raw_by:
+                if isinstance(p, smt.BoolRef):
+                    if any(p.eq(c) for c in goalctx.ctx):
+                        continue
+                    raise kd.kernel.LemmaError(
+                        "In by reasons:",
+                        p,
+                        "is a BoolRef not in the current proof context (and not a Proof object)",
+                    )
+                filtered_by.append(p)
+            kwargs = {**kwargs, "by": filtered_by}
         pf = kd.prove(goalctx.to_expr(), _goal=goalctx, **kwargs)
         self.add_lemma(pf)
         self.pop_goal()

@@ -554,3 +554,28 @@ def test_define_fresh_name():
     for name in [c.decl().name(), d.decl().name(), f.name()]:
         with pytest.raises(ValueError, match="reserved"):
             kd.define(name, [], smt.IntVal(0))
+
+
+def test_proofstate_by_context_boolref():
+    """ProofState.auto accepts in-context BoolRef hypotheses in by= and rejects out-of-context ones."""
+    x = smt.Int("by_ctx_x")
+    # Single and list BoolRef in context work in auto() and have()
+    l = kd.Lemma(smt.Implies(x > 0, x > -2))
+    h = l.intro()
+    h2 = l.have(x > -1, by=[h])
+    l.auto(by=h2)
+    pf = l.qed()
+    assert isinstance(pf, kd.Proof)
+
+    # Out-of-context BoolRef is rejected soundly
+    l2 = kd.Lemma(x > -1)
+    with pytest.raises(kd.kernel.LemmaError, match="not in the current proof context"):
+        l2.auto(by=[x > 0])
+
+
+def test_proof_call_implication_boolref_error():
+    """Applying an implication Proof to a BoolRef gives an actionable error message."""
+    x = smt.Int("call_imp_x")
+    pf = kd.prove(smt.Implies(x > 0, x > -1))
+    with pytest.raises(AssertionError, match=r"pass this theorem in by=\[\.\.\.\]"):
+        pf(x > 0)

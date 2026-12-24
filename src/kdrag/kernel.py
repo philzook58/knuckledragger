@@ -113,7 +113,14 @@ class Proof(Judgement):
             elif smt.is_implies(acc.thm):
                 x = args[n]
                 n += 1
-                assert isinstance(x, kd.Proof), "Can only apply implication to kd.Proof"
+                if not isinstance(x, kd.Proof):
+                    if isinstance(x, smt.BoolRef):
+                        raise AssertionError(
+                            f"Can only apply implication to kd.Proof, got BoolRef {x!r}. "
+                            "Context hypotheses from l.intro()/l.have() are already in context — "
+                            "pass this theorem in by=[...] instead of applying it to a BoolRef."
+                        )
+                    raise AssertionError("Can only apply implication to kd.Proof")
                 acc = modus(acc, x)
             else:
                 raise TypeError(
