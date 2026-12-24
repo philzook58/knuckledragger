@@ -46,14 +46,6 @@ def test_define_nullary():
     kd.prove(f() == 42, by=[f.defn])
 
 
-def test_unfolding_requires_all_bound_variables_on_left():
-    x, y = smt.Ints("unfold_x unfold_y")
-    f = smt.Function("unfold_missing_arg", smt.IntSort(), smt.IntSort())
-    proof = kd.prove(smt.RawForAll([x, y], smt.Eq(f(x), f(x))))
-    with pytest.raises(ValueError, match="bound variables"):
-        kd.kernel.make_unfolding(proof)
-
-
 @pytest.mark.parametrize(
     "body",
     [smt.IntVal(42), smt.BoolVal(True), smt.K(smt.IntSort(), smt.RealVal(0))],
@@ -600,3 +592,33 @@ def test_proof_direct_construction_error():
     for args in [(), (p,), (p, ["reason"])]:
         with pytest.raises(TypeError, match="Never construct Proof"):
             kd.Proof(*args)
+
+
+def test_make_unfolding_arity():
+    """The arguments must be exactly the binders, not only start with them."""
+    n, m = smt.Ints("n m")
+    f = kd.define("unfolding_arity_f", [n, m], n - m + 1)
+    g = kd.define("unfolding_arity_g", [n], n + 1)
+    # Unfolding with the first one gave f(5, 3) == 1, and with the second a term with a loose Var
+    for thm in [
+        smt.ForAll([n], f(n, n) == 1),
+        smt.ForAll([n, m], g(n) == n + 1 + 0 * m),
+    ]:
+        pf = kd.prove(thm, by=[f.defn, g.defn])
+        with pytest.raises(AssertionError):
+            kd.kernel.make_unfolding(pf)
+
+
+def test_unfolding_direct_construction_error():
+    """`unfold_defns` trusts the body, so it must come from the proof."""
+    n = smt.Int("n")
+    f = kd.define("unfolding_direct_f", [n], n + 1)
+    with pytest.raises(TypeError, match="Never construct Unfolding"):
+        kd.kernel.Unfolding(
+            name="unfolding_direct_f",
+            decl=f,
+            args=[n],
+            body=n,
+            ax=f.defn,
+            _subst_fun_body=smt.Var(0, smt.IntSort()),
+        )

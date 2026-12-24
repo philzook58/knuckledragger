@@ -4,7 +4,7 @@ The kernel hold core proof datatypes and core inference rules. By and large, all
 
 import kdrag as kd
 import kdrag.smt as smt
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Sequence
 from . import config
 import itertools
@@ -304,41 +304,36 @@ def is_declared(e: smt.ExprRef | smt.FuncDeclRef) -> bool:
     return __reserved_decls.get(decl.name()) == decl
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, init=False)
 class Unfolding(Judgement):
-    """An equation and the rewrite rule derived from it."""
+    """
+    A record storing definition. It is useful to record definitions as special axioms because we often must unfold them.
+    It's more a recognition of a fact in unfoldable form. `make_unfolding` makes one from a proof.
+    """
 
+    name: str
+    decl: smt.FuncDeclRef
+    args: list[smt.ExprRef]
+    body: smt.ExprRef
     ax: Proof
-    decl: smt.FuncDeclRef = field(init=False)
-    args: list[smt.ExprRef] = field(init=False)
-    body: smt.ExprRef = field(init=False)
-    _subst_fun_body: smt.ExprRef = field(init=False, repr=False)
+    _subst_fun_body: (
+        smt.ExprRef
+    )  # Body with Vars for args. Used for unfolding by z3.substitute_funs
 
-    def __post_init__(self):
-        if not isinstance(self.ax, Proof):
-            raise TypeError("An unfolding requires a proof", self.ax)
-        equation = self.ax.thm
-        args = []
-        if isinstance(equation, smt.QuantifierRef) and equation.is_forall():
-            args, equation = open_binder(equation)
-        if not smt.is_eq(equation):
-            raise ValueError("An unfolding requires an equality", self.ax)
-        lhs, rhs = equation.children()
-        if not smt.is_app(lhs) or lhs.num_args() != len(args) or not all(
-            arg.eq(var) for arg, var in zip(lhs.children(), args)
-        ):
-            raise ValueError(
-                "The left side must apply a symbol to the bound variables", self.ax
-            )
-        object.__setattr__(self, "decl", lhs.decl())
-        object.__setattr__(self, "args", args)
-        object.__setattr__(self, "body", rhs)
-        substitutions = [(arg, smt.Var(i, arg.sort())) for i, arg in enumerate(args)]
-        object.__setattr__(self, "_subst_fun_body", smt.substitute(rhs, *substitutions))
+    def __init__(self, *args: Any, **kwargs: Any):
+        raise TypeError(
+            "Never construct Unfolding(...) directly. Use make_unfolding(pf)."
+        )
 
-    @property
-    def name(self) -> str:
-        return self.decl.name()
+    @classmethod
+    def _create(cls, **fields: Any) -> "Unfolding":
+        obj = object.__new__(cls)
+        for name, value in fields.items():
+            object.__setattr__(obj, name, value)
+        return obj
+
+    # def __call__(self, *args) -> smt.ExprRef:
+    #    return self.decl(*args)
 
 
 def _fresh(
@@ -435,7 +430,9 @@ def open_binder(lam: smt.QuantifierRef) -> tuple[list[smt.ExprRef], smt.ExprRef]
 
 def make_unfolding(pf: Proof) -> Unfolding:
     """
-    Turn a proof of `forall x0 ... xn, f(x0, ..., xn) = body` into an unfolding.
+    Take an axiom of the form |= forall x0 x1 ..., xn, f(x0, x1, ..., xn) = body
+    and return a Defn object for `f`.
+    Unfolding judgments can be used with `unfold_defns`.
 
     >>> x,y,z = smt.Ints("x y z")
     >>> pf = kd.prove(smt.ForAll([x,y], x + y == y + x + 0)) # has shape of definition, but not "definitional"
@@ -443,7 +440,29 @@ def make_unfolding(pf: Proof) -> Unfolding:
     >>> unfold_defns(z + 42, [defn])
     (42 + z + 0, |= z + 42 == 42 + z + 0)
     """
-    return Unfolding(pf)
+    assert isinstance(pf, Proof)
+    thm = pf.thm
+    if isinstance(thm, smt.QuantifierRef) and thm.is_forall():
+        vs, body = open_binder(thm)
+    else:
+        vs = []  # also support constant definitions x = body without forall
+        body = thm
+    assert smt.is_eq(body)
+    lhs, rhs = body.children()
+    f = lhs.decl()
+    assert lhs.num_args() == len(vs)
+    assert all(a.eq(v) for a, v in zip(lhs.children(), vs))
+
+    return Unfolding._create(
+        name=f.name(),
+        decl=f,
+        args=vs,
+        body=rhs,
+        ax=pf,
+        _subst_fun_body=smt.substitute(
+            rhs, *[(a, smt.Var(n, a.sort())) for n, a in enumerate(vs)]
+        ),
+    )
 
 
 def _symbols(t: smt.ExprRef) -> set[smt.FuncDeclRef]:
@@ -687,7 +706,6 @@ def define(
         if smt.is_uninterp(decl):
             _used.setdefault(decl, name)
     return defn
-
 
 
 def unfold_defns(
