@@ -384,3 +384,11 @@ def test_partial_keeps_guards():
     f = kd.define("rec_partial", [n], smt.If(n == 0, 1, n * f(n - 1)), partial=True)
     assert f.defn is kd.kernel._defined[f]
     kd.prove(f(3) == 6, by=[f.defn])
+
+
+def test_redefinition_is_refused_before_the_check(monkeypatch):
+    monkeypatch.setattr(kd.config, "strict_define", True)
+    f = kd.define("rec_refused_first", [n], n)
+    # this body would fail the check, but the redefinition is found first
+    with pytest.raises(ValueError, match="Redefining"):
+        kd.define("rec_refused_first", [n], smt.If(n == 0, 1, f(n - 1) + 1))

@@ -122,6 +122,7 @@ def _unguard(
     # A constant cannot call itself, so there are arguments
     thm = smt.RawForAll(args, thm, patterns=[f(*args)])
     cs, herb = kernel.herb(thm)
+    assert isinstance(check.thm, smt.QuantifierRef)
     undef = smt.Const(f"{f.name()}!undef", check.thm.var_sort(len(args)))
     # f(cs) == guarded(cs) == body(cs)
     eq = kernel.trans(kernel.instan(cs, defn.ax), kernel.instan([*cs, undef], check))
