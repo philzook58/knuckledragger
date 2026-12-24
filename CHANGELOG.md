@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Add `kdrag.contrib.iter` (experimental): `iter` and `next` as sort dispatches, `count`, `map`, `fold`, and `coinduct`, which proves that two iterators have the same items.
 - `kdrag.contrib.reflect2` supports list comprehensions with one `for` over a list, and `any` and `all` of a list. They become the functions of `kdrag.contrib.seq`.
 - Add `kdrag.contrib.seq`: `map`, `filter`, `foldl`, `any`, `all` and `range` on sequences, and lemmas about them for each element sort, like `filter_append(T)`. Some of them time out at z3's `RoundingMode` (#353).
 - `kdrag.contrib.wasm` compiles `SeqMap`, `SeqFoldLeft` and `Contains`.
