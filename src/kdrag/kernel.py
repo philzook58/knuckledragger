@@ -630,7 +630,11 @@ _used: dict[smt.FuncDeclRef, str] = {}
 """The symbols in the bodies of definitions, and the name of a definition that uses each."""
 
 _defined: dict[smt.FuncDeclRef, Proof] = {}
-"""The definitional axiom of each symbol `define` has defined. Unlike `defns`, only `define` changes it."""
+"""
+The definitional axiom of each symbol `define` has defined. Unlike `defns`, only `define` changes it.
+It is the first definition: a later different one is admitted, and not recorded here. The one exception is
+an admitted definition, which the same definition without `admit` replaces.
+"""
 
 
 # TODO: move define out of kernel?
@@ -673,23 +677,29 @@ def define(
         raise ValueError(
             f"`{f}` is already used by `{_used[f]}`. Define it before that"
         )
+    thm = smt.Eq(f(*args), body)
+    if args:
+        thm = smt.RawForAll(args, thm, patterns=[f(*args)])
+    # Before checking the recursion, which can be slow
+    old = _defined.get(f)
+    if old is not None and old.thm.eq(thm) and (admit or not old.admit):
+        defns[f] = make_unfolding(old)
+        return f
+    if old is not None and not old.thm.eq(thm):
+        if config.strict_define:
+            raise ValueError("Redefining function", f, "from", old, "to", thm)
+        # Both definitions stay true, so the new one is only as good as an axiom.
+        print("WARNING: Redefining function", f, "from", old, "to", thm)
+        admit = True
     symbols = _symbols(body)
     reason: list[Any] = ["definition"]
     if f in symbols and not admit:
         reason.append(check_recursion(f, args, body, decreases))
         if decreases is not None:
             reason.append(decreases)
-    thm = smt.Eq(f(*args), body)
-    if args:
-        thm = smt.RawForAll(args, thm, patterns=[f(*args)])
-    if f in _defined and not _defined[f].thm.eq(thm):
-        if config.strict_define:
-            raise ValueError("Redefining function", f, "from", _defined[f], "to", thm)
-        # Both definitions stay true, so the new one is only as good as an axiom.
-        print("WARNING: Redefining function", f, "from", _defined[f], "to", thm)
-        admit = True
     def_ax = Proof(thm, reason, admit=admit)
-    _defined[f] = def_ax
+    if old is None or (old.admit and not admit):
+        _defined[f] = def_ax
     defns[f] = make_unfolding(def_ax)
     for decl in symbols - {f, *[a.decl() for a in args]}:
         if smt.is_uninterp(decl):

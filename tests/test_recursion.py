@@ -242,9 +242,31 @@ def test_rejected_definition_uses_nothing(monkeypatch):
 def test_redefinition_is_admitted(monkeypatch):
     # With strict_define off, both definitions stay true, so the second is an axiom
     monkeypatch.setattr(kd.config, "strict_define", False)
-    kd.define("rec_twice", [n], n)
+    first = kd.define("rec_twice", [n], n).defn
     f = kd.define("rec_twice", [n], n + 1)
     assert f.defn.admit
+    # The first definition stays the kernel's
+    assert kd.kernel._defined[f] is first
+
+
+def test_identical_redefinition_after_registering(monkeypatch):
+    # Defining it the same way again keeps the kernel's definition and registers it again
+    monkeypatch.setattr(kd.config, "strict_define", True)
+    f = kd.define("rec_same", [n], n + 1)
+    first = f.defn
+    other = kd.prove(smt.ForAll([n], f(n) == 1 + n), by=[first])
+    kd.kernel.register_definition(kd.kernel.make_unfolding(other))
+    assert kd.define("rec_same", [n], n + 1).defn is first
+    assert kd.kernel._defined[f] is first
+
+
+def test_rejected_redefinition_changes_nothing(monkeypatch):
+    monkeypatch.setattr(kd.config, "strict_define", True)
+    f = kd.define("rec_rejected", [n], n + 1)
+    defined, registered = kd.kernel._defined[f], kd.kernel.defns[f]
+    with pytest.raises(ValueError, match="Redefining"):
+        kd.define("rec_rejected", [n], n + 2)
+    assert kd.kernel._defined[f] is defined and kd.kernel.defns[f] is registered
 
 
 def test_registered_unfolding_is_not_a_definition(monkeypatch):
@@ -252,6 +274,7 @@ def test_registered_unfolding_is_not_a_definition(monkeypatch):
     monkeypatch.setattr(kd.config, "strict_define", True)
     f = smt.Function("rec_registered", Z, Z)
     kd.kernel.register_definition(kd.kernel.make_unfolding(kd.axiom(smt.ForAll([n], f(n) == n))))
+    assert f not in kd.kernel._defined
     assert not kd.define("rec_registered", [n], n + 1).defn.admit
 
 
