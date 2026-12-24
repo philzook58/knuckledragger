@@ -123,6 +123,17 @@ supported.
 >>> shift(Pixel(1, 2), 3)
 Pixel(x=4, y=2)
 
+`dataclasses.replace` changes some fields.
+
+>>> from dataclasses import replace
+>>> @reflect
+... def flatten(p: Pixel) -> Pixel:
+...     return replace(p, y=0)
+>>> flatten.defn
+|= ForAll(p, flatten(p) == Pixel(x(p), 0))
+>>> flatten(Pixel(1, 2))
+Pixel(x=1, y=0)
+
 A dict is an array to options, so `k in d` is known. `d | {k: v}` is `d` with an entry added or changed.
 Where Python raises a `KeyError`, `d[k]` is unspecified, and WebAssembly traps if it evaluates it.
 
@@ -143,12 +154,12 @@ True
 Dicts can't be compared, iterated over or measured with `len`. So `agrees` needs a result without one.
 Any array to options counts as a dict. If it is really a function, read it with `f(i)`.
 
-Calls can be to reflected functions, `kd.define`d functions, constructors, variables that are functions,
+Calls can be to reflected functions, `kd.define`d functions, dataclasses, variables that are functions,
 and these intrinsics, which have a translation built in:
 
 - `store(f, i, v)` is the function `f` changed to give `v` at `i`. In Python an array is a function, so
   read it with `f(i)`. `f[i]` also works in a definition, but not in Python.
-- `p._replace(x=1)` is the struct `p` with some fields changed. A dataclass lacks it, so not in Python.
+- `dataclasses.replace(p, x=1)` is the struct `p` with some fields changed.
 - `len`, `abs`, `min` and `max` of two arguments, and `range` in a `for`.
 
 `x in (1, 2)` is `Or(x == 1, x == 2)`.
@@ -495,13 +506,25 @@ def _drop(s, n: int):
 
 
 def _fields(t: smt.ExprRef) -> list[smt.ExprRef]:
-    """The components of a tuple."""
+    """The components of a tuple or struct."""
     sort = t.sort()
     assert isinstance(sort, smt.DatatypeSortRef)
     mk = sort.constructor(0)
     if smt.is_app(t) and t.decl().eq(mk):
         return t.children()
     return [sort.accessor(0, i)(t) for i in range(mk.arity())]
+
+
+def _accessors(sort: smt.SortRef) -> dict[str, smt.FuncDeclRef] | None:
+    """How to read each field of a struct. None if the sort is not one."""
+    if (
+        not isinstance(sort, smt.DatatypeSortRef)
+        or sort.num_constructors() != 1
+        or kd.is_tuple_sort(sort)
+    ):
+        return None
+    accessors = [sort.accessor(0, i) for i in range(sort.constructor(0).arity())]
+    return {acc.name(): acc for acc in accessors}
 
 
 def _stores(*nodes: ast.AST) -> list[str]:
@@ -803,8 +826,6 @@ class _Reflector:
                 return self.check(e, smt.ArraySort(self.infer(k, env).sort(), V), env)
             case ast.List() | ast.Dict() | ast.Lambda():
                 raise self.error(e, "cannot infer the sort here; annotate the variable")
-            case ast.Call(ast.Attribute(base, "_replace"), [], keywords):
-                return self.replace(e, self.infer(base, env), keywords, env)
             case ast.Call(ast.Attribute(base, "get"), args, []) if isinstance(
                 d := self.value(base, env), smt.ExprRef
             ) and (sorts := _dict_sorts(d.sort())):
@@ -814,8 +835,13 @@ class _Reflector:
                 x = smt.Select(d, self.check(args[0], K, env))
                 default = self.check(args[1], V.val.range(), env)
                 return smt.If(V.is_Some(x), V.val(x), default)
-            case ast.Call(func, args, []):
-                return self.call(e, self.value(func, env), args, env)
+            case ast.Call(func, args, keywords):
+                f = self.value(func, env)
+                if f is dataclasses.replace and len(args) == 1:
+                    return self.replace(e, self.infer(args[0], env), keywords, env)
+                if keywords:
+                    raise self.error(e, "keyword arguments are not supported")
+                return self.call(e, f, args, env)
             case ast.Subscript(base, index):
                 return self.subscript(e, self.infer(base, env), index, env)
             case _:
@@ -934,25 +960,20 @@ class _Reflector:
                 raise self.error(e, "unsupported comparison")
 
     def replace(self, e, t, keywords: list[ast.keyword], env: Env) -> smt.ExprRef:
-        """A struct with some fields changed."""
-        sort, fields = t.sort(), {}
-        if isinstance(sort, smt.DatatypeSortRef) and sort.num_constructors() == 1:
-            accessors = [
-                sort.accessor(0, i) for i in range(sort.constructor(0).arity())
-            ]
-            fields = {acc.name(): acc.range() for acc in accessors}
-        changes: dict[str, smt.ExprRef] = {}
+        """`dataclasses.replace(t, ...)`"""
+        accessors = _accessors(t.sort())
+        if accessors is None:
+            raise self.error(e, f"`replace` needs a struct, not {t.sort()}")
+        fields = dict(zip(accessors, _fields(t)))
         for kw in keywords:
             if kw.arg is None or kw.arg not in fields:
-                raise self.error(e, f"{sort} has no field `{kw.arg}` to replace")
-            changes[kw.arg] = self.check(kw.value, fields[kw.arg], env)
-        return t._replace(**changes)
+                raise self.error(e, f"{t.sort()} has no field `{kw.arg}` to replace")
+            fields[kw.arg] = self.check(kw.value, accessors[kw.arg].range(), env)
+        return t.sort().constructor(0)(*fields.values())
 
     def call(self, e, f: object, args: list[ast.expr], env: Env) -> smt.ExprRef:
         if isinstance(f, type):
             f = _constructors.get(f, f)
-        if isinstance(f, smt.DatatypeSortRef) and f.num_constructors() == 1:
-            f = f.constructor(0)
         if isinstance(f, smt.FuncDeclRef):
             domain = [f.domain(i) for i in range(f.arity())]
         elif isinstance(f, smt.ExprRef) and isinstance(f.sort(), smt.ArraySortRef):
@@ -973,7 +994,7 @@ class _Reflector:
             return smt.If(x <= y if f is min else x >= y, x, y)
         else:
             name = ast.unparse(e.func)
-            if any(f is g for g in (store, len, abs, min, max)):
+            if any(f is g for g in (store, dataclasses.replace, len, abs, min, max)):
                 raise self.error(e, f"unsupported arguments of `{name}`")
             raise self.error(e, f"`{name}` is not a reflected or defined function")
         if len(args) != len(domain):
@@ -1050,19 +1071,12 @@ class _Reflector:
                 stmt = ast.Assign([target], ast.BinOp(target, op, value))
         match stmt:
             case ast.Assign([ast.Attribute(ast.Name(x), field)], value) if x in env:
-                sort, v = env[x].sort(), ast.unparse(value)
-                if not isinstance(sort, smt.DatatypeSortRef):
+                if field not in (_accessors(env[x].sort()) or ()):
                     return None
-                mk = sort.constructor(0)
-                fields = [sort.accessor(0, i).name() for i in range(mk.arity())]
-                if sort.num_constructors() > 1 or field not in fields:
-                    return None
-                for cls, mk1 in _constructors.items():
-                    if mk1.eq(mk):  # a dataclass has no `_replace`
-                        name = self.name_of(cls)
-                        args = [v if y == field else f"{x}.{y}" for y in fields]
-                        return name and f"`{x} = {name}({', '.join(args)})`"
-                return f"`{x} = {x}._replace({field}={v})`"
+                name = self.name_of(dataclasses.replace)
+                note = "" if name else " after `from dataclasses import replace`"
+                new = f"{x} = {name or 'replace'}({x}, {field}={ast.unparse(value)})"
+                return f"`{new}`{note}"
         for sort_kind, old, new in _INSTEAD:
             binds: dict[str, ast.expr] = {}
             if not _unify(ast.parse(old).body[0], stmt, binds):
@@ -1248,14 +1262,6 @@ class _Reflector:
                 value = self.check(v, sort, env)
                 self.comparable(p, sort)
                 conds = [smt.Eq(x, value)]
-                if isinstance(sort, smt.DatatypeSortRef):
-                    # `case Tree.Leaf` is `case Tree.Leaf()`
-                    for i in range(sort.num_constructors()):
-                        if (
-                            value.decl().eq(sort.constructor(i))
-                            and value.num_args() == 0
-                        ):
-                            conds = [sort.recognizer(i)(x)]
             case ast.MatchSingleton(bool(v)) if sort.eq(BOOL):
                 conds = [x if v else smt.Not(x)]
             case ast.MatchOr(ps) if not _stored(p):
@@ -1265,7 +1271,8 @@ class _Reflector:
                 sort, smt.DatatypeSortRef
             ):
                 mks = [sort.constructor(i) for i in range(sort.num_constructors())]
-                mk = self.constructor(cls, env)
+                c = self.value(cls, env)
+                mk = _constructors.get(c) if isinstance(c, type) else None
                 i = next(
                     (i for i, m in enumerate(mks) if mk is not None and m.eq(mk)), -1
                 )
@@ -1292,17 +1299,6 @@ class _Reflector:
             more, bound = self.pattern(q, part, env)
             conds, binds = conds + more, binds | bound
         return conds, binds
-
-    def constructor(self, e: ast.expr, env: Env) -> smt.FuncDeclRef | None:
-        """The declaration that the class of a pattern refers to."""
-        f = self.value(e, env)
-        if isinstance(f, type):
-            return _constructors.get(f)
-        if isinstance(f, smt.DatatypeSortRef) and f.num_constructors() == 1:
-            return f.constructor(0)
-        if isinstance(f, smt.ExprRef) and smt.is_const(f):  # like `Nil`
-            return f.decl()
-        return f if isinstance(f, smt.FuncDeclRef) else None
 
     def loop(self, stmt: ast.While | ast.For, env: Env) -> Env:
         """

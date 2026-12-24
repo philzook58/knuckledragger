@@ -3,6 +3,7 @@ Reflection is trusted, not proved, so compare the definitions with the Python th
 """
 
 import builtins
+import dataclasses
 import functools
 import itertools
 import linecache
@@ -11,7 +12,7 @@ import types
 import typing
 from collections import defaultdict
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from types import SimpleNamespace
 from typing import Annotated
 
@@ -573,7 +574,7 @@ def test_updates():
 
     @reflect
     def step(s: R2CPU) -> R2CPU:
-        return R2CPU(s.pc + 1, 0)._replace(acc=~s.acc)
+        return replace(R2CPU(s.pc + 1, 0), acc=~s.acc)
 
     s = smt.Const("s", sort_of(R2CPU))
     kd.prove(step(step(s)).acc == s.acc, by=[step.defn])
@@ -860,7 +861,23 @@ def two_sorts(x: int) -> int:
 
 
 def no_field(x: int) -> int:
-    return x._replace(y=1)
+    return replace(HintPoint(x, x), y=1).px
+
+
+def replaces_int(x: int) -> int:
+    return replace(x)
+
+
+def replaces_tuple(x: int) -> int:
+    return replace((x, x), _0=1)[0]
+
+
+def replaces_nothing(x: int) -> int:
+    return replace()
+
+
+def calls_by_keyword(x: int) -> int:
+    return max(x, 1, key=x)
 
 
 def appends(x: int) -> int:
@@ -1076,6 +1093,10 @@ def return_in_loop(x: int) -> int:
         (keyword_only, "only plain positional"),
         (with_default, "only plain positional"),
         (no_field, "no field `y`"),
+        (replaces_int, "`replace` needs a struct, not Int"),
+        (replaces_tuple, "`replace` needs a struct, not Tuple2"),
+        (replaces_nothing, "unsupported arguments of `replace`"),
+        (calls_by_keyword, "keyword arguments are not supported"),
         (return_in_loop, "return inside a loop"),
     ],
 )
@@ -1188,6 +1209,14 @@ def test_structs():
 
     assert r2_center.agrees(R2Flip(R2Flip(R2Dot(R2Point(1, 2)))))
     assert r2_sum.agrees(R2Point(1, 2))
+
+    @reflect
+    def r2_swap(p: R2Point) -> R2Point:
+        """Every part reads the fields as they were."""
+        return dataclasses.replace(p, y=p.x, x=p.y)
+
+    assert r2_swap(R2Point(1, 2)) == R2Point(2, 1)
+    assert r2_swap.agrees(R2Point(1, 2))
 
 
 @dataclass(frozen=True)
@@ -1340,7 +1369,7 @@ def test_mutation_hints(t, old, tmp_path):
         header = f"def {name}(a: T, i: int) -> tuple[T, int]:"
         file.write_text(f"{header}\n    {stmt}\n    return a, i\n")
         linecache.checkcache(str(file))
-        scope = {"T": t, "HintPoint": HintPoint, "store": store}
+        scope = {"T": t, "replace": replace, "store": store}
         exec(compile(file.read_text(), str(file), "exec"), scope)
         return scope[name]
 
@@ -1349,6 +1378,9 @@ def test_mutation_hints(t, old, tmp_path):
         reflect(function(name, old))
     new = err.value.msg.split("`")[1]
     reflect(function(name, new))
+    if t is HintPoint:  # frozen, so only the replacement runs
+        want = HintPoint(3, 8) if "px" in old else HintPoint(7, 32)
+        assert function(name, new)(HintPoint(7, 8), 3) == (want, 3)
     if typing.get_origin(t) in (list, dict):
         f, g = function(name, old), function(name, new)
         a = [7, 8, 9] if t == list[int] else {1: 5, 2: 6}
@@ -1358,13 +1390,13 @@ def test_mutation_hints(t, old, tmp_path):
 
 def test_hints_use_names_in_scope():
     """Names that are not in the function are not suggested without their import."""
-    Alias, put = HintPoint, store
+    change, put = replace, store
 
     def set_field(p: HintPoint) -> HintPoint:
         p.px = 1
-        return p, Alias
+        return p, change
 
-    def set_unnamed_field(p: HintPoint) -> HintPoint:
+    def set_field_without_import(p: HintPoint) -> HintPoint:
         p.px = 1
         return p
 
@@ -1384,8 +1416,10 @@ def test_hints_use_names_in_scope():
             reflect(g)
         return err.value.msg
 
-    assert "use `p = Alias(1, p.py)`" in hint(set_field)
-    assert hint(set_unnamed_field) == "this changes a value; assign a new one"
+    assert "use `p = change(p, px=1)`" in hint(set_field)
+    assert hint(set_field_without_import).endswith(
+        "use `p = replace(p, px=1)` after `from dataclasses import replace`"
+    )
     assert "use `f = put(f, 0, 1)`" in hint(set_entry)
     assert hint(set_entry_without_import).endswith(
         "use `f = store(f, 0, 1)` after `from kdrag.contrib.reflect2 import store`"
