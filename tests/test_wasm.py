@@ -402,7 +402,7 @@ def test_update_field_matches_z3():
 
 
 def test_datatype_accessors_in_separate_contexts():
-    for fields in (1, 2):
+    for fields in (2, 3):  # one field would be a newtype, with no struct
         ctx = smt.Context()
         datatype = smt.Datatype(f"Record{fields}", ctx=ctx)
         constructor = f"record{fields}"

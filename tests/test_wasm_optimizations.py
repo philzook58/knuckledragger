@@ -9,7 +9,7 @@ import kdrag.smt as smt
 from kdrag.contrib.wasm import WasmFunction, WasmTrap, native_decide
 from kdrag.contrib.wasm.flat import bitset, flat_array
 
-from .test_wasm import seq_of
+from .test_wasm import IntList, int_list, seq_of
 
 
 def test_branches_reuse_locals():
@@ -227,3 +227,64 @@ def test_bitset_matches_python(width):
     mem = WasmFunction([k], B.mem(s, k))
     near = {x ^ (1 << b) for x in model for b in (0, 5, 6) if b < width}
     assert all(mem(x) == (x in model) for x in model | near)
+
+
+def test_newtypes_are_their_field():
+    # A one-field, one-constructor datatype is held as its field: no struct
+    Addr = kd.Struct("Addr", ("addr", smt.BitVecSort(16)))
+    Wrap = kd.Struct("Wrap", ("inner", Addr))  # a newtype of a newtype
+    Box = kd.Struct("Box", ("items", IntList))  # of a heap sort
+    Flag = kd.Struct("Flag", ("on", smt.BoolSort()))
+    AddrList = kd.Inductive("AddrList")
+    AddrList.declare("ANil")
+    AddrList.declare("ACons", ("ahd", Wrap), ("atl", AddrList))
+    AddrList = AddrList.create()
+    x, y = smt.BitVecs("x y", 16)
+    a, b = Addr(x), Addr(y + 1)
+    w = Wrap(smt.If(smt.ULT(x, y), a, b))
+    box = Box(int_list([smt.BV2Int(x), 2]))
+    xs = AddrList.ACons(w, AddrList.ACons(Wrap(b), AddrList.ANil))
+    seq = smt.Unit(w) + smt.Unit(Wrap(a))
+    terms = [
+        Addr.addr(w.inner) + 1,
+        smt.If(a == b, x, y),
+        smt.If(w == Wrap(a), x, y),
+        Addr.addr(a.update_field(Addr.addr, x * 3)),
+        smt.If(Addr.is_Addr(a), x, y),
+        smt.If(Flag.on(Flag(smt.UGT(x, y))), x, y),
+        smt.Int2BV(IntList.head(box.items), 16),
+        smt.If(box == Box(int_list([smt.BV2Int(y), 2])), x, y),
+        Wrap.inner(AddrList.ahd(AddrList.atl(xs))).addr,
+        smt.If(xs == AddrList.ACons(w, AddrList.ACons(Wrap(b), AddrList.ANil)), x, y),
+        smt.If(seq[1] == Wrap(a), Addr.addr(seq[0].inner), y),
+        smt.If(seq == smt.Unit(Wrap(b)) + smt.Unit(Wrap(a)), x, y),
+        smt.Store(smt.K(smt.BitVecSort(16), a), x, b)[y].addr,
+    ]
+    for term in terms:
+        function = WasmFunction([x, y], term)
+        for name in ("Addr", "Wrap", "Box", "Flag"):
+            assert f"(type ${name} " not in function.wat, (name, term)
+        for p, q in [(2, 3), (7, 6), (5, 4), (0xFFFF, 0)]:
+            want = smt.simplify(
+                smt.substitute(
+                    term, (x, smt.BitVecVal(p, 16)), (y, smt.BitVecVal(q, 16))
+                )
+            )
+            assert function(p, q) == want.as_long(), (term, p, q)
+
+
+def test_newtypes_of_other_representations():
+    # Newtypes of a float and a char need their helpers and equality; a newtype
+    # of a flat array is that array; a flat array is not itself a newtype.
+    F32, F = smt.Float32(), flat_array(smt.BitVecSort(8), smt.IntSort())
+    Real32 = kd.Struct("NtF32", ("val", F32))
+    Letter = kd.Struct("NtChar", ("val", smt.CharSort()))
+    Mem = kd.Struct("NtFlat", ("mem", F.sort))
+    nan, pz, nz = smt.fpNaN(F32), smt.fpPlusZero(F32), smt.fpMinusZero(F32)
+    a = smt.Unit(Letter(smt.CharVal("a")))
+    m = Mem(F.set(F.const(1), 3, 4))
+    assert native_decide(Real32(nan) == Real32(nan))
+    assert native_decide(Real32(pz) != Real32(nz))
+    assert native_decide(smt.Contains(a + a, a))
+    assert WasmFunction([], F.get(m.mem, 3) + F.get(m.mem, 4))() == 5
+    assert native_decide(m == Mem(F.set(F.const(1), 3, 4)))
