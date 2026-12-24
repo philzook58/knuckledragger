@@ -23,8 +23,8 @@ from kdrag.contrib.reflect2 import reflect, sort_of, store
 from kdrag.contrib.wasm import WasmFunction, WasmTrap
 
 Int, Bool = smt.IntSort(), smt.BoolSort()
-IntList = smt.SeqSort(Int)
-Pair = kd.TupleSort(Int, Int)
+type Byte = Annotated[int, smt.BitVecSort(8)]
+Fun = Callable[[int], int]
 
 INTS = range(-4, 5)
 LISTS = [list(xs) for n in range(4) for xs in itertools.product((-1, 0, 2), repeat=n)]
@@ -45,9 +45,10 @@ def evaluate(t):
         t = t1
 
 
-def agree(f, *sorts, on):
+def agree(f, on):
     """Reflect f and evaluate its definition wherever the Python returns a value."""
-    fun = reflect(*sorts)(f)
+    fun = reflect(f)
+    sorts = [fun.domain(i) for i in range(fun.arity())]
     for args in on:
         try:
             want = f(*args)
@@ -55,57 +56,55 @@ def agree(f, *sorts, on):
             continue
         t = fun.decl(*[lower(v, s) for v, s in zip(args, sorts)])
         got = evaluate(t)
-        assert smt.is_true(smt.simplify(got == lower(want, sorts[-1]))), (args, want)
+        assert smt.is_true(smt.simplify(got == lower(want, fun.range()))), (args, want)
     return fun
 
 
 def test_div_mod():
-    def divs(x, y):
+    def divs(x: int, y: int) -> tuple[int, int]:
         return x // y, x % y
 
-    def by_literals(x):
+    def by_literals(x: int) -> tuple[int, int]:
         return x // 3 + x % 3, x // -3 + x % -3
 
-    agree(divs, Int, Int, Pair, on=itertools.product(INTS, INTS))
-    agree(by_literals, Int, Pair, on=[(x,) for x in INTS])
+    agree(divs, on=itertools.product(INTS, INTS))
+    agree(by_literals, on=[(x,) for x in INTS])
 
 
 def test_operators():
-    def ints(x, y):
+    def ints(x: int, y: int) -> int:
         return (-x if x < y <= 3 else abs(y) ** 2) + min(x, y) * 2 - max(x, 1)
 
-    def bools(x, y):
+    def bools(x: int, y: int) -> bool:
         return x == y or not (x > 0 and y != 2) and x >= -1
 
     pairs = list(itertools.product(INTS, INTS))
-    agree(ints, Int, Int, Int, on=pairs)
-    agree(bools, Int, Int, Bool, on=pairs)
+    agree(ints, on=pairs)
+    agree(bools, on=pairs)
 
 
 def test_sequences():
-    def index(xs, i):
+    def index(xs: list[int], i: int) -> int:
         return xs[i] + xs[-1] + len(xs)
 
-    def slices(xs, i, j):
+    def slices(xs: list[int], i: int, j: int) -> list[int]:
         return xs[i:j] + xs[:i] + xs[j:] + [i] + xs[1:-1] + xs[-2:] + ([i] + [j])
 
-    def member(xs, i):
+    def member(xs: list[int], i: int) -> bool:
         return i in xs and i + 1 not in xs
 
-    agree(index, IntList, Int, Int, on=itertools.product(LISTS, INTS))
-    agree(
-        slices, IntList, Int, Int, IntList, on=itertools.product(LISTS[::3], INTS, INTS)
-    )
+    agree(index, on=itertools.product(LISTS, INTS))
+    agree(slices, on=itertools.product(LISTS[::3], INTS, INTS))
 
-    def literals(xs, i):
+    def literals(xs: list[int], i: int) -> bool:
         return i in (1, len(xs)) or i in [-1] or i not in (0, 1, 2) and i in ()
 
-    agree(member, IntList, Int, Bool, on=itertools.product(LISTS, INTS))
-    agree(literals, IntList, Int, Bool, on=itertools.product(LISTS, INTS))
+    agree(member, on=itertools.product(LISTS, INTS))
+    agree(literals, on=itertools.product(LISTS, INTS))
 
 
 def test_loops():
-    def isqrt(n):
+    def isqrt(n: int) -> int:
         lo, hi = 0, n + 1
         while hi - lo > 1:
             mid = (lo + hi) // 2
@@ -115,7 +114,7 @@ def test_loops():
                 hi = mid
         return lo
 
-    def nested(n):
+    def nested(n: int) -> int:
         """The inner loop is a function of its own, and `i` is reassigned."""
         acc = 0
         for i in range(n):
@@ -124,7 +123,7 @@ def test_loops():
             i = 100
         return acc
 
-    def exits(xs):
+    def exits(xs: list[int]) -> int:
         """`if` before a loop, continue, break, and the list rebound while it is iterated."""
         total, xs0 = 0, xs
         if len(xs) > 2:
@@ -138,20 +137,20 @@ def test_loops():
                 break
         return total + len(xs) + len(xs0)
 
-    def repeat(xs, n):
+    def repeat(xs: list[int], n: int) -> list[int]:
         out = xs[:0]
         while n > 0:
             out, n = out + xs, n - 1
         return out
 
-    def bounds(n):
+    def bounds(n: int) -> int:
         """Python evaluates the bounds once."""
         m = 0
         for i in range(n):
             n, m = n + 1, m + i
         return n * 100 + m
 
-    def bound_by_branch(n):
+    def bound_by_branch(n: int) -> int:
         """Two ways to reach one loop, one of them with a known bound."""
         if n > 5:
             m = 3
@@ -164,33 +163,31 @@ def test_loops():
             total += i + 1
         return total
 
-    def literal_bound(n):
+    def literal_bound(n: int) -> int:
         total = n
         for i in range(4):
             total += i
         return total
 
-    agree(bounds, Int, Int, on=[(n,) for n in range(-1, 6)])
-    agree(bound_by_branch, Int, Int, on=[(n,) for n in range(-1, 9)])
-    agree(isqrt, Int, Int, on=[(n,) for n in range(20)])
-    agree(repeat, IntList, Int, IntList, on=itertools.product(LISTS[:5], INTS))
-    assert len(agree(nested, Int, Int, on=[(n,) for n in range(-1, 6)]).loops) == 2
+    agree(bounds, on=[(n,) for n in range(-1, 6)])
+    agree(bound_by_branch, on=[(n,) for n in range(-1, 9)])
+    agree(isqrt, on=[(n,) for n in range(20)])
+    agree(repeat, on=itertools.product(LISTS[:5], INTS))
+    assert len(agree(nested, on=[(n,) for n in range(-1, 6)]).loops) == 2
     # A loop has the same parameters however its bound is written
-    assert [
-        v.decl().name() for v in reflect(Int, Int)(literal_bound).loop_params[0]
-    ] == [
+    assert [v.decl().name() for v in reflect(literal_bound).loop_params[0]] == [
         "total",
         "i!stop",
         "i",
     ]
     # Both branches of the `if` share the loop
-    assert len(agree(exits, IntList, Int, on=[(xs,) for xs in LISTS]).loops) == 1
+    assert len(agree(exits, on=[(xs,) for xs in LISTS]).loops) == 1
 
 
 def test_ways_to_a_loop():
     """A loop does not take a variable that only some of the ways there bind."""
 
-    def bound_first(xs, n):
+    def bound_first(xs: list[int], n: int) -> int:
         total = 0
         if n > 0:
             y = 5
@@ -201,7 +198,7 @@ def test_ways_to_a_loop():
             total += y
         return total
 
-    def bound_last(xs, n):
+    def bound_last(xs: list[int], n: int) -> int:
         total = 0
         if n <= 0:
             if n < -2:
@@ -213,7 +210,7 @@ def test_ways_to_a_loop():
             total += y
         return total
 
-    def inner_target(xs, n):
+    def inner_target(xs: list[int], n: int) -> int:
         j = total = n
         for x in xs:
             for j in range(3):
@@ -223,7 +220,7 @@ def test_ways_to_a_loop():
         return total
 
     arities = [
-        [loop.arity() for loop in agree(f, IntList, Int, Int, on=on).loops]
+        [loop.arity() for loop in agree(f, on=on).loops]
         for f in (bound_first, bound_last, inner_target)
         for on in [list(itertools.product(LISTS[::4], INTS))]
     ]
@@ -231,45 +228,45 @@ def test_ways_to_a_loop():
 
 
 def test_failure_defines_nothing():
-    def retried(n):
+    def retried(n: int) -> int:
         total = 0
         for i in range(n):
             total += i
         return total / 2
 
     with pytest.raises(SyntaxError, match="use `//`"):
-        reflect(Int, Int)(retried)
+        reflect(retried)
 
     # Its loop has the name that the first one would have had
-    def retried(n):
+    def retried(n: int) -> int:
         total = 1
         for i in range(n):
             total += 2 * i
         return total
 
-    agree(retried, Int, Int, on=[(n,) for n in INTS])
+    agree(retried, on=[(n,) for n in INTS])
 
 
 free = smt.Int("x")  # the name of a parameter below
 
 
 def test_binders_do_not_capture():
-    @reflect(Int, Int)
-    def plus(x):
+    @reflect
+    def plus(x: int) -> int:
         return x + free
 
-    @reflect(Int, smt.ArraySort(Int, Int))
-    def adder(y):
+    @reflect
+    def adder(y: int) -> Fun:
         return lambda x: x + y + free
 
-    @reflect(Int, Int, Int)
-    def repeat(x, n):
+    @reflect
+    def repeat(x: int, n: int) -> int:
         for i in range(n):
             x += free
         return x
 
-    @reflect(Int, smt.ArraySort(Int, smt.ArraySort(Int, Int)))
-    def shadow(x):
+    @reflect
+    def shadow(x: int) -> Callable[[int], Fun]:
         return lambda x: lambda x: x
 
     y, z = smt.Ints("y z")
@@ -281,82 +278,73 @@ def test_binders_do_not_capture():
     kd.prove(loop(y, 1, 0) == y + free, by=[loop.defn])
 
 
-Fun = Callable[[int], int]
-
-
 def test_lambdas_see_no_later_change():
-    @reflect(smt.ArraySort(Int, Int), Int, Int)
-    def call(f, x):
+    @reflect
+    def call(f: Fun, x: int) -> int:
         return f(x)
 
-    def assigned_later(x):
+    def assigned_later(x: int) -> int:
         f: Fun = lambda y: x + y
         x += 1
         return f(0)
 
-    def loop_target(xs):
+    def loop_target(xs: list[int]) -> int:
         f: Fun = lambda y: y
         for x in xs:
             f = lambda y: x + y  # noqa: E731
         return f(0)
 
-    def nested(x):
+    def nested(x: int) -> int:
         f: Callable[[int], Fun] = lambda y: lambda z: x + y + z
         x = 5
         return f(1)(2)
 
-    def matched_later(p):
+    def matched_later(p: tuple[int, int]) -> int:
         a, b = p
         f: Fun = lambda y: a + y
         match b:
             case a:
                 return f(a)
 
-    def passed_down(xs):
+    def passed_down(xs: list[int]) -> int:
         """The rule does not depend on where the lambda goes."""
         total = 0
         for x in xs:
             total = total + call(lambda y: x * y, 2)
         return total
 
-    for f, sort in [
-        (passed_down, IntList),
-        (assigned_later, Int),
-        (loop_target, IntList),
-        (nested, Int),
-        (matched_later, kd.TupleSort(Int, Int)),
-    ]:
+    for f in [passed_down, assigned_later, loop_target, nested, matched_later]:
         with pytest.raises(SyntaxError, match="may change after it"):
-            reflect(sort, Int)(f)
+            reflect(f)
 
     # These cannot see a change
-    def assigned_once(x):
+    def assigned_once(x: int) -> int:
         z = x + 1
         f: Fun = lambda y: z + y
         return f(0)
 
-    def own_parameter(x):
+    def own_parameter(x: int) -> int:
         f: Fun = lambda x: x + 1
         x = f(x)
         return x
 
-    def in_a_loop(xs, n):
+    def in_a_loop(xs: list[int], n: int) -> int:
         total = 0
         for x in xs:
             total = total + call(lambda y: n * y, x)
         return total
 
-    agree(assigned_once, Int, Int, on=[(7,)])
-    agree(own_parameter, Int, Int, on=[(7,)])
-    agree(in_a_loop, IntList, Int, Int, on=[(xs, 3) for xs in LISTS[::5]])
+    agree(assigned_once, on=[(7,)])
+    agree(own_parameter, on=[(7,)])
+    agree(in_a_loop, on=[(xs, 3) for xs in LISTS[::5]])
 
 
 def test_underscore_is_a_variable():
-    def assigned(_):
+    def assigned(_: int) -> int:
         _ = 10
         return _
 
-    def targets(xs):
+    def targets(xs: list[int]) -> int:
         total, _ = 0, True
         for _ in xs:
             total += _
@@ -367,8 +355,8 @@ def test_underscore_is_a_variable():
             case _:
                 return _ + y
 
-    agree(assigned, Int, Int, on=[(4,)])
-    agree(targets, IntList, Int, on=[(xs,) for xs in LISTS[::5]])
+    agree(assigned, on=[(4,)])
+    agree(targets, on=[(xs,) for xs in LISTS[::5]])
 
 
 def test_other_decorator():
@@ -381,9 +369,9 @@ def test_other_decorator():
 
     with pytest.raises(SyntaxError, match="innermost decorator"):
 
-        @reflect(Int, Int)
+        @reflect
         @add_one
-        def decorated(x):
+        def decorated(x: int) -> int:
             return x
 
 
@@ -391,23 +379,22 @@ BV8 = smt.BitVecSort(8)
 
 
 def test_annotations_of_variables():
-    def scale(xs, n):
+    def scale(xs: list[Byte], n: int) -> list[Byte]:
         f: Callable[[int], bool] = lambda x: x != n
-        out: list[Annotated[int, BV8]] = []
-        total: Annotated[int, BV8] = 0
+        out: list[Byte] = []
+        total: Byte = 0
         for x in xs:
             if f(len(out)):
                 total += x
                 out = out + [total]
         return out
 
-    Bytes = smt.SeqSort(BV8)
-    agree(scale, Bytes, Int, Bytes, on=[([1, 2, 3], 9), ([1, 2, 3], 0), ([], 0)])
+    agree(scale, on=[([1, 2, 3], 9), ([1, 2, 3], 0), ([], 0)])
 
 
 def test_long_list():
-    @reflect(IntList, IntList)
-    def running(xs):
+    @reflect
+    def running(xs: list[int]) -> list[int]:
         total = 0
         out: list[int] = []
         for x in xs:
@@ -419,7 +406,7 @@ def test_long_list():
 
 
 def test_match():
-    def total(xs):
+    def total(xs: list[int]) -> int:
         match xs:
             case []:
                 return 0
@@ -430,7 +417,7 @@ def test_match():
             case [x, *rest]:
                 return x + total(rest)
 
-    def zeros(x, y):
+    def zeros(x: int, y: int) -> tuple[int, int]:
         match x, y:
             case (0, _) | (_, 0):
                 x = 7
@@ -438,7 +425,7 @@ def test_match():
                 return a, b
         return y, x
 
-    def uncovered(xs):
+    def uncovered(xs: list[int]) -> int:
         """Without a case for `[_]` it can go on after the match."""
         match xs:
             case []:
@@ -447,13 +434,13 @@ def test_match():
                 return x
         return -1
 
-    agree(uncovered, IntList, Int, on=[(xs,) for xs in LISTS])
-    agree(total, IntList, Int, on=[(xs,) for xs in LISTS])
-    agree(zeros, Int, Int, Pair, on=itertools.product(INTS, INTS))
+    agree(uncovered, on=[(xs,) for xs in LISTS])
+    agree(total, on=[(xs,) for xs in LISTS])
+    agree(zeros, on=itertools.product(INTS, INTS))
 
 
 def test_branches_merge(tmp_path):
-    def signs(x, y):
+    def signs(x: int, y: int) -> int:
         a = b = 0
         if x > 0:
             a = 1
@@ -468,21 +455,21 @@ def test_branches_merge(tmp_path):
             b = b - a
         return a * 10 + b
 
-    agree(signs, Int, Int, Int, on=itertools.product(INTS, INTS))
+    agree(signs, on=itertools.product(INTS, INTS))
 
     # Sixteen `if`s in a row. One copy of the rest per branch would be 65536 copies.
-    source = "def many(x):\n    y = 0\n"
+    source = "def many(x: int) -> int:\n    y = 0\n"
     for i in range(16):
         source += f"    if x > {i}:\n        y = y * 2 + {i}\n"
     path = tmp_path / "many.py"
     path.write_text(source + "    return y\n")
     many = runpy.run_path(str(path))["many"]
-    agree(many, Int, Int, on=[(-1,), (5,), (20,)])
+    agree(many, on=[(-1,), (5,), (20,)])
 
 
 def test_names_are_resolved():
     def outer(range):
-        def shadowed(n):
+        def shadowed(n: int) -> int:
             total = 0
             for i in range(n):
                 total += i
@@ -491,56 +478,66 @@ def test_names_are_resolved():
         return shadowed
 
     with pytest.raises(SyntaxError, match="not a reflected"):
-        reflect(Int, Int)(outer(lambda n: [10, 10]))
-
-    Point = kd.Struct("Reflect2Named", ("x", Int))
+        reflect(outer(lambda n: [10, 10]))
 
     class Wrong:
-        Reflect2Named = int
+        R2Point = int
 
-    def named(p):
+    def named(p: R2Point) -> int:
         match p:
-            case Wrong.Reflect2Named(x):
+            case Wrong.R2Point(x, _):
                 return x
         return 0
 
     with pytest.raises(SyntaxError, match="not a constructor pattern"):
-        reflect(Point, Int)(named)
+        reflect(named)
+
+
+@dataclass(frozen=True)
+class R2Nil:
+    pass
+
+
+@dataclass(frozen=True)
+class R2Branch:
+    left: "R2Bin"
+    val: int
+    right: "R2Bin"
+
+
+type R2Bin = R2Nil | R2Branch
 
 
 def test_datatypes_and_calls():
-    Tree = kd.Inductive("Reflect2Tree")
-    Tree.declare("Leaf")
-    Tree.declare("Node", ("left", Tree), ("val", Int), ("right", Tree))
-    Tree = Tree.create()
-
-    @reflect(Tree, smt.ArraySort(Int, Int), Tree)
-    def tree_map(t, f):
+    @reflect
+    def tree_map(t: R2Bin, f: Fun) -> R2Bin:
         match t:
-            case Tree.Leaf():
-                return Tree.Leaf
-            case Tree.Node(l, x, r):
-                return Tree.Node(tree_map(l, f), f(x), tree_map(r, f))
+            case R2Nil():
+                return R2Nil()
+            case R2Branch(l, x, r):
+                return R2Branch(tree_map(l, f), f(x), tree_map(r, f))
 
-    @reflect(Tree, Int, Tree)
-    def add(t, n):
+    @reflect
+    def add(t: R2Bin, n: int) -> R2Bin:
         return tree_map(t, lambda x: x + n)
 
-    one = Tree.Node(Tree.Leaf, 1, Tree.Leaf)
-    kd.prove(add(one, 2).val == 3, by=[add.defn, tree_map.defn])
+    assert add.agrees(R2Branch(R2Nil(), 1, R2Nil()), 2)
+    T, x = sort_of(R2Bin), smt.Int("x")
+    one = T.R2Branch(T.R2Nil, x, T.R2Nil)
+    kd.prove(T.R2Branch_val(add(one, 2)) == x + 2, by=[add.defn, tree_map.defn])
 
 
 def test_reflected_callbacks():
-    @reflect(Int, smt.ArraySort(Int, Bool), Bool)
-    def all_upto(n, p):
+    @reflect
+    def all_upto(n: int, p: Callable[[int], bool]) -> bool:
         if n <= 0:
             return True
         if all_upto(n - 1, p):
             return p(n)
         return False
 
-    @reflect(Int, Bool)
-    def small(x):
+    @reflect
+    def small(x: int) -> bool:
         return x < 3
 
     # The recursive call passes `small` along and runs as Python
@@ -551,17 +548,21 @@ def test_reflected_callbacks():
     assert smt.is_bool(all_upto.term(2, small))
 
 
-def test_updates():
-    Memory = smt.ArraySort(Int, Int)
+@dataclass(frozen=True)
+class R2CPU:
+    pc: Byte
+    acc: Byte
 
-    @reflect(Memory, Int, Int, Int)
-    def swap_then_read(f, i, j):
+
+def test_updates():
+    @reflect
+    def swap_then_read(f: Fun, i: int, j: int) -> int:
         f, old = store(f, i, f(j)), f(i)
         f = store(f, j, old)
         return f(i) - ~f(j)
 
-    @reflect(Int, Int)
-    def poly(x):
+    @reflect
+    def poly(x: int) -> int:
         return 7 if x == 1 else x * x + 1
 
     for i, j in itertools.product(range(3), repeat=2):
@@ -570,18 +571,15 @@ def test_updates():
     with pytest.raises(TypeError, match="Reflect"):
         swap_then_read.agrees(lambda x: 7 if x == 1 else x, 0, 1)
 
-    BV8 = smt.BitVecSort(8)
-    CPU = kd.Struct("Reflect2CPU", ("pc", BV8), ("acc", BV8))
+    @reflect
+    def step(s: R2CPU) -> R2CPU:
+        return R2CPU(s.pc + 1, 0)._replace(acc=~s.acc)
 
-    @reflect(CPU, CPU)
-    def step(s):
-        return CPU(s.pc + 1, 0)._replace(acc=~s.acc)
-
-    s = smt.Const("s", CPU)
+    s = smt.Const("s", sort_of(R2CPU))
     kd.prove(step(step(s)).acc == s.acc, by=[step.defn])
 
 
-def dict_ops(d, k):
+def dict_ops(d: dict[int, bool], k: int) -> tuple[bool, bool, bool, bool, bool, int]:
     e = d | {k: True, 2: False}
     e = e | {2: k in d}
     new: dict[int, bool] = {}
@@ -592,14 +590,13 @@ def dict_ops(d, k):
 
 
 def test_dicts():
-    result = tuple[bool, bool, bool, bool, bool, int]
-    f = reflect(dict[int, bool], int, result)(dict_ops)
+    f = reflect(dict_ops)
     # A key with the value False is still in the dict
     for d, k in itertools.product([{}, {1: False}, {1: True, 3: False}], range(4)):
         assert f.agrees(d, k)
 
-    @reflect(dict[int, int], int, int)
-    def lookup(d, k):
+    @reflect
+    def lookup(d: dict[int, int], k: int) -> int:
         return d[k]
 
     assert lookup.agrees({1: 7, 2: 8}, 1)
@@ -612,8 +609,8 @@ def test_dicts():
 
 
 def test_dict_proof():
-    @reflect(dict[int, int], int, int, dict[int, int])
-    def insert(d, k, v):
+    @reflect
+    def insert(d: dict[int, int], k: int, v: int) -> dict[int, int]:
         return d | {k: v}
 
     d = smt.Const("d", sort_of(dict[int, int]))
@@ -629,8 +626,8 @@ def test_dict_proof():
 
 
 def test_python_term_and_wasm_calls():
-    @reflect(Int, Int)
-    def fib(n):
+    @reflect
+    def fib(n: int) -> int:
         return n if n < 2 else fib(n - 1) + fib(n - 2)
 
     n = smt.Int("n")
@@ -639,8 +636,8 @@ def test_python_term_and_wasm_calls():
         fib.term(1, 2)
     assert [fib(i) for i in range(10)] == [fib.wasm(i) for i in range(10)]
 
-    @reflect(IntList, Int, kd.TupleSort(IntList, Int))
-    def split(xs, y):
+    @reflect
+    def split(xs: list[int], y: int) -> tuple[list[int], int]:
         count = 0
         below: list[int] = []
         for x in xs:
@@ -656,14 +653,12 @@ def test_python_term_and_wasm_calls():
     kd.prove(split.term([n], n)[1] == 0, by=[split.defn, split.loops[0].defn])
     assert all(split.agrees(xs, 1) for xs in LISTS[::4])
 
-    BV8 = smt.BitVecSort(8)
-
-    @reflect(BV8, BV8, Bool)
-    def less(x, y):
+    @reflect
+    def less(x: Byte, y: Byte) -> bool:
         return x < y
 
-    @reflect(BV8, BV8)
-    def inc(x):
+    @reflect
+    def inc(x: Byte) -> Byte:
         return x + 1
 
     # BitVec is where the definition and the Python can differ
@@ -676,8 +671,8 @@ def test_python_term_and_wasm_calls():
 def test_loop_proof():
     """A loop is a function of its state, so its invariant is an ordinary lemma about that function."""
 
-    @reflect(Int, Int)
-    def gauss(n):
+    @reflect
+    def gauss(n: int) -> int:
         acc = 0
         for i in range(n + 1):
             acc += i
@@ -706,27 +701,47 @@ def test_loop_proof():
     assert isinstance(loop_eq, kd.Proof)
 
 
-def no_return(x):
+def no_annotation(x) -> int:
+    return x
+
+
+def no_result(x: int):
+    return x
+
+
+def sort_parameter(x: BV8) -> int:
+    return 0
+
+
+def float_result(x: int) -> float:
+    return x
+
+
+def set_parameter(x: set[int]) -> int:
+    return 0
+
+
+def no_return(x: int) -> int:
     if x > 0:
         return x
 
 
-def float_div(x):
+def float_div(x: int) -> int:
     return x / 2
 
 
-def unbound(x):
+def unbound(x: int) -> int:
     n = 0
     for i in range(x):
         n += 1
     return i
 
 
-def not_reflected(x):
+def not_reflected(x: int) -> int:
     return agree(x)
 
 
-def read_in_loop(x):
+def read_in_loop(x: int) -> int:
     if x > 0:
         y = 5
     elif x < -5:
@@ -737,21 +752,21 @@ def read_in_loop(x):
     return x
 
 
-def undeclared_member(x):
+def undeclared_member(x: int) -> int:
     return 1 if undeclared in () else 0  # noqa: F821
 
 
-def bare_empty(x):
+def bare_empty(x: int) -> int:
     xs = []
     return len(xs)
 
 
-def returned_empty(x):
+def returned_empty(x: int) -> int:
     xs = []
     return xs
 
 
-def guarded(x):
+def guarded(x: int) -> int:
     match x:
         case y if y > 2:
             return y
@@ -759,72 +774,72 @@ def guarded(x):
             return 0
 
 
-def missing_case(x):
+def missing_case(x: int) -> int:
     match [x]:
         case [y, *_]:
             return y
 
 
-def float_local(x):
+def float_local(x: int) -> int:
     ys: list[float] = []
     return len(ys)
 
 
-def undefined_local(x):
+def undefined_local(x: int) -> int:
     y: Undefined = x  # noqa: F821
     return y
 
 
-def sort_local(x):
+def sort_local(x: int) -> int:
     y: BV8 = 1
     return x
 
 
-def set_local(x):
+def set_local(x: int) -> int:
     y: set[int] = x
     return x
 
 
-def equal_functions(x):
+def equal_functions(x: int) -> int:
     f: Fun = lambda y: x + y
     g: Fun = lambda y: x + y
     return 1 if f == g else 0
 
 
-def unequal_functions(x):
+def unequal_functions(x: int) -> int:
     f: Fun = lambda y: x + y
     return 1 if (x, f) != (x, f) else 0
 
 
-def function_in_literal(x):
+def function_in_literal(x: int) -> int:
     f: Fun = lambda y: x + y
     return 1 if f in (f, f) else 0
 
 
-def function_in_list(x):
+def function_in_list(x: int) -> int:
     f: Fun = lambda y: x + y
     fs = [f]
     return 1 if f not in fs else 0
 
 
-def truthy(x):
+def truthy(x: int) -> int:
     return 1 if x else 0
 
 
-def grows(x):
+def grows(x: int) -> int:
     xs = [x]
     xs += [1]
     return len(xs)
 
 
-def variable_step(x):
+def variable_step(x: int) -> int:
     step = 1 if x > 0 else 2
     for i in range(x, 0, step):
         x = i
     return x
 
 
-def step_by_branch(x):
+def step_by_branch(x: int) -> int:
     if x > 5:
         step = 1
     elif x > 0:
@@ -836,7 +851,7 @@ def step_by_branch(x):
     return x
 
 
-def two_sorts(x):
+def two_sorts(x: int) -> int:
     if x > 0:
         y = 1
     else:
@@ -844,159 +859,159 @@ def two_sorts(x):
     return x
 
 
-def no_field(x):
+def no_field(x: int) -> int:
     return x._replace(y=1)
 
 
-def appends(x):
+def appends(x: int) -> int:
     out = [x]
     for i in range(x):
         out.append(i + 1)
     return len(out)
 
 
-def sets_nested_item(x):
+def sets_nested_item(x: int) -> int:
     xs = [[x]]
     xs[0][0] = 1
     return xs[0][0]
 
 
-def sets_slice(x):
+def sets_slice(x: int) -> int:
     xs = [x]
     xs[0:1] = [1]
     return xs[0]
 
 
-def sets_entry(x):
+def sets_entry(x: int) -> int:
     d = {x: 1}
     d[x] = 2
     return d[x]
 
 
-def bare_empty_dict(x):
+def bare_empty_dict(x: int) -> int:
     d = {}
     return x
 
 
-def unpacks(x):
+def unpacks(x: int) -> int:
     d = {x: 1}
     return {0: 1, **d}[x]
 
 
-def unions(x):
+def unions(x: int) -> int:
     d = {x: 1}
     return (d | d)[x]
 
 
-def get_or_none(x):
+def get_or_none(x: int) -> int:
     return {x: 1}.get(x)
 
 
-def equal_dicts(x):
+def equal_dicts(x: int) -> int:
     return 1 if {x: 1} == {x: 2} else 0
 
 
-def function_key(x):
+def function_key(x: int) -> int:
     f: Fun = lambda y: x + y
     return 1 if f in {f: 1} else 0
 
 
-def adds_entry_to_int(x):
+def adds_entry_to_int(x: int) -> int:
     return x | {x: 1}
 
 
-def sorts_in_place(x):
+def sorts_in_place(x: int) -> int:
     xs = [x]
     xs.sort()
     return xs[0]
 
 
-def sets_negated_index(x):
+def sets_negated_index(x: int) -> int:
     xs = [x]
     xs[-x] = 1
     return xs[0]
 
 
-def sets_unknown_field(x):
+def sets_unknown_field(x: int) -> int:
     p = HintPoint(x, x)
     p.pz = 1
     return p.px
 
 
-def sets_computed_index(x):
+def sets_computed_index(x: int) -> int:
     xs = [x]
     xs[1 - 2] = 1
     return xs[0]
 
 
-def extends_by_tuple(x):
+def extends_by_tuple(x: int) -> int:
     xs = [x]
     xs.extend((1, 2))
     return xs[0]
 
 
-def updates_by_dict(x):
+def updates_by_dict(x: int) -> int:
     d = {x: 1}
     e = {x: 2}
     d.update(e)
     return d[x]
 
 
-def adds_tuple(x):
+def adds_tuple(x: int) -> int:
     xs = [x]
     xs += (1, 2)
     return xs[0]
 
 
-def unreachable_yield(x):
+def unreachable_yield(x: int) -> int:
     return x + 1
     yield x
 
 
-def unreachable_yield_value(x):
+def unreachable_yield_value(x: int) -> int:
     return x + 1
     y = yield x  # noqa: F841
 
 
-def loops_over_missing(x):
+def loops_over_missing(x: int) -> int:
     for i in itertools.rang(x):
         x += i
     return x
 
 
-def loops_over_copy(x):
+def loops_over_copy(x: int) -> int:
     xs = [x]
     for y in xs.copy():
         x += y
     return x
 
 
-def sums(x):
+def sums(x: int) -> int:
     return sum([x])
 
 
-def comprehends(x):
+def comprehends(x: int) -> int:
     return len([y for y in [x]])
 
 
-def len_of_two(x):
+def len_of_two(x: int) -> int:
     return len([x], [x])
 
 
 n = 10
 
 
-def keyword_only(x):
+def keyword_only(x: int) -> int:
     f: Fun = lambda y, *, n=3: y + n
     return f(x)
 
 
-def with_default(x):
+def with_default(x: int) -> int:
     f: Callable[[int, int], int] = lambda y, n=3: y + n
     return f(x, x)
 
 
-def return_in_loop(x):
+def return_in_loop(x: int) -> int:
     for i in range(x):
         return i
     return x
@@ -1005,6 +1020,11 @@ def return_in_loop(x):
 @pytest.mark.parametrize(
     "f, msg",
     [
+        (no_annotation, "annotate `x` with its type"),
+        (no_result, "annotate the result"),
+        (sort_parameter, "not a Python type; use `Annotated`"),
+        (float_result, "could be Real or Float64"),
+        (set_parameter, "not supported; use `Annotated`"),
         (no_return, "may reach its end"),
         (float_div, "use `//`"),
         (unbound, "`i` may be unbound"),
@@ -1061,7 +1081,7 @@ def return_in_loop(x):
 )
 def test_errors_point_at_the_source(f, msg):
     with pytest.raises(SyntaxError, match=msg) as err:
-        reflect(Int, Int)(f)
+        reflect(f)
     assert err.value.filename == __file__
     first = f.__code__.co_firstlineno
     assert first <= err.value.lineno < first + 9
@@ -1107,7 +1127,7 @@ type R2Shape = R2Dot | R2Flip
 r2_module = SimpleNamespace(R2App=R2App)
 
 
-def fill(t, new):
+def fill(t: R2Term, new: R2Term) -> R2Term:
     match t:
         case R2Hole():
             return new
@@ -1125,16 +1145,15 @@ def test_dataclasses():
     names = [T.constructor(i).name() for i in range(T.num_constructors())]
     assert names == ["R2Var", "R2App", "R2Hole"]
 
-    by_type = reflect(R2Term, R2Term, R2Term)(fill)
-    assert by_type.defn.thm.eq(reflect(T, T, T)(fill).defn.thm)
+    filled = reflect(fill)
     small = [R2Var(0), R2Var(1), R2Hole()]
     for t in [*small, *itertools.starmap(R2App, itertools.product(small, repeat=2))]:
-        assert by_type.agrees(t, R2Var(2))
+        assert filled.agrees(t, R2Var(2))
 
 
 def test_substitution():
-    @reflect(R2Term, dict[int, R2Term], R2Term)
-    def r2_subst(t, env):
+    @reflect
+    def r2_subst(t: R2Term, env: dict[int, R2Term]) -> R2Term:
         match t:
             case R2Var(x):
                 return env[x] if x in env else t
@@ -1152,8 +1171,8 @@ def test_structs():
     P = sort_of(R2Point)
     kd.prove(P(1, 2).x == 1)
 
-    @reflect(R2Shape, R2Point)
-    def r2_center(s):
+    @reflect
+    def r2_center(s: R2Shape) -> R2Point:
         match s:
             case R2Dot(p):
                 return p
@@ -1161,8 +1180,8 @@ def test_structs():
                 p = r2_center(t)
                 return R2Point(p.y, -p.x)
 
-    @reflect(R2Point, int)
-    def r2_sum(p):
+    @reflect
+    def r2_sum(p: R2Point) -> int:
         match p:
             case R2Point(x, y):
                 return x + y
@@ -1184,8 +1203,8 @@ class R2Device:
 
 
 def test_fields_named_like_z3_methods():
-    @reflect(R2Device, int)
-    def r2_reading(d):
+    @reflect
+    def r2_reading(d: R2Device) -> int:
         return d.arg - d.sort if d.is_ready else 0
 
     assert r2_reading.agrees(R2Device(True, 5, 3))
@@ -1198,11 +1217,11 @@ def test_fields_named_like_z3_methods():
         by=[r2_reading.defn],
     )
 
-    def r2_typo(d):
+    def r2_typo(d: R2Device) -> int:
         return d.args
 
     with pytest.raises(SyntaxError, match="R2Device has no field `args`"):
-        reflect(R2Device, int)(r2_typo)
+        reflect(r2_typo)
 
 
 def test_type_aliases():
@@ -1309,7 +1328,6 @@ MUTATIONS = {
     # Python does not allow these
     Fun: ["a[i] = 4", "a[i] += 4"],
     HintPoint: ["a.px = i", "a.py *= i + 1"],
-    kd.Struct("Reflect2Hint", ("px", Int), ("py", Int)): ["a.px = i"],
 }
 
 
@@ -1319,19 +1337,18 @@ def test_mutation_hints(t, old, tmp_path):
 
     def function(name, stmt):
         file = tmp_path / "hint.py"
-        file.write_text(f"def {name}(a, i):\n    {stmt}\n    return a, i\n")
+        header = f"def {name}(a: T, i: int) -> tuple[T, int]:"
+        file.write_text(f"{header}\n    {stmt}\n    return a, i\n")
         linecache.checkcache(str(file))
-        scope = {"HintPoint": HintPoint, "store": store}
+        scope = {"T": t, "HintPoint": HintPoint, "store": store}
         exec(compile(file.read_text(), str(file), "exec"), scope)
         return scope[name]
 
     name = f"hinted{next(HINTED)}"  # a name can be defined only once
-    sort = t if isinstance(t, smt.SortRef) else sort_of(t)
-    reflect_ = reflect(sort, Int, kd.TupleSort(sort, Int))
     with pytest.raises(SyntaxError, match="changes a value in place") as err:
-        reflect_(function(name, old))
+        reflect(function(name, old))
     new = err.value.msg.split("`")[1]
-    reflect_(function(name, new))
+    reflect(function(name, new))
     if typing.get_origin(t) in (list, dict):
         f, g = function(name, old), function(name, new)
         a = [7, 8, 9] if t == list[int] else {1: 5, 2: 6}
@@ -1343,42 +1360,41 @@ def test_hints_use_names_in_scope():
     """Names that are not in the function are not suggested without their import."""
     Alias, put = HintPoint, store
 
-    def set_field(p):
+    def set_field(p: HintPoint) -> HintPoint:
         p.px = 1
         return p, Alias
 
-    def set_unnamed_field(p):
+    def set_unnamed_field(p: HintPoint) -> HintPoint:
         p.px = 1
         return p
 
-    def set_entry(f):
+    def set_entry(f: Fun) -> Fun:
         f[0] = 1
         return f, put
 
-    def set_entry_without_import(f):
+    def set_entry_without_import(f: Fun) -> Fun:
         f[0] = 1
         return f
 
-    def hint(t, f):
+    def hint(f):
         # Without the globals of this module
         g = types.FunctionType(f.__code__, {}, closure=f.__closure__)
+        g.__annotations__ = f.__annotations__
         with pytest.raises(SyntaxError) as err:
-            reflect(t, t)(g)
+            reflect(g)
         return err.value.msg
 
-    assert "use `p = Alias(1, p.py)`" in hint(HintPoint, set_field)
-    assert (
-        hint(HintPoint, set_unnamed_field) == "this changes a value; assign a new one"
-    )
-    assert "use `f = put(f, 0, 1)`" in hint(Fun, set_entry)
-    assert hint(Fun, set_entry_without_import).endswith(
+    assert "use `p = Alias(1, p.py)`" in hint(set_field)
+    assert hint(set_unnamed_field) == "this changes a value; assign a new one"
+    assert "use `f = put(f, 0, 1)`" in hint(set_entry)
+    assert hint(set_entry_without_import).endswith(
         "use `f = store(f, 0, 1)` after `from kdrag.contrib.reflect2 import store`"
     )
 
 
 def test_qualified_range():
-    @reflect(Int, Int)
-    def total(n):
+    @reflect
+    def total(n: int) -> int:
         t = 0
         for i in builtins.range(n):
             t += i
