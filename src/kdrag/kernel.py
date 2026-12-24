@@ -462,6 +462,7 @@ def make_unfolding(pf: Proof) -> Unfolding:
     assert smt.is_eq(body)
     lhs, rhs = body.children()
     f = lhs.decl()
+    assert lhs.num_args() == len(vs)
     assert all(a.eq(v) for a, v in zip(lhs.children(), vs))
 
     return Unfolding(
@@ -648,6 +649,9 @@ def check_recursion(
 _used: dict[smt.FuncDeclRef, str] = {}
 """The symbols in the bodies of definitions, and the name of a definition that uses each."""
 
+_defined: dict[smt.FuncDeclRef, Proof] = {}
+"""The first definitional axiom for each symbol, upgraded if the same equation is checked later."""
+
 
 # TODO: move define out of kernel?
 # declare + axiom of definition + make_defn.
@@ -685,38 +689,40 @@ def define(
     # TODO: enable this. Currently it causes to many libraries to break
     # f = declare(name, *sorts)
     # TODO: Check body only contain fresh_vars in args
-    if f in _used and not admit and (f not in defns or defns[f].ax.admit):
+    previous = _defined.get(f)
+    if not admit and (previous is None or previous.admit) and f in _used:
         raise ValueError(
             f"`{f}` is already used by `{_used[f]}`. Define it before that"
         )
+    lhs = f(*args)
+    thm = smt.Eq(lhs, body)
+    if args:
+        thm = smt.RawForAll(args, thm, patterns=[lhs])
+    if previous is not None:
+        if previous.thm.eq(thm):
+            if admit or not previous.admit:
+                register_definition(make_unfolding(previous))
+                return f
+        else:
+            if config.strict_define:
+                raise ValueError("Redefining function", f, "from", previous, "to", thm)
+            # The previous axiom still holds, so admitting the new equation is required.
+            print("WARNING: Redefining function", f, "from", previous, "to", thm)
+            admit = True
     symbols = _symbols(body)
     reason: list[Any] = ["definition"]
     if f in symbols and not admit:
         reason.append(check_recursion(f, args, body, decreases))
         if decreases is not None:
             reason.append(decreases)
-    thm = smt.Eq(f(*args), body)
-    if args:
-        thm = smt.RawForAll(args, thm, patterns=[f(*args)])
     def_ax = Proof._create(thm, reason, admit=admit)
     defn = make_unfolding(def_ax)
-    if f not in defns or defns[f].ax.thm.eq(def_ax.thm):
-        defns[f] = defn
-    else:
-        if config.strict_define:
-            raise ValueError(
-                "Redefining function",
-                f,
-                "from",
-                defns[f].ax,
-                "to",
-                def_ax.thm,
-            )
-        print("WARNING: Redefining function", f, "from", defns[f].ax, "to", def_ax.thm)
-        defns[f] = defn
-    for decl in symbols - {f, *[a.decl() for a in args]}:
+    if previous is None or not admit:
+        _defined[f] = def_ax
+    for decl in symbols - {f, *(a.decl() for a in args)}:
         if smt.is_uninterp(decl):
             _used.setdefault(decl, name)
+    register_definition(defn)
     return f
 
 

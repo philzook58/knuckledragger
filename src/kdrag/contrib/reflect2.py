@@ -76,9 +76,38 @@ adds the sort when the type does not settle it, as for an int that should be a B
 >>> above([3, 1, 2], 1), above.agrees([3, 1, 2], 1)
 ([3, 2], True)
 
+A list comprehension becomes the `map` and `filter` of `kdrag.contrib.seq`, which has lemmas about them.
+It has one `for`, over a list.
+
+>>> from kdrag.contrib import seq
+>>> @reflect
+... def squares(xs: list[int]) -> list[int]:
+...     return [x * x for x in xs if x > 0]
+>>> squares.defn
+|= ForAll(xs,
+       squares(xs) ==
+       seq.map(Lambda(x, x*x), seq.filter(Lambda(x, x > 0), xs)))
+>>> squares.agrees([3, -1, 2])
+True
+>>> xs, ys = smt.Consts("xs ys", sort_of(list[int]))
+>>> thm = squares(xs + ys) == squares(xs) + squares(ys)
+>>> kd.prove(thm, by=[squares.defn, seq.filter_append(smt.IntSort())])
+|= squares(Concat(xs, ys)) == Concat(squares(xs), squares(ys))
+
+`any` and `all` take a list of bools. With a generator Python would stop at the first element that settles
+it, so that is an error, and `[...]` is needed.
+
+>>> @reflect
+... def all_above(xs: list[int], n: int) -> bool:
+...     return all([x > n for x in xs])
+>>> all_above.defn
+|= ForAll([xs, n],
+       all_above(xs, n) ==
+       Not(Contains(seq.map(Lambda(x, x > n), xs), Unit(False))))
+
 Values are immutable, so `xs += [x]` on a list is an error, which says what to write instead. A lambda
-can only use variables that are assigned once, outside of loops. In Python it would see later changes to
-the others.
+can only use variables that are assigned once, outside of loops and comprehensions. In Python it would
+see later changes to the others.
 
 There are no guards in a `match`. It may do nothing, unless it ends in `case _` or has a case for each
 constructor. The constructors of a list are `[]` and `[x, *rest]`.
@@ -161,6 +190,7 @@ and these intrinsics, which have a translation built in:
   read it with `f(i)`. `f[i]` also works in a definition, but not in Python.
 - `dataclasses.replace(p, x=1)` is the struct `p` with some fields changed.
 - `len`, `abs`, `min` and `max` of two arguments, and `range` in a `for`.
+- `any` and `all` of a list.
 
 `x in (1, 2)` is `Or(x == 1, x == 2)`.
 
@@ -217,6 +247,7 @@ from typing import NamedTuple, TypeGuard
 import kdrag as kd
 import kdrag.smt as smt
 from kdrag.cast import cast
+from kdrag.contrib import seq
 from kdrag.datatype import accessor_num
 from kdrag.reflect import sort_of_type
 
@@ -551,13 +582,19 @@ def _accessors(sort: smt.SortRef) -> dict[str, smt.FuncDeclRef] | None:
 
 
 def _stores(*nodes: ast.AST) -> list[str]:
-    """The variables that some statements bind, once for each place that does."""
+    """
+    The variables that some statements bind, once for each place that does.
+    Those of a comprehension are its own.
+    """
     out = []
-    for n in (n for node in nodes for n in ast.walk(node)):
+    for n in nodes:
+        if isinstance(n, ast.ListComp):
+            continue
         if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store):
             out.append(n.id)
         elif isinstance(n, (ast.MatchAs, ast.MatchStar)) and n.name is not None:
             out.append(n.name)
+        out += _stores(*ast.iter_child_nodes(n))
     return out
 
 
@@ -571,9 +608,14 @@ def _names(*nodes: ast.AST) -> set[str]:
 
 
 def _free(e: ast.AST) -> set[str]:
-    """The names that `e` uses, except the parameters of lambdas in it."""
+    """The names that `e` uses, except those that lambdas and comprehensions in it bind."""
     if isinstance(e, ast.Lambda):
         return _free(e.body) - {arg.arg for arg in e.args.args}
+    if isinstance(e, ast.ListComp) and len(e.generators) == 1:
+        [gen] = e.generators
+        # The list is evaluated outside
+        inside = set().union(*map(_free, [e.elt, *gen.ifs]))
+        return _free(gen.iter) | (inside - _stored(gen.target))
     if isinstance(e, ast.Name):
         return {e.id}
     return set().union(*map(_free, ast.iter_child_nodes(e)))
@@ -684,6 +726,9 @@ class _Reflector:
         code = f.__code__
         # Python treats a name bound anywhere in a function as local to all of it
         self.locals = {*code.co_varnames, *code.co_cellvars}
+        # Since Python 3.12 that has the variables of comprehensions
+        targets = [n.target for n in ast.walk(fun) if isinstance(n, ast.comprehension)]
+        self.locals -= _stored(*targets) - {*names, *_stores(fun)}
         # The function's own cell is still empty
         cells = zip(code.co_freevars, f.__closure__ or ())
         self.scope = f.__globals__ | {
@@ -768,6 +813,8 @@ class _Reflector:
             case ast.Dict() if sorts := _dict_sorts(sort):
                 K, V = sorts
                 return self.updated(smt.K(K, V.None_), e, env)
+            case ast.ListComp() if _is_seq(sort):
+                return self.comprehension(e, env, sort.basis())
             case ast.Lambda(_, body) if isinstance(sort, smt.ArraySortRef):
                 names, domain = self.names(e), smt.domains(sort)
                 if len(names) != len(domain):
@@ -776,7 +823,7 @@ class _Reflector:
                     raise self.error(
                         e,
                         f"this lambda uses `{x}`, which may change after it; "
-                        "use a variable that is assigned once, outside of loops",
+                        "use a variable that is assigned once, outside of loops and comprehensions",
                     )
                 vs = {x: smt.FreshConst(s, x) for x, s in zip(names, domain)}
                 return smt.Lambda(*_bind(vs, self.check(body, sort.range(), env | vs)))
@@ -847,6 +894,10 @@ class _Reflector:
             case ast.Dict([ast.expr() as k, *_], [v, *_]):
                 V = kd.OptionSort(self.infer(v, env).sort())
                 return self.check(e, smt.ArraySort(self.infer(k, env).sort(), V), env)
+            case ast.ListComp():
+                return self.comprehension(e, env)
+            case ast.GeneratorExp():
+                raise self.error(e, "a generator is not a list in Python; use `[...]`")
             case ast.List() | ast.Dict() | ast.Lambda():
                 raise self.error(e, "cannot infer the sort here; annotate the variable")
             case ast.Call(ast.Attribute(base, "get"), args, []) if isinstance(
@@ -950,6 +1001,40 @@ class _Reflector:
             d = smt.Store(d, self.check(k, K, env), some)
         return d
 
+    def comprehension(
+        self, e: ast.ListComp, env: Env, sort: smt.SortRef | None = None
+    ) -> smt.SeqRef:
+        """
+        `[y for x in xs if p]` is `map(lambda x: y, filter(lambda x: p, xs))`.
+        `sort` is that of the elements, if it is known.
+        """
+        if len(e.generators) > 1:
+            raise self.error(e, "only one `for` is supported in a comprehension")
+        [gen] = e.generators
+        xs = self.infer(gen.iter, env)
+        if not isinstance(xs, smt.SeqRef) or not _is_seq(xs.sort()):
+            raise self.error(gen.iter, f"cannot loop over {xs.sort()}")
+        name = gen.target.id if isinstance(gen.target, ast.Name) else "x"
+        x = smt.FreshConst(xs.sort().basis(), name)
+        # Its variables are not those outside with the same names
+        own = _stored(gen.target)
+        env = {y: t for y, t in env.items() if y not in own}
+        env = self.bind(gen.target, x, env)
+        # A lambda in it would see their last values
+        changing, self.changing = self.changing, self.changing | own
+        try:
+            tests = [self.check(test, BOOL, env) for test in gen.ifs]
+            if sort is None:
+                y = self.infer(e.elt, env)
+            else:
+                y = self.check(e.elt, sort, env)
+        finally:
+            self.changing = changing
+        if tests:
+            test = tests[0] if len(tests) == 1 else smt.And(*tests)
+            xs = seq.filter(smt.Lambda(*_bind({name: x}, test)), xs)
+        return xs if y.eq(x) else seq.map(smt.Lambda(*_bind({name: x}, y)), xs)
+
     def comparable(self, e, sort: smt.SortRef):
         """In Python two functions are equal only if they are the same object."""
         if _has_function(sort):
@@ -1029,9 +1114,14 @@ class _Reflector:
             if smt.is_fp(x):  # `x` if either is NaN, as in Python
                 return smt.If(y < x if f is min else y > x, y, x)
             return smt.If(x <= y if f is min else x >= y, x, y)
+        elif (f is any or f is all) and len(args) == 1:
+            bs = self.check(args[0], smt.SeqSort(BOOL), env)
+            assert isinstance(bs, smt.SeqRef)
+            return seq.any(bs) if f is any else seq.all(bs)
         else:
             name = ast.unparse(e.func)
-            if any(f is g for g in (store, dataclasses.replace, len, abs, min, max)):
+            known = store, dataclasses.replace, len, abs, min, max, any, all
+            if any(f is g for g in known):
                 raise self.error(e, f"unsupported arguments of `{name}`")
             raise self.error(e, f"`{name}` is not a reflected or defined function")
         if len(args) != len(domain):

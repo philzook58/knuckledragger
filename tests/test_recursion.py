@@ -239,6 +239,43 @@ def test_rejected_definition_uses_nothing(monkeypatch):
     kd.define("rec_later", [n], n)
 
 
+def test_redefinition_is_admitted(monkeypatch):
+    monkeypatch.setattr(kd.config, "strict_define", False)
+    first = kd.define("rec_twice", [n], n).defn
+    assert kd.define("rec_twice", [n], n + 1).defn.admit
+    monkeypatch.setattr(kd.config, "admit_enabled", False)
+    with pytest.raises(ValueError, match="admit_enabled"):
+        kd.define("rec_twice", [n], n + 1)
+    assert kd.define("rec_twice", [n], n).defn is first
+
+
+def test_identical_redefinition_after_registering(monkeypatch):
+    monkeypatch.setattr(kd.config, "strict_define", True)
+    f = kd.define("rec_same", [n], n + 1)
+    first = f.defn
+    other = kd.prove(smt.ForAll([n], f(n) == 1 + n), by=[first])
+    kd.kernel.register_definition(kd.kernel.make_unfolding(other))
+    assert f.defn is other
+    assert kd.define("rec_same", [n], n + 1).defn is first
+
+
+def test_rejected_redefinition_changes_nothing(monkeypatch):
+    monkeypatch.setattr(kd.config, "strict_define", True)
+    f = kd.define("rec_rejected", [n], n + 1)
+    first = f.defn
+    with pytest.raises(ValueError, match="Redefining"):
+        kd.define("rec_rejected", [n], n + 2)
+    assert f.defn is first
+
+
+def test_registered_unfolding_is_not_a_definition(monkeypatch):
+    monkeypatch.setattr(kd.config, "strict_define", True)
+    f = smt.Function("rec_registered", Z, Z)
+    registered = kd.axiom(smt.ForAll([n], f(n) == n))
+    kd.kernel.register_definition(kd.kernel.make_unfolding(registered))
+    assert not kd.define("rec_registered", [n], n + 1).defn.admit
+
+
 def test_recfunction():
     g = z3.RecFunction("rec_g", Z, Z)
     f = smt.Function("rec_f", Z, Z)
