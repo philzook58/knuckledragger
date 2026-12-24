@@ -6,8 +6,10 @@ This is a shim file to enable the use of cvc5 and vampire as default solvers.
 This is controlled by setting the environment variable KNUCKLE_SOLVER to "cvc5" or "vampire" before importing knuckledragger.
 """
 
+import functools
 import os
 import sys
+import weakref
 from . import config
 from typing import TypeAlias, Optional, Sequence, TypeGuard
 
@@ -17,9 +19,110 @@ VAMPIRESOLVER = "vampire"
 solver = os.getenv("KNUCKLE_SOLVER")
 
 
+def _install_z3_sort_caches(z3_pkg):
+    """Cache Z3Py sort wrappers within a context and on expressions."""
+    z = z3_pkg.z3
+    if getattr(z, "_kd_sort_caches_installed", False) or hasattr(z.ExprRef, "_sort"):
+        return
+
+    def _sort_cache(ctx):
+        cache = getattr(ctx, "_kd_sorts", None)
+        if cache is None:
+            cache = weakref.WeakValueDictionary()
+            ctx._kd_sorts = cache
+        return cache
+
+    orig_to_sort_ref = z._to_sort_ref
+
+    def _to_sort_ref(raw, ctx):
+        if not isinstance(raw, z.Sort):
+            return orig_to_sort_ref(raw, ctx)
+        cache = _sort_cache(ctx)
+        sort = cache.get(raw.value)
+        if sort is None:
+            sort = orig_to_sort_ref(raw, ctx)
+            cache[raw.value] = sort
+        return sort
+
+    z._to_sort_ref = _to_sort_ref
+
+    def _cache_scalar_sort(original, make_sort):
+        # Explicit contexts only use weak interning so their wrappers can
+        # release the native context as soon as the last reference is gone.
+        main_sort = None
+
+        @functools.wraps(original)
+        def sort(ctx=None):
+            nonlocal main_sort
+            ctx = z._get_ctx(ctx)
+            if ctx is not z._main_ctx:
+                return _to_sort_ref(make_sort(ctx.ref()), ctx)
+            if main_sort is None or main_sort.ctx is not ctx:
+                main_sort = _to_sort_ref(make_sort(ctx.ref()), ctx)
+            return main_sort
+
+        return sort
+
+    z.BoolSort = z3_pkg.BoolSort = _cache_scalar_sort(z.BoolSort, z.Z3_mk_bool_sort)
+    z.IntSort = z3_pkg.IntSort = _cache_scalar_sort(z.IntSort, z.Z3_mk_int_sort)
+    z.RealSort = z3_pkg.RealSort = _cache_scalar_sort(z.RealSort, z.Z3_mk_real_sort)
+
+    def _fast_identity(original, result):
+        @functools.wraps(original)
+        def compare(self, other):
+            if self is other:
+                return result
+            return original(self, other)
+
+        return compare
+
+    z.AstRef.eq = _fast_identity(z.AstRef.eq, True)
+    z.SortRef.__eq__ = _fast_identity(z.SortRef.__eq__, True)
+    z.SortRef.__ne__ = _fast_identity(z.SortRef.__ne__, False)
+
+    def _intern_expr_sort(original):
+        @functools.wraps(original)
+        def sort(self):
+            raw = z.Z3_get_sort(self.ctx_ref(), self.as_ast())
+            cache = _sort_cache(self.ctx)
+            result = cache.get(raw.value)
+            if result is None:
+                result = original(self)
+                cache[raw.value] = result
+            return result
+
+        return sort
+
+    # Z3Py's typed overrides usually construct wrappers directly.
+    for expr_type in (
+        z.ExprRef,
+        z.ArithRef,
+        z.ArrayRef,
+        z.BitVecRef,
+        z.ComplexRef,
+        z.DatatypeRef,
+        z.FiniteDomainRef,
+        z.FiniteFieldRef,
+        z.FiniteSetRef,
+        z.FPRef,
+        z.SeqRef,
+    ):
+        expr_type.sort = _intern_expr_sort(expr_type.sort)
+
+    @functools.wraps(z.BoolRef.sort)
+    def _bool_sort(self):
+        return z.BoolSort(self.ctx)
+
+    z.BoolRef.sort = _bool_sort
+
+    z._kd_sort_caches_installed = True
+
+
 if solver is None or solver == Z3SOLVER:
     solver = "z3"
     import z3
+
+    _install_z3_sort_caches(z3)
     from z3 import *
 
     _py2expr = z3.z3._py2expr
@@ -131,6 +234,9 @@ if solver is None or solver == Z3SOLVER:
 
     Z3Solver = Solver
 elif solver == VAMPIRESOLVER:
+    import z3
+
+    _install_z3_sort_caches(z3)
     from z3 import *
     from kdrag.solvers import VampireSolver
 
