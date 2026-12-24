@@ -1,9 +1,9 @@
 """Compile Knuckledragger terms to WebAssembly and run them with wasmtime.
 
-Terms over ``Bool``, ``BitVec(w <= 64)``, ``Int``, ``Float32``, ``Float64``,
-algebraic datatypes, sequences and function values (``Array``) compile, as do
-calls to functions introduced with ``kd.define`` (recursive ones included; see
-``_compile`` for the representation). Arguments and results must be scalars.
+Terms over ``Bool``, ``BitVec(w <= 64)``, ``Int``, ``Char``, ``Float32`` and
+``Float64`` compile, along with algebraic datatypes, sequences (including
+``String``), function values (``Array``), and calls to functions introduced with
+``kd.define``. Arguments and results must be scalars.
 
 >>> import kdrag as kd
 >>> from kdrag import smt
@@ -27,6 +27,12 @@ A tail-recursive definition runs as a loop:
 Traceback (most recent call last):
 ...
 kdrag.contrib.wasm.WasmTrap: ...
+
+A ``Char`` is a one-character ``str`` in Python:
+
+>>> c = smt.Const("c", smt.CharSort())
+>>> WasmFunction([c], smt.Length(smt.StringVal("na\u00efve") + smt.Unit(c)))("!")
+6
 
 Floats are IEEE ``f32``/``f64``. Wasm rounds to nearest, ties to even (``RNE``),
 which is also z3py's default rounding mode:
@@ -74,7 +80,13 @@ import wasmtime
 
 import kdrag as kd
 import kdrag.smt as smt
-from kdrag.contrib.wasm._compile import _is_heap, bit_width, compile_module, wasm_type
+from kdrag.contrib.wasm._compile import (
+    MAX_CHAR,
+    _is_heap,
+    bit_width,
+    compile_module,
+    wasm_type,
+)
 
 __all__ = ["WasmFunction", "WasmTrap", "native_decide"]
 
@@ -138,7 +150,7 @@ class WasmFunction:
             if _is_heap(sort):
                 # wasmtime-py 47 cannot pass a GC reference: anyref fails, externref arrives as None.
                 raise NotImplementedError(
-                    f"{sort} values cannot cross the wasm boundary, only Bool, BitVec, Int and floats"
+                    f"{sort} values cannot cross the wasm boundary, only Bool, BitVec, Int, Char and floats"
                 )
         self.wat, self.definitions = compile_module({"main": (self.params, body)})
         self._engine = new_engine()
@@ -150,9 +162,11 @@ class WasmFunction:
         self._main = main
 
     def __call__(
-        self, *args: int | bool | float, timeout: float = 60.0
-    ) -> int | bool | float:
-        """Run on Python values; bitvectors are unsigned ints.
+        self, *args: int | bool | float | str, timeout: float = 60.0
+    ) -> int | bool | float | str:
+        """Run on Python values. Bitvectors are unsigned ints.
+
+        A Char is a one-character ``str``.
 
         Float parameters require exactly representable inputs. Float results
         are returned as Python ``float``.
@@ -174,9 +188,15 @@ class WasmFunction:
         return _of_wasm(result, self.body.sort())
 
 
-def _to_wasm(value: int | bool | float, sort: smt.SortRef) -> int | float:
+def _to_wasm(value: int | bool | float | str, sort: smt.SortRef) -> int | float:
     """The wasm argument for a Python value of ``sort``."""
     typ = wasm_type(sort)
+    if isinstance(sort, smt.CharSortRef):
+        assert isinstance(value, str)
+        if ord(value) > MAX_CHAR:
+            raise ValueError(f"{value!r} is above z3's largest Char, {MAX_CHAR:#x}")
+        return ord(value)
+    assert not isinstance(value, str)
     if isinstance(sort, smt.FPSortRef):
         format_name = "Float32" if typ == "f32" else "Float64"
         try:
@@ -207,7 +227,7 @@ def _is_f32(value: float) -> bool:
         return False
 
 
-def _of_wasm(result: int | float, sort: smt.SortRef) -> int | bool | float:
+def _of_wasm(result: int | float, sort: smt.SortRef) -> int | bool | float | str:
     """The Python value of a wasm result of ``sort``."""
     if isinstance(result, float):
         return result
@@ -215,6 +235,8 @@ def _of_wasm(result: int | float, sort: smt.SortRef) -> int | bool | float:
         return result != 0
     if sort == smt.IntSort(sort.ctx):
         return result
+    if isinstance(sort, smt.CharSortRef):
+        return chr(result)
     return result % (1 << bit_width(sort))
 
 
