@@ -1,0 +1,21 @@
+"""Tests for the optimizations listed at the top of ``kdrag.contrib.wasm._compile``."""
+
+import kdrag.smt as smt
+from kdrag.contrib.wasm import WasmFunction
+
+
+
+def test_branches_reuse_locals():
+    # wasm allows 50,000 locals; a big case split has a shared subterm per case
+    x = smt.BitVec("x", 16)
+    leaves = [((x * k) ^ (x * k + 1)) + x * k for k in range(1000)]
+
+    def tree(lo, hi):
+        if hi - lo == 1:
+            return leaves[lo]
+        mid = (lo + hi) // 2
+        return smt.If(smt.ULT(x, mid), tree(lo, mid), tree(mid, hi))
+
+    f = WasmFunction([x], tree(0, 1000))
+    assert f.wat.count("(local $t") == 1
+    assert f(7) == ((7 * 7) ^ (7 * 7 + 1)) + 49
