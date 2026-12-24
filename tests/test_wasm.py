@@ -5,7 +5,10 @@ widths around the i32/i64 boundaries, on edge values where z3 and wasm disagree
 natively (division by zero, INT_MIN / -1, shifts past the width).
 """
 
+import itertools
+import math
 import random
+import struct
 import subprocess
 import sys
 import threading
@@ -13,6 +16,7 @@ import time
 
 import pytest
 import wasmtime
+import z3
 
 import kdrag as kd
 import kdrag.smt as smt
@@ -627,6 +631,28 @@ def test_sequence_nth():
             WasmFunction([], s[i])()
 
 
+def test_contains_matches_z3():
+    floats = ["0.0", "-0.0", "NaN"]  # compared as values, not with IEEE equality
+    for values in [
+        [smt.IntVal(v) for v in range(3)],
+        [smt.FPVal(v, smt.Float32()) for v in floats],
+        [smt.CharVal(c) for c in "abc"],
+        [seq_of([smt.IntVal(0)] * n, smt.IntSort()) for n in range(3)],
+    ]:
+        seqs = [
+            seq_of(list(xs), values[0].sort())
+            for n in range(4)
+            for xs in itertools.product(values, repeat=n)
+        ]
+        for s in seqs[::3] + [smt.Concat(seqs[5], seqs[-4])]:
+            goals = []
+            for t in seqs:
+                expected = smt.simplify(smt.Contains(s, t))
+                assert smt.is_true(expected) or smt.is_false(expected)
+                goals.append(smt.Contains(s, t) == expected)
+            assert WasmFunction([], smt.And(*goals))() is True, s
+
+
 def test_nested_sequences():
     inner = [
         seq_of([smt.IntVal(v) for v in xs], smt.IntSort()) for xs in ([1], [], [1, 2])
@@ -638,9 +664,86 @@ def test_nested_sequences():
     assert WasmFunction([], smt.Length(outer[2]))() == 2
 
 
-def test_strings_are_not_compiled():
+# Characters and strings: a String is a sequence of code points.
+
+
+def test_char_ops_match_z3():
+    c, d = smt.Consts("c d", smt.CharSort())
+    terms = [
+        c <= d,
+        c < d,
+        c == d,
+        c.is_digit(),
+        c.to_int(),
+        c.to_bv(),
+        smt.CharFromBv(c.to_bv() ^ 1),
+    ]
+    values = [
+        "\x00",
+        "/",
+        "0",
+        "9",
+        ":",
+        "a",
+        "\u0663",
+        "\ud800",
+        "\U0001f600",
+        "\U0002ffff",
+    ]
+    for term in terms:
+        function = WasmFunction([c, d], term)
+        for x, y in itertools.product(values, repeat=2):
+            goal = smt.substitute(term, (c, smt.CharVal(x)), (d, smt.CharVal(y)))
+            result = function(x, y)
+            if term.sort() == smt.CharSort():
+                result = ord(result)
+                goal = goal.to_int()
+            kd.prove(goal == result)  # simplify leaves char.to_bv alone
+
+
+def test_char_comparisons_with_python_strings():
+    c = smt.Const("c", smt.CharSort())
+    is_a = WasmFunction([c], c == "a")
+    is_not_a = WasmFunction([c], "a" != c)
+    is_digit = WasmFunction([c], smt.And("0" <= c, c <= "9"))
+    between_a_and_z = WasmFunction([c], smt.And("a" < c, c < "z"))
+
+    assert is_a("a") and not is_a("b")
+    assert is_not_a("b") and not is_not_a("a")
+    assert [is_digit(v) for v in "/09:"] == [False, True, True, False]
+    assert [between_a_and_z(v) for v in "abz"] == [False, True, False]
+
+
+def test_char_range():
+    # z3 proves that no Char is above 0x2FFFF, yet accepts larger constants.
+    x = smt.BitVec("x", 18)
+    from_bv = WasmFunction([x], smt.CharFromBv(x))
+    assert from_bv(0x2FFFF) == "\U0002ffff"
+    with pytest.raises(WasmTrap):
+        from_bv(0x30000)
     with pytest.raises(NotImplementedError):
-        WasmFunction([], smt.Length(smt.StringVal("ab")))
+        WasmFunction([], smt.CharVal(0x30000))
+    c = smt.Const("c", smt.CharSort())
+    with pytest.raises(ValueError):
+        WasmFunction([c], c)("\U00030000")
+
+
+def test_strings():
+    # Literals with escapes, quotes, NUL, and text that looks like z3's own escapes.
+    i = smt.Int("i")
+    for text in ["", "a", 'q"\\n\n\x00', "h\u00e9\u4e2d\U0001f600", "\\u{41}"]:
+        literal = smt.StringVal(text.replace("\\", "\\u{5c}"))
+        assert WasmFunction([], smt.Length(literal))() == len(text)
+        nth = WasmFunction([i], literal[i])
+        assert "".join(nth(k) for k in range(len(text))) == text
+    hello = smt.StringVal("hello")
+    assert WasmFunction([], hello + " w" == "hello w")() is True
+    assert WasmFunction([], hello == "hellO")() is False
+    assert WasmFunction([], smt.SubSeq(hello, 1, 3) == "ell")() is True
+    # A String is a Seq(Char), whichever way it was built.
+    assert WasmFunction([], smt.Unit(smt.CharVal("h")) + "ello" == hello)() is True
+    with pytest.raises(NotImplementedError):
+        WasmFunction([], smt.IndexOf(hello, "l"))
 
 
 # Function values: defunctionalized into structs.
@@ -732,6 +835,25 @@ def test_function_equality_is_partial():
         WasmFunction([x], p == Fn.pair(smt.K(smt.IntSort(), x), x))(3)
 
 
+def test_contains_of_functions_is_partial():
+    # Contains compares elements with ==, so it traps at the first distinct function.
+    zero, one = (smt.K(smt.IntSort(), smt.IntVal(v)) for v in (0, 1))
+    funs = smt.Unit(zero) + smt.Unit(one)
+    assert WasmFunction([], smt.Contains(funs, smt.Unit(zero)))() is True
+    # Elements with a function in them: the ints are compared first.
+    Pair = kd.TupleSort(smt.IntSort(), IntFun)
+    pairs = smt.Unit(Pair(0, zero)) + smt.Unit(Pair(1, one))
+    assert WasmFunction([], smt.Contains(pairs, smt.Unit(Pair(1, one))))() is True
+    same_int = smt.Unit(Pair(1, zero)) + smt.Unit(Pair(1, one))
+    for term in [
+        smt.Contains(funs, smt.Unit(one)),
+        smt.Contains(same_int, smt.Unit(Pair(1, one))),
+    ]:
+        assert smt.is_true(smt.simplify(term))
+        with pytest.raises(WasmTrap):
+            WasmFunction([], term)()
+
+
 def test_functions_of_functions():
     # Store's key comparison is function equality here.
     f = smt.Const("f", IntFun)
@@ -766,10 +888,54 @@ def test_store_over_a_closure():
     assert [function(10, k) for k in (-1, 0, 1, 5)] == [9, 100, 11, 15]
 
 
-def test_multi_index_arrays_are_not_compiled():
-    x, y = smt.Ints("x y")
-    with pytest.raises(NotImplementedError, match="multi-index"):
-        WasmFunction([], smt.Lambda([x, y], x + y)[1, 2])
+def test_multi_index_arrays():
+    # One index per parameter: a Store keyed by both indices over a lambda.
+    # (z3's K takes a single domain sort.)
+    x, y, m = smt.Ints("x y m")
+    f = smt.Store(smt.Store(smt.Lambda([x, y], m * x + y), 1, 2, 100), 2, 1, -1)
+    function = WasmFunction([m, x, y], f[x, y])
+    for args in [(10, 1, 2), (10, 2, 1), (10, 1, 3), (10, 3, 1), (-4, 5, 6)]:
+        values = [smt.IntVal(a) for a in args]
+        expected = smt.simplify(smt.substitute(function.body, *zip([m, x, y], values)))
+        assert function(*args) == expected.as_long()
+
+
+def test_multi_index_store_differs_in_second_index():
+    # Index sorts differ (Int, BitVec(8)), so swapped key fields would not
+    # validate. The outer Store differs from the inner one only in its second
+    # key: a read at the inner key must fall through the outer Store to the
+    # inner one, and a read at neither falls through both to the lambda,
+    # which captures m.
+    i, m = smt.Ints("i m")
+    b = smt.BitVec("b", 8)
+    lam = smt.Lambda([i, b], m * i + smt.BV2Int(b))
+    f = smt.Store(smt.Store(lam, 1, 2, 100), 1, 3, 200)
+    function = WasmFunction([m, i, b], f[i, b])
+    for args in [
+        (10, 1, 2),
+        (10, 1, 3),
+        (10, 1, 4),
+        (10, 2, 2),
+        (10, 2, 3),
+        (-4, 0, 255),
+    ]:
+        values = [smt.IntVal(args[0]), smt.IntVal(args[1]), smt.BitVecVal(args[2], 8)]
+        expected = smt.simplify(smt.substitute(function.body, *zip([m, i, b], values)))
+        assert function(*args) == expected.as_long()
+    assert [function(10, 1, k) for k in (2, 3, 4)] == [100, 200, 14]
+
+
+def test_multi_index_array_sort_names_do_not_collide():
+    A = kd.Enum("IndexA", ["a"])
+    B = kd.Enum("IndexB", ["b"])
+    Joined = kd.Enum("IndexA*IndexB", ["joined"])
+    x = smt.Const("x", A)
+    y = smt.Const("y", B)
+    z = smt.Const("z", Joined)
+
+    binary = smt.Lambda([x, y], smt.IntVal(5))
+    unary = smt.Lambda(z, smt.IntVal(4))
+    assert WasmFunction([], binary[A.a, B.b] + unary[Joined.joined])() == 9
 
 
 def test_sequences_and_functions_compose():
@@ -789,6 +955,60 @@ def test_sequences_and_functions_compose():
     assert WasmFunction([m], nested[10][20])(5) == 35
 
 
+def test_map_and_foldl_match_z3():
+    x, y, m, k, acc = smt.Ints("x y m k acc")
+    ys = smt.Const("ys", smt.SeqSort(smt.IntSort()))
+    empty = smt.Empty(ys.sort())
+    functions = [
+        smt.Lambda([x], x * m),
+        smt.Store(smt.Store(smt.K(smt.IntSort(), m), 2, 100), 3, 7),
+        smt.Lambda([x], x > m),
+        smt.Lambda([x], smt.Unit(x) + smt.Unit(m)),
+        # A map in the function of a map, which uses both variables
+        smt.Lambda([x], smt.SeqMap(smt.Lambda([y], x * 10 + y + m), smt.Unit(x))),
+    ]
+    folds = [
+        (smt.Lambda([acc, x], acc * 10 + x), m),  # depends on the order
+        (smt.Lambda([ys, x], smt.If(x > m, ys + smt.Unit(x), ys)), empty),
+        (smt.Lambda([ys, x], smt.Unit(x) + ys), smt.Unit(m)),
+    ]
+    for n in range(4):
+        xs = seq_of([smt.IntVal(v) for v in range(1, n + 1)], smt.IntSort())
+        terms = [smt.SeqMap(f, xs) for f in functions]
+        terms += [smt.SeqFoldLeft(f, a, xs) for f, a in folds]
+        for term in terms:
+            for value in (0, 1, -2):
+                # z3 evaluates the term, and wasm says if it gets the same
+                expected = smt.simplify(smt.substitute(term, (m, smt.IntVal(value))))
+                kinds = {d.kind() for d in kd.utils.decls(expected)}
+                assert kinds.isdisjoint({z3.Z3_OP_SEQ_MAP, z3.Z3_OP_SEQ_FOLDL}), (
+                    expected
+                )
+                assert WasmFunction([m], term == expected)(value) is True, (term, value)
+
+    # Only the elements are passed to the function
+    divisors = seq_of([smt.IntVal(v) for v in (1, 0)], smt.IntSort())
+    inverses = smt.SeqMap(smt.Lambda([x], 7 / x), smt.SubSeq(divisors, 0, k))
+    length = WasmFunction([k], smt.Length(inverses))
+    assert (length(0), length(1)) == (0, 1)
+    with pytest.raises(WasmTrap):
+        length(2)
+
+
+def test_long_foldl():
+    # A loop, so it does not use the stack
+    n = smt.Int("n")
+    xs = smt.Const("xs", smt.SeqSort(smt.IntSort()))
+    doubled = smt.Function("doubled_wasm", smt.IntSort(), xs.sort(), xs.sort())
+    doubled = kd.define(
+        "doubled_wasm", [n, xs], smt.If(n <= 0, xs, doubled(n - 1, xs + xs))
+    )
+    x, acc = smt.Ints("x acc")
+    ones = doubled(17, smt.Unit(smt.IntVal(1)))
+    total = smt.SeqFoldLeft(smt.Lambda([acc, x], acc + x), 0, ones)
+    assert WasmFunction([], total)() == 2**17
+
+
 def test_clean_exit_with_live_wasm_function():
     # A WasmFunction kept alive until interpreter teardown should not print
     # wasmtime-py's "Exception ignored" errors from Store/Engine.__del__.
@@ -804,3 +1024,233 @@ def test_clean_exit_with_live_wasm_function():
     )
     assert "Exception ignored" not in proc.stderr
     assert "wasmtime" not in proc.stderr
+
+
+# Floats. A wasm float is compared by its bits; every NaN is z3's one NaN.
+
+FLOATS = {"f32": smt.Float32(), "f64": smt.Float64()}
+
+
+def float_format(sort: smt.FPSortRef) -> str:
+    return "<f" if sort.ebits() == 8 else "<d"
+
+
+def float_of_bits(bits: int, sort: smt.FPSortRef) -> float:
+    fmt = float_format(sort)
+    return struct.unpack(fmt, bits.to_bytes(struct.calcsize(fmt), "little"))[0]
+
+
+def bits_of_float(value: float, sort: smt.FPSortRef) -> int:
+    return int.from_bytes(struct.pack(float_format(sort), value), "little")
+
+
+def z3_bits(value: smt.FPNumRef) -> int:
+    bits = smt.simplify(smt.fpToIEEEBV(value))
+    assert isinstance(bits, smt.BitVecNumRef), value
+    return bits.as_long()
+
+
+def float_values(sort: smt.FPSortRef) -> list[smt.FPNumRef]:
+    """Zeros, infinities, NaN, subnormals, ties, integer boundaries and random bits."""
+    e, p = sort.ebits(), sort.sbits()
+    patterns = [
+        1,  # smallest subnormal
+        (1 << (p - 1)) - 1,  # largest subnormal
+        1 << (p - 1),  # smallest normal
+        ((1 << e) - 1 << (p - 1)) - 1,  # largest finite
+    ]
+    rng = random.Random(p)
+    patterns += [rng.getrandbits(e + p) for _ in range(4)]
+    values = [float_of_bits(b, sort) for b in patterns]
+    values += [0.0, math.inf, 1.0, 0.5, 1.5, 2.5, 3.0, 2.0**-p, 1.0 + 2.0 ** (1 - p)]
+    values += [2.0 ** (p - 1) + 1, 128.5, 255.5, 2.0**31, 2.0**63, 2.0**64]
+    values += [-v for v in values]
+    return [smt.fpNaN(sort)] + [smt.FPVal(v, sort) for v in values]
+
+
+def as_python(value: smt.ExprRef) -> int | float:
+    """A z3 literal as a wasm argument."""
+    if isinstance(value, smt.BitVecNumRef):
+        n, bits = value.as_long(), 32 if value.size() <= 32 else 64
+        return n - (1 << bits) if n >> (bits - 1) else n
+    assert isinstance(value, smt.FPNumRef)
+    return math.nan if value.isNaN() else float_of_bits(z3_bits(value), value.sort())
+
+
+def same_float(got: float, want: smt.ExprRef) -> bool:
+    """Is ``got`` the z3 float value ``want``: the same bits, or both NaN?"""
+    assert isinstance(want, smt.FPNumRef), want
+    if want.isNaN():
+        return math.isnan(got)
+    return bits_of_float(got, want.sort()) == z3_bits(want)
+
+
+def check_float_ops(params, ops, args_list):
+    """Each op agrees with z3's ``simplify``, and traps exactly where z3 leaves it unspecified."""
+    store, exports = instantiate({name: (params, t) for name, t in ops.items()})
+    values = (smt.is_fp_value, smt.is_bv_value, smt.is_true, smt.is_false)
+    for name, term in ops.items():
+        for args in args_list:
+            ground = smt.simplify(smt.substitute(term, *zip(params, args)))
+            if not any(is_value(ground) for is_value in values):
+                with pytest.raises(wasmtime.Trap):
+                    exports[name](store, *map(as_python, args))
+                continue
+            got = exports[name](store, *map(as_python, args))
+            if isinstance(term.sort(), smt.FPSortRef):
+                assert same_float(got, ground), (name, args, got, ground)
+            else:
+                assert raw_matches_z3(got, ground), (name, args, got, ground)
+
+
+@pytest.mark.parametrize("typ", FLOATS)
+def test_float_binary_ops_match_z3(typ: str):
+    sort = FLOATS[typ]
+    x, y = smt.FPs("x y", sort)
+    ops = {
+        "add": x + y,
+        "sub": x - y,
+        "mul": x * y,
+        "div": x / y,
+        "min": smt.fpMin(x, y),
+        "max": smt.fpMax(x, y),
+        "fp_eq": smt.fpEQ(x, y),
+        "lt": x < y,
+        "le": x <= y,
+        "gt": x > y,
+        "ge": x >= y,
+        "eq": x == y,  # z3's =: NaN = NaN, +0 != -0
+        "ite": smt.If(x == y, x, y),
+    }
+    values = float_values(sort)
+    check_float_ops([x, y], ops, [(a, b) for a in values for b in values])
+
+
+@pytest.mark.parametrize("typ", FLOATS)
+def test_float_unary_ops_match_z3(typ: str):
+    sort = FLOATS[typ]
+    other = FLOATS["f64" if typ == "f32" else "f32"]
+    x = smt.FP("x", sort)
+    ops: dict[str, smt.ExprRef] = {
+        "neg": -x,
+        "abs": smt.fpAbs(x),
+        "sqrt": smt.fpSqrt(smt.RNE(), x),
+        "to_other": smt.fpToFP(smt.RNE(), x, other),
+        "to_same": smt.fpToFP(smt.RNE(), x, sort),
+        "bits": smt.fpToIEEEBV(x),
+    }
+    for name, pred in [
+        ("nan", smt.fpIsNaN),
+        ("inf", smt.fpIsInf),
+        ("zero", smt.fpIsZero),
+        ("normal", smt.fpIsNormal),
+        ("subnormal", smt.fpIsSubnormal),
+        ("negative", smt.fpIsNegative),
+        ("positive", smt.fpIsPositive),
+    ]:
+        ops[f"is_{name}"] = pred(x)
+    check_float_ops([x], ops, [(a,) for a in float_values(sort)])
+
+
+@pytest.mark.parametrize("typ", FLOATS)
+@pytest.mark.parametrize("width", [8, 32, 33, 64])
+def test_float_of_bitvec_matches_z3(typ: str, width: int):
+    sort = FLOATS[typ]
+    b = smt.BitVec("b", width)
+    ops = {
+        "signed": smt.fpSignedToFP(smt.RNE(), b, sort),
+        "unsigned": smt.fpUnsignedToFP(smt.RNE(), b, sort),
+    }
+    n, p = sort.ebits() + sort.sbits(), sort.sbits()
+    if width == n:  # the float with these bits
+        ops["of_bits"] = smt.fpBVToFP(b, sort)
+        parts = [
+            smt.Extract(n - 1, n - 1, b),
+            smt.Extract(n - 2, p - 1, b),
+            smt.Extract(p - 2, 0, b),
+        ]
+        ops["fp"] = smt.fpFP(*parts)
+    values = edge_values(width) + [(1 << width) - (1 << k) for k in range(0, width, 7)]
+    check_float_ops([b], ops, [(smt.BitVecVal(v, width),) for v in values])
+
+
+def test_float_rounding_modes_other_than_rne_are_refused():
+    x, y = smt.FPs("x y", smt.Float32())
+    rm = smt.Const("rm", smt.RNE().sort())
+    refused = [
+        smt.fpAdd(smt.RTZ(), x, y),
+        smt.fpSqrt(smt.RNA(), x),
+        smt.fpToFP(smt.RTP(), x, smt.Float16()),
+        smt.fpToFP(smt.RTN(), smt.FP("z", smt.Float64()), smt.Float32()),
+        smt.fpAdd(rm, x, y),
+        smt.fpRoundToIntegral(smt.RNE(), x),
+        smt.fpToSBV(smt.RNE(), x, smt.BitVecSort(32)),
+        smt.fpToUBV(smt.RNE(), x, smt.BitVecSort(32)),
+        smt.fpRem(x, y),  # no wasm instruction
+        smt.fpFMA(smt.RNE(), x, y, x),
+        smt.fpToReal(x) > 0,
+        smt.fpRealToFP(smt.RNE(), smt.RealVal(1) / 3, smt.Float32()) == x,
+        smt.FP("h", smt.Float16()) == smt.FP("h", smt.Float16()),
+    ]
+    for term in refused:
+        with pytest.raises(NotImplementedError):
+            WasmFunction([x, y], term)
+
+
+def test_floats_cross_the_boundary_exactly():
+    a = smt.FP("a", smt.Float32())
+    identity = WasmFunction([a], a)
+    for v in [0.0, -0.0, math.inf, 2.0**-149, 1.5]:
+        assert math.copysign(1, identity(v)) == math.copysign(1, v) and identity(v) == v
+    assert math.isnan(identity(math.nan))
+    with pytest.raises(ValueError, match="not a Float32"):
+        identity(0.1)  # wasmtime would round it to the nearest f32
+    with pytest.raises(ValueError, match="not a Float32"):
+        identity(1e300)
+    d = smt.FP("d", smt.Float64())
+    assert WasmFunction([d], d + 0.2)(0.1) == 0.1 + 0.2
+
+
+@pytest.mark.parametrize("typ", FLOATS)
+def test_integer_arguments_to_floats_must_be_exact(typ: str):
+    x = smt.FP("x", FLOATS[typ])
+    identity = WasmFunction([x], x)
+    assert identity(2**53) == 2**53
+    with pytest.raises(ValueError, match="Float"):
+        identity(2**53 + 1)  # Python's float() already rounds this integer
+    with pytest.raises(ValueError, match="Float"):
+        identity(2**1024)  # Python's float() overflows
+    if typ == "f32":
+        with pytest.raises(ValueError, match="Float32"):
+            identity(2**24 + 1)  # exact in Python's float, inexact in f32
+    else:
+        assert identity(2**24 + 1) == 2**24 + 1
+
+
+def test_native_decide_floats():
+    F = smt.Float64()
+    third = smt.FPVal(1.0, F) / smt.FPVal(3.0, F)
+    assert native_decide(smt.FPVal(0.1, F) + smt.FPVal(0.2, F) != smt.FPVal(0.3, F))
+    assert native_decide(third * 3 == smt.FPVal(1.0, F))
+    with pytest.raises(WasmTrap):  # z3 leaves the order of +0 and -0 unspecified
+        native_decide(
+            smt.fpIsNegative(smt.fpMin(smt.fpPlusZero(F), smt.fpMinusZero(F)))
+        )
+
+
+def test_floats_in_heap_values():
+    # Sequences, datatypes and function keys compare floats as z3 values.
+    F = smt.Float32()
+    nan, pz, nz = smt.fpNaN(F), smt.fpPlusZero(F), smt.fpMinusZero(F)
+    Pt = kd.Struct("PtF32", ("x", F), ("y", F))
+    table = smt.Store(smt.K(F, smt.IntVal(0)), pz, smt.IntVal(1))
+    goals = [
+        smt.Unit(nan) == smt.Unit(nan),
+        smt.Unit(pz) != smt.Unit(nz),
+        Pt(nan, pz) == Pt(nan, pz),
+        Pt(nan, pz) != Pt(nan, nz),
+        smt.And(table[pz] == 1, table[nz] == 0, table[nan] == 0),
+    ]
+    for goal in goals:
+        assert smt.is_true(smt.simplify(goal)), goal
+        assert native_decide(goal)
