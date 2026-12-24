@@ -6,13 +6,15 @@ import functools
 import itertools
 import runpy
 from collections.abc import Callable
+from dataclasses import dataclass
+from types import SimpleNamespace
 from typing import Annotated
 
 import pytest
 
 import kdrag as kd
 from kdrag import smt
-from kdrag.contrib.reflect2 import reflect, store
+from kdrag.contrib.reflect2 import reflect, sort_of, store
 
 Int, Bool = smt.IntSort(), smt.BoolSort()
 IntList = smt.SeqSort(Int)
@@ -880,3 +882,190 @@ def test_errors_point_at_the_source(f, msg):
     assert err.value.filename == __file__
     first = f.__code__.co_firstlineno
     assert first <= err.value.lineno < first + 9
+
+
+@dataclass(frozen=True)
+class R2Var:
+    name: int
+
+
+@dataclass(frozen=True)
+class R2App:
+    f: "R2Term"
+    arg: "R2Term"
+
+
+@dataclass(frozen=True)
+class R2Hole:
+    pass
+
+
+type R2Term = R2Var | R2App | R2Hole
+
+
+@dataclass(frozen=True)
+class R2Point:
+    x: int
+    y: int
+
+
+@dataclass(frozen=True)
+class R2Dot:
+    at: R2Point
+
+
+@dataclass(frozen=True)
+class R2Flip:
+    shape: "R2Shape"
+
+
+type R2Points = list[R2Point]
+type R2Shape = R2Dot | R2Flip
+r2_module = SimpleNamespace(R2App=R2App)
+
+
+def fill(t, new):
+    match t:
+        case R2Hole():
+            return new
+        case r2_module.R2App(R2Var(0), R2Hole()):
+            return R2Hole()
+        case R2App(f, a):
+            return r2_module.R2App(fill(f, new), fill(a, new))
+        case _:
+            return t
+
+
+def test_dataclasses():
+    T = sort_of(R2Term)
+    assert sort_of(R2Term) is T
+    names = [T.constructor(i).name() for i in range(T.num_constructors())]
+    assert names == ["R2Var", "R2App", "R2Hole"]
+
+    by_type = reflect(R2Term, R2Term, R2Term)(fill)
+    assert by_type.defn.thm.eq(reflect(T, T, T)(fill).defn.thm)
+    small = [R2Var(0), R2Var(1), R2Hole()]
+    for t in [*small, *itertools.starmap(R2App, itertools.product(small, repeat=2))]:
+        assert by_type.agrees(t, R2Var(2))
+
+
+def test_structs():
+    P = sort_of(R2Point)
+    kd.prove(P(1, 2).x == 1)
+
+    @reflect(R2Shape, R2Point)
+    def r2_center(s):
+        match s:
+            case R2Dot(p):
+                return p
+            case R2Flip(t):
+                p = r2_center(t)
+                return R2Point(p.y, -p.x)
+
+    @reflect(R2Point, int)
+    def r2_sum(p):
+        match p:
+            case R2Point(x, y):
+                return x + y
+
+    assert r2_center.agrees(R2Flip(R2Flip(R2Dot(R2Point(1, 2)))))
+    assert r2_sum.agrees(R2Point(1, 2))
+
+
+@dataclass(frozen=True)
+class R2Named:
+    name: int
+
+
+@dataclass(frozen=True)
+class R2Device:
+    is_ready: bool
+    arg: int
+    sort: int
+
+
+def test_fields_named_like_z3_methods():
+    @reflect(R2Device, int)
+    def r2_reading(d):
+        return d.arg - d.sort if d.is_ready else 0
+
+    assert r2_reading.agrees(R2Device(True, 5, 3))
+    D = sort_of(R2Device)
+    d = smt.Const("d", D)
+    kd.prove(
+        smt.ForAll(
+            [d], smt.Implies(D.is_ready(d), r2_reading(d) == D.arg(d) - D.sort(d))
+        ),
+        by=[r2_reading.defn],
+    )
+
+    def r2_typo(d):
+        return d.args
+
+    with pytest.raises(SyntaxError, match="R2Device has no field `args`"):
+        reflect(R2Device, int)(r2_typo)
+
+
+def test_type_aliases():
+    # A list of a dataclass is not a union of it
+    assert sort_of(R2Points).eq(smt.SeqSort(sort_of(R2Point)))
+    type Corner = R2Point
+    assert sort_of(Corner).eq(sort_of(R2Point))
+    type Byte = Annotated[int, smt.BitVecSort(8)]
+    assert sort_of(dict[int, Byte]).eq(smt.ArraySort(Int, smt.BitVecSort(8)))
+
+
+@dataclass(frozen=True)
+class R2Rose:
+    kids: "list[R2Tree]"
+
+
+@dataclass(frozen=True)
+class R2Odd:
+    pred: "R2Even"
+
+
+@dataclass(frozen=True)
+class R2Succ:
+    pred: "R2OddNat"
+
+
+type R2Tree = R2Rose
+type R2Even = R2Succ
+type R2OddNat = R2Odd
+type R2Second = R2Named | R2Var
+type R2Mixed = R2Rose | int
+type R2Both = R2Point | R2Named
+
+
+@dataclass(frozen=True)
+class R2Leaf:
+    pass
+
+
+@dataclass(frozen=True)
+class R2Wrap:
+    leaf: R2Leaf
+
+
+type R2Wrapped = R2Leaf | R2Wrap  # `R2Wrap.leaf` makes `R2Leaf` a struct
+
+
+@pytest.mark.parametrize(
+    "t, error, msg",
+    [
+        (R2Tree, NotImplementedError, "`R2Tree` contains itself"),
+        (R2Even, NotImplementedError, "`R2Even` contains itself"),
+        (R2Second, TypeError, r"\['R2Var'\] of `R2Second`"),
+        (R2Mixed, NotImplementedError, "not supported"),
+        (R2Both, TypeError, r"\['R2Point'\] of `R2Both`"),
+        (R2Wrapped, TypeError, r"\['R2Leaf'\] of `R2Wrapped`"),
+        (R2Var, TypeError, "`R2Var` is a constructor of R2Term"),
+        (R2Named, TypeError, "field `name` of `R2Named`"),
+    ],
+)
+def test_unsupported_types(t, error, msg):
+    sort_of(R2Term), sort_of(R2Point)
+    for _ in range(2):  # the first failure leaves nothing behind
+        with pytest.raises(error, match=msg):
+            sort_of(t)
