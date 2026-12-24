@@ -63,3 +63,59 @@ def test_sequence_literals():
     # Nested deeper than the Python stack allows for other terms.
     long = seq_of([x + k for k in range(2000)], smt.IntSort())
     assert WasmFunction([x, i], long[i])(5, 1999) == 2004
+
+
+def test_equations_replace_definitions():
+    n = smt.Int("n")
+    f = kd.define("eq_slow_wasm", [n], smt.If(n <= 0, 0, n + 0))
+    g = smt.Function("eq_rec_wasm", smt.IntSort(), smt.IntSort())
+    g = kd.define("eq_rec_wasm", [n], smt.If(n <= 0, 0, g(n - 1) + 1))
+    fast = kd.prove(smt.ForAll([n], f(n) == smt.If(n <= 0, 0, n)), by=[f.defn])
+    pf = native_decide(f(5) == 5, equations=[fast])
+    assert pf.reason[3:] == [fast]
+    # An equation that only restates the function runs forever, never answers wrongly.
+    loop = kd.prove(smt.ForAll([n], g(n) == g(n)))
+    with pytest.raises(WasmTrap):
+        WasmFunction([n], g(n), equations=[loop])(3, timeout=0.2)
+    with pytest.raises(ValueError):  # which one would win depends on the order
+        WasmFunction([n], g(n), equations=[g.defn, loop])
+    with pytest.raises(TypeError):
+        WasmFunction([n], g(n), equations=[g(n) == g(n)])  # type: ignore[list-item]
+    # Only ForAll(xs, f(xs) == e), with xs the binders in order.
+    m = smt.Int("m")
+    h = smt.Function("eq_two_wasm", smt.IntSort(), smt.IntSort(), smt.IntSort())
+    h = kd.define("eq_two_wasm", [n, m], n + m)
+    bad = [
+        kd.prove(
+            smt.ForAll([n], g(n + 1) == smt.If(n + 1 <= 0, 0, g(n) + 1)), by=[g.defn]
+        ),
+        kd.prove(smt.ForAll([n], h(n, n) == 2 * n), by=[h.defn]),
+        kd.prove(smt.ForAll([n, m], h(m, n) == n + m), by=[h.defn]),
+        kd.prove(smt.ForAll([n, m], g(n) == g(n) + 0 * m)),
+        kd.prove(smt.ForAll([n, m], n + m == m + n)),
+        kd.prove(
+            smt.ForAll([n], smt.Implies(n > 0, g(n) == g(n - 1) + 1)), by=[g.defn]
+        ),
+        kd.prove(smt.Exists([n], g(n) == 0), by=[g.defn(smt.IntVal(0))]),
+    ]
+    for pf in bad:
+        with pytest.raises(ValueError):
+            WasmFunction([n], g(n), equations=[pf])
+
+
+def test_equation_for_undefined_function():
+    """McCarthy's 91 function: `define` rejects the nested recursion, so take a
+    choice function and prove the recursive equation for it."""
+    n, y = smt.Ints("n y")
+    (m91,), chosen = kd.tactics.choose_fun(
+        [n], smt.Exists([y], y == smt.If(n > 100, n - 10, 91))
+    )
+    eq = kd.prove(
+        smt.ForAll([n], m91(n) == smt.If(n > 100, n - 10, m91(m91(n + 11)))),
+        by=[chosen],
+    )
+    assert m91 not in kd.kernel.defns
+    f = WasmFunction([n], m91(n), equations=[eq])
+    assert [f(k) for k in [-5, 87, 100, 101, 200]] == [91, 91, 91, 91, 190]
+    with pytest.raises(NotImplementedError):
+        WasmFunction([n], m91(n))

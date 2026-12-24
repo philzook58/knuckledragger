@@ -54,12 +54,17 @@ Representation:
 - A function symbol with a ``kd.define`` definition becomes a wasm function.
   Recursive calls in tail position become ``return_call``, so tail recursion
   runs as a loop.
+- ``equations`` replace definitions: a proof of ``ForAll(xs, f(xs) == e)``
+  compiles ``f`` from ``e`` instead, also for an ``f`` with no definition. This
+  is sound even if ``e`` calls ``f``: the compiled code computes the least fixed
+  point of the equations, and ``f`` is a total solution of them, so any value it
+  returns is ``f``'s. A useless equation like ``f(x) == f(x)`` just runs forever.
 """
 
 import ctypes
 import functools
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 import z3
@@ -460,7 +465,13 @@ class _Lambda:
 class _Module:
     """The wasm functions needed so far, one per defined function symbol."""
 
-    def __init__(self) -> None:
+    def __init__(self, equations: Sequence[kd.Proof] = ()) -> None:
+        self.equations: dict[smt.FuncDeclRef, kd.kernel.Unfolding] = {}
+        for pf in equations:
+            defn = _equation(pf)
+            if defn.decl in self.equations:
+                raise ValueError(f"two equations for {defn.decl}")
+            self.equations[defn.decl] = defn
         self.names: dict[smt.FuncDeclRef, str] = {}
         self.pending: list[smt.FuncDeclRef] = []
         self.functions: list[str] = []
@@ -554,7 +565,7 @@ class _Module:
         while self.pending or self.pending_lambdas:
             if self.pending:
                 decl = self.pending.pop()
-                definition = kd.kernel.defns[decl]
+                definition = self.equations.get(decl) or kd.kernel.defns[decl]
                 self.definitions.append(definition)
                 self.add_function(self.names[decl], definition.args, definition.body)
             else:
@@ -698,7 +709,7 @@ class _Function:
             raise NotImplementedError(f"cannot compile {term}")
         decl, kind, args = term.decl(), term.decl().kind(), term.children()
         if kind == z3.Z3_OP_UNINTERPRETED:
-            if decl not in kd.kernel.defns:
+            if decl not in kd.kernel.defns and decl not in self.module.equations:
                 raise NotImplementedError(
                     f"{term} is neither a parameter nor a defined function"
                 )
@@ -1142,12 +1153,26 @@ class _Function:
         raise NotImplementedError(f"cannot compile {term}")
 
 
+def _equation(pf: kd.Proof) -> kd.kernel.Unfolding:
+    """``pf`` as an unfolding, if it proves ``ForAll(xs, f(xs) == e)``."""
+    if not isinstance(pf, kd.Proof):
+        raise TypeError(f"{pf} is not a proof")
+    try:
+        defn = kd.kernel.make_unfolding(pf)
+    except AssertionError:
+        defn = None
+    if defn is None or not smt.is_uninterp(defn.decl):
+        raise ValueError(f"not an equation ForAll(xs, f(xs) == e): {pf}")
+    return defn
+
+
 def compile_module(
     entries: dict[str, tuple[list[smt.ExprRef], smt.ExprRef]],
+    equations: Sequence[kd.Proof] = (),
 ) -> tuple[str, list[kd.kernel.Unfolding]]:
     """WAT for a module exporting ``name`` as ``params |-> body`` for each entry,
-    and the definitions whose bodies it compiled."""
-    module = _Module()
+    and the definitions and equations whose bodies it compiled."""
+    module = _Module(equations)
     for export, (params, body) in entries.items():
         module.add_function(
             module.fresh_name("entry_" + export), list(params), body, export
