@@ -304,11 +304,11 @@ def is_declared(e: smt.ExprRef | smt.FuncDeclRef) -> bool:
     return __reserved_decls.get(decl.name()) == decl
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, init=False)
 class Unfolding(Judgement):
     """
     A record storing definition. It is useful to record definitions as special axioms because we often must unfold them.
-    It's more a recognition of a fact in unfoldable form
+    It's more a recognition of a fact in unfoldable form. `make_unfolding` makes one from a proof.
     """
 
     name: str
@@ -319,6 +319,18 @@ class Unfolding(Judgement):
     _subst_fun_body: (
         smt.ExprRef
     )  # Body with Vars for args. Used for unfolding by z3.substitute_funs
+
+    def __init__(self, *args: Any, **kwargs: Any):
+        raise TypeError(
+            "Never construct Unfolding(...) directly. Use make_unfolding(pf)."
+        )
+
+    @classmethod
+    def _create(cls, **fields: Any) -> "Unfolding":
+        obj = object.__new__(cls)
+        for name, value in fields.items():
+            object.__setattr__(obj, name, value)
+        return obj
 
     # def __call__(self, *args) -> smt.ExprRef:
     #    return self.decl(*args)
@@ -465,7 +477,7 @@ def make_unfolding(pf: Proof) -> Unfolding:
     assert lhs.num_args() == len(vs)
     assert all(a.eq(v) for a, v in zip(lhs.children(), vs))
 
-    return Unfolding(
+    return Unfolding._create(
         name=f.name(),
         decl=f,
         args=vs,
