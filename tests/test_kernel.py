@@ -587,3 +587,18 @@ def test_proof_direct_construction_error():
     for args in [(), (p,), (p, ["reason"])]:
         with pytest.raises(TypeError, match="Never construct Proof"):
             kd.Proof(*args)
+
+
+def test_make_unfolding_arity():
+    """The arguments must be exactly the binders, not only start with them."""
+    n, m = smt.Ints("n m")
+    f = kd.define("unfolding_arity_f", [n, m], n - m + 1)
+    g = kd.define("unfolding_arity_g", [n], n + 1)
+    # Unfolding with the first one gave f(5, 3) == 1, and with the second a term with a loose Var
+    for thm in [
+        smt.ForAll([n], f(n, n) == 1),
+        smt.ForAll([n, m], g(n) == n + 1 + 0 * m),
+    ]:
+        pf = kd.prove(thm, by=[f.defn, g.defn])
+        with pytest.raises(AssertionError):
+            kd.kernel.make_unfolding(pf)

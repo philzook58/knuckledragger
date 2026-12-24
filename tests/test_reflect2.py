@@ -21,7 +21,8 @@ import pytest
 
 import kdrag as kd
 from kdrag import smt
-from kdrag.contrib.reflect2 import reflect, sort_of, store
+from kdrag.contrib import seq
+from kdrag.contrib.reflect2 import reflect, store
 from kdrag.contrib.wasm import WasmFunction, WasmTrap
 
 Int, Bool = smt.IntSort(), smt.BoolSort()
@@ -315,7 +316,24 @@ def test_lambdas_see_no_later_change():
             total = total + call(lambda y: x * y, 2)
         return total
 
-    for f in [passed_down, assigned_later, loop_target, nested, matched_later]:
+    def comprehension_target(xs: list[int]) -> int:
+        return len([call(lambda y: x * y, 2) for x in xs])
+
+    def iterated_over(x: int) -> int:
+        """The first `x` is the parameter, although the comprehension has its own."""
+        f: Fun = lambda y: len([x for x in [x, y]])
+        x += 1
+        return f(x)
+
+    for f in [
+        comprehension_target,
+        iterated_over,
+        passed_down,
+        assigned_later,
+        loop_target,
+        nested,
+        matched_later,
+    ]:
         with pytest.raises(SyntaxError, match="may change after it"):
             reflect(f)
 
@@ -330,6 +348,11 @@ def test_lambdas_see_no_later_change():
         x = f(x)
         return x
 
+    def own_target(x: int) -> int:
+        f: Callable[[list[int]], list[int]] = lambda ys: [x + 1 for x in ys if x > 0]
+        x += 1
+        return len(f([x, -1]))
+
     def in_a_loop(xs: list[int], n: int) -> int:
         total = 0
         for x in xs:
@@ -338,6 +361,7 @@ def test_lambdas_see_no_later_change():
 
     agree(assigned_once, on=[(7,)])
     agree(own_parameter, on=[(7,)])
+    agree(own_target, on=[(7,)])
     agree(in_a_loop, on=[(xs, 3) for xs in LISTS[::5]])
 
 
@@ -524,7 +548,7 @@ def test_datatypes_and_calls():
         return tree_map(t, lambda x: x + n)
 
     assert add.agrees(R2Branch(R2Nil(), 1, R2Nil()), 2)
-    T, x = sort_of(R2Bin), smt.Int("x")
+    T, x = smt.sort_of(R2Bin), smt.Int("x")
     one = T.R2Branch(T.R2Nil, x, T.R2Nil)
     kd.prove(T.R2Branch_val(add(one, 2)) == x + 2, by=[add.defn, tree_map.defn])
 
@@ -577,7 +601,7 @@ def test_updates():
     def step(s: R2CPU) -> R2CPU:
         return replace(R2CPU(s.pc + 1, 0), acc=~s.acc)
 
-    s = smt.Const("s", sort_of(R2CPU))
+    s = smt.Const("s", smt.sort_of(R2CPU))
     kd.prove(step(step(s)).acc == s.acc, by=[step.defn])
 
 
@@ -610,12 +634,82 @@ def test_dicts():
         lookup.term(defaultdict(int), 2)
 
 
+n = 10
+
+
+def test_comprehensions():
+    def shadows(xs: list[int], k: int) -> list[int]:
+        # The first `xs` is the parameter, and each other is an element. The last `n` is the global.
+        positive = [xs > 0 for xs in xs if xs != k]
+        return [len(positive)] + [n for n in [k]] + xs + [n]
+
+    def in_a_loop(xs: list[int], k: int) -> list[int]:
+        x, out = k, [k]
+        for y in xs:
+            out = out + [x for x in xs if x == y]
+        return out + [x]
+
+    def nested(xs: list[int], k: int) -> list[int]:
+        return [len([y for y in xs if y < x]) for x in xs if x > 0 if x != k]
+
+    def pairs(xs: list[int], k: int) -> list[int]:
+        ps = [(x, x + k) for x in xs]
+        return [a * b for a, b in ps if a != 0]
+
+    def annotated(xs: list[int], k: int) -> list[int]:
+        yss: list[list[int]] = [[] for x in xs]
+        return [len(ys) + k for ys in yss]
+
+    @reflect
+    def of_entry(d: dict[int, list[int]], k: int) -> list[int]:
+        return [x + 1 for x in d.get(k, [])]
+
+    assert of_entry.agrees({1: [2, 3]}, 1) and of_entry.agrees({1: [2, 3]}, 2)
+
+    def quantified(xs: list[int], k: int) -> bool:
+        bs = [x == k for x in xs]
+        return any(bs) and all([x >= 0 for x in xs])
+
+    for f in shadows, in_a_loop, nested, pairs, annotated, quantified:
+        fun = agree(f, on=itertools.product(LISTS[::3], (-1, 0, 2)))
+        for xs in LISTS[::9]:
+            assert fun.agrees(xs, 2), (f, xs)
+
+
+def test_comprehension_proof():
+    @reflect
+    def larger(xs: list[int], k: int) -> list[int]:
+        return [x for x in xs if x > k]
+
+    @reflect
+    def all_larger(xs: list[int], k: int) -> bool:
+        return all([x > k for x in xs])
+
+    xs = smt.Const("xs", smt.sort_of(list[int]))
+    k, i = smt.Ints("k i")
+
+    @kd.Theorem(smt.ForAll([xs, k], all_larger(larger(xs, k), k)))
+    def all_larger_larger(l):
+        l.fixes()
+        l.unfold(all_larger.decl, larger.decl)
+        l.auto(by=[seq.all_filter(Int)])
+
+    # What `all` says about one element. With `all_larger.defn` in `by`, z3 finds this only sometimes.
+    in_range = smt.And(i >= 0, i < smt.Length(xs))
+
+    @kd.Theorem(smt.ForAll([xs, k, i], in_range, all_larger(xs, k), xs[i] > k))
+    def larger_of_all_larger(l):
+        l.fixes()
+        l.unfold(all_larger.decl)
+        l.auto(by=[seq.all_map_iff(Int)])
+
+
 def test_dict_proof():
     @reflect
     def insert(d: dict[int, int], k: int, v: int) -> dict[int, int]:
         return d | {k: v}
 
-    d = smt.Const("d", sort_of(dict[int, int]))
+    d = smt.Const("d", smt.sort_of(dict[int, int]))
     j, k, v, w = smt.Ints("j k v w")
     swapped = insert(insert(d, k, w), j, v)
     kd.prove(
@@ -1040,8 +1134,24 @@ def sums(x: int) -> int:
     return sum([x])
 
 
-def comprehends(x: int) -> int:
-    return len([y for y in [x]])
+def generates(x: int) -> int:
+    return len(y for y in [x])
+
+
+def two_fors(x: int) -> int:
+    return len([z for y in [x] for z in [y]])
+
+
+def any_of_generator(x: int) -> bool:
+    return any(10 // y == 10 for y in [1, x])
+
+
+def any_int(x: int) -> int:
+    return 1 if any([x]) else 0
+
+
+def comprehends_int(x: int) -> int:
+    return len([y for y in x])
 
 
 def len_of_two(x: int) -> int:
@@ -1127,7 +1237,11 @@ def return_in_loop(x: int) -> int:
         (loops_over_missing, "no attribute 'rang'"),
         (loops_over_copy, "no attribute 'copy'"),
         (sums, "`sum` is not a reflected"),
-        (comprehends, "unsupported expression"),
+        (generates, "not a list"),
+        (two_fors, "only one `for`"),
+        (any_of_generator, "not a list"),
+        (any_int, "`x` has sort Int, expected Bool"),
+        (comprehends_int, "cannot loop over Int"),
         (len_of_two, "unsupported arguments of `len`"),
         (keyword_only, "only plain positional"),
         (with_default, "only plain positional"),
@@ -1200,8 +1314,8 @@ def fill(t: R2Term, new: R2Term) -> R2Term:
 
 
 def test_dataclasses():
-    T = sort_of(R2Term)
-    assert sort_of(R2Term) is T
+    T = smt.sort_of(R2Term)
+    assert smt.sort_of(R2Term) is T
     names = [T.constructor(i).name() for i in range(T.num_constructors())]
     assert names == ["R2Var", "R2App", "R2Hole"]
 
@@ -1228,7 +1342,7 @@ def test_substitution():
 
 
 def test_structs():
-    P = sort_of(R2Point)
+    P = smt.sort_of(R2Point)
     kd.prove(P(1, 2).x == 1)
 
     @reflect
@@ -1276,7 +1390,7 @@ def test_fields_named_like_z3_methods():
         return d.arg - d.sort if d.is_ready else 0
 
     assert r2_reading.agrees(R2Device(True, 5, 3))
-    D = sort_of(R2Device)
+    D = smt.sort_of(R2Device)
     d = smt.Const("d", D)
     kd.prove(
         smt.ForAll(
@@ -1294,12 +1408,12 @@ def test_fields_named_like_z3_methods():
 
 def test_type_aliases():
     # A list of a dataclass is not a union of it
-    assert sort_of(R2Points).eq(smt.SeqSort(sort_of(R2Point)))
+    assert smt.sort_of(R2Points).eq(smt.SeqSort(smt.sort_of(R2Point)))
     type Corner = R2Point
-    assert sort_of(Corner).eq(sort_of(R2Point))
+    assert smt.sort_of(Corner).eq(smt.sort_of(R2Point))
     type Byte = Annotated[int, smt.BitVecSort(8)]
     Bytes = smt.ArraySort(Int, kd.OptionSort(smt.BitVecSort(8)))
-    assert sort_of(dict[int, Byte]).eq(Bytes)
+    assert smt.sort_of(dict[int, Byte]).eq(Bytes)
 
 
 @dataclass(frozen=True)
@@ -1352,10 +1466,10 @@ type R2Wrapped = R2Leaf | R2Wrap  # `R2Wrap.leaf` makes `R2Leaf` a struct
     ],
 )
 def test_unsupported_types(t, error, msg):
-    sort_of(R2Term), sort_of(R2Point)
+    smt.sort_of(R2Term), smt.sort_of(R2Point)
     for _ in range(2):  # the first failure leaves nothing behind
         with pytest.raises(error, match=msg):
-            sort_of(t)
+            smt.sort_of(t)
 
 
 @dataclass(frozen=True)
@@ -1364,7 +1478,7 @@ class HintPoint:
     py: int
 
 
-sort_of(HintPoint)  # now functions can construct it
+smt.sort_of(HintPoint)  # now functions can construct it
 
 HINTED = itertools.count()
 MUTATIONS = {
@@ -1477,7 +1591,7 @@ def test_qualified_range():
 
 
 def test_smt_takes_types():
-    T, P = sort_of(R2Term), sort_of(R2Point)
+    T, P = smt.sort_of(R2Term), smt.sort_of(R2Point)
     assert smt.Const("t", R2Term).sort().eq(T)
     assert [x.sort() for x in smt.Consts("x y", int)] == [smt.IntSort()] * 2
     f = smt.Function("f", R2Term, R2Point, bool)

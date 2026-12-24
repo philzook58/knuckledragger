@@ -11,7 +11,7 @@ from typing import Annotated
 
 import kdrag as kd
 from kdrag import Theorem, prove, smt
-from kdrag.contrib.reflect2 import reflect, sort_of, store
+from kdrag.contrib.reflect2 import reflect, store
 from kdrag.contrib.wasm import WasmFunction
 from kdrag.smt import ForAll, If
 
@@ -77,7 +77,7 @@ def run(rom: Memory, s: HackCPU, n: int) -> HackCPU:
     return s
 
 
-CPU = sort_of(HackCPU)
+CPU = smt.sort_of(HackCPU)
 
 # The ALU computes the functions in the book's table.
 x, y = smt.BitVecs("x y", 16)
@@ -108,7 +108,7 @@ alu_correct = {
 
 
 def assemble(name: str, *insns: int) -> smt.ExprRef:
-    rom = smt.K(sort_of(Word), smt.BitVecVal(0, 16))
+    rom = smt.K(smt.sort_of(Word), smt.BitVecVal(0, 16))
     for i, insn in enumerate(insns):
         rom = store(rom, i, insn)
     return kd.define_const(name, rom)
@@ -136,7 +136,7 @@ MAX = assemble(
 )
 
 a, d = smt.BitVecs("a d", 16)
-ram = smt.Const("ram", sort_of(Memory))
+ram = smt.Const("ram", smt.sort_of(Memory))
 
 
 def at(pc: int, ram) -> smt.DatatypeRef:
@@ -204,6 +204,6 @@ def run_max(r0: int, r1: int) -> int:
     35536
     """
     zero = smt.BitVecVal(0, 16)
-    memory = store(store(smt.K(sort_of(Word), zero), 0, x), 1, y)
+    memory = store(store(smt.K(smt.sort_of(Word), zero), 0, x), 1, y)
     result = run.decl(MAX, CPU(zero, zero, zero, memory), 14).ram[2]
     return WasmFunction([x, y], result)(r0, r1)
