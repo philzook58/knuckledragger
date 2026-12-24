@@ -132,7 +132,7 @@ Tactics are methods on `ProofState` (returned by `kd.Lemma` or passed to `@Theor
 ### Definitions and Axioms
 
 - `kd.define(name, vars, body)` - Define a function. Returns function with `.defn` attribute
-  - A recursive body is checked (`kernel.check_recursion`): the first argument must decrease in every call, unless all calls are tail calls. Otherwise pass `decreases=term`, or a list to be compared lexicographically. Tail calls are accepted because the equation has a solution, not because they end. If the body is a `Lambda`, so is the term. `n == 0` is the wrong base case for an Int that counts down; use `n <= 0`.
+  - A recursive body is checked (`kernel.check_recursion`): the first argument must decrease in every call, unless all calls are tail calls. Otherwise pass `decreases=term`, or a list to be compared lexicographically. Tail calls are accepted because the equation has a solution, not because they end. If the body is a `Lambda`, so is the term. In a `@reflect` function, start the body with `decreases(term, ...)`. `n == 0` is the wrong base case for an Int that counts down; use `n <= 0`.
 - `kd.define_const(name, body)` - Define a constant expression with `.defn`; `define(name, [], body)` returns a nullary function declaration.
 - `kd.axiom(thm)` - Assert axiom (use sparingly!)
 

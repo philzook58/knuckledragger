@@ -77,8 +77,19 @@ _is_late_level = define(
 )
 def _exists_upper_tail_of_not_is_late_level(l):
     """A level that is not exceeded arbitrarily late bounds the tail."""
-    l.fixes()
+    # z3 is slow to guess the cutoff, so by contradiction: every cutoff m is exceeded.
+    a, t = l.fixes()
+    l.intro()
+    no_tail = l.contra()
+    l.have(_is_late_level(a, t))
     l.unfold(_is_late_level)
+    cutoff = l.fix()
+    l.contra()
+    l.have(no_tail.arg(0))
+    l.exists(cutoff)
+    l.fix()
+    l.auto()
+    l.auto()
     l.auto()
 
 

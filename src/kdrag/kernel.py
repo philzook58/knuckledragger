@@ -541,7 +541,7 @@ def check_recursion(
     Traceback (most recent call last):
         ...
     LemmaError: Recursive calls of `fact` must decrease n, but those in fact(-1) may not.
-    Fix the base case, or pass what decreases as `decreases=`.
+    Fix the base case, or say what decreases with `decreases`.
 
     `decreases` is a term that decreases instead.
 
@@ -622,7 +622,7 @@ def check_recursion(
             why = f"those in {call_f(*at)} may not"
         raise LemmaError(
             f"Recursive calls of `{f}` must decrease {', '.join(map(str, measures))}, but {why}.\n"
-            "Fix the base case, or pass what decreases as `decreases=`."
+            "Fix the base case, or say what decreases with `decreases`."
         ) from e
 
 

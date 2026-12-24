@@ -2,7 +2,7 @@ import pytest
 
 import kdrag as kd
 import kdrag.smt as smt
-from kdrag.reflect import reflect
+from kdrag.reflect import decreases, reflect, requires
 
 @reflect
 def vapp1000(n : int, m : int, 
@@ -153,3 +153,70 @@ def test_subscript():
     y = smt.Const("y", T)
     kd.prove(g8904(y)[0] == 42, by=[g8904.defn])
     kd.prove(g8904(y)[1] == 43, by=[g8904.defn])
+
+
+def test_decreases():
+    def reflect_count_up(i: int, n: int) -> int:
+        decreases(n - i)
+        if i >= n:
+            return 0
+        else:
+            return i + reflect_count_up(i + 1, n)
+
+    assert reflect_count_up(0, 5) == 10  # still runs as Python
+    reflect(reflect_count_up)
+
+    @reflect
+    def ack(m: int, n: int) -> int:
+        decreases(m, n)
+        if m <= 0:
+            return n + 1
+        elif n <= 0:
+            return ack(m - 1, 1)
+        else:
+            return ack(m - 1, ack(m, n - 1))
+
+    assert kd.rewrite.full_simp(ack(2, 3)).eq(smt.IntVal(9))
+
+
+def test_decreases_rejected():
+    # The defining equation is for every n, so `requires` does not help.
+    with pytest.raises(kd.kernel.LemmaError, match="must decrease n"):
+
+        @reflect
+        def fact(n: int) -> int:
+            requires(n >= 0)
+            decreases(n)
+            if n == 0:
+                return 1
+            else:
+                return n * fact(n - 1)
+
+    with pytest.raises(kd.kernel.LemmaError, match="must decrease 3"):
+
+        @reflect
+        def constant(n: int) -> int:
+            decreases(3)
+            if n <= 0:
+                return 0
+            else:
+                return 1 + constant(n - 1)
+
+    # A tail call is checked if something is said to decrease.
+    with pytest.raises(kd.kernel.LemmaError, match="must decrease n"):
+
+        @reflect
+        def loop(n: int) -> int:
+            decreases(n)
+            if n == 0:
+                return 0
+            else:
+                return loop(n - 1)
+
+    with pytest.raises(ValueError, match="Unsupported Statement"):
+
+        @reflect
+        def twice(m: int, n: int) -> int:
+            decreases(m)
+            decreases(n)
+            return m

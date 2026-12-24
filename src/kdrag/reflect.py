@@ -1070,6 +1070,13 @@ def ensures(e: smt.BoolRef):
     raise ValueError("ensures should only be called at end of function", e)
 
 
+def decreases(*measures):
+    """
+    At the start of a `@reflect` function, says what decreases in recursive calls.
+    Several measures are compared lexicographically. Does nothing when run as Python.
+    """
+
+
 def _sort_of_annotation(ann, globals={}, locals={}) -> smt.SortRef | smt.FuncRef:
     match ann:
         case ast.Constant(value) if isinstance(value, str):
@@ -1229,6 +1236,21 @@ def reflect(f, globals=None, by=[]) -> smt.FuncDeclRef:
     ...     for i in range(4):
     ...         x = x + i
     ...     return x
+
+    The first argument must decrease in recursive calls, or what `decreases` says.
+    This must hold for all arguments, whatever `requires` says.
+
+    >>> @reflect
+    ... def test_sum_to(i : int, n : int) -> int:
+    ...     decreases(n - i)
+    ...     if i >= n:
+    ...         return 0
+    ...     else:
+    ...         return i + test_sum_to(i + 1, n)
+    >>> test_sum_to.defn
+    |= ForAll([i, n],
+           test_sum_to(i, n) ==
+           If(i >= n, 0, i + test_sum_to(i + 1, n)))
     """
     module = ast.parse(textwrap.dedent(inspect.getsource(f)))
     assert isinstance(module, ast.Module) and len(module.body) == 1
@@ -1275,6 +1297,7 @@ def reflect(f, globals=None, by=[]) -> smt.FuncDeclRef:
     body = fun.body
     requires: list[smt.BoolRef] = []
     ensures = []
+    decreases: list[smt.ExprRef] | None = None
     for n, stmt in enumerate(body):
         match stmt:
             case ast.Expr(value=ast.Call(func=ast.Name(id="requires"), args=[arg])):
@@ -1287,6 +1310,13 @@ def reflect(f, globals=None, by=[]) -> smt.FuncDeclRef:
             case ast.Expr(value=ast.Call(func=ast.Name(id="ensures"), args=[arg])):
                 post = _reflect_expr(arg, globals=globals, locals=locals)
                 ensures.append(post)
+            case ast.Expr(
+                value=ast.Call(func=ast.Name(id="decreases"), args=[_, *_] as measures)
+            ) if decreases is None:
+                decreases = [
+                    smt._py2expr(_reflect_expr(m, globals=globals, locals=locals))
+                    for m in measures
+                ]
             case _:
                 break
     else:
@@ -1309,7 +1339,11 @@ def reflect(f, globals=None, by=[]) -> smt.FuncDeclRef:
         raise ValueError(
             f"Function {fun.name} has return type {_sort_of_annotation(fun.returns, globals=globals, locals=locals)} but body evaluates to {body.sort()}"
         )
-    z3fun1 = kd.define(fun.name, args, body) if args else kd.define_const(fun.name, body)
+    z3fun1 = (
+        kd.define(fun.name, args, body, decreases=decreases)
+        if args
+        else kd.define_const(fun.name, body)
+    )
     decl = z3fun1.decl() if isinstance(z3fun1, smt.ExprRef) else z3fun1
     if not isinstance(ret_sort, smt.SortRef):
         ensures.append(ret_sort(decl(*args)))
