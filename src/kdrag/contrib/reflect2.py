@@ -102,6 +102,32 @@ The constructors of a list are `[]` and `[x, *rest]`.
 >>> WasmFunction([], size(Tree.Node(Tree.Leaf, 5, Tree.Leaf)) == 1)()
 True
 
+Unless they come from dataclasses. `reflect` also takes Python types, and a named union of dataclasses is a
+datatype, which `sort_of` gives. Then the function runs in Python too.
+
+>>> from dataclasses import dataclass
+>>> @dataclass(frozen=True)
+... class Num:
+...     n: int
+>>> @dataclass(frozen=True)
+... class Add:
+...     left: "Expr"
+...     right: "Expr"
+>>> type Expr = Num | Add
+>>> @reflect(Expr, int)
+... def evaluate(e):
+...     match e:
+...         case Num(n):
+...             return n
+...         case Add(a, b):
+...             return evaluate(a) + evaluate(b)
+>>> e = Add(Num(1), Num(2))
+>>> evaluate(e), evaluate.agrees(e)
+(3, True)
+>>> E = sort_of(Expr)
+>>> kd.prove(evaluate(E.Num(5)) == 5, by=[evaluate.defn])
+|= evaluate(Num(5)) == 5
+
 Calls can be to reflected functions, `kd.define`d functions, constructors, variables that are functions,
 and these intrinsics, which have a translation built in:
 
@@ -149,6 +175,7 @@ The conditional terms share their parts, but `wasm` repeats what both sides of o
 import ast
 import builtins
 import collections
+import dataclasses
 import functools
 import inspect
 import operator
@@ -163,7 +190,7 @@ import kdrag.smt as smt
 from kdrag.cast import cast
 from kdrag.reflect import sort_of_type
 
-__all__ = ["Reflected", "reflect", "store"]
+__all__ = ["Reflected", "reflect", "sort_of", "store"]
 
 Env = dict[str, smt.ExprRef]
 
@@ -229,11 +256,12 @@ class Reflected(smt.FuncDeclRef):
         return bool(WasmFunction([], smt.Eq(self.term(*args), value))())
 
 
-def reflect(*sorts: smt.SortRef) -> Callable[[types.FunctionType], Reflected]:
+def reflect(*sorts: typing.Any) -> Callable[[types.FunctionType], Reflected]:
     """
     Define the function that a Python function computes. `sorts` are its argument sorts, then its result sort.
+    A Python type stands for its `sort_of`.
     """
-    *domain, result = sorts
+    *domain, result = [s if isinstance(s, smt.SortRef) else sort_of(s) for s in sorts]
 
     def decorate(f: types.FunctionType) -> Reflected:
         return _Reflector(f, domain, result).define()
@@ -261,6 +289,10 @@ def _lower(v: object, sort: smt.SortRef) -> smt.ExprRef:
     """A Python value as a term."""
     if isinstance(v, smt.ExprRef):
         return cast(sort, v)
+    if type(v) in _constructors:
+        mk = _constructors[type(v)]
+        fields = [getattr(v, f.name) for f in dataclasses.fields(v)]  # type: ignore[ty:invalid-argument-type]
+        return mk(*[_lower(x, mk.domain(i)) for i, x in enumerate(fields)])
     if isinstance(v, tuple) and _is_tuple(sort, len(v)):
         mk = sort.constructor(0)
         return mk(*[_lower(x, mk.domain(i)) for i, x in enumerate(v)])
@@ -316,30 +348,70 @@ def _is_seq(s: smt.SortRef) -> TypeGuard[smt.SeqSortRef]:
     return isinstance(s, smt.SeqSortRef) and not s.is_string()
 
 
-def _sort_of(t: object) -> smt.SortRef:
+def sort_of(t: object) -> smt.SortRef:
     """
     The sort of a type.
 
-    >>> _sort_of(Callable[[int, typing.Annotated[int, smt.BitVecSort(8)]], list[bool]])
+    >>> sort_of(Callable[[int, typing.Annotated[int, smt.BitVecSort(8)]], list[bool]])
     Array(Int, BitVec(8), Seq(Bool))
     """
     if isinstance(t, smt.SortRef):
         raise TypeError("a sort is not a Python type; use `Annotated`")
     if t is float:
         raise TypeError("`float` could be Real or Float64; use `Annotated`")
+    if isinstance(t, typing.TypeAliasType):
+        if t not in _sorts:
+            _sorts[t] = None  # while it is being made
+            try:
+                _sorts[t] = _alias(t)
+            finally:
+                if _sorts[t] is None:
+                    del _sorts[t]
+        elif _sorts[t] is None:
+            raise NotImplementedError(f"`{t}` contains itself other than as a field")
+        return _sorts[t]
     origin, args = typing.get_origin(t), typing.get_args(t)
     if origin is typing.Annotated:
         sorts = [arg for arg in args[1:] if isinstance(arg, smt.SortRef)]
-        return sorts[0] if sorts else _sort_of(args[0])
+        return sorts[0] if sorts else sort_of(args[0])
     if origin is list:
-        return smt.SeqSort(_sort_of(args[0]))
+        return smt.SeqSort(sort_of(args[0]))
     if origin is tuple:
-        return kd.TupleSort(*map(_sort_of, args))
+        return kd.TupleSort(*map(sort_of, args))
     if origin is dict:
-        return smt.ArraySort(*map(_sort_of, args))
+        return smt.ArraySort(*map(sort_of, args))
     if origin is Callable and args[0] and args[0] is not ...:
-        return smt.ArraySort(*map(_sort_of, [*args[0], args[1]]))
+        return smt.ArraySort(*map(sort_of, [*args[0], args[1]]))
     return sort_of_type(t)  # type: ignore[ty:invalid-argument-type]
+
+
+_sorts: dict[typing.TypeAliasType, typing.Any] = {}
+_constructors: dict[type, smt.FuncDeclRef] = {}
+"""The constructor that each dataclass stands for."""
+
+
+def _alias(t: typing.TypeAliasType) -> smt.SortRef:
+    """The datatype of a named union of dataclasses, or the sort of any other named type."""
+    v = t.__value__
+    is_union = typing.get_origin(v) in (typing.Union, types.UnionType)
+    classes = typing.get_args(v) if is_union else (v,)
+    if not all(map(dataclasses.is_dataclass, classes)):
+        return sort_of(v)
+    if used := [c.__name__ for c in classes if c in _constructors]:
+        raise TypeError(f"{used} of `{t}` are already in another union")
+    T = kd.Inductive(t.__name__)
+    for c in classes:
+        # Quoted types are looked up in the globals, where `t` may not be
+        hints = typing.get_type_hints(c, localns={t.__name__: t}, include_extras=True)
+        fields = [(f.name, hints[f.name]) for f in dataclasses.fields(c)]
+        # z3py sets these on the sort, where a field `name` would hide `sort.name()`
+        T.declare(
+            c.__name__,
+            *[(f"{c.__name__}_{x}", T if h is t else sort_of(h)) for x, h in fields],
+        )
+    sort = T.create()
+    _constructors.update((c, sort.constructor(i)) for i, c in enumerate(classes))
+    return sort
 
 
 def _has_function(s: smt.SortRef) -> bool:
@@ -522,7 +594,7 @@ class _Reflector:
             # Since Python 3.14 a function does not capture names it only uses in annotations
             raise self.error(ann, f"{err}; define it at module level") from err
         try:
-            return _sort_of(t)
+            return sort_of(t)
         except TypeError as err:
             raise self.error(ann, str(err)) from err
         except NotImplementedError as err:
@@ -734,6 +806,8 @@ class _Reflector:
         return t._replace(**changes)
 
     def call(self, e, f: object, args: list[ast.expr], env: Env) -> smt.ExprRef:
+        if isinstance(f, type):
+            f = _constructors.get(f, f)
         if isinstance(f, smt.DatatypeSortRef) and f.num_constructors() == 1:
             f = f.constructor(0)
         if isinstance(f, smt.FuncDeclRef):
@@ -1002,6 +1076,8 @@ class _Reflector:
             f = self.value(e, env)
         except AttributeError as err:
             raise self.error(e, str(err)) from err
+        if isinstance(f, type):
+            return _constructors.get(f)
         if isinstance(f, smt.DatatypeSortRef) and f.num_constructors() == 1:
             return f.constructor(0)
         if isinstance(f, smt.ExprRef) and smt.is_const(f):  # like `Nil`

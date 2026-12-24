@@ -6,13 +6,15 @@ import functools
 import itertools
 import runpy
 from collections.abc import Callable
+from dataclasses import dataclass
+from types import SimpleNamespace
 from typing import Annotated
 
 import pytest
 
 import kdrag as kd
 from kdrag import smt
-from kdrag.contrib.reflect2 import reflect, store
+from kdrag.contrib.reflect2 import reflect, sort_of, store
 
 Int, Bool = smt.IntSort(), smt.BoolSort()
 IntList = smt.SeqSort(Int)
@@ -880,3 +882,95 @@ def test_errors_point_at_the_source(f, msg):
     assert err.value.filename == __file__
     first = f.__code__.co_firstlineno
     assert first <= err.value.lineno < first + 9
+
+
+@dataclass(frozen=True)
+class R2Var:
+    name: int
+
+
+@dataclass(frozen=True)
+class R2App:
+    f: "R2Term"
+    arg: "R2Term"
+
+
+@dataclass(frozen=True)
+class R2Hole:
+    pass
+
+
+type R2Term = R2Var | R2App | R2Hole
+type R2Terms = list[R2Var]
+r2_module = SimpleNamespace(R2App=R2App)
+
+
+def fill(t, new):
+    match t:
+        case R2Hole():
+            return new
+        case r2_module.R2App(R2Var(0), R2Hole()):
+            return R2Hole()
+        case R2App(f, a):
+            return r2_module.R2App(fill(f, new), fill(a, new))
+        case _:
+            return t
+
+
+def test_dataclasses():
+    T = sort_of(R2Term)
+    assert sort_of(R2Term) is T
+    names = [T.constructor(i).name() for i in range(T.num_constructors())]
+    assert names == ["R2Var", "R2App", "R2Hole"]
+
+    by_type = reflect(R2Term, R2Term, R2Term)(fill)
+    assert by_type.defn.thm.eq(reflect(T, T, T)(fill).defn.thm)
+    small = [R2Var(0), R2Var(1), R2Hole()]
+    for t in [*small, *itertools.starmap(R2App, itertools.product(small, repeat=2))]:
+        assert by_type.agrees(t, R2Var(2))
+
+
+def test_type_aliases():
+    # A list of a dataclass is not a union of it, and a dataclass alone has no sort
+    with pytest.raises(NotImplementedError, match="R2Var"):
+        sort_of(R2Terms)
+    type Byte = Annotated[int, smt.BitVecSort(8)]
+    assert sort_of(dict[int, Byte]).eq(smt.ArraySort(Int, smt.BitVecSort(8)))
+
+
+@dataclass(frozen=True)
+class R2Rose:
+    kids: "list[R2Tree]"
+
+
+@dataclass(frozen=True)
+class R2Odd:
+    pred: "R2Even"
+
+
+@dataclass(frozen=True)
+class R2Succ:
+    pred: "R2OddNat"
+
+
+type R2Tree = R2Rose
+type R2Even = R2Succ
+type R2OddNat = R2Odd
+type R2Second = R2Rose | R2Var
+type R2Mixed = R2Rose | int
+
+
+@pytest.mark.parametrize(
+    "t, error, msg",
+    [
+        (R2Tree, NotImplementedError, "`R2Tree` contains itself"),
+        (R2Even, NotImplementedError, "`R2Even` contains itself"),
+        (R2Second, TypeError, r"\['R2Var'\] of `R2Second`"),
+        (R2Mixed, NotImplementedError, "not supported"),
+    ],
+)
+def test_unsupported_unions(t, error, msg):
+    sort_of(R2Term)
+    for _ in range(2):  # the first failure leaves nothing behind
+        with pytest.raises(error, match=msg):
+            sort_of(t)
