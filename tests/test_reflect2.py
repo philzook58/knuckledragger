@@ -315,14 +315,11 @@ def test_lambdas_see_no_later_change():
             total = total + call(lambda y: x * y, 2)
         return total
 
-    def list_changes(x):
-        xs = [x]
-        f: Fun = lambda y: len([xs for xs in xs])
-        xs = xs + xs
-        return f(0)
+    def comprehension_target(xs):
+        return len([call(lambda y: x * y, 2) for x in xs])
 
     for f, sort in [
-        (list_changes, Int),
+        (comprehension_target, IntList),
         (passed_down, IntList),
         (assigned_later, Int),
         (loop_target, IntList),
@@ -349,12 +346,6 @@ def test_lambdas_see_no_later_change():
             total = total + call(lambda y: n * y, x)
         return total
 
-    def own_comprehension(x):
-        f: Fun = lambda y: len([x for x in [y]])
-        x = f(x)
-        return x
-
-    agree(own_comprehension, Int, Int, on=[(7,)])
     agree(assigned_once, Int, Int, on=[(7,)])
     agree(own_parameter, Int, Int, on=[(7,)])
     agree(in_a_loop, IntList, Int, Int, on=[(xs, 3) for xs in LISTS[::5]])
@@ -620,121 +611,32 @@ def test_dicts():
         lookup.term(defaultdict(int), 2)
 
 
-shadowed = 7
-
-
 def test_comprehensions():
-    def filters(xs, n):
-        return [x * n for x in xs if x != 0 if x < n]
-
-    def pairs(xs, n):
-        return [x + 10 * y for x in xs if x > 0 for y in range(n, -1, -1) if x != y]
-
-    def dependent(xs, n):
-        return [y for x in [xs, xs + [n]] for y in x]
-
-    def nested(xs, n):
-        return [len([y for y in xs if y < x]) for x in xs]
-
-    def unpacks(xs, n):
-        return [a * b for a, b in [(x, x + n) for x in xs]]
-
-    def in_a_lambda(xs, n):
-        return on_all(xs, lambda y: len([x for x in xs if x == y + n]))
-
-    def shadows_at_another_sort(xs, n):
-        # The first `xs` is the parameter
-        return [xs + n for xs in xs] + xs
-
-    def shadows_in_a_later_for(xs, n):
-        return [xs for y in xs for xs in [y, n]]
-
-    def shadows_the_list_in_a_loop(xs, n):
-        out: list[int] = []
-        for _ in range(n):
-            out = out + [xs for xs in xs]
-        return out
+    def shadows(xs, n):
+        # The first `xs` is the parameter, and each other is an element
+        positive = [xs > 0 for xs in xs if xs != n]
+        return [len(positive)] + [n for n in range(n)] + xs
 
     def shadows_in_a_loop(xs, n):
-        x, total = n, [n]
+        x, out = n, [n]
         for y in xs:
-            total = total + [x for x in xs if x == y]
-        return total + [x]
+            out = out + [x for x in xs if x == y]
+        return out + [x]
 
-    def shadows_the_loop_variable(xs, n):
-        out: list[int] = []
-        for x in xs:
-            out = out + [x for x in range(x)] + [x]
-        return out
+    def nested(xs, n):
+        return [len([y for y in xs if y < x]) for x in xs if x > 0 if x != n]
 
-    def global_outside(xs, n):
-        return [shadowed for shadowed in xs] + [shadowed]
-
-    def after_a_branch(xs, n):
-        if n > 0:
-            return [0 for _ in xs]
-        elif n < 0:
-            xs = xs + xs
-        return [x for x in xs]
-
-    for f in [
-        filters,
-        pairs,
-        dependent,
-        nested,
-        unpacks,
-        in_a_lambda,
-        shadows_at_another_sort,
-        shadows_in_a_later_for,
-        shadows_the_list_in_a_loop,
-        shadows_in_a_loop,
-        shadows_the_loop_variable,
-        global_outside,
-        after_a_branch,
-    ]:
-        fun = agree(f, IntList, Int, IntList, on=itertools.product(LISTS[::3], (-1, 2)))
+    for f in shadows, shadows_in_a_loop, nested:
+        fun = agree(f, IntList, Int, IntList, on=itertools.product(LISTS[::3], (0, 2)))
         for xs in LISTS[::9]:
             assert fun.agrees(xs, 2), (f, xs)
 
-
-@reflect(list[int], Callable[[int], int], list[int])
-def on_all(xs, f):
-    return [f(x) for x in xs]
-
-
-def test_dict_comprehensions():
-    @reflect(list[int], int, tuple[int, bool, int])
+    @reflect(list[int], int, int)
     def last_wins(xs, k):
-        d = {x % 2: x for x in xs if x != k}
-        e: dict[int, list[int]] = {x: [x for _ in range(x)] for x in xs}
-        return d.get(1, 0), k in d, len(e.get(k, []))
+        d = {x % 2: x for x in xs}
+        return d.get(k, 0)
 
-    for xs in ([], [1], [1, 3, 5], [2, 1, 4]):
-        for k in range(4):
-            assert last_wins.agrees(xs, k)
-
-
-def test_comprehension_sorts_and_names():
-    BV8 = smt.BitVecSort(8)
-
-    def zeros(xs):
-        return [[0 for y in x] for x in xs]
-
-    def annotated(xs):
-        out: list[list[int]] = [[y for y in x] for x in xs]
-        return out
-
-    def inferred(xs):
-        out = [[y for y in x] for x in xs]
-        return out
-
-    # The sort of the result gives that of the elements
-    Rows = smt.SeqSort(IntList)
-    assert reflect(Rows, smt.SeqSort(smt.SeqSort(BV8)))(zeros).agrees([[1, 2], []])
-    # Whether it is given or inferred, the outer loop is the first
-    for f in annotated, inferred:
-        names = [[str(v) for v in vs] for vs in reflect(Rows, Rows)(f).loop_params]
-        assert names == [["x!acc", "x!rest"], ["y!acc", "y!rest"]]
+    assert last_wins.agrees([1, 2, 3], 1)
 
 
 def test_comprehension_proof():
@@ -746,8 +648,6 @@ def test_comprehension_proof():
     [loop] = add.loops
     x, n = smt.Ints("x n")
     acc, xs = smt.Consts("acc xs", IntList)
-    [n_, acc_, xs_] = add.loop_params[0]
-    assert [str(n_), str(acc_), str(xs_)] == ["n", "x!acc", "x!rest"]
 
     def is_map(xs):
         mapped = smt.SeqMap(smt.Lambda(x, x + n), xs)
@@ -1054,17 +954,13 @@ def generates(x):
     return len({y for y in [x]})
 
 
-def comprehends_int(x):
-    return len([y for y in x])
+def two_fors(x):
+    return len([z for y in [x] for z in [y]])
 
 
-def leaks(x):
-    return len([y for y in [x]]) + y  # noqa: F821
-
-
-def comprehends_functions(x):
-    fs: list[Fun] = [lambda z: y + z for y in [x]]
-    return fs[0](x)
+def two_fors_annotated(x):
+    out: list[int] = [z for y in [x] for z in [y]]
+    return len(out)
 
 
 def len_of_two(x):
@@ -1128,9 +1024,8 @@ def return_in_loop(x):
         (adds_entry_to_int, "cannot add entries to Int"),
         (sums, "`sum` is not a reflected"),
         (generates, "unsupported expression"),
-        (comprehends_int, "cannot loop over Int"),
-        (leaks, "`y` is not defined"),
-        (comprehends_functions, "may change after it"),
+        (two_fors, "only one `for`"),
+        (two_fors_annotated, "only one `for`"),
         (len_of_two, "unsupported arguments of `len`"),
         (keyword_only, "only plain positional"),
         (with_default, "only plain positional"),

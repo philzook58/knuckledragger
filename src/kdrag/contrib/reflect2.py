@@ -79,7 +79,8 @@ Annotations of the parameters and the result are ignored, since the decorator ha
 >>> above([3, 1, 2], 1), above.agrees([3, 1, 2], 1)
 ([3, 2], True)
 
-A list or dict comprehension becomes the loops that build it, in `loops` like any others.
+A list or dict comprehension with one `for` becomes the loop that builds it. It is in `loops` too, but
+the order of nested ones there is not fixed.
 
 >>> @reflect(IntList, IntList)
 ... def evens(xs):
@@ -550,25 +551,18 @@ def _stored(*nodes: ast.AST) -> set[str]:
     return set(_stores(*nodes))
 
 
-def _own(e: ast.ListComp | ast.DictComp) -> set[str]:
-    """The variables of a comprehension."""
-    return _stored(*[gen.target for gen in e.generators])
+def _names(*nodes: ast.AST) -> set[str]:
+    names = (n for node in nodes for n in ast.walk(node) if isinstance(n, ast.Name))
+    return {n.id for n in names}
 
 
-def _free(*nodes: ast.AST) -> set[str]:
-    """The names that some code uses, except those of lambdas and comprehensions in it."""
-    out: set[str] = set()
-    for n in nodes:
-        if isinstance(n, ast.Lambda):
-            out |= _free(n.body) - {arg.arg for arg in n.args.args}
-        elif isinstance(n, ast.Name):
-            out.add(n.id)
-        elif isinstance(n, (ast.ListComp, ast.DictComp)):
-            out |= _free(*ast.iter_child_nodes(n)) - _own(n)
-            out |= _free(n.generators[0].iter)  # evaluated outside
-        else:
-            out |= _free(*ast.iter_child_nodes(n))
-    return out
+def _free(e: ast.AST) -> set[str]:
+    """The names that `e` uses, except the parameters of lambdas in it."""
+    if isinstance(e, ast.Lambda):
+        return _free(e.body) - {arg.arg for arg in e.args.args}
+    if isinstance(e, ast.Name):
+        return {e.id}
+    return set().union(*map(_free, ast.iter_child_nodes(e)))
 
 
 def _bind(params: Env, body: smt.ExprRef) -> tuple[list[smt.ExprRef], smt.ExprRef]:
@@ -639,10 +633,11 @@ class _Reflector:
         self.params = {x: smt.FreshConst(s, x) for x, s in zip(names, domain)}
         self.result = result
         self.decl = smt.Function(fun.name, *domain, result)
+        code = f.__code__
         # Python treats a name bound anywhere in a function as local to all of it
-        self.locals = {*names, *_stores(fun)}
+        self.locals = {*code.co_varnames, *code.co_cellvars}
         # The function's own cell is still empty
-        cells = zip(f.__code__.co_freevars, f.__closure__ or ())
+        cells = zip(code.co_freevars, f.__closure__ or ())
         self.scope = f.__globals__ | {
             x: cell.cell_contents for x, cell in cells if x != fun.name
         }
@@ -908,12 +903,18 @@ class _Reflector:
             d = smt.Store(d, self.check(k, K, env), some)
         return d
 
+    def generator(self, e: ast.ListComp | ast.DictComp) -> ast.comprehension:
+        if len(e.generators) > 1:
+            raise self.error(e, "only one `for` is supported in a comprehension")
+        return e.generators[0]
+
     def comprehension(
         self, e: ast.ListComp | ast.DictComp, empty: smt.ExprRef, env: Env
     ) -> smt.ExprRef:
         """`[y for x in xs if p]` is `acc` after `for x in xs: if p: acc = acc + [y]`, from `[]`."""
+        gen = self.generator(e)
         # Not a Python name, so it cannot clash with one
-        acc = f"{ast.unparse(e.generators[0].target)}!acc"
+        acc = f"{ast.unparse(gen.target)}!acc"
         key = e, empty.sort()
         if key not in self.comprehensions:
             old, new = ast.Name(acc, ast.Load()), ast.Name(acc, ast.Store())
@@ -921,44 +922,35 @@ class _Reflector:
                 value = ast.BinOp(old, ast.Add(), ast.List([e.elt], ast.Load()))
             else:
                 value = ast.BinOp(old, ast.BitOr(), ast.Dict([e.key], [e.value]))
-            stmt: ast.stmt = ast.Assign([new], value)
-            for gen in reversed(e.generators):
-                for test in reversed(gen.ifs):
-                    stmt = ast.If(test, [stmt], [])
-                stmt = ast.For(gen.target, gen.iter, [stmt], [])
-            assert isinstance(stmt, ast.For)
-            ast.fix_missing_locations(ast.copy_location(stmt, e))
-            self.comprehensions[key] = stmt
-        own, changing = _own(e), self.changing
-        inner = {x: t for x, t in env.items() if x not in own}
-        self.changing = changing | own
+            body: ast.stmt = ast.Assign([new], value)
+            for test in reversed(gen.ifs):
+                body = ast.If(test, [body], [])
+            stmt = ast.copy_location(ast.For(gen.target, gen.iter, [body], []), e)
+            self.comprehensions[key] = ast.fix_missing_locations(stmt)
+        changing = self.changing
+        self.changing = changing | _stored(gen.target)
         try:
-            return self.loop(self.comprehensions[key], inner | {acc: empty}, env)[acc]
+            return self.loop(self.comprehensions[key], env | {acc: empty})[acc]
         finally:
             self.changing = changing
 
-    def comprehension_sort(self, e: ast.ListComp | ast.DictComp, env: Env):
+    def comprehension_sort(
+        self, e: ast.ListComp | ast.DictComp, env: Env
+    ) -> smt.SortRef:
         """The sort of a comprehension, from those of its elements."""
-        # Loops in it are made again later, so that outer loops come first in `loops`
-        loops, defns = dict(self.loops), list(self.defns)
-        own = _own(e)
+        gen = self.generator(e)
+        match gen.iter:
+            case ast.Call(f, _, []) if self.value(f, env) is range:
+                item: smt.SortRef = INT
+            case xs:
+                item = typing.cast(smt.SeqSortRef, self.items(xs, env).sort()).basis()
+        own = _stored(gen.target)
         inner = {x: t for x, t in env.items() if x not in own}
-        outer = env
-        for gen in e.generators:
-            match gen.iter:
-                case ast.Call(f, _, []) if self.value(f, outer) is range:
-                    sort: smt.SortRef = INT
-                case xs:
-                    items = self.items(xs, outer).sort()
-                    sort = typing.cast(smt.SeqSortRef, items).basis()
-            inner = outer = self.bind(gen.target, smt.FreshConst(sort), inner)
-        try:
-            if isinstance(e, ast.ListComp):
-                return smt.SeqSort(self.infer(e.elt, inner).sort())
-            V = kd.OptionSort(self.infer(e.value, inner).sort())
-            return smt.ArraySort(self.infer(e.key, inner).sort(), V)
-        finally:
-            self.loops, self.defns = loops, defns
+        inner = self.bind(gen.target, smt.FreshConst(item), inner)
+        if isinstance(e, ast.ListComp):
+            return smt.SeqSort(self.infer(e.elt, inner).sort())
+        V = kd.OptionSort(self.infer(e.value, inner).sort())
+        return smt.ArraySort(self.infer(e.key, inner).sort(), V)
 
     def comparable(self, e, sort: smt.SortRef):
         """In Python two functions are equal only if they are the same object."""
@@ -1300,17 +1292,12 @@ class _Reflector:
             raise self.error(xs, f"cannot loop over {t.sort()}")
         return t
 
-    def loop(
-        self, stmt: ast.While | ast.For, env: Env, outer: Env | None = None
-    ) -> Env:
+    def loop(self, stmt: ast.While | ast.For, env: Env) -> Env:
         """
         The variables after a loop. The loop is defined by
 
             loop(vs) == If(test(vs), loop(body(vs)), the variables in vs that body changes)
-
-        What a `for` loops over is evaluated in `outer`, if that is not `env`.
         """
-        outer = env if outer is None else outer
         for n in ast.walk(stmt):
             if isinstance(n, ast.Return):
                 raise self.error(n, "return inside a loop; set a variable and break")
@@ -1326,9 +1313,9 @@ class _Reflector:
                     return self.check(test, BOOL, vs), vs, {}
 
             case ast.For(ast.Name(i), ast.Call(f, args, []), body) if (
-                self.value(f, outer) is range
+                self.value(f, env) is range
             ):
-                lo, stop, step = self.range(stmt, args, outer)
+                lo, stop, step = self.range(stmt, args, env)
                 # Not a Python name, so it cannot clash with one
                 end = f"{i}!stop"
                 start, targets, reads = {end: stop, i: lo}, {i}, body
@@ -1339,7 +1326,7 @@ class _Reflector:
 
             case ast.For(target, xs, body):
                 left = f"{ast.unparse(target)}!rest"
-                start, targets = {left: self.items(xs, outer)}, _stored(target)
+                start, targets = {left: self.items(xs, env)}, _stored(target)
                 reads = body
 
                 def head(vs):
@@ -1349,7 +1336,7 @@ class _Reflector:
         changed = _stored(*body) - targets
         # An `if` that exits brings us here once per branch
         if stmt not in self.loops:
-            used = _free(*reads) | _stored(*body)
+            used = _names(*reads) | _stored(*body)
             skip = targets | self.unbound[stmt]
             params = {
                 x: smt.FreshConst(t.sort(), x)
@@ -1405,7 +1392,7 @@ class _Reflector:
                 lo, step = self.check(lo, INT, env), 1
             case [lo, hi, by]:
                 lo, step = self.check(lo, INT, env), _numeral(self.infer(by, env))
-                if not step or not _free(by).isdisjoint(self.locals):
+                if not step or not _names(by).isdisjoint(self.locals):
                     raise self.error(by, "the step must be a nonzero literal")
             case _:
                 raise self.error(stmt, "range takes 1 to 3 arguments")
