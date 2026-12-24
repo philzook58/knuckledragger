@@ -4,9 +4,10 @@ The kernel hold core proof datatypes and core inference rules. By and large, all
 
 import kdrag as kd
 import kdrag.smt as smt
-from dataclasses import dataclass
+from dataclasses import dataclass, is_dataclass
 from typing import Any, Callable, Iterable, Sequence
 from . import config
+from .cast import cast
 import itertools
 import tempfile
 import time
@@ -87,9 +88,10 @@ class Proof(Judgement):
         """
         # Note: Not trusted code. Trusted code is in `instan` and `modus`
         for i, arg in enumerate(args, start=1):
+            # Lists and tuples are usually a forgotten `*`
             if not isinstance(
                 arg, (smt.ExprRef, Proof, bool, int, float, complex, str)
-            ):
+            ) and not is_dataclass(arg):
                 raise TypeError(
                     f"Proof argument {i}: expected ExprRef, Proof, or Python scalar, "
                     f"got {arg!r} ({type(arg).__name__})."
@@ -102,17 +104,11 @@ class Proof(Judgement):
                 subargs = []
                 for j, arg in enumerate(args[n : n + i]):
                     sort = acc.thm.var_sort(j)
-                    # TODO: Use the general casting mechanism in kdrag.cast
-                    # once it handles Python string literals.
+                    # Python literals are cast; expressions must already have the sort.
                     try:
-                        if isinstance(arg, str) and sort.eq(
-                            smt.StringSort(ctx=sort.ctx)
-                        ):
-                            term = smt.StringVal(arg, ctx=sort.ctx)
-                        elif isinstance(arg, smt.ExprRef):
-                            term = arg
-                        else:
-                            term = sort.cast(arg)
+                        term = (
+                            arg if isinstance(arg, smt.ExprRef) else cast(sort, arg)
+                        )
                     except (smt.Z3Exception, TypeError, ValueError) as error:
                         raise TypeError(
                             f"Proof argument {n + j + 1} for bound variable "

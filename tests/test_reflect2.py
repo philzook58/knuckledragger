@@ -630,7 +630,7 @@ def test_dicts():
         lookup({1: 7}, 2)
     with pytest.raises(WasmTrap):
         WasmFunction([], lookup.term({1: 7}, 2))()
-    with pytest.raises(smt.Z3Exception):  # in Python it has a value at 2
+    with pytest.raises(TypeError):  # in Python it has a value at 2
         lookup.term(defaultdict(int), 2)
 
 

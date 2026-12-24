@@ -7,9 +7,8 @@ from dataclasses import dataclass
 import kdrag.smt as smt
 from typing import Callable, Optional
 import operator
-from functools import singledispatch
 import kdrag as kd
-from kdrag.cast import cast
+from kdrag.cast import synth
 
 
 @dataclass(frozen=True)
@@ -292,101 +291,8 @@ class SymUnion[T]:
         return self.map2(v, lambda a, b: a._replace(k=b))
 
 
-# should this go in reflect?
-@singledispatch
-def py2expr(x: object) -> smt.ExprRef:
-    """
-    >>> py2expr(1)
-    1
-    >>> py2expr(1.5)
-    3/2
-    >>> py2expr(True)
-    True
-    >>> py2expr("hello")
-    "hello"
-    >>> py2expr((1, 2))
-    Tuple2_Int_Int(1, 2)
-    >>> py2expr({1, 2})
-    Store(Store(K(Int, False), 1, True), 2, True)
-    >>> py2expr([1,2,4,6])
-    Concat(Unit(1), Concat(Unit(2), Concat(Unit(4), Unit(6))))
-    >>> py2expr(1+2j)
-    C(1, 2)
-    """
-    return smt._py2expr(x)
-
-
-# Or should it quote? Kind of interesting.
-@py2expr.register
-def _(x: smt.ExprRef) -> smt.ExprRef:
-    return x
-
-
-# values only?
-# cvc5.ExprRef -> z3.ExprRef?
-# sympy.Expr -> z3.ExprRef?
-
-
-@py2expr.register
-def _(x: int) -> smt.ExprRef:
-    return smt.IntVal(x)
-
-
-@py2expr.register
-def _(x: float) -> smt.ExprRef:
-    return smt.RealVal(x)
-
-
-@py2expr.register
-def _(x: bool) -> smt.ExprRef:
-    return smt.BoolVal(x)
-
-
-@py2expr.register
-def _(x: str) -> smt.ExprRef:
-    return smt.StringVal(x)
-
-
-@py2expr.register
-def _(x: tuple) -> smt.ExprRef:
-    return kd.tuple_(*[py2expr(e) for e in x])
-
-
-@py2expr.register
-def _(x: list) -> smt.ExprRef:
-    if not x:
-        raise ValueError(
-            "Cannot infer an empty list's element sort; use cast(SeqSort(...), [])"
-        )
-    elements = [py2expr(e) for e in x]
-    element_sort = elements[0].sort()
-    if any(e.sort() != element_sort for e in elements):
-        raise TypeError(
-            "Cannot infer one list element sort; use an explicit sequence cast"
-        )
-    return cast(smt.SeqSort(element_sort), elements)
-
-
-@py2expr.register
-def _(x: complex) -> smt.ExprRef:
-    return kd.Complex.C(x.real, x.imag)
-
-
-@py2expr.register
-def _(x: set) -> smt.ExprRef:
-    if not x:
-        raise ValueError("Can't infer z3 sort of empty set")
-    xs = [py2expr(e) for e in list(x)]
-    s = xs[0].sort()
-    acc = smt.EmptySet(s)
-    for a in xs:
-        acc = smt.SetAdd(acc, a)
-    return acc
-
-
-@py2expr.register
-def _(x: frozenset) -> smt.ExprRef:
-    return py2expr(set(x))
+py2expr = synth
+"""Infer a sort for a Python value. See `kdrag.cast.synth`."""
 
 
 # @py2expr.register

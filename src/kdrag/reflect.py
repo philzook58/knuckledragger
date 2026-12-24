@@ -392,24 +392,6 @@ def reify(s: smt.SortRef, x: object) -> smt.ExprRef:
         raise ValueError(f"Cannot reify {x} as an expression")
 
 
-def infer_sort(x: object) -> smt.SortRef:
-    if isinstance(x, int):
-        return smt.IntSort()
-    elif isinstance(x, fractions.Fraction):
-        return smt.RealSort()
-    elif isinstance(x, bool):
-        return smt.BoolSort()
-    elif isinstance(x, str):
-        return smt.StringSort()
-    elif isinstance(x, list):
-        assert len(x) > 0
-        return smt.SeqSort(infer_sort(x[0]))
-    elif isinstance(x, KnuckleClosure):
-        return x.lam.sort()
-    else:
-        raise ValueError(f"Cannot infer sort of {x}")
-
-
 def nbe(x: smt.ExprRef) -> smt.ExprRef:
     """
     Normalization by evaluation.
