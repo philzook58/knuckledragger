@@ -16,6 +16,7 @@ import time
 
 import pytest
 import wasmtime
+import z3
 
 import kdrag as kd
 import kdrag.smt as smt
@@ -630,6 +631,28 @@ def test_sequence_nth():
             WasmFunction([], s[i])()
 
 
+def test_contains_matches_z3():
+    floats = ["0.0", "-0.0", "NaN"]  # compared as values, not with IEEE equality
+    for values in [
+        [smt.IntVal(v) for v in range(3)],
+        [smt.FPVal(v, smt.Float32()) for v in floats],
+        [smt.CharVal(c) for c in "abc"],
+        [seq_of([smt.IntVal(0)] * n, smt.IntSort()) for n in range(3)],
+    ]:
+        seqs = [
+            seq_of(list(xs), values[0].sort())
+            for n in range(4)
+            for xs in itertools.product(values, repeat=n)
+        ]
+        for s in seqs[::3] + [smt.Concat(seqs[5], seqs[-4])]:
+            goals = []
+            for t in seqs:
+                expected = smt.simplify(smt.Contains(s, t))
+                assert smt.is_true(expected) or smt.is_false(expected)
+                goals.append(smt.Contains(s, t) == expected)
+            assert WasmFunction([], smt.And(*goals))() is True, s
+
+
 def test_nested_sequences():
     inner = [
         seq_of([smt.IntVal(v) for v in xs], smt.IntSort()) for xs in ([1], [], [1, 2])
@@ -911,6 +934,60 @@ def test_sequences_and_functions_compose():
 
     nested = smt.Lambda([x], smt.Lambda([y], x + y + m))
     assert WasmFunction([m], nested[10][20])(5) == 35
+
+
+def test_map_and_foldl_match_z3():
+    x, y, m, k, acc = smt.Ints("x y m k acc")
+    ys = smt.Const("ys", smt.SeqSort(smt.IntSort()))
+    empty = smt.Empty(ys.sort())
+    functions = [
+        smt.Lambda([x], x * m),
+        smt.Store(smt.Store(smt.K(smt.IntSort(), m), 2, 100), 3, 7),
+        smt.Lambda([x], x > m),
+        smt.Lambda([x], smt.Unit(x) + smt.Unit(m)),
+        # A map in the function of a map, which uses both variables
+        smt.Lambda([x], smt.SeqMap(smt.Lambda([y], x * 10 + y + m), smt.Unit(x))),
+    ]
+    folds = [
+        (smt.Lambda([acc, x], acc * 10 + x), m),  # depends on the order
+        (smt.Lambda([ys, x], smt.If(x > m, ys + smt.Unit(x), ys)), empty),
+        (smt.Lambda([ys, x], smt.Unit(x) + ys), smt.Unit(m)),
+    ]
+    for n in range(4):
+        xs = seq_of([smt.IntVal(v) for v in range(1, n + 1)], smt.IntSort())
+        terms = [smt.SeqMap(f, xs) for f in functions]
+        terms += [smt.SeqFoldLeft(f, a, xs) for f, a in folds]
+        for term in terms:
+            for value in (0, 1, -2):
+                # z3 evaluates the term, and wasm says if it gets the same
+                expected = smt.simplify(smt.substitute(term, (m, smt.IntVal(value))))
+                kinds = {d.kind() for d in kd.utils.decls(expected)}
+                assert kinds.isdisjoint({z3.Z3_OP_SEQ_MAP, z3.Z3_OP_SEQ_FOLDL}), (
+                    expected
+                )
+                assert WasmFunction([m], term == expected)(value) is True, (term, value)
+
+    # Only the elements are passed to the function
+    divisors = seq_of([smt.IntVal(v) for v in (1, 0)], smt.IntSort())
+    inverses = smt.SeqMap(smt.Lambda([x], 7 / x), smt.SubSeq(divisors, 0, k))
+    length = WasmFunction([k], smt.Length(inverses))
+    assert (length(0), length(1)) == (0, 1)
+    with pytest.raises(WasmTrap):
+        length(2)
+
+
+def test_long_foldl():
+    # A loop, so it does not use the stack
+    n = smt.Int("n")
+    xs = smt.Const("xs", smt.SeqSort(smt.IntSort()))
+    doubled = smt.Function("doubled_wasm", smt.IntSort(), xs.sort(), xs.sort())
+    doubled = kd.define(
+        "doubled_wasm", [n, xs], smt.If(n <= 0, xs, doubled(n - 1, xs + xs))
+    )
+    x, acc = smt.Ints("x acc")
+    ones = doubled(17, smt.Unit(smt.IntVal(1)))
+    total = smt.SeqFoldLeft(smt.Lambda([acc, x], acc + x), 0, ones)
+    assert WasmFunction([], total)() == 2**17
 
 
 def test_clean_exit_with_live_wasm_function():
