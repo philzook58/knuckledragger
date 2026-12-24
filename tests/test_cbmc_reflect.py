@@ -659,3 +659,69 @@ def test_no_stop_and_preblock_stopped_frame(tmp_path):
     assert smt.simplify(y_slot(program.State.frame(trace[-1][1]))).as_long() != 9
     # Program exposes no_stop definition.
     assert program.no_stop.arity() == 1
+
+
+def test_labels_c_loop_invariants_and_prove_wp(tmp_path):
+    from kdrag.contrib.cbmc.proof import prove_wp
+
+    # 1. Loop-free C function with signed-overflow check: zero invariants needed
+    abs_c = tmp_path / "abs_i32.c"
+    abs_c.write_text("int abs_i32(int x) { if (x < 0) return -x; return x; }\n")
+    p_abs = reflect(goto_model(abs_c, function="abs_i32"), entries=("abs_i32",))
+    x = smt.BitVec("x", 32)
+    pf_abs = prove_wp(
+        p_abs,
+        "abs_i32",
+        [x],
+        requires=x > smt.BitVecVal(-(2**31), 32),
+        ensures=lambda r, w: smt.And(r >= 0, smt.Or(r == x, r == -x)),
+    )
+    assert isinstance(pf_abs, kd.Proof)
+
+    # 2. C labels + __CPROVER_loop_invariant reflected automatically
+    cnt_c = tmp_path / "count_up.c"
+    cnt_c.write_text(
+        "unsigned int count_up(unsigned int n) {\n"
+        "    unsigned int i = 0;\n"
+        "loop_start:\n"
+        "    while (i < n)\n"
+        "    __CPROVER_loop_invariant(i <= n)\n"
+        "    {\n"
+        "        i = i + 1;\n"
+        "    }\n"
+        "done_lbl:\n"
+        "    return i;\n"
+        "}\n"
+    )
+    p_cnt = reflect(goto_model(cnt_c, function="count_up"), entries=("count_up",))
+    fn = p_cnt.functions["count_up"]
+    assert "loop_start" in fn.labels and "done_lbl" in fn.labels
+    assert fn.labels["loop_start"] in fn.loop_heads
+    assert fn.labels["loop_start"] in fn.loop_invariants
+
+    n = smt.BitVec("n", 32)
+    # 2a. Zero Python invariants: uses __CPROVER_loop_invariant(i <= n) from C!
+    pf_c_inv = prove_wp(
+        p_cnt,
+        "count_up",
+        [n],
+        requires=smt.ULT(n, 100),
+        ensures=lambda r, w: r == n,
+    )
+    assert isinstance(pf_c_inv, kd.Proof)
+
+    # 2b. Explicit loop invariant keyed by C label name instead of PC integer
+    pf_lbl = prove_wp(
+        p_cnt,
+        "count_up",
+        [n],
+        requires=smt.ULT(n, 100),
+        ensures=lambda r, w: r == n,
+        loop_invariants={
+            "loop_start": lambda s: smt.And(
+                fn.locals["count_up::n"](p_cnt.State.frame(s)) == n,
+                smt.ULE(fn.locals["count_up::1::i"](p_cnt.State.frame(s)), n),
+            )
+        },
+    )
+    assert isinstance(pf_lbl, kd.Proof)

@@ -217,11 +217,19 @@ def prove_invariant(
     state = smt.Const("state", State)
     calls = smt.Const("call_stack", smt.SeqSort(program.Frame))
     n = next(_invariants)
-    at_pc = {
-        (name, pc): kd.define(f"{State}.{name}.at{pc}.{n}", [state], inv)
-        for name in names
-        for pc, inv in invariants[name](state).items()
-    }
+    at_pc: dict[tuple[str, int], smt.FuncDeclRef] = {}
+    for name in names:
+        fn = program.functions[name]
+        for key, inv in invariants[name](state).items():
+            if isinstance(key, str):
+                if key not in fn.labels:
+                    raise KeyError(
+                        f"Unknown C label {key!r} in {name}; available labels: {sorted(fn.labels)}"
+                    )
+                pc = fn.labels[key]
+            else:
+                pc = key
+            at_pc[name, pc] = kd.define(f"{State}.{name}.at{pc}.{n}", [state], inv)
     at_stack = {
         name: kd.define(
             f"{State}.{name}.call_stack.{n}", [calls], call_stacks[name](calls)
@@ -470,3 +478,237 @@ def _reachable_invariant(
     assert isinstance(witness, smt.SeqRef)
     conclusion.auto(by=[last_pf(witness), opaque.defn(final)])
     return conclusion.qed()
+
+
+def _extract_wp_from_body(
+    body: smt.BoolRef,
+    before_var: smt.ExprRef,
+    event_var: smt.ExprRef,
+    after_var: smt.ExprRef,
+    state_var: smt.ExprRef,
+    post_for_state: Callable[[smt.ExprRef], smt.BoolRef],
+) -> smt.BoolRef:
+    """Compute weakest precondition of a reflected block step body."""
+    if smt.is_or(body):
+        return smt.And(
+            *[
+                _extract_wp_from_body(
+                    body.arg(i), before_var, event_var, after_var, state_var, post_for_state
+                )
+                for i in range(body.num_args())
+            ]
+        )
+    if smt.is_quantifier(body) and body.is_exists():
+        n = body.num_vars()
+        fresh = [smt.FreshConst(body.var_sort(i), body.var_name(i)) for i in range(n)]
+        inst = smt.substitute_vars(body.body(), *reversed(fresh))
+        inner_wp = _extract_wp_from_body(
+            inst, before_var, event_var, after_var, state_var, post_for_state
+        )
+        sexpr = inner_wp.sexpr()
+        used = [v for v in fresh if v.decl().name() in sexpr]
+        return smt.ForAll(used, inner_wp) if used else inner_wp
+
+    conjuncts = list(body.children()) if smt.is_and(body) else [body]
+    guards: list[smt.BoolRef] = []
+    ev_expr: smt.ExprRef | None = None
+    next_state: smt.ExprRef | None = None
+    for c in conjuncts:
+        if smt.is_eq(c):
+            lhs, rhs = c.arg(0), c.arg(1)
+            if lhs.eq(after_var):
+                next_state = rhs
+                continue
+            if rhs.eq(after_var):
+                next_state = lhs
+                continue
+            if lhs.eq(event_var):
+                ev_expr = rhs
+                continue
+            if rhs.eq(event_var):
+                ev_expr = lhs
+                continue
+        guards.append(c)
+
+    if next_state is None:
+        raise ValueError(f"Could not extract next state from block body: {body}")
+
+    next_s = smt.substitute(next_state, (before_var, state_var))
+    guards_s = [smt.substitute(g, (before_var, state_var)) for g in guards]
+    post = post_for_state(next_s)
+
+    if ev_expr is not None:
+        ev_s = smt.substitute(ev_expr, (before_var, state_var))
+        if smt.is_int_value(ev_s) and ev_s.as_long() <= 0:
+            concl = post
+        else:
+            concl = smt.And(smt.Not(ev_s > 0), post)
+    else:
+        concl = post
+
+    if guards_s:
+        return smt.Implies(smt.And(*guards_s) if len(guards_s) > 1 else guards_s[0], concl)
+    return concl
+
+
+def _find_updated_pc(expr: smt.ExprRef) -> int | None:
+    """Extract the integer PC written by ``update-field`` in a block's next state."""
+    if smt.is_app(expr) and expr.decl().kind() == smt.Z3_OP_DT_UPDATE_FIELD:
+        if expr.num_args() == 2 and smt.is_int_value(expr.arg(1)):
+            if expr.arg(1).sort() == smt.IntSort():
+                return expr.arg(1).as_long()
+    for ch in expr.children():
+        found = _find_updated_pc(ch)
+        if found is not None:
+            return found
+    return None
+
+
+def _reverse_topo_non_cutpoints(fn: Function, cutpoints: set[int]) -> list[int]:
+    """Return non-cutpoint PCs with successors before predecessors."""
+    visited: set[int] = set()
+    postorder: list[int] = []
+
+    def dfs(pc: int) -> None:
+        if pc in visited or pc in cutpoints or pc not in fn.blocks:
+            return
+        visited.add(pc)
+        for succ in fn.blocks[pc].successors:
+            dfs(succ)
+        postorder.append(pc)
+
+    for pc in sorted(fn.blocks):
+        dfs(pc)
+    return postorder
+
+
+def prove_wp(
+    program: Program,
+    function: str,
+    input_vars: Sequence[smt.ExprRef],
+    *,
+    requires: smt.BoolRef = smt.BoolVal(True),
+    ensures: Callable[[smt.ExprRef, smt.ExprRef], smt.BoolRef],
+    loop_invariants: (
+        dict[int | str, Callable[[StateRef], smt.BoolRef]]
+        | Sequence[Callable[[StateRef], smt.BoolRef]]
+        | None
+    ) = None,
+    timeout: int = 5000,
+) -> kd.Proof:
+    """Prove ``ForAll(input_vars, program.meets_spec(...))`` using cutpoints only.
+
+    Non-cutpoint PCs (straight-line code and branches) are synthesized by backward
+    weakest precondition over the acyclic CFG DAG and verified via :func:`prove_invariant`.
+    For functions with loops, ``loop_invariants`` may be:
+    - ``None``: use ``__CPROVER_loop_invariant(...)`` annotations from the C source
+      (conjoined with unmodified parameter preservation),
+    - a ``dict`` keyed by loop-head PC or C label name (``fn.labels``), or
+    - a sequence ordered by ``sorted(fn.loop_heads)``.
+    """
+    fn = program.functions[function]
+    loop_heads = sorted(fn.loop_heads)
+
+    resolved_loops: dict[int, Callable[[StateRef], smt.BoolRef]] = {}
+    if loop_invariants is None:
+        for lh in loop_heads:
+            if lh not in fn.loop_invariants:
+                raise ValueError(
+                    f"{function} has a loop head at PC {lh} with no __CPROVER_loop_invariant "
+                    f"in C and no loop_invariants passed to prove_wp."
+                )
+            resolved_loops[lh] = fn.loop_invariants[lh]
+    elif isinstance(loop_invariants, dict):
+        for key, inv_fn in loop_invariants.items():
+            if isinstance(key, str):
+                if key not in fn.labels:
+                    raise KeyError(
+                        f"Unknown C label {key!r} in {function}; available labels: {sorted(fn.labels)}"
+                    )
+                resolved_loops[fn.labels[key]] = inv_fn
+            else:
+                resolved_loops[key] = inv_fn
+    else:
+        if len(loop_invariants) != len(loop_heads):
+            raise ValueError(
+                f"{function} has {len(loop_heads)} loop(s) at PCs {loop_heads}, "
+                f"got {len(loop_invariants)} loop_invariants."
+            )
+        resolved_loops = dict(zip(loop_heads, loop_invariants))
+
+    assigned_text = "\n".join(
+        insn.text
+        for blk in fn.blocks.values()
+        for insn in blk.instructions
+        if insn.type == "ASSIGN"
+    )
+    unmodified_params = [
+        (i, p_name)
+        for i, p_name in enumerate(fn.parameters)
+        if p_name in fn.locals and f"{p_name} =" not in assigned_text
+    ]
+
+    spec = smt.ForAll(
+        list(input_vars),
+        program.meets_spec(function, *input_vars, requires=requires, ensures=ensures),
+    )
+
+    @kd.Theorem(spec)
+    def thm(l: ProofState) -> None:
+        fixed = [l.fix()] if len(input_vars) == 1 else list(l.fixes())
+        req = l.intro()
+        var_sub = list(zip(input_vars, fixed))
+
+        cutpoints = {fn.entry_pc, RETURNED_PC, *loop_heads}
+        non_cut_order = _reverse_topo_non_cutpoints(fn, cutpoints)
+
+        def at_pc(state: StateRef) -> dict[int, smt.BoolRef]:
+            fr = program.State.frame(state)
+            w = program.State.world(state)
+            inv: dict[int, smt.BoolRef] = {}
+
+            ens = ensures(fn.return_value(fr), w)
+            inv[RETURNED_PC] = smt.substitute(ens, *var_sub) if var_sub else ens
+
+            for lh in loop_heads:
+                li = resolved_loops[lh](state)
+                li = smt.substitute(li, *var_sub) if var_sub else li
+                if loop_invariants is None and unmodified_params:
+                    param_eqs = [
+                        fn.locals[p_name](fr) == fixed[i]
+                        for i, p_name in unmodified_params
+                    ]
+                    li = smt.And(*param_eqs, li)
+                inv[lh] = li
+
+            def post_for_state(next_s: smt.ExprRef) -> smt.BoolRef:
+                target_pc = _find_updated_pc(next_s)
+                if target_pc is not None and target_pc in inv:
+                    return smt.substitute(inv[target_pc], (state, next_s))
+                raise ValueError(f"Could not resolve target PC from {next_s}")
+
+            before_v = smt.Const("__wp_before", program.State)
+            event_v = smt.Int("__wp_event")
+            after_v = smt.Const("__wp_after", program.State)
+
+            for pc in [*non_cut_order, fn.entry_pc]:
+                defn = fn.blocks[pc].step.defn.thm
+                eq = smt.substitute_vars(defn.body(), after_v, event_v, before_v)
+                body = eq.arg(1).arg(2)
+                inv[pc] = _extract_wp_from_body(
+                    body, before_v, event_v, after_v, state, post_for_state
+                )
+
+            return inv
+
+        invariant = prove_invariant(
+            program,
+            program.entry(function, *fixed),
+            req,
+            invariants={function: at_pc},
+            call_stacks={function: lambda cs: smt.Length(cs) == 0},
+            timeout=timeout,
+        )
+        finish_meets_spec(program, l, invariant, function)
+
+    return thm

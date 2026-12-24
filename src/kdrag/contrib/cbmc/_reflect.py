@@ -581,6 +581,51 @@ class _Reflector:
         callee = None
         if basic_block:
             first, last = basic_block[0], basic_block[-1]
+            for insn in basic_block:
+                for lbl in insn.labels:
+                    if not lbl.startswith("__CPROVER") and lbl not in fn.labels:
+                        fn.labels[lbl] = pc
+            if last.is_goto() and last.is_backwards_goto() and last.has_condition():
+                spec_inv = last.condition().find("#spec_loop_invariant")
+                if not spec_inv.is_nil():
+                    def _irep_to_type(ir: cp.irept) -> cp.typet:
+                        t = cp.typet(ir.id())
+                        for k, v in ir.get_named_sub().items():
+                            t.add(k, v)
+                        return t
+
+                    def _irep_to_expr(ir: cp.irept) -> cp.exprt:
+                        e = cp.exprt(
+                            ir.id(),
+                            _irep_to_type(ir.find("type")),
+                            [_irep_to_expr(s) for s in ir.get_sub()],
+                        )
+                        for k, v in ir.get_named_sub().items():
+                            if k != "type":
+                                e.add(k, v)
+                        return e
+
+                    inv_symex = _SymexState(self, info, before)
+                    clauses = [
+                        self.lowering.convert(inv_symex, _irep_to_expr(sub))
+                        for sub in spec_inv.get_sub()
+                    ]
+                    if clauses:
+                        inv_expr = (
+                            clauses[0] if len(clauses) == 1 else smt.And(*clauses)
+                        )
+                        target_pcs = [
+                            s.location_number
+                            for s in info.body.get_successors(last)
+                            if s.location_number in fn.loop_heads
+                        ]
+                        if target_pcs:
+                            lh = target_pcs[0]
+                            fn.loop_invariants[lh] = (
+                                lambda state, _b=before, _e=inv_expr: smt.substitute(
+                                    _e, (_b, state)
+                                )
+                            )
             successors = tuple(
                 insn.location_number for insn in info.body.get_successors(last)
             )

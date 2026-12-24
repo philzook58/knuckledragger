@@ -147,6 +147,10 @@ class Function:
     return_value: smt.FuncDeclRef | None
     blocks: dict[int, Block] = field(default_factory=dict)
     properties: dict[int, Instruction] = field(default_factory=dict)
+    labels: dict[str, int] = field(default_factory=dict)
+    loop_invariants: dict[int, Callable[[StateRef], smt.BoolRef]] = field(
+        default_factory=dict, repr=False
+    )
 
     def pretty(
         self,
