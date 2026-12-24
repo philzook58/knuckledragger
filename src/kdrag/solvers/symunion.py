@@ -305,7 +305,7 @@ def py2expr(x: object) -> smt.ExprRef:
     >>> py2expr("hello")
     "hello"
     >>> py2expr((1, 2))
-    Tuple_Int_Int(1, 2)
+    Tuple2_Int_Int(1, 2)
     >>> py2expr({1, 2})
     Store(Store(K(Int, False), 1, True), 2, True)
     >>> py2expr([1,2,4,6])

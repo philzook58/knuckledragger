@@ -244,7 +244,8 @@ aeval_st = ldefine(
     "| AExpV.AVar x => lookup st x "
     "| AExpV.APlus a1 a2 => aeval_st st a1 + aeval_st st a2 "
     "| AExpV.AMinus a1 a2 => aeval_st st a1 - aeval_st st a2 "
-    "| AExpV.AMult a1 a2 => aeval_st st a1 * aeval_st st a2"
+    "| AExpV.AMult a1 a2 => aeval_st st a1 * aeval_st st a2",
+    decreases=Const("a", AExpV),
 )
 
 beval_st = ldefine(
@@ -257,7 +258,8 @@ beval_st = ldefine(
     "| BExpV.BLe a1 a2 => aeval_st st a1 <= aeval_st st a2 "
     "| BExpV.BGt a1 a2 => aeval_st st a1 > aeval_st st a2 "
     "| BExpV.BNot b1 => beval_st st b1 = False "
-    "| BExpV.BAnd b1 b2 => beval_st st b1 /\\ beval_st st b2"
+    "| BExpV.BAnd b1 b2 => beval_st st b1 /\\ beval_st st b2",
+    decreases=Const("b", BExpV),
 )
 
 BY_STATE = [

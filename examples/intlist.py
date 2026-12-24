@@ -226,7 +226,12 @@ def main():
     # ============================================================================
 
     mem = Function("mem", IntSort(), IntList, BoolSort())
-    mem = define("mem", [x, l], If(l.is_Nil, False, Or(l.head == x, mem(x, l.tail))))
+    mem = define(
+        "mem",
+        [x, l],
+        If(l.is_Nil, False, Or(l.head == x, mem(x, l.tail))),
+        decreases=l,
+    )
 
     print("Testing membership:")
     mem_test1 = prove(mem(2, list_123) == BoolVal(True), by=[mem.defn])
@@ -294,7 +299,12 @@ def main():
 
     map_f = Function("map", (IntSort() >> IntSort()), IntList, IntList)
     f = Const("f", IntSort() >> IntSort())
-    map_f = define("map", [f, l], If(l.is_Nil, Nil, Cons(f(l.head), map_f(f, l.tail))))
+    map_f = define(
+        "map",
+        [f, l],
+        If(l.is_Nil, Nil, Cons(f(l.head), map_f(f, l.tail))),
+        decreases=l,
+    )
 
     # Example: map (+1) over a list
     succ = Lambda([x], x + 1)
@@ -372,6 +382,7 @@ def main():
                 filter_f(pred, l.tail),
             ),
         ),
+        decreases=l,
     )
 
     # Example: filter positive numbers
@@ -610,6 +621,7 @@ def main():
         "all",
         [pred_var, l],
         If(l.is_Nil, True, And(pred_var(l.head), all_f(pred_var, l.tail))),
+        decreases=l,
     )
 
     # Test with concrete predicate

@@ -92,6 +92,16 @@ if solver is None or solver == Z3SOLVER:
         """
         return _is_kind(x, z3.Z3_OP_DT_IS) or _is_kind(x, z3.Z3_OP_DT_RECOGNISER)
 
+    def is_recfunction(x: z3.ExprRef | z3.FuncDeclRef) -> bool:
+        """
+        Check if a function was made by `RecFunction`.
+        >>> is_recfunction(z3.RecFunction("f", z3.IntSort(), z3.IntSort()))
+        True
+        >>> is_recfunction(z3.Function("f", z3.IntSort(), z3.IntSort()))
+        False
+        """
+        return _is_kind(x, z3.Z3_OP_RECURSIVE)
+
     def is_power(x: z3.ExprRef) -> bool:
         """
         Check if an expression is a power.

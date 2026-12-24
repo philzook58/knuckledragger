@@ -157,6 +157,7 @@ to_int = kd.notation.to_int.define(
         BV2Int(x.val[0], is_signed=False)
         + 2 * to_int(BitVecN(SubSeq(x.val, 1, Length(x.val) - 1))),
     ),
+    decreases=x.val,
 )
 
 

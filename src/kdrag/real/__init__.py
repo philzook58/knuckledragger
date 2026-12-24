@@ -170,6 +170,7 @@ pownat = define(
     "pownat",
     [x, n],
     cond((n == 0, 1), (n > 0, x * pownat(x, n - 1)), default=pownat(x, n + 1) / x),
+    decreases=Abs(n),
 )
 
 # Basic lemmas for pownat.

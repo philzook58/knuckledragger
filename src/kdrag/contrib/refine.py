@@ -43,7 +43,8 @@ class OpenDefn:
     def define(self, args, precond, body):
         f = self.fs[-1]
         new_f = smt.Function(self.name + str(len(self.fs)), *self.sorts)  # kd.reserve?
-        f = kd.define(f.name(), args, smt.If(precond, body, new_f(*args)))
+        # Each link is defined after the one before it used it, so kd.define cannot check this
+        f = kd.define(f.name(), args, smt.If(precond, body, new_f(*args)), admit=True)
         self.fs[-1] = f
         self.fs.append(new_f)
 

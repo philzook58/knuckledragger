@@ -1,7 +1,7 @@
 """Abel's estimate for finite weighted sums."""
 
-from kdrag import Theorem
-from kdrag.smt import ForAll, Ints, Real
+from kdrag import Theorem, prove
+from kdrag.smt import ForAll, Ints, Real, Reals
 import kdrag.int as int_
 import kdrag.real as real
 from kdrag.real import rseq
@@ -9,10 +9,24 @@ from kdrag.real import rseq
 a, b = rseq.a, rseq.b
 i, m, n = Ints("i m n")
 B = Real("B")
+x, y, z, p, q, r = Reals("x y z p q r")
 
 
 def tail(a, m, n):
     return rseq.cumsum(a)[n] - rseq.cumsum(a)[m]
+
+
+# Stated over plain reals, with the sum as a premise, so that using it takes no arithmetic
+_abs_add_le_of_mul_sub = prove(
+    ForAll(
+        [x, y, z, B, p, q, r],
+        z == x + y,
+        real.abs(x) <= B * (p - q),
+        real.abs(y) <= B * (q - r),
+        real.abs(z) <= B * (p - r),
+    ),
+    by=[real.abs_add],
+)
 
 
 @Theorem(
@@ -44,8 +58,9 @@ def _abs_weighted_tail_sub_le(l):
     l.specialize(decreasing, j)
     l.specialize(bounded, j + 1)
     change = tail(a, m, j + 1) * (b[j] - b[j + 1])
+    new = tail(a * b, m, j + 1) - tail(a, m, j + 1) * b[j + 1]
     l.have(
-        tail(a * b, m, j + 1) - tail(a, m, j + 1) * b[j + 1] == old + change,
+        new == old + change,
         by=[rseq.cumsum_succ(a, j), rseq.cumsum_succ(a * b, j), rseq.mul.defn(a, b)],
     )
     l.have(
@@ -55,7 +70,7 @@ def _abs_weighted_tail_sub_le(l):
             real.abs.defn(b[j] - b[j + 1]),
         ],
     )
-    l.auto(by=[real.abs_add(old, change)])
+    l.auto(by=[_abs_add_le_of_mul_sub(old, change, new, B, b[m], b[j], b[j + 1])])
 
 
 @Theorem(

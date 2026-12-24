@@ -534,7 +534,7 @@ def inductive(s: str, globals=None) -> smt.DatatypeSortRef:
 define_parser = lark.Lark(grammar, start="define", parser="lalr", cache=True)
 
 
-def _define_of_tree(tree: lark.Tree, env: Env) -> smt.FuncDeclRef:
+def _define_of_tree(tree: lark.Tree, env: Env, **kwargs) -> smt.FuncDeclRef:
     """
     Parse a definition.
 
@@ -552,14 +552,14 @@ def _define_of_tree(tree: lark.Tree, env: Env) -> smt.FuncDeclRef:
             f = smt.Function(str(name), *[v.sort() for v in vs], s)
             env[str(name)] = f
             body = expr(body, env)
-            return kd.define(str(name), vs, body)
+            return kd.define(str(name), vs, body, **kwargs)
         case _:
             raise ValueError("Unexpected lark.Tree in define", tree)
 
 
-def define(s: str, globals=None) -> smt.FuncDeclRef:
+def define(s: str, globals=None, **kwargs) -> smt.FuncDeclRef:
     """
-    Parse a definition.
+    Parse a definition. Other keyword arguments, like `decreases=`, are for `kd.define`.
 
     >>> define("def add1 (x : Int) : Int := x + 1").defn
     |= ForAll(x, add1(x) == x + 1)
@@ -569,7 +569,7 @@ def define(s: str, globals=None) -> smt.FuncDeclRef:
     else:
         locals = {}
     tree = define_parser.parse(s)
-    return _define_of_tree(tree, Env(locals=locals, globals=globals or {}))
+    return _define_of_tree(tree, Env(locals=locals, globals=globals or {}), **kwargs)
 
 
 def axiom(tree: lark.Tree, env: Env) -> kd.kernel.Proof:

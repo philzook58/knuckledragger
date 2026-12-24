@@ -73,7 +73,7 @@ def of_sort(s: smt.SortRef) -> str:
 def datatype_sort(s: smt.DatatypeSortRef) -> str:
     """
     >>> datatype_sort(kd.TupleSort(smt.IntSort(), smt.BoolSort()))
-    'struct Tuple_Int_Bool { _0 : int, _1 : bool }'
+    'struct Tuple2_Int_Bool { _0 : int, _1 : bool }'
     >>> datatype_sort(kd.ListSort(smt.IntSort()))
     'enum List_Int { Nil {  }, Cons { head : int, tail : List_Int } }'
     """

@@ -30,7 +30,7 @@ def sort_of_type(t: type | types.GenericAlias) -> smt.SortRef:
     >>> sort_of_type(dict[str, int])
     Array(String, Int)
     >>> sort_of_type(tuple[int, bool])
-    Tuple_Int_Bool
+    Tuple2_Int_Bool
     >>> sort_of_type(tuple)
     Unit
     """
