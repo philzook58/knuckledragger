@@ -1009,9 +1009,22 @@ class R2Succ:
 type R2Tree = R2Rose
 type R2Even = R2Succ
 type R2OddNat = R2Odd
-type R2Second = R2Rose | R2Var
+type R2Second = R2Named | R2Var
 type R2Mixed = R2Rose | int
-type R2Both = R2Point | R2Rose
+type R2Both = R2Point | R2Named
+
+
+@dataclass(frozen=True)
+class R2Leaf:
+    pass
+
+
+@dataclass(frozen=True)
+class R2Wrap:
+    leaf: R2Leaf
+
+
+type R2Wrapped = R2Leaf | R2Wrap  # `R2Wrap.leaf` makes `R2Leaf` a struct
 
 
 @pytest.mark.parametrize(
@@ -1022,6 +1035,7 @@ type R2Both = R2Point | R2Rose
         (R2Second, TypeError, r"\['R2Var'\] of `R2Second`"),
         (R2Mixed, NotImplementedError, "not supported"),
         (R2Both, TypeError, r"\['R2Point'\] of `R2Both`"),
+        (R2Wrapped, TypeError, r"\['R2Leaf'\] of `R2Wrapped`"),
         (R2Var, TypeError, "`R2Var` is a constructor of R2Term"),
         (R2Named, TypeError, "field `name` of `R2Named`"),
         (R2Arg, TypeError, "field `arg` of `R2Arg`"),

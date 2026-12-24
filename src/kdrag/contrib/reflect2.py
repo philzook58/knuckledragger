@@ -430,8 +430,6 @@ def _alias(t: typing.TypeAliasType) -> smt.SortRef:
     is_union = typing.get_origin(v) in (typing.Union, types.UnionType)
     if not is_union or not all(map(dataclasses.is_dataclass, classes)):
         return sort_of(v)
-    if used := [c.__name__ for c in classes if c in _constructors]:
-        raise TypeError(f"{used} of `{t}` are already structs, or in another union")
     T = kd.Inductive(t.__name__)
     for c in classes:
         # Quoted types are looked up in the globals, where `t` may not be
@@ -442,6 +440,9 @@ def _alias(t: typing.TypeAliasType) -> smt.SortRef:
             c.__name__,
             *[(f"{c.__name__}_{x}", T if h is t else sort_of(h)) for x, h in fields],
         )
+    # After making the sorts of the fields, which may be structs of these classes
+    if used := [c.__name__ for c in classes if c in _constructors]:
+        raise TypeError(f"{used} of `{t}` are already structs, or in another union")
     sort = T.create()
     _constructors.update((c, sort.constructor(i)) for i, c in enumerate(classes))
     return sort
