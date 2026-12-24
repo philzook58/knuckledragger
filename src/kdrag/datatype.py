@@ -208,7 +208,7 @@ def pattern_match(
         ):  # or smt.is_real_value(pat) or smt.is_true(pat) or smt.is_false(pat):
             constraints.append(smt.Eq(x, pat))
         elif smt.is_const(pat):  # possible variable
-            if pat.decl() in kd.definitions.defns:  # actually a defined constant
+            if kd.definitions.is_defined(pat):  # actually a defined constant
                 constraints.append(smt.Eq(x, pat))
             elif pat in subst:
                 constraints.append(smt.Eq(x, subst[pat]))  # non-linear patterns

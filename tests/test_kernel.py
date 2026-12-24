@@ -35,10 +35,23 @@ def test_define_single_argument():
 
 
 def test_define_nullary():
-    f = kd.define("nullary_definition", [], smt.IntVal(42))
+    body = smt.IntVal(42)
+    unfolding = kd.kernel.define("nullary_definition", [], body)
+    f = unfolding.decl
     assert isinstance(f, smt.FuncDeclRef)
     assert f.arity() == 0
+    assert not kd.definitions.is_defined(f())
+    assert kd.define(f.name(), [], body).eq(f)
+    assert f.defn is unfolding.ax
     kd.prove(f() == 42, by=[f.defn])
+
+
+def test_unfolding_requires_all_bound_variables_on_left():
+    x, y = smt.Ints("unfold_x unfold_y")
+    f = smt.Function("unfold_missing_arg", smt.IntSort(), smt.IntSort())
+    proof = kd.prove(smt.RawForAll([x, y], smt.Eq(f(x), f(x))))
+    with pytest.raises(ValueError, match="bound variables"):
+        kd.kernel.make_unfolding(proof)
 
 
 @pytest.mark.parametrize(

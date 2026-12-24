@@ -144,11 +144,11 @@ Z3 exposes a function \lstinline|substitute_funs| which can quickly unfold a def
 
 \begin{lstlisting}[language=Python, caption=Definitions]
 myadd = kd.define("myadd", [x,y], x + y)
-kd.kernel.defns[myadd]
-Defn(name='myadd', args=[x, y], body=x + y, ax=|= ForAll([x, y], myadd(x, y) == x + y), subst_funs_body=Var(0) + Var(1))
-kd.kernel.is_defined(myadd(x,y))
+myadd.defn
+|= ForAll([x, y], myadd(x, y) == x + y)
+kd.definitions.is_defined(myadd(x,y))
 True
-kd.kernel.unfold(myadd(1,2), [myadd])
+kd.definitions.unfold(myadd(1,2), [myadd])
 (1 + 2, |= myadd(1, 2) == 1 + 2)
 \end{lstlisting}
 

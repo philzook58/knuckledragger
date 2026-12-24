@@ -252,8 +252,8 @@ def eval_(e: smt.ExprRef, globals={}, locals={}, default=__default_error):
             # eval all children
             children = list(map(lambda x: worker(x, locals), e.children()))
             decl = e.decl()
-            if decl in kd.definitions.defns:
-                defn = kd.definitions.defns[e.decl()]
+            defn = kd.definitions.defns.get(decl)
+            if defn is not None:
                 # Fresh vars and add to context?
                 # e1 = z3.substitute(defn.body, *zip(defn.args, e.children()))
                 f = worker(smt.Lambda(defn.args, defn.body), locals)
