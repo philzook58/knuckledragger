@@ -26,22 +26,34 @@ class Judgement:
     """
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, init=False)
 class Proof(Judgement):
     """
-    It is unlikely that users should be accessing the `Proof` constructor directly.
-    This is not ironclad. If you really want the Proof constructor, I can't stop you.
+    A proven theorem. Never construct ``Proof`` directly — use ``kd.prove`` or
+    ``@kd.Theorem`` instead.
     """
 
     thm: smt.BoolRef
     reason: list[Any]
     admit: bool = False
 
-    def __post_init__(self):
-        if self.admit and not config.admit_enabled:
+    def __init__(self, *args: Any, **kwargs: Any):
+        raise TypeError(
+            "Never construct Proof(...) directly. "
+            "Use kd.prove(thm, by=[...]) or @kd.Theorem(thm) to produce a Proof."
+        )
+
+    @classmethod
+    def _create(cls, thm: smt.BoolRef, reason: list[Any], admit: bool = False) -> "Proof":
+        if admit and not config.admit_enabled:
             raise ValueError(
-                self.thm, "was called with admit=True but config.admit_enabled=False"
+                thm, "was called with admit=True but config.admit_enabled=False"
             )
+        obj = object.__new__(cls)
+        object.__setattr__(obj, "thm", thm)
+        object.__setattr__(obj, "reason", reason)
+        object.__setattr__(obj, "admit", admit)
+        return obj
 
     def __hash__(self) -> int:
         return hash(self.thm)
@@ -184,7 +196,7 @@ def prove(
         by = [by]
     if admit:
         print("Admitting lemma {}".format(thm))
-        return Proof(thm, list(by), admit=True)
+        return Proof._create(thm, list(by), admit=True)
     else:
         if isinstance(solver, str):
             # Vampire and E prover translations are less reliable than the direct Z3 path.
@@ -229,7 +241,7 @@ def prove(
         else:
             reason: list[object] = ["prove"]
             reason.extend(by)
-            return Proof(thm, reason)
+            return Proof._create(thm, reason)
 
 
 def axiom(thm: smt.BoolRef, by=["axiom"]) -> Proof:
@@ -243,7 +255,7 @@ def axiom(thm: smt.BoolRef, by=["axiom"]) -> Proof:
     """
     if not isinstance(thm, smt.BoolRef):
         raise TypeError(f"axiom: {thm} is not a Bool")
-    return Proof(thm, by)
+    return Proof._create(thm, by)
 
 
 # __predefined_decls # TODO: Actually put list of predefined stuff here.
@@ -686,7 +698,7 @@ def define(
     thm = smt.Eq(f(*args), body)
     if args:
         thm = smt.RawForAll(args, thm, patterns=[f(*args)])
-    def_ax = Proof(thm, reason, admit=admit)
+    def_ax = Proof._create(thm, reason, admit=admit)
     defn = make_unfolding(def_ax)
     if f not in defns or defns[f].ax.thm.eq(def_ax.thm):
         defns[f] = defn
@@ -733,26 +745,6 @@ def define_simple(
             body,
         )
     return define(name, args, body)
-
-
-def define_fix(name: str, args: list[smt.ExprRef], retsort, fix_lam) -> smt.FuncDeclRef:
-    """
-    Define a recursive definition.
-    """
-    sorts = [arg.sort() for arg in args]
-    sorts.append(retsort)
-    f = smt.Function(name, *sorts)
-
-    # wrapper to record calls
-    calls = set()
-
-    def record_f(*args):
-        calls.add(args)
-        return f(*args)
-
-    defn = define(name, args, fix_lam(record_f))
-    # TODO: check for well foundedness/termination, custom induction principle.
-    return defn
 
 
 def unfold_defns(

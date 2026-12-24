@@ -5,14 +5,18 @@ Reflection is trusted, not proved, so compare the definitions with the Python th
 import functools
 import itertools
 import runpy
+from collections import defaultdict
 from collections.abc import Callable
+from dataclasses import dataclass
+from types import SimpleNamespace
 from typing import Annotated
 
 import pytest
 
 import kdrag as kd
 from kdrag import smt
-from kdrag.contrib.reflect2 import reflect, store
+from kdrag.contrib.reflect2 import reflect, sort_of, store
+from kdrag.contrib.wasm import WasmFunction, WasmTrap
 
 Int, Bool = smt.IntSort(), smt.BoolSort()
 IntList = smt.SeqSort(Int)
@@ -573,6 +577,53 @@ def test_updates():
     kd.prove(step(step(s)).acc == s.acc, by=[step.defn])
 
 
+def dict_ops(d, k):
+    e = d | {k: True, 2: False}
+    e = e | {2: k in d}
+    new: dict[int, bool] = {}
+    for x in range(k):
+        new = new | {x: e.get(x, False)}
+    other = {k: 5} if k in new else {0: k}
+    return d.get(k, k > 0), k in e, 3 not in e, e[2], len([k]) in new, other.get(k, 7)
+
+
+def test_dicts():
+    result = tuple[bool, bool, bool, bool, bool, int]
+    f = reflect(dict[int, bool], int, result)(dict_ops)
+    # A key with the value False is still in the dict
+    for d, k in itertools.product([{}, {1: False}, {1: True, 3: False}], range(4)):
+        assert f.agrees(d, k)
+
+    @reflect(dict[int, int], int, int)
+    def lookup(d, k):
+        return d[k]
+
+    assert lookup.agrees({1: 7, 2: 8}, 1)
+    with pytest.raises(KeyError):
+        lookup({1: 7}, 2)
+    with pytest.raises(WasmTrap):
+        WasmFunction([], lookup.term({1: 7}, 2))()
+    with pytest.raises(smt.Z3Exception):  # in Python it has a value at 2
+        lookup.term(defaultdict(int), 2)
+
+
+def test_dict_proof():
+    @reflect(dict[int, int], int, int, dict[int, int])
+    def insert(d, k, v):
+        return d | {k: v}
+
+    d = smt.Const("d", sort_of(dict[int, int]))
+    j, k, v, w = smt.Ints("j k v w")
+    swapped = insert(insert(d, k, w), j, v)
+    kd.prove(
+        smt.ForAll(
+            [d, j, k, v, w],
+            smt.Implies(j != k, insert(insert(d, j, v), k, w) == swapped),
+        ),
+        by=[insert.defn],
+    )
+
+
 def test_python_term_and_wasm_calls():
     @reflect(Int, Int)
     def fib(n):
@@ -806,6 +857,44 @@ def sets_item(x):
     return xs[0]
 
 
+def sets_entry(x):
+    d = {x: 1}
+    d[x] = 2
+    return d[x]
+
+
+def bare_empty_dict(x):
+    d = {}
+    return x
+
+
+def unpacks(x):
+    d = {x: 1}
+    return {0: 1, **d}[x]
+
+
+def unions(x):
+    d = {x: 1}
+    return (d | d)[x]
+
+
+def get_or_none(x):
+    return {x: 1}.get(x)
+
+
+def equal_dicts(x):
+    return 1 if {x: 1} == {x: 2} else 0
+
+
+def function_key(x):
+    f: Fun = lambda y: x + y
+    return 1 if f in {f: 1} else 0
+
+
+def adds_entry_to_int(x):
+    return x | {x: 1}
+
+
 def sums(x):
     return sum([x])
 
@@ -854,10 +943,10 @@ def return_in_loop(x):
         (undefined_local, "define it at module level"),
         (sort_local, "not a Python type; use `Annotated`"),
         (set_local, "not supported; use `Annotated`"),
-        (equal_functions, "functions cannot be compared"),
-        (unequal_functions, "functions cannot be compared"),
-        (function_in_literal, "functions cannot be compared"),
-        (function_in_list, "functions cannot be compared"),
+        (equal_functions, "functions and dicts cannot be compared"),
+        (unequal_functions, "functions and dicts cannot be compared"),
+        (function_in_literal, "functions and dicts cannot be compared"),
+        (function_in_list, "functions and dicts cannot be compared"),
         (truthy, "has sort Int, expected Bool"),
         (grows, "this mutates `xs`"),
         (variable_step, "nonzero literal"),
@@ -865,6 +954,14 @@ def return_in_loop(x):
         (two_sorts, "`y` has sort Int, expected Bool"),
         (appends, r"use `out = out \+ \[i \+ 1\]`"),
         (sets_item, "this changes a value"),
+        (sets_entry, "this changes a value"),
+        (bare_empty_dict, "annotate"),
+        (unpacks, r"`\*\*` is not supported"),
+        (unions, "unsupported operator on Array"),
+        (get_or_none, "`get` needs a default"),
+        (equal_dicts, "functions and dicts cannot be compared"),
+        (function_key, "functions cannot be keys"),
+        (adds_entry_to_int, "cannot add entries to Int"),
         (sums, "`sum` is not a reflected"),
         (comprehends, "unsupported expression"),
         (len_of_two, "unsupported arguments of `len`"),
@@ -880,3 +977,207 @@ def test_errors_point_at_the_source(f, msg):
     assert err.value.filename == __file__
     first = f.__code__.co_firstlineno
     assert first <= err.value.lineno < first + 9
+
+
+@dataclass(frozen=True)
+class R2Var:
+    name: int
+
+
+@dataclass(frozen=True)
+class R2App:
+    f: "R2Term"
+    arg: "R2Term"
+
+
+@dataclass(frozen=True)
+class R2Hole:
+    pass
+
+
+type R2Term = R2Var | R2App | R2Hole
+
+
+@dataclass(frozen=True)
+class R2Point:
+    x: int
+    y: int
+
+
+@dataclass(frozen=True)
+class R2Dot:
+    at: R2Point
+
+
+@dataclass(frozen=True)
+class R2Flip:
+    shape: "R2Shape"
+
+
+type R2Points = list[R2Point]
+type R2Shape = R2Dot | R2Flip
+r2_module = SimpleNamespace(R2App=R2App)
+
+
+def fill(t, new):
+    match t:
+        case R2Hole():
+            return new
+        case r2_module.R2App(R2Var(0), R2Hole()):
+            return R2Hole()
+        case R2App(f, a):
+            return r2_module.R2App(fill(f, new), fill(a, new))
+        case _:
+            return t
+
+
+def test_dataclasses():
+    T = sort_of(R2Term)
+    assert sort_of(R2Term) is T
+    names = [T.constructor(i).name() for i in range(T.num_constructors())]
+    assert names == ["R2Var", "R2App", "R2Hole"]
+
+    by_type = reflect(R2Term, R2Term, R2Term)(fill)
+    assert by_type.defn.thm.eq(reflect(T, T, T)(fill).defn.thm)
+    small = [R2Var(0), R2Var(1), R2Hole()]
+    for t in [*small, *itertools.starmap(R2App, itertools.product(small, repeat=2))]:
+        assert by_type.agrees(t, R2Var(2))
+
+
+def test_substitution():
+    @reflect(R2Term, dict[int, R2Term], R2Term)
+    def r2_subst(t, env):
+        match t:
+            case R2Var(x):
+                return env[x] if x in env else t
+            case R2App(f, a):
+                return R2App(r2_subst(f, env), r2_subst(a, env))
+            case R2Hole():
+                return t
+
+    t = R2App(R2Var(0), R2App(R2Var(1), R2Hole()))
+    assert r2_subst.agrees(t, {})
+    assert r2_subst.agrees(t, {0: R2App(R2Var(0), R2Var(1))})
+
+
+def test_structs():
+    P = sort_of(R2Point)
+    kd.prove(P(1, 2).x == 1)
+
+    @reflect(R2Shape, R2Point)
+    def r2_center(s):
+        match s:
+            case R2Dot(p):
+                return p
+            case R2Flip(t):
+                p = r2_center(t)
+                return R2Point(p.y, -p.x)
+
+    @reflect(R2Point, int)
+    def r2_sum(p):
+        match p:
+            case R2Point(x, y):
+                return x + y
+
+    assert r2_center.agrees(R2Flip(R2Flip(R2Dot(R2Point(1, 2)))))
+    assert r2_sum.agrees(R2Point(1, 2))
+
+
+@dataclass(frozen=True)
+class R2Named:
+    name: int
+
+
+@dataclass(frozen=True)
+class R2Device:
+    is_ready: bool
+    arg: int
+    sort: int
+
+
+def test_fields_named_like_z3_methods():
+    @reflect(R2Device, int)
+    def r2_reading(d):
+        return d.arg - d.sort if d.is_ready else 0
+
+    assert r2_reading.agrees(R2Device(True, 5, 3))
+    D = sort_of(R2Device)
+    d = smt.Const("d", D)
+    kd.prove(
+        smt.ForAll(
+            [d], smt.Implies(D.is_ready(d), r2_reading(d) == D.arg(d) - D.sort(d))
+        ),
+        by=[r2_reading.defn],
+    )
+
+    def r2_typo(d):
+        return d.args
+
+    with pytest.raises(SyntaxError, match="R2Device has no field `args`"):
+        reflect(R2Device, int)(r2_typo)
+
+
+def test_type_aliases():
+    # A list of a dataclass is not a union of it
+    assert sort_of(R2Points).eq(smt.SeqSort(sort_of(R2Point)))
+    type Corner = R2Point
+    assert sort_of(Corner).eq(sort_of(R2Point))
+    type Byte = Annotated[int, smt.BitVecSort(8)]
+    Bytes = smt.ArraySort(Int, kd.OptionSort(smt.BitVecSort(8)))
+    assert sort_of(dict[int, Byte]).eq(Bytes)
+
+
+@dataclass(frozen=True)
+class R2Rose:
+    kids: "list[R2Tree]"
+
+
+@dataclass(frozen=True)
+class R2Odd:
+    pred: "R2Even"
+
+
+@dataclass(frozen=True)
+class R2Succ:
+    pred: "R2OddNat"
+
+
+type R2Tree = R2Rose
+type R2Even = R2Succ
+type R2OddNat = R2Odd
+type R2Second = R2Named | R2Var
+type R2Mixed = R2Rose | int
+type R2Both = R2Point | R2Named
+
+
+@dataclass(frozen=True)
+class R2Leaf:
+    pass
+
+
+@dataclass(frozen=True)
+class R2Wrap:
+    leaf: R2Leaf
+
+
+type R2Wrapped = R2Leaf | R2Wrap  # `R2Wrap.leaf` makes `R2Leaf` a struct
+
+
+@pytest.mark.parametrize(
+    "t, error, msg",
+    [
+        (R2Tree, NotImplementedError, "`R2Tree` contains itself"),
+        (R2Even, NotImplementedError, "`R2Even` contains itself"),
+        (R2Second, TypeError, r"\['R2Var'\] of `R2Second`"),
+        (R2Mixed, NotImplementedError, "not supported"),
+        (R2Both, TypeError, r"\['R2Point'\] of `R2Both`"),
+        (R2Wrapped, TypeError, r"\['R2Leaf'\] of `R2Wrapped`"),
+        (R2Var, TypeError, "`R2Var` is a constructor of R2Term"),
+        (R2Named, TypeError, "field `name` of `R2Named`"),
+    ],
+)
+def test_unsupported_types(t, error, msg):
+    sort_of(R2Term), sort_of(R2Point)
+    for _ in range(2):  # the first failure leaves nothing behind
+        with pytest.raises(error, match=msg):
+            sort_of(t)

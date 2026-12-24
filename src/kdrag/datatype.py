@@ -392,30 +392,32 @@ def Struct(
     >>> p = smt.Const("p", PosPoint)
     >>> kd.QForAll([p], p.x > -42)
     ForAll(p, Implies(And(x(p) > 0, y(p) > 0), x(p) > -42))
+
+    Fields with a well-formedness condition add it to the record's.
+
+    >>> NatW = NewType("NatW", smt.IntSort(), pred=lambda n: n.val >= 0)
+    >>> Tagged = Struct("Tagged", ("n", NatW), ("tag", smt.BoolSort()))
+    >>> smt.Const("t", Tagged).wf()
+    val(n(t)) >= 0
     """
     rec0 = Inductive(name)
     rec0.declare(name, *fields)
     rec = rec0.create()
     assert isinstance(rec, smt.DatatypeSortRef)
     rec.mk = rec.constructor(0)
-    wf_cond = [
-        n for (n, (_, sort)) in enumerate(fields) if sort in kd.notation.wf.methods
+    wf_fields = [
+        rec.accessor(0, n)
+        for n, (_, sort) in enumerate(fields)
+        if sort in kd.notation.wf.methods
     ]
-    if pred is None and len(wf_cond) == 1:
-        acc = rec.accessor(0, wf_cond[0])
-        kd.notation.wf.register(rec, lambda x: rec.accessor(0, acc(x).wf()))
-    elif pred is None and len(wf_cond) > 1:
-        kd.notation.wf.register(
-            rec, lambda x: smt.And(*[rec.accessor(0, n)(x).wf() for n in wf_cond])
-        )
-    elif pred is not None and len(wf_cond) == 0:
-        kd.notation.wf.register(rec, lambda x: pred(x))
-    elif pred is not None and len(wf_cond) > 0:
-        kd.notation.wf.register(
-            rec,
-            lambda x: smt.And(pred(x), *[rec.accessor(0, n)(x).wf() for n in wf_cond]),
-        )
 
+    def wf(x: smt.DatatypeRef) -> smt.BoolRef:
+        conds = [pred(x)] if pred is not None else []
+        conds += [acc(x).wf() for acc in wf_fields]
+        return conds[0] if len(conds) == 1 else smt.And(conds)
+
+    if pred is not None or wf_fields:
+        kd.notation.wf.register(rec, wf)
     return rec
 
 

@@ -579,3 +579,11 @@ def test_proof_call_implication_boolref_error():
     pf = kd.prove(smt.Implies(x > 0, x > -1))
     with pytest.raises(AssertionError, match=r"pass this theorem in by=\[\.\.\.\]"):
         pf(x > 0)
+
+
+def test_proof_direct_construction_error():
+    """Calling Proof(...) directly raises a clear TypeError guiding users to prove/@Theorem."""
+    p = smt.Bool("direct_proof_p")
+    for args in [(), (p,), (p, ["reason"])]:
+        with pytest.raises(TypeError, match="Never construct Proof"):
+            kd.Proof(*args)
