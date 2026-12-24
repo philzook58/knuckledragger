@@ -52,6 +52,10 @@ def serialize_proof(proof: kernel.Proof) -> str:
                     raise ValueError(
                         f"Certificates cannot record what decreases: {decreases}", p
                     )
+                case ["definition", *_]:
+                    raise ValueError(
+                        "Certificates cannot record functions that call each other", p
+                    )
                 case _:
                     raise ValueError(f"Unknown proof reason: {p.reason}")
             mapping[id] = pf

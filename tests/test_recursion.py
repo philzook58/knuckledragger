@@ -239,6 +239,45 @@ def test_rejected_definition_uses_nothing(monkeypatch):
     kd.define("rec_later", [n], n)
 
 
+def test_redefinition_is_admitted(monkeypatch):
+    # With strict_define off, both definitions stay true, so the second is an axiom
+    monkeypatch.setattr(kd.config, "strict_define", False)
+    first = kd.define("rec_twice", [n], n).defn
+    f = kd.define("rec_twice", [n], n + 1)
+    assert f.defn.admit
+    # The first definition stays the kernel's
+    assert kd.kernel._defined[f] is first
+
+
+def test_identical_redefinition_after_registering(monkeypatch):
+    # Defining it the same way again keeps the kernel's definition and registers it again
+    monkeypatch.setattr(kd.config, "strict_define", True)
+    f = kd.define("rec_same", [n], n + 1)
+    first = f.defn
+    other = kd.prove(smt.ForAll([n], f(n) == 1 + n), by=[first])
+    kd.kernel.register_definition(kd.kernel.make_unfolding(other))
+    assert kd.define("rec_same", [n], n + 1).defn is first
+    assert kd.kernel._defined[f] is first
+
+
+def test_rejected_redefinition_changes_nothing(monkeypatch):
+    monkeypatch.setattr(kd.config, "strict_define", True)
+    f = kd.define("rec_rejected", [n], n + 1)
+    defined, registered = kd.kernel._defined[f], kd.kernel.defns[f]
+    with pytest.raises(ValueError, match="Redefining"):
+        kd.define("rec_rejected", [n], n + 2)
+    assert kd.kernel._defined[f] is defined and kd.kernel.defns[f] is registered
+
+
+def test_registered_unfolding_is_not_a_definition(monkeypatch):
+    # register_definition does not tell define that a symbol is already defined
+    monkeypatch.setattr(kd.config, "strict_define", True)
+    f = smt.Function("rec_registered", Z, Z)
+    kd.kernel.register_definition(kd.kernel.make_unfolding(kd.axiom(smt.ForAll([n], f(n) == n))))
+    assert f not in kd.kernel._defined
+    assert not kd.define("rec_registered", [n], n + 1).defn.admit
+
+
 def test_recfunction():
     g = z3.RecFunction("rec_g", Z, Z)
     f = smt.Function("rec_f", Z, Z)
@@ -311,3 +350,117 @@ def test_ackermann():
         l.induct(_n, using=int_.induct_nat)
         l.auto(by=[ack.defn])
         l.auto(by=[ack.defn])
+
+
+def _mutual(name, bodies, **kwargs):
+    """Define functions of an Int by their bodies, which get all of them."""
+    n = smt.Int("n")
+    fs = [smt.Function(f"mut_{name}{i}", Z, Z) for i in range(len(bodies))]
+    defs = [(f.name(), [n], body(n, *fs), n) for f, body in zip(fs, bodies)]
+    return fs, lambda: kd.kernel.define_mutual(*defs)
+
+
+def _tables():
+    return dict(kd.kernel.defns), dict(kd.kernel._defined), dict(kd.kernel._used)
+
+
+def test_mutual():
+    (p, q, r), run = _mutual(
+        "ok",
+        [
+            lambda n, p, q, r: smt.If(n <= 0, 0, q(n - 1) + r(n - 2)),
+            lambda n, p, q, r: smt.If(n <= 0, 1, r(n - 1)),
+            lambda n, p, q, r: smt.If(n <= 0, 2, p(n - 1) + r(n - 1)),
+        ],
+    )
+    assert run() == [p, q, r]
+    # p(3) = q(2) + r(1) = r(1) + r(1), and r(1) = p(0) + r(0)
+    assert kd.rewrite.full_simp(p(3)).eq(smt.IntVal(4))
+    pf = kd.prove(p(0) == 0, by=[p.defn])
+    with pytest.raises(ValueError, match="call each other"):
+        serialize_proof(pf)
+
+
+@pytest.mark.parametrize("bad", range(3))
+def test_mutual_cycle_of_three(bad):
+    """Two calls go down by 1 and the third goes up by 2, so the cycle never ends."""
+    step = [1, 1, 1]
+    step[bad] = -2
+    fs, run = _mutual(
+        f"cycle{bad}_",
+        [
+            lambda n, p, q, r: smt.If(n <= 0, 0, 1 + q(n - step[0])),
+            lambda n, p, q, r: smt.If(n <= 0, 0, 1 + r(n - step[1])),
+            lambda n, p, q, r: smt.If(n <= 0, 0, 1 + p(n - step[2])),
+        ],
+    )
+    before = _tables()
+    with pytest.raises(kd.kernel.LemmaError, match="must decrease n"):
+        run()
+    assert _tables() == before
+    assert not any(f in kd.kernel.defns for f in fs)
+
+
+def test_mutual_failure_defines_nothing(monkeypatch):
+    monkeypatch.setattr(kd.config, "strict_define", True)
+    n = smt.Int("n")
+    good = ("mut_good", [n], n + 1, n)
+    f, g = smt.Function("mut_fail", Z, Z), smt.Function("mut_good", Z, Z)
+    x = smt.Function("mut_other", Z, Z)
+    kd.define("mut_taken", [n], n)
+    kd.define("mut_uses", [n], smt.Function("mut_late", Z, Z)(n))
+    for bad, error in [
+        (("mut_fail", [n], 1 + g(n) + f(n) + x(n), n), "must decrease"),
+        (("mut_good", [n], n + 1, n), "defined twice"),
+        (("mut_taken", [n], n + 1, n), "Redefining"),
+        (("mut_late", [n], n + 1, n), "already used"),
+        (("mut_fail!", [n], n + 1, n), "reserved"),
+        (("mut_fail", [n], n + 1, n > 0), "same sorts"),
+        (("mut_fail", [n], n + 1, [n, n]), "same sorts"),
+        (("mut_fail", [n], n + 1, g(n)), "cannot depend"),
+        (("mut_fail", [n], smt.Map(g, smt.K(Z, n))[0], n), "other than by calling"),
+    ]:
+        before = _tables()
+        with pytest.raises((kd.kernel.LemmaError, ValueError), match=error):
+            kd.kernel.define_mutual(good, bad)
+        assert _tables() == before
+
+
+def test_mutual_measure_with_the_name_of_an_argument():
+    # `m` is 5 in the first and an argument in the second. No functions satisfy both: f(4) == 2 + f(4)
+    n, m = smt.Ints("n mut_m")
+    five = kd.define("mut_m", [], smt.IntVal(5))
+    assert five().eq(m)
+    f, g = smt.Function("mut_f5", Z, Z), smt.Function("mut_g5", Z, Z)
+    with pytest.raises(ValueError, match="an argument of `mut_g5`"):
+        kd.kernel.define_mutual(
+            ("mut_f5", [n], smt.If(m <= 0, 0, 1 + g(m - 1)), [m, smt.IntVal(0)]),
+            ("mut_g5", [m], 1 + f(m), [m, smt.IntVal(1)]),
+        )
+
+
+def test_mutual_redefinition_is_admitted(monkeypatch):
+    monkeypatch.setattr(kd.config, "strict_define", False)
+    n = smt.Int("n")
+    f, g = smt.Function("mut_re", Z, Z), smt.Function("mut_new", Z, Z)
+    first = kd.define("mut_re", [n], n).defn
+    kd.kernel.define_mutual(("mut_re", [n], n + 1, n), ("mut_new", [n], f(n), n))
+    # `g` was checked with the new `f`
+    assert f.defn.admit and g.defn.admit
+    assert kd.kernel._defined[f] is first
+
+
+def test_mutual_lambda_and_lexicographic():
+    n, m = smt.Ints("n m")
+    f = smt.Function("mut_row", Z, smt.ArraySort(Z, Z))
+    g = smt.Function("mut_cell", Z, Z, Z)
+    f, g = kd.kernel.define_mutual(
+        (
+            "mut_row",
+            [n],
+            smt.Lambda(m, smt.If(m <= 0, 1, g(n, m - 1) + f(n)[m - 1])),
+            [n, smt.Lambda(m, m)],
+        ),
+        ("mut_cell", [n, m], smt.If(n <= 0, m, f(n - 1)[m + 5]), [n, m]),
+    )
+    kd.prove(f(0)[1] == 1, by=[f.defn, g.defn])

@@ -5,7 +5,7 @@ The kernel hold core proof datatypes and core inference rules. By and large, all
 import kdrag as kd
 import kdrag.smt as smt
 from dataclasses import dataclass
-from typing import Any, Callable, Iterable, Sequence
+from typing import Any, Callable, Iterable, NamedTuple, Sequence
 from . import config
 import itertools
 import tempfile
@@ -577,57 +577,122 @@ def check_recursion(
         if not args:
             raise ValueError(f"Constant `{f}` appears in its own definition", body)
         decreases = args[0]
-    measures = [decreases] if isinstance(decreases, smt.ExprRef) else list(decreases)
-    if any(f in _symbols(t) for t in measures):
-        raise ValueError(f"What decreases cannot depend on `{f}`", decreases)
+    return _check_group([_open_definition(f, args, body, decreases)])[0]
+
+
+class _Definition(NamedTuple):
+    """A definition `f(*args) == body`, or `f(*args)[*index] == body`, to check together with others."""
+
+    f: smt.FuncDeclRef
+    args: list[smt.ExprRef]
+    index: list[smt.ExprRef]
+    """The variables of a body that is a `Lambda`. For the check they are more arguments."""
+    body: smt.ExprRef
+    measure: list[smt.ExprRef]
+    """What decreases, lexicographically."""
+
+    def call(self, args, index) -> smt.ExprRef:
+        return smt.Select(self.f(*args), *index) if index else self.f(*args)
+
+
+def _open_definition(
+    f: smt.FuncDeclRef,
+    args: list[smt.ExprRef],
+    body: smt.ExprRef,
+    decreases: smt.ExprRef | Sequence[smt.ExprRef],
+) -> _Definition:
+    measure = [decreases] if isinstance(decreases, smt.ExprRef) else list(decreases)
+    index: list[smt.ExprRef] = []
+    if isinstance(body, smt.QuantifierRef) and body.is_lambda():
+        sorts = [body.var_sort(i) for i in range(body.num_vars())]
+        index = _fresh(itertools.repeat("c"), sorts, f(*args), body, *measure)
+        body = smt.substitute_body(body, *index)
+    measure = [
+        smt.substitute_body(t, *index)
+        if isinstance(t, smt.QuantifierRef) and t.is_lambda()
+        else t
+        for t in measure
+    ]
+    return _Definition(f, args, index, body, measure)
+
+
+def _check_group(defs: Sequence[_Definition]) -> list[Proof]:
+    """
+    Check that there are functions that satisfy all of `defs`, whose bodies may call each other.
+
+    In each body, every call returns junk unless the measure of the called function is below that of the caller.
+    If the body is still the same, then it only depends on the calls that decrease. All measures are compared in
+    one well-founded order, so the functions exist by recursion on it, all at once.
+    """
+    names = ", ".join(f"`{d.f}`" for d in defs)
+    for d in defs:
+        if [t.sort() for t in d.measure] != [t.sort() for t in defs[0].measure]:
+            raise ValueError(f"What decreases must have the same sorts in {names}")
+        symbols = set().union(*map(_symbols, d.measure))
+        if any(e.f in symbols for e in defs):
+            raise ValueError(f"What decreases cannot depend on {names}", d.measure)
+        own = {x.decl() for x in (*d.args, *d.index)}
+        for e in defs:
+            # The check of `e` would confuse such a constant with the argument
+            others = {x.decl() for x in (*e.args, *e.index)} - own
+            for x in others & symbols:
+                raise ValueError(
+                    f"What decreases for `{d.f}` uses {x}, an argument of `{e.f}`"
+                )
+    terms = [t for d in defs for t in (d.call(d.args, d.index), d.body, *d.measure)]
 
     def fresh(sorts) -> list[smt.ExprRef]:
-        return _fresh(itertools.repeat("c"), sorts, f(*args), body, *measures)
+        return _fresh(itertools.repeat("c"), sorts, *terms)
 
-    ks: list[smt.ExprRef] = []
-    if isinstance(body, smt.QuantifierRef) and body.is_lambda():
-        ks = fresh(body.var_sort(i) for i in range(body.num_vars()))
-        body = smt.substitute_body(body, *ks)
-    # The arguments of a call `f(*ys)[*js]` in the body
-    ys, js = fresh(a.sort() for a in args), fresh(k.sort() for k in ks)
-    decreasing = smt.BoolVal(False)
-    for t in reversed(measures):
-        if isinstance(t, smt.QuantifierRef) and t.is_lambda():
-            t = smt.substitute_body(t, *ks)
-        t1 = smt.substitute(t, *zip([*args, *ks], [*ys, *js]))
-        # not `==`, which can be overloaded
-        decreasing = smt.Or(_below(t1, t), smt.And(smt.Eq(t1, t), decreasing))
+    def check(d: _Definition) -> Proof:
+        """Check the calls in the body of `d`."""
+        junk, good = [], []
+        for e in defs:
+            # The arguments of a call `e.f(*ys)[*js]` in the body
+            ys, js = [fresh(x.sort() for x in xs) for xs in (e.args, e.index)]
+            decreasing = smt.BoolVal(False)
+            for t, u in reversed(list(zip(d.measure, e.measure))):
+                u = smt.substitute(u, *zip([*e.args, *e.index], [*ys, *js]))
+                # not `==`, which can be overloaded
+                decreasing = smt.Or(_below(u, t), smt.And(smt.Eq(u, t), decreasing))
+            call = e.call(ys, js)
+            (other,) = fresh([call.sort()])
+            for calls, t in (junk, other), (good, smt.If(decreasing, call, other)):
+                t = smt.Lambda(js, t) if js else t
+                # substitute_funs wants Var(0) to be the first argument, but that is the last binder
+                calls.append((e.f, smt.Lambda(ys[::-1], t).body() if ys else t))
+        used = _symbols(smt.substitute_funs(d.body, *junk))
+        for e in defs:
+            if e.f in used:
+                raise ValueError(f"`{e.f}` is used other than by calling it", d.body)
+        try:
+            return prove(smt.Eq(d.body, smt.substitute_funs(d.body, *good)))
+        except SolverFailure as err:
+            model = err.args[-1]
+            why = "z3 could not decide"
+            if isinstance(model, smt.ModelRef):
+                at = [
+                    [model.eval(x, model_completion=True) for x in xs]
+                    for xs in (d.args, d.index)
+                ]
+                why = f"those in {d.call(*at)} may not"
+            raise LemmaError(
+                f"Recursive calls of {names} must decrease {', '.join(map(str, d.measure))}, but {why}.\n"
+                "Fix the base case, or pass what decreases as `decreases=`."
+            ) from err
 
-    def replace_calls(call: smt.ExprRef) -> smt.ExprRef:
-        """The body with `call` for each call `f(*ys)[*js]`"""
-        call = smt.Lambda(js, call) if js else call
-        # substitute_funs wants Var(0) to be the first argument, but that is the last binder
-        call = smt.Lambda(ys[::-1], call).body() if ys else call
-        return smt.substitute_funs(body, (f, call))
-
-    def call_f(ys, js) -> smt.ExprRef:
-        return smt.Select(f(*ys), *js) if js else f(*ys)
-
-    good = call_f(ys, js)
-    (junk,) = fresh([good.sort()])
-    if f in _symbols(replace_calls(junk)):
-        raise ValueError(f"`{f}` is used other than by calling it", body)
-    try:
-        return prove(smt.Eq(body, replace_calls(smt.If(decreasing, good, junk))))
-    except SolverFailure as e:
-        model = e.args[-1]
-        why = "z3 could not decide"
-        if isinstance(model, smt.ModelRef):
-            at = [[model.eval(x, model_completion=True) for x in xs] for xs in (args, ks)]
-            why = f"those in {call_f(*at)} may not"
-        raise LemmaError(
-            f"Recursive calls of `{f}` must decrease {', '.join(map(str, measures))}, but {why}.\n"
-            "Fix the base case, or pass what decreases as `decreases=`."
-        ) from e
+    return [check(d) for d in defs]
 
 
 _used: dict[smt.FuncDeclRef, str] = {}
 """The symbols in the bodies of definitions, and the name of a definition that uses each."""
+
+_defined: dict[smt.FuncDeclRef, Proof] = {}
+"""
+The definitional axiom of each symbol `define` has defined. Unlike `defns`, only `define` changes it.
+It is the first definition: a later different one is admitted, and not recorded here. The one exception is
+an admitted definition, which the same definition without `admit` replaces.
+"""
 
 
 # TODO: move define out of kernel?
@@ -657,8 +722,62 @@ def define(
         smt.FuncDeclRef: The function declaration, including for zero arguments.
             Apply it with `()` to obtain a constant expression.
     """
-    if isinstance(args, smt.ExprRef):
-        args = [args]
+    args = [args] if isinstance(args, smt.ExprRef) else args
+    f, thm, admit = _equation(name, args, body, admit)
+    if _is_defined(f, thm, admit):
+        # Before checking the recursion, which can be slow
+        _register([(f, _defined[f])])
+        return f
+    reason: list[Any] = ["definition"]
+    if f in _symbols(body) and not admit:
+        reason.append(check_recursion(f, args, body, decreases))
+        if decreases is not None:
+            reason.append(decreases)
+    _register([(f, Proof(thm, reason, admit=admit))])
+    return f
+
+
+def define_mutual(
+    *defs: tuple[
+        str, list[smt.ExprRef], smt.ExprRef, smt.ExprRef | Sequence[smt.ExprRef]
+    ],
+) -> list[smt.FuncDeclRef]:
+    """
+    Define functions that call each other, each by its name, arguments, body and what decreases.
+    In every call, what decreases for the called function must be below what decreases for the caller.
+    So it must have the same sorts for all of them. If one of the checks fails, nothing is defined.
+
+    >>> n = smt.Int("n")
+    >>> odd = smt.Function("odd523", smt.IntSort(), smt.BoolSort())
+    >>> even = smt.Function("even523", smt.IntSort(), smt.BoolSort())
+    >>> even, odd = define_mutual(
+    ...     ("even523", [n], smt.If(n <= 0, True, odd(n - 1)), n),
+    ...     ("odd523", [n], smt.If(n <= 0, False, even(n - 1)), n),
+    ... )
+    >>> prove(even(2), by=[even.defn, odd.defn])
+    |= even523(2)
+    """
+    eqs = [_equation(name, args, body, False) for name, args, body, _ in defs]
+    fs = [f for f, _, _ in eqs]
+    if len(set(fs)) != len(fs):
+        raise ValueError("A function is defined twice", fs)
+    # Each equation needs the checks of all of them. So if one is admitted, all are
+    admit = any(admit for _, _, admit in eqs)
+    reason: list[Any] = ["definition"]
+    if not admit:
+        reason += _check_group([_open_definition(f, *d[1:]) for f, d in zip(fs, defs)])
+        reason += [decreases for _, _, _, decreases in defs]
+    _register([(f, Proof(thm, reason, admit=admit)) for f, thm, _ in eqs])
+    return fs
+
+
+def _equation(
+    name: str, args: list[smt.ExprRef], body: smt.ExprRef, admit: bool
+) -> tuple[smt.FuncDeclRef, smt.BoolRef, bool]:
+    """
+    The function and the axiom of a definition, and whether it is admitted.
+    Refuses a function that cannot be defined any more.
+    """
     if "!" in name:
         raise ValueError("Names with `!` are reserved for fresh symbols", name)
     sorts = [arg.sort() for arg in args] + [body.sort()]
@@ -666,39 +785,43 @@ def define(
     # TODO: enable this. Currently it causes to many libraries to break
     # f = declare(name, *sorts)
     # TODO: Check body only contain fresh_vars in args
-    if f in _used and not admit and (f not in defns or defns[f].ax.admit):
+    if f in _used and not admit and (f not in _defined or _defined[f].admit):
         raise ValueError(
             f"`{f}` is already used by `{_used[f]}`. Define it before that"
         )
-    symbols = _symbols(body)
-    reason: list[Any] = ["definition"]
-    if f in symbols and not admit:
-        reason.append(check_recursion(f, args, body, decreases))
-        if decreases is not None:
-            reason.append(decreases)
     thm = smt.Eq(f(*args), body)
     if args:
         thm = smt.RawForAll(args, thm, patterns=[f(*args)])
-    def_ax = Proof(thm, reason, admit=admit)
-    defn = make_unfolding(def_ax)
-    if f not in defns or defns[f].ax.thm.eq(def_ax.thm):
-        defns[f] = defn
-    else:
+    old = _defined.get(f)
+    if old is not None and not old.thm.eq(thm):
         if config.strict_define:
-            raise ValueError(
-                "Redefining function",
-                f,
-                "from",
-                defns[f].ax,
-                "to",
-                def_ax.thm,
-            )
-        print("WARNING: Redefining function", f, "from", defns[f].ax, "to", def_ax.thm)
+            raise ValueError("Redefining function", f, "from", old, "to", thm)
+        # Both definitions stay true, so the new one is only as good as an axiom.
+        print("WARNING: Redefining function", f, "from", old, "to", thm)
+        admit = True
+    return f, thm, admit
+
+
+def _is_defined(f: smt.FuncDeclRef, thm: smt.BoolRef, admit: bool) -> bool:
+    """Is `thm` the definition of `f` already, checked at least as well?"""
+    old = _defined.get(f)
+    return old is not None and old.thm.eq(thm) and (admit or not old.admit)
+
+
+def _register(axs: list[tuple[smt.FuncDeclRef, Proof]]) -> None:
+    """Record the axioms of definitions, all or none."""
+    axs = [
+        (f, _defined[f] if _is_defined(f, ax.thm, ax.admit) else ax) for f, ax in axs
+    ]
+    # Anything that can fail comes before the first change
+    records = [(f, make_unfolding(ax), _symbols(ax.thm) - {f}) for f, ax in axs]
+    for f, defn, symbols in records:
+        if f not in _defined or (_defined[f].admit and not defn.ax.admit):
+            _defined[f] = defn.ax
         defns[f] = defn
-    for decl in symbols - {f, *[a.decl() for a in args]}:
-        if smt.is_uninterp(decl):
-            _used.setdefault(decl, name)
-    return f
+        for decl in symbols:
+            if smt.is_uninterp(decl):
+                _used.setdefault(decl, f.name())
 
 
 def define_simple(
