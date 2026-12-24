@@ -254,14 +254,18 @@ def _apply(sort: smt.ArraySortRef, lambdas: list["_Lambda"]) -> str:
         fields = " ".join(field(lam.struct, j) for j in range(len(lam.captured)))
         call = f"(return_call {lam.function} {fields} {indices})"
         code = f"(if (result {result}) (ref.test (ref {lam.struct}) (local.get $f)) (then {call}) (else {code}))"
+    # A Store's fields: the base, one key per index, then the value.
     store = f"{name}.Store"
+    base, value = field(store, 0), field(store, 1 + len(domains))
+    # Compare keys left to right and stop at the first that differs: _same
+    # may be a call (datatypes, floats) or trap (functions).
     key_is_a = "(i32.const 1)"
     for k, domain in reversed(list(enumerate(domains))):
         same = _same(domain, field(store, 1 + k), f"(local.get $a{k})")
         key_is_a = f"(if (result i32) {same} (then {key_is_a}) (else (i32.const 0)))"
     at_store = (
-        f"(if (result {result}) {key_is_a} (then {field(store, 1 + len(domains))})"
-        f" (else (return_call {_apply_name(sort)} {field(store, 0)} {indices})))"
+        f"(if (result {result}) {key_is_a} (then {value})"
+        f" (else (return_call {_apply_name(sort)} {base} {indices})))"
     )
     code = f"(if (result {result}) (ref.test (ref {store}) (local.get $f)) (then {at_store}) (else {code}))"
     const = f"{name}.K"

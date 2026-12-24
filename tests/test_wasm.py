@@ -778,6 +778,31 @@ def test_multi_index_arrays():
         assert function(*args) == expected.as_long()
 
 
+def test_multi_index_store_differs_in_second_index():
+    # Index sorts differ (Int, BitVec(8)), so swapped key fields would not
+    # validate. The outer Store differs from the inner one only in its second
+    # key: a read at the inner key must fall through the outer Store to the
+    # inner one, and a read at neither falls through both to the lambda,
+    # which captures m.
+    i, m = smt.Ints("i m")
+    b = smt.BitVec("b", 8)
+    lam = smt.Lambda([i, b], m * i + smt.BV2Int(b))
+    f = smt.Store(smt.Store(lam, 1, 2, 100), 1, 3, 200)
+    function = WasmFunction([m, i, b], f[i, b])
+    for args in [
+        (10, 1, 2),
+        (10, 1, 3),
+        (10, 1, 4),
+        (10, 2, 2),
+        (10, 2, 3),
+        (-4, 0, 255),
+    ]:
+        values = [smt.IntVal(args[0]), smt.IntVal(args[1]), smt.BitVecVal(args[2], 8)]
+        expected = smt.simplify(smt.substitute(function.body, *zip([m, i, b], values)))
+        assert function(*args) == expected.as_long()
+    assert [function(10, 1, k) for k in (2, 3, 4)] == [100, 200, 14]
+
+
 def test_multi_index_array_sort_names_do_not_collide():
     A = kd.Enum("IndexA", ["a"])
     B = kd.Enum("IndexB", ["b"])
