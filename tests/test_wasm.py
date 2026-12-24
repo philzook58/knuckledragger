@@ -653,7 +653,18 @@ def test_char_ops_match_z3():
         c.to_bv(),
         smt.CharFromBv(c.to_bv() ^ 1),
     ]
-    values = ["\x00", "/", "0", "9", ":", "a", "\u0663", "\ud800", "\U0001f600", "\U0002ffff"]
+    values = [
+        "\x00",
+        "/",
+        "0",
+        "9",
+        ":",
+        "a",
+        "\u0663",
+        "\ud800",
+        "\U0001f600",
+        "\U0002ffff",
+    ]
     for term in terms:
         function = WasmFunction([c, d], term)
         for x, y in itertools.product(values, repeat=2):
@@ -663,6 +674,19 @@ def test_char_ops_match_z3():
                 result = ord(result)
                 goal = goal.to_int()
             kd.prove(goal == result)  # simplify leaves char.to_bv alone
+
+
+def test_char_comparisons_with_python_strings():
+    c = smt.Const("c", smt.CharSort())
+    is_a = WasmFunction([c], c == "a")
+    is_not_a = WasmFunction([c], "a" != c)
+    is_digit = WasmFunction([c], smt.And("0" <= c, c <= "9"))
+    between_a_and_z = WasmFunction([c], smt.And("a" < c, c < "z"))
+
+    assert is_a("a") and not is_a("b")
+    assert is_not_a("b") and not is_not_a("a")
+    assert [is_digit(v) for v in "/09:"] == [False, True, True, False]
+    assert [between_a_and_z(v) for v in "abz"] == [False, True, False]
 
 
 def test_char_range():
