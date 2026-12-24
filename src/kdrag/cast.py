@@ -5,7 +5,7 @@ Contextual conversion of Python values to an expected sort.
 Python literals (numbers, strings, lists, tuples, dicts, sets, dataclasses, callables) are converted.
 An ``ExprRef`` already has a sort and is only converted by a registered entry or Int to Real.
 
-The sort that ``synth`` infers is the one that `sort_of` in `kdrag.contrib.reflect2` gives the type.
+The sort that ``synth`` infers is the one that `smt.sort_of` gives the type.
 """
 
 import dataclasses
@@ -51,9 +51,7 @@ def _dataclass_constructor(e: object) -> smt.FuncDeclRef | None:
     """The constructor that the class of `e` stands for, if `sort_of` has made its sort."""
     if not dataclasses.is_dataclass(e):
         return None
-    from kdrag.contrib.reflect2 import _constructors  # it is built on this module
-
-    return _constructors.get(type(e))
+    return smt._constructors.get(type(e))
 
 
 def _construct(mk: smt.FuncDeclRef, args) -> smt.ExprRef:
@@ -127,7 +125,7 @@ def cast(s: smt.SortRef, e: object) -> smt.ExprRef:
         doms = smt.domains(s)
         # Not a defaultdict, which has values at all keys
         if type(e) is dict:
-            from kdrag.contrib.reflect2 import _dict_sorts
+            from kdrag.contrib.reflect2 import _dict_sorts  # built on this module
 
             if sorts := _dict_sorts(s):
                 key, option = sorts
@@ -217,7 +215,7 @@ def synth(e: object) -> smt.ExprRef:
         if mk is None:
             # Making a struct here would be wrong if it is in a union
             raise TypeError(
-                f"call `sort_of` on `{type(e).__name__}` or its union first"
+                f"call `smt.sort_of` on `{type(e).__name__}` or its union first"
             )
         return cast(mk.range(), e)
     return smt._py2expr(e)

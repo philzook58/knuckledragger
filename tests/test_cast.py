@@ -37,7 +37,7 @@ from kdrag.smt import (
     Unit,
 )
 from kdrag.cast import cast, cast_table, synth
-from kdrag.contrib.reflect2 import reflect, sort_of
+from kdrag.contrib.reflect2 import reflect
 from kdrag.solvers.symunion import py2expr
 
 
@@ -181,7 +181,7 @@ def test_synth_agrees_with_sort_of():
         (CastSample(1, 0.5), CastSample),
     ]
     for v, t in values:
-        s = sort_of(t)
+        s = smt.sort_of(t)
         assert synth(v).sort() == s, v
         assert synth(v).eq(cast(s, v)), v
     # The expected sort decides
@@ -189,7 +189,7 @@ def test_synth_agrees_with_sort_of():
 
 
 def test_dataclasses():
-    E = sort_of(CastExpr)
+    E = smt.sort_of(CastExpr)
     one = E.CastNum(1)
     assert cast(E, CastAdd(CastNum(1), CastNum(1))).eq(E.CastAdd(one, one))
     e = Const("e", CastExpr)
@@ -197,12 +197,12 @@ def test_dataclasses():
     assert pf(CastNum(1)).thm.eq(smt.Or(one.is_CastNum, one.is_CastAdd))
     with pytest.raises(TypeError, match="Cannot cast"):
         cast(IntSort(), CastNum(1))
-    with pytest.raises(TypeError, match="call `sort_of` on `CastUnknown`"):
+    with pytest.raises(TypeError, match="call `smt.sort_of` on `CastUnknown`"):
         synth(CastUnknown(1))
 
 
 def test_dicts_are_arrays_to_options():
-    s, O = sort_of(dict[int, int]), kd.OptionSort(IntSort())
+    s, O = smt.sort_of(dict[int, int]), kd.OptionSort(IntSort())
     assert cast(s, {}).eq(K(IntSort(), O.None_))
     assert cast(s, {1: 2}).eq(smt.Store(K(IntSort(), O.None_), 1, O.Some(2)))
     with pytest.raises(ValueError, match="empty dict"):
@@ -251,4 +251,4 @@ def test_functions_build_terms():
 
     assert cast(s, cast_test_double)[x].sort() == IntSort()
     same(cast_test_double, cast_test_double(x))
-    assert cast(sort_of(Callable[[int], int]), 0).eq(K(IntSort(), 0))
+    assert cast(smt.sort_of(Callable[[int], int]), 0).eq(K(IntSort(), 0))
