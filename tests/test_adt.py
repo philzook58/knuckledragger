@@ -136,6 +136,223 @@ def test_itself_in_a_list():
     assert T.accessor(0, 1).range() == smt.ArraySort(smt.StringSort(), T)
 
 
+type AdtMaybeInt = int | None
+
+
+def test_option_sort():
+    T = sort_of(AdtTerm)
+    O = kd.OptionSort(T)
+    assert sort_of(AdtTerm | None) == sort_of(None | AdtTerm) == O
+    assert sort_of(AdtMaybeInt | None) == sort_of(AdtMaybeInt)
+    assert sort_of(list[int | None]).basis() == kd.OptionSort(smt.IntSort())
+
+    @reflect(AdtTerm | None, int)
+    def name_adt(t):
+        match t:
+            case AdtVar(n):
+                return n
+            case None:
+                return -1
+            case AdtApp(AdtVar(n), _):
+                return n
+            case AdtApp():
+                return 0
+            case AdtLam():
+                return 0
+
+    v = AdtVar(5)
+    for t in [None, v, AdtApp(v, v), AdtApp(AdtLam(v), v), AdtLam(v)]:
+        assert name_adt.agrees(t)
+    x = smt.Const("x", T)
+    kd.prove(name_adt(O.None_) == -1, by=[name_adt.defn])
+    kd.prove(name_adt.term(None) == -1, by=[name_adt.defn])
+    kd.prove(name_adt(O.Some(T.AdtLam(x))) == 0, by=[name_adt.defn])
+
+
+MaybeInt = int | None
+
+
+def _returns(x):
+    if x is None:
+        return 0
+    return x + 1
+
+
+def _returns_not(x):
+    if not (x is not None):
+        return 0
+    return x + 1
+
+
+def _default(x):
+    if x is None:
+        x = 7
+    return x + 1
+
+
+def _and(x):
+    if x is not None and x > 3:
+        return x
+    return 0
+
+
+def _or(x):
+    if x is None or x < 3:
+        return 0
+    return x
+
+
+def _expression(x):
+    return (0 if x is None else x) + (x * 2 if x is not None else 5)
+
+
+def _match_rest(x):
+    match x:
+        case None:
+            y = 0
+        case n:
+            y = n + x
+    return y
+
+
+def _match_value(x):
+    match x:
+        case 3:
+            return 30
+        case None:
+            return -1
+        case _:
+            return x
+
+
+def _match_then_on(x):
+    match x:
+        case None:
+            return 0
+    return x
+
+
+def _set_to_none(x):
+    if x is not None and x > 3:
+        x = None
+    if x is None:
+        return -1
+    return x
+
+
+def _nothing_left(x):
+    if x is None:
+        return 0
+    if x is None:
+        return 1
+    match x:
+        case None:
+            return 2
+        case n:
+            return n
+
+
+@pytest.mark.parametrize(
+    "f",
+    [
+        _returns,
+        _returns_not,
+        _default,
+        _and,
+        _or,
+        _expression,
+        _match_rest,
+        _match_value,
+        _match_then_on,
+        _set_to_none,
+        _nothing_left,
+    ],
+)
+def test_narrowing(f):
+    g = reflect(MaybeInt, int)(f)
+    for x in [None, -1, 0, 3, 4, 7]:
+        assert g.agrees(x), x
+
+
+def test_option_results():
+    @reflect(int, MaybeInt)
+    def half_adt(n):
+        return n // 2 if n % 2 == 0 else None
+
+    @reflect(int, MaybeInt)
+    def quarter_adt(n):
+        m = half_adt(n)
+        if m is not None:
+            m = half_adt(m)
+        return m
+
+    @reflect(int, AdtTerm | None)
+    def var_adt(n):
+        if n < 0:
+            return None
+        t: AdtTerm = AdtVar(n)
+        return t if n > 5 else AdtLam(t)
+
+    for n in [-4, 0, 1, 2, 6, 8]:
+        assert half_adt.agrees(n) and quarter_adt.agrees(n) and var_adt.agrees(n)
+
+
+def test_option_in_loops():
+    @reflect(list[int], MaybeInt)
+    def largest_adt(xs):
+        best: int | None = None
+        for x in xs:
+            if best is None or x > best:
+                best = x
+        return best
+
+    @reflect(list[int | None], MaybeInt)
+    def first_adt(xs):
+        found: int | None = None
+        for x in xs:
+            if x is None:
+                continue
+            found = x + 1
+            break
+        return found
+
+    @reflect(MaybeInt, int)
+    def count_adt(x):
+        n = 0
+        while x is not None and n < 9:
+            n += 1
+            x = x - 1 if x > 0 else None
+        return n
+
+    for xs in [[], [3], [1, 5, 2], [-2, -7]]:
+        assert largest_adt.agrees(xs)
+    for ys in [[], [None], [None, 4, 5], [2, None]]:
+        assert first_adt.agrees(ys)
+    for x in [None, 0, 3, 20]:
+        assert count_adt.agrees(x)
+
+
+def test_option_errors():
+    def unchecked_adt(x):
+        return x + 1
+
+    def no_sort_adt(x):
+        y = None
+        return 0 if y is None else x
+
+    def wrong_adt(x):
+        if x is None:
+            x = True
+        return 0
+
+    with pytest.raises(SyntaxError, match="Option_Int"):
+        reflect(MaybeInt, int)(unchecked_adt)
+    with pytest.raises(SyntaxError, match="annotate the variable"):
+        reflect(int, int)(no_sort_adt)
+    with pytest.raises(SyntaxError, match="has sort Bool, expected Int"):
+        reflect(MaybeInt, int)(wrong_adt)
+
+
 @dataclass(frozen=True)
 class AdtZero:
     pass
@@ -157,6 +374,11 @@ class AdtMaybe:
 
 
 @dataclass(frozen=True)
+class AdtNext:
+    next: "AdtLinked | None"
+
+
+@dataclass(frozen=True)
 class AdtNoPos:
     f: "Callable[[AdtNeg], int]"
 
@@ -169,6 +391,7 @@ class AdtById:
 type AdtEven = AdtZero | AdtSuccOdd
 type AdtOdd = AdtSuccEven
 type AdtChain = AdtMaybe
+type AdtLinked = AdtNext
 type AdtNeg = AdtNoPos | AdtZero
 type AdtList = list[AdtList]
 type AdtMixed = AdtZero | int
@@ -184,8 +407,10 @@ type AdtGeneric[X] = AdtZero | X
         (AdtMixed, TypeError, "cannot also have"),
         (AdtNested, TypeError, "cannot also have"),
         (AdtIds, TypeError, "does not compare"),
-        (int | None, NotImplementedError, "not a named union"),
-        (AdtZero | AdtVar, NotImplementedError, "not a named union"),
+        (int | str, NotImplementedError, "neither"),
+        (AdtZero | AdtVar, NotImplementedError, "neither"),
+        (AdtZero | AdtVar | None, NotImplementedError, "neither"),
+        (AdtLinked, NotImplementedError, "contains itself"),
         (AdtEven, NotImplementedError, "contains itself"),
         (AdtChain, NotImplementedError, "contains itself"),
         (AdtList, NotImplementedError, "contains itself"),

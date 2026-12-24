@@ -21,11 +21,12 @@ Plus_left(Plus(Lit(1), Lit(2)))
 True
 
 A dataclass has no sort of its own, only the unions that it is in. A record is a union of one: `type P = Point`.
-Only dataclasses can be in a union, and it needs a name. A name for another type is an abbreviation:
+The only other union is `T | None`, which is `kd.OptionSort`. Python has one `None`, so an option of an option
+is the same option. A name for another type is an abbreviation:
 
 >>> type Env = dict[int, Exp]
->>> sort_of(Env)
-Array(Int, Exp)
+>>> sort_of(Env), sort_of(Exp | None)
+(Array(Int, Exp), Option_Exp)
 
 `Annotated` gives the sort where the Python type does not determine it:
 
@@ -92,8 +93,41 @@ def sort_of(t: typing.Any) -> typing.Any:
     if origin is tuple and ... not in args:
         return kd.TupleSort(*_parts(args, t))
     if _is_union(t):
-        raise NotImplementedError(f"`{t}` is not a named union of dataclasses")
+        others = [arg for arg in args if arg is not types.NoneType]
+        if len(others) != 1:
+            raise NotImplementedError(
+                f"`{t}` is neither `T | None` nor a named union of dataclasses"
+            )
+        (sort,) = _parts(others, t)
+        return sort if option_of(sort) is not None else kd.OptionSort(sort)
     return sort_of_type(t)
+
+
+def option_of(sort: smt.SortRef) -> smt.SortRef | None:
+    """The sort `T` of an option `T | None`, or None if this is another sort."""
+    if not isinstance(sort, smt.DatatypeSortRef) or sort.num_constructors() != 2:
+        return None
+    none, some = sort.constructor(0), sort.constructor(1)
+    if (none.name(), none.arity(), some.name(), some.arity()) != (
+        "None_",
+        0,
+        "Some",
+        1,
+    ):
+        return None
+    return some.domain(0)
+
+
+def option(t: smt.ExprRef | None, sort: smt.SortRef) -> smt.ExprRef:
+    """`t`, which may be None, as a value of an option sort."""
+    assert isinstance(sort, smt.DatatypeSortRef)
+    if t is None:
+        return sort.constructor(0)()
+    if smt.is_app(t) and t.decl().eq(
+        sort.accessor(1, 0)
+    ):  # `val(o)`, if `o` is not None
+        return t.arg(0)
+    return sort.constructor(1)(t)
 
 
 def is_dataclass(t: object) -> typing.TypeGuard[type]:
@@ -133,7 +167,7 @@ def _alias(t: typing.TypeAliasType) -> smt.SortRef:
     for cls in parts:
         if not is_dataclass(cls):
             raise TypeError(f"`{t}` has dataclasses, so it cannot also have `{cls}`")
-        if not cls.__dataclass_params__.eq:  # type: ignore[ty:unresolved-attribute]
+        if not cls.__dataclass_params__.eq:  # type: ignore[ty:missing-attribute]
             raise TypeError(f"`{cls.__name__}` does not compare its fields")
         # Quoted types are looked up in the globals, where `t` may not be
         hints = typing.get_type_hints(cls, localns={t.__name__: t}, include_extras=True)
