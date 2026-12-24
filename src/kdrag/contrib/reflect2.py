@@ -202,6 +202,7 @@ from typing import NamedTuple, TypeGuard
 import kdrag as kd
 import kdrag.smt as smt
 from kdrag.cast import cast
+from kdrag.datatype import accessor_num
 from kdrag.reflect import sort_of_type
 
 __all__ = ["Reflected", "reflect", "sort_of", "store"]
@@ -413,8 +414,7 @@ def _struct(cls: type) -> smt.SortRef:
     hints = typing.get_type_hints(cls, include_extras=True)
     fields = [(f.name, sort_of(hints[f.name])) for f in dataclasses.fields(cls)]  # type: ignore[ty:invalid-argument-type]
     for x, _ in fields:
-        hidden = (smt.DatatypeSortRef, smt.DatatypeRef)
-        if x in ("ast", "ctx") or any(hasattr(c, x) for c in hidden):
+        if x in ("ast", "ctx") or hasattr(smt.DatatypeSortRef, x):
             raise TypeError(
                 f"z3 already uses the name of the field `{x}` of `{cls.__name__}`"
             )
@@ -759,7 +759,16 @@ class _Reflector:
                     return getattr(builtins, x)
                 raise self.error(e, f"`{x}` is not defined")
             case ast.Attribute(base, attr):
-                return getattr(self.value(base, env), attr)
+                v = self.value(base, env)
+                if isinstance(v, smt.DatatypeRef) and v.sort().num_constructors() == 1:
+                    # Not `getattr`, since z3 has its own attributes, like `v.arg`
+                    try:
+                        i = accessor_num(v.sort(), 0, attr)
+                    except ValueError as err:
+                        msg = f"{v.sort()} has no field `{attr}`"
+                        raise self.error(e, msg) from err
+                    return v.sort().accessor(0, i)(v)
+                return getattr(v, attr)
             case _:
                 return self.infer(e, env)
 

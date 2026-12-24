@@ -978,8 +978,32 @@ class R2Named:
 
 
 @dataclass(frozen=True)
-class R2Arg:
+class R2Device:
+    is_ready: bool
     arg: int
+    sort: int
+
+
+def test_fields_named_like_z3_methods():
+    @reflect(R2Device, int)
+    def r2_reading(d):
+        return d.arg - d.sort if d.is_ready else 0
+
+    assert r2_reading.agrees(R2Device(True, 5, 3))
+    D = sort_of(R2Device)
+    d = smt.Const("d", D)
+    kd.prove(
+        smt.ForAll(
+            [d], smt.Implies(D.is_ready(d), r2_reading(d) == D.arg(d) - D.sort(d))
+        ),
+        by=[r2_reading.defn],
+    )
+
+    def r2_typo(d):
+        return d.args
+
+    with pytest.raises(SyntaxError, match="R2Device has no field `args`"):
+        reflect(R2Device, int)(r2_typo)
 
 
 def test_type_aliases():
@@ -1038,7 +1062,6 @@ type R2Wrapped = R2Leaf | R2Wrap  # `R2Wrap.leaf` makes `R2Leaf` a struct
         (R2Wrapped, TypeError, r"\['R2Leaf'\] of `R2Wrapped`"),
         (R2Var, TypeError, "`R2Var` is a constructor of R2Term"),
         (R2Named, TypeError, "field `name` of `R2Named`"),
-        (R2Arg, TypeError, "field `arg` of `R2Arg`"),
     ],
 )
 def test_unsupported_types(t, error, msg):
