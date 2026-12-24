@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `kdrag.contrib.reflect2` supports list comprehensions with one `for`, `any`, `all`, `map` and `filter`. They become the functions of `kdrag.contrib.seq`.
 - Add `kdrag.contrib.seq`: `map`, `filter`, `foldl`, `any`, `all` and `range` on sequences, and lemmas about them for each element sort, like `filter_append(T)`. Some of them time out at z3's `RoundingMode` (#353).
 - `kdrag.contrib.wasm` compiles `SeqMap`, `SeqFoldLeft` and `Contains`.
 - `kdrag.contrib.wasm` compiles `Char` and string literals. `Char` terms compare with one-character Python strings (`"0" <= s[i]`).

@@ -20,6 +20,7 @@ import pytest
 
 import kdrag as kd
 from kdrag import smt
+from kdrag.contrib import seq
 from kdrag.contrib.reflect2 import reflect, sort_of, store
 from kdrag.contrib.wasm import WasmFunction, WasmTrap
 
@@ -314,7 +315,17 @@ def test_lambdas_see_no_later_change():
             total = total + call(lambda y: x * y, 2)
         return total
 
-    for f in [passed_down, assigned_later, loop_target, nested, matched_later]:
+    def comprehension_target(xs: list[int]) -> int:
+        return len([call(lambda y: x * y, 2) for x in xs])
+
+    for f in [
+        comprehension_target,
+        passed_down,
+        assigned_later,
+        loop_target,
+        nested,
+        matched_later,
+    ]:
         with pytest.raises(SyntaxError, match="may change after it"):
             reflect(f)
 
@@ -607,6 +618,79 @@ def test_dicts():
         WasmFunction([], lookup.term({1: 7}, 2))()
     with pytest.raises(smt.Z3Exception):  # in Python it has a value at 2
         lookup.term(defaultdict(int), 2)
+
+
+n = 10
+
+
+def test_comprehensions():
+    def shadows(xs: list[int], k: int) -> list[int]:
+        # The first `xs` is the parameter, and each other is an element. The last `n` is the global.
+        positive = [xs > 0 for xs in xs if xs != k]
+        return [len(positive)] + [n for n in range(k)] + xs + [n]
+
+    def in_a_loop(xs: list[int], k: int) -> list[int]:
+        x, out = k, [k]
+        for y in xs:
+            out = out + [x for x in xs if x == y]
+        return out + [x]
+
+    def nested(xs: list[int], k: int) -> list[int]:
+        return [len([y for y in xs if y < x]) for x in xs if x > 0 if x != k]
+
+    def pairs(xs: list[int], k: int) -> list[int]:
+        ps = [(x, x + k) for x in xs]
+        return [a * b for a, b in ps if a != 0]
+
+    def mapped(xs: list[int], k: int) -> list[int]:
+        return list(map(abs, filter(lambda x: x < k, map(lambda x: x - 1, xs))))
+
+    def annotated(xs: list[int], k: int) -> list[int]:
+        yss: list[list[int]] = [[] for x in xs]
+        return [len(yss), len(list(range(k, 3)))]
+
+    @reflect
+    def of_entry(d: dict[int, list[int]], k: int) -> list[int]:
+        return [x + 1 for x in d.get(k, [])]
+
+    assert of_entry.agrees({1: [2, 3]}, 1) and of_entry.agrees({1: [2, 3]}, 2)
+
+    def quantified(xs: list[int], k: int) -> bool:
+        some = any(x == k for x in xs) or any(map(lambda x: x > k, xs))
+        return some and all([x >= 0 for x in xs]) and all(i < k for i in range(k))
+
+    for f in shadows, in_a_loop, nested, pairs, mapped, annotated, quantified:
+        fun = agree(f, on=itertools.product(LISTS[::3], (-1, 0, 2)))
+        for xs in LISTS[::9]:
+            assert fun.agrees(xs, 2), (f, xs)
+
+
+def test_comprehension_proof():
+    @reflect
+    def larger(xs: list[int], k: int) -> list[int]:
+        return [x for x in xs if x > k]
+
+    @reflect
+    def all_larger(xs: list[int], k: int) -> bool:
+        return all(x > k for x in xs)
+
+    xs = smt.Const("xs", sort_of(list[int]))
+    k, i = smt.Ints("k i")
+
+    @kd.Theorem(smt.ForAll([xs, k], all_larger(larger(xs, k), k)))
+    def all_larger_larger(l):
+        l.fixes()
+        l.unfold(all_larger.decl, larger.decl)
+        l.auto(by=[seq.all_filter(Int)])
+
+    # What `all` says about one element. With `all_larger.defn` in `by`, z3 finds this only sometimes.
+    in_range = smt.And(i >= 0, i < smt.Length(xs))
+
+    @kd.Theorem(smt.ForAll([xs, k, i], in_range, all_larger(xs, k), xs[i] > k))
+    def larger_of_all_larger(l):
+        l.fixes()
+        l.unfold(all_larger.decl)
+        l.auto(by=[seq.all_map_iff(Int)])
 
 
 def test_dict_proof():
@@ -1007,8 +1091,31 @@ def sums(x: int) -> int:
     return sum([x])
 
 
-def comprehends(x: int) -> int:
-    return len([y for y in [x]])
+def generates(x: int) -> int:
+    return len(y for y in [x])
+
+
+def two_fors(x: int) -> int:
+    return len([z for y in [x] for z in [y]])
+
+
+def maps_lazily(x: int) -> int:
+    total = 0
+    for y in map(abs, [x]):
+        total += y
+    return total
+
+
+def maps_two(x: int) -> int:
+    return len(list(map(min, [x], [x])))
+
+
+def any_int(x: int) -> int:
+    return 1 if any([x]) else 0
+
+
+def steps(x: int) -> int:
+    return len([y for y in range(0, x, 2)])
 
 
 def len_of_two(x: int) -> int:
@@ -1088,7 +1195,12 @@ def return_in_loop(x: int) -> int:
         (loops_over_missing, "no attribute 'rang'"),
         (loops_over_copy, "no attribute 'copy'"),
         (sums, "`sum` is not a reflected"),
-        (comprehends, "unsupported expression"),
+        (generates, "not a list"),
+        (two_fors, "only one `for`"),
+        (maps_lazily, r"use `list\(map\(abs, \[x\]\)\)`"),
+        (maps_two, "unsupported arguments of `map`"),
+        (any_int, "`x` has sort Int, expected Bool"),
+        (steps, "step"),
         (len_of_two, "unsupported arguments of `len`"),
         (keyword_only, "only plain positional"),
         (with_default, "only plain positional"),
