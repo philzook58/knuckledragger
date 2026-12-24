@@ -28,6 +28,18 @@ LEMMAS = [
     seq.all_filter,
     seq.filter_filter,
     seq.filter_map,
+    seq.nth_append,
+    seq.ext_nth,
+    seq.length_enumerate,
+    seq.nth_enumerate,
+    seq.enumerate_append,
+    seq.map_snd_enumerate,
+    seq.length_zip,
+    seq.nth_zip,
+    seq.zip_append,
+    seq.zip_cons,
+    seq.map_fst_zip,
+    seq.map_snd_zip,
 ]
 
 
@@ -65,3 +77,26 @@ def test_contains_at_rounding_mode():
 
 def test_lemmas_are_cached():
     assert seq.filter_append(Int) is seq.filter_append(smt.IntSort())
+
+
+def test_enumerate_and_zip_agree_with_python():
+    Bool = smt.BoolSort()
+
+    def lit(S, values):
+        return kd.seq(*values) if values else smt.Empty(smt.SeqSort(S))
+
+    def pairs(S, T, values):
+        return lit(kd.TupleSort(S, T), [kd.tuple_(*v) for v in values])
+
+    ints, bools = [7, -2, 7], [True, False, False]
+    for m in range(4):
+        xs = ints[:m]
+        for n in range(4):
+            bs = bools[:n]
+            numbered = seq.enumerate(lit(Int, xs), n)
+            kd.prove(smt.Eq(numbered, pairs(Int, Int, list(enumerate(xs, n)))))
+            zipped = seq.zip(lit(Int, xs), lit(Bool, bs))
+            kd.prove(
+                smt.Eq(zipped, pairs(Int, Bool, list(zip(xs, bs)))),
+                by=[seq.zip_decl(Int, Bool).defn],
+            )

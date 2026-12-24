@@ -1,8 +1,10 @@
 """
-Python's `map`, `filter`, `any`, `all` and `range` as functions on z3 sequences, with lemmas about them.
+Python's `map`, `filter`, `any`, `all`, `range`, `enumerate` and `zip` as functions on z3 sequences,
+with lemmas about them.
 
 `map` and `foldl` are z3's own. `any(bs)` says that `bs` contains `True`, and `all(bs)` that it does
-not contain `False`. `filter` is defined with `foldl`, and `range` by recursion.
+not contain `False`. `filter` is defined with `foldl`, and `range` by recursion. `enumerate` and `zip`
+are z3's `SeqMapI`, which `contrib.wasm` does not compile yet.
 
 >>> Int, Bool = smt.IntSort(), smt.BoolSort()
 >>> x = smt.Int("x")
@@ -22,8 +24,8 @@ if it has them. Lemmas about a fixed sort, like `all_iff` and `length_range`, ar
 >>> kd.prove(filter(pos, xs + ys) == filter(pos, xs) + filter(pos, ys), by=[filter_append(Int)])
 |= ...
 
-z3 simplifies `map` and `foldl` of `[]`, `[x]` and `xs + ys` by itself, and so `any` and `all`. It needs
-no lemma for these, but they can be used to rewrite.
+z3 simplifies `map` and `foldl` of `[]`, `[x]` and `xs + ys` by itself, and so `any`, `all` and
+`enumerate`. It needs no lemma for these, but they can be used to rewrite.
 
 >>> kd.prove(all(map(pos, xs + ys)) == smt.And(all(map(pos, xs)), all(map(pos, ys))))
 |= ...
@@ -37,7 +39,8 @@ first. With its definition in `by` too, z3 may time out.
 |= ...
 
 One sort does not work: at z3's `RoundingMode`, z3 5.5 never finishes on a goal that compares an `xs[i]`
-(issue #353). `contains_iff`, `any_map_iff`, `all_map_iff` and most lemmas about `filter` time out there.
+(issue #353). `contains_iff`, `any_map_iff`, `all_map_iff`, `nth_append`, `ext_nth` and most lemmas about
+`filter` and `zip` time out there.
 """
 
 import functools
@@ -95,6 +98,46 @@ range = kd.define(
 )
 
 
+def enumerate(xs: smt.SeqRef, start=0) -> smt.SeqRef:
+    """
+    The pairs `(start + i, xs[i])`.
+
+    >>> xs = smt.Const("xs", smt.SeqSort(smt.BoolSort()))
+    >>> enumerate(xs).sort()
+    Seq(Tuple2_Int_Bool)
+    """
+    i, x = smt.Int("i"), smt.Const("x", xs.sort().basis())
+    return smt.SeqMapI(smt.Lambda([i, x], kd.tuple_(i, x)), start, xs)
+
+
+@functools.cache
+def zip_decl(T: smt.SortRef, U: smt.SortRef) -> smt.FuncDeclRef:
+    """
+    >>> zip_decl(smt.IntSort(), smt.BoolSort()).defn
+    |= ForAll([xs, ys],
+           seq.zip(xs, ys) ==
+           seq.mapi(Lambda([i, x],
+                           Tuple2_Int_Bool(x, Nth(ys, i))),
+                    0,
+                    seq.extract(xs,
+                                0,
+                                If(Length(xs) <= Length(ys),
+                                   Length(xs),
+                                   Length(ys)))))
+    """
+    xs, ys = smt.Const("xs", smt.SeqSort(T)), smt.Const("ys", smt.SeqSort(U))
+    i, x = smt.Int("i"), smt.Const("x", T)
+    m, n = smt.Length(xs), smt.Length(ys)
+    pair = smt.Lambda([i, x], kd.tuple_(x, ys[i]))
+    both = smt.SubSeq(xs, 0, smt.If(m <= n, m, n))
+    return kd.define("seq.zip", [xs, ys], smt.SeqMapI(pair, 0, both))
+
+
+def zip(xs: smt.SeqRef, ys: smt.SeqRef) -> smt.SeqRef:
+    """The pairs `(xs[i], ys[i])`, as many as the shorter of the two has."""
+    return zip_decl(xs.sort().basis(), ys.sort().basis())(xs, ys)
+
+
 def _vars(T: smt.SortRef):
     """Two sequences, an element, and two predicates."""
     xs, ys = smt.Consts("xs ys", smt.SeqSort(T))
@@ -129,6 +172,80 @@ def contains_iff(T: smt.SortRef) -> kd.Proof:
         l.auto()
 
     return contains_iff
+
+
+@functools.cache
+def nth_append(T: smt.SortRef) -> kd.Proof:
+    """
+    >>> nth_append(smt.IntSort())
+    |= ForAll([xs, ys, i],
+           Implies(i >= 0,
+                   Implies(i < Length(xs) + Length(ys),
+                           Nth(Concat(xs, ys), i) ==
+                           If(i < Length(xs),
+                              Nth(xs, i),
+                              Nth(ys, i - Length(xs))))))
+    """
+    xs, ys, *_ = _vars(T)
+    i, n = smt.Int("i"), smt.Length(xs)
+    at = smt.If(i < n, xs[i], ys[i - n])
+    return kd.prove(
+        smt.ForAll(
+            [xs, ys, i], i >= 0, i < n + smt.Length(ys), smt.Eq((xs + ys)[i], at)
+        )
+    )
+
+
+@functools.cache
+def ext_nth(T: smt.SortRef) -> kd.Proof:
+    """
+    Sequences are equal if their lengths and elements are. z3 does not see this by itself.
+
+    >>> ext_nth(smt.IntSort())
+    |= ForAll([xs, ys],
+           Implies(Length(xs) == Length(ys),
+                   Implies(ForAll(i,
+                                  Implies(i >= 0,
+                                          Implies(i < Length(xs),
+                                            Nth(xs, i) ==
+                                            Nth(ys, i)))),
+                           xs == ys)))
+    """
+    xs, ys, *_ = _vars(T)
+    i = smt.Int("i")
+    same = smt.ForAll([i], i >= 0, i < smt.Length(xs), smt.Eq(xs[i], ys[i]))
+
+    @kd.Theorem(
+        smt.ForAll([xs, ys], smt.Length(xs) == smt.Length(ys), same, smt.Eq(xs, ys))
+    )
+    def ext_nth(l):
+        xs, ys = l.fixes()
+        l.generalize(ys)
+        l.induct(xs)
+        l.auto()
+        x, xs = l.fixes()
+        ih = l.intro()
+        ys = l.fix()
+        l.induct(ys)
+        l.auto()
+        y, ys = l.fixes()
+        l.clear(l.intro())
+        _, same = l.intros()
+        # The rests are equal, since what is at `i` in them is at `i + 1` in the whole
+        length = l.have(smt.Length(xs) == smt.Length(ys), by=[])
+        at = smt.Eq(xs[i], ys[i])
+        rest = l.have(smt.ForAll([i], i >= 0, i < smt.Length(xs), at))
+        l.clear(ih)
+        j = l.fix()
+        l.intros()
+        l.specialize(same, j + 1)
+        nth = nth_append(T)
+        l.auto(by=[nth(smt.Unit(x), xs, j + 1), nth(smt.Unit(y), ys, j + 1)])
+        l.specialize(ih, ys, length, rest)
+        l.specialize(same, 0)
+        l.auto()
+
+    return ext_nth
 
 
 _i = smt.Int("i")
@@ -611,3 +728,275 @@ def _nth_range(l):
 def nth_range(l):
     _, _, i = l.fixes()
     l.auto(by=[_nth_range(i)])
+
+
+# `enumerate`
+
+
+@functools.cache
+def length_enumerate(T: smt.SortRef) -> kd.Proof:
+    """
+    >>> length_enumerate(smt.BoolSort())
+    |= ForAll([xs, n],
+           Length(seq.mapi(Lambda([i, x], Tuple2_Int_Bool(i, x)),
+                           n,
+                           xs)) ==
+           Length(xs))
+    """
+    xs, *_ = _vars(T)
+    return kd.prove(
+        smt.ForAll([xs, _n], smt.Length(enumerate(xs, _n)) == smt.Length(xs))
+    )
+
+
+@functools.cache
+def nth_enumerate(T: smt.SortRef) -> kd.Proof:
+    """
+    >>> nth_enumerate(smt.BoolSort())
+    |= ForAll([xs, n, i],
+           Implies(i >= 0,
+                   Implies(i < Length(xs),
+                           Nth(seq.mapi(Lambda([i, x],
+                                            Tuple2_Int_Bool(i,
+                                            x)),
+                                        n,
+                                        xs),
+                               i) ==
+                           Tuple2_Int_Bool(n + i, Nth(xs, i)))))
+    """
+    xs, *_ = _vars(T)
+    same = smt.Eq(enumerate(xs, _n)[_i], kd.tuple_(_n + _i, xs[_i]))
+    return kd.prove(smt.ForAll([xs, _n, _i], _i >= 0, _i < smt.Length(xs), same))
+
+
+@functools.cache
+def enumerate_append(T: smt.SortRef) -> kd.Proof:
+    """
+    >>> enumerate_append(smt.BoolSort())
+    |= ForAll([xs, ys, n],
+           seq.mapi(Lambda([i, x], Tuple2_Int_Bool(i, x)),
+                    n,
+                    Concat(xs, ys)) ==
+           Concat(seq.mapi(Lambda([i, x], Tuple2_Int_Bool(i, x)),
+                           n,
+                           xs),
+                  seq.mapi(Lambda([i, x], Tuple2_Int_Bool(i, x)),
+                           n + Length(xs),
+                           ys)))
+    """
+    xs, ys, *_ = _vars(T)
+    both = enumerate(xs, _n) + enumerate(ys, _n + smt.Length(xs))
+    return kd.prove(smt.ForAll([xs, ys, _n], smt.Eq(enumerate(xs + ys, _n), both)))
+
+
+@functools.cache
+def map_snd_enumerate(T: smt.SortRef) -> kd.Proof:
+    """
+    >>> map_snd_enumerate(smt.BoolSort())
+    |= ForAll([xs, n],
+           seq.map(Lambda(pair, _1(pair)),
+                   seq.mapi(Lambda([i, x],
+                                   Tuple2_Int_Bool(i, x)),
+                            n,
+                            xs)) ==
+           xs)
+    """
+    xs, *_ = _vars(T)
+    pair = smt.Const("pair", kd.TupleSort(INT, T))
+    elements = map(smt.Lambda(pair, pair._1), enumerate(xs, _n))
+
+    @kd.Theorem(smt.ForAll([xs, _n], smt.Eq(elements, xs)))
+    def map_snd_enumerate(l):
+        xs, n = l.fixes()
+        l.generalize(n)
+        l.induct(xs)
+        l.auto()
+        # The rest starts one later
+        l.fixes()
+        ih = l.intro()
+        n = l.fix()
+        l.specialize(ih, n + 1)
+        l.auto()
+
+    return map_snd_enumerate
+
+
+# `zip`
+
+
+def _zip_vars(T: smt.SortRef, U: smt.SortRef):
+    """Two sequences of each sort."""
+    return *_vars(T)[:2], *smt.Consts("us vs", smt.SeqSort(U))
+
+
+@functools.cache
+def length_zip(T: smt.SortRef, U: smt.SortRef) -> kd.Proof:
+    """
+    >>> length_zip(smt.IntSort(), smt.BoolSort())
+    |= ForAll([xs, us],
+           Length(seq.zip(xs, us)) ==
+           If(Length(xs) <= Length(us), Length(xs), Length(us)))
+    """
+    xs, _, us, _ = _zip_vars(T, U)
+    m, n = smt.Length(xs), smt.Length(us)
+    return kd.prove(
+        smt.ForAll([xs, us], smt.Length(zip(xs, us)) == smt.If(m <= n, m, n)),
+        by=[zip_decl(T, U).defn],
+    )
+
+
+@functools.cache
+def nth_zip(T: smt.SortRef, U: smt.SortRef) -> kd.Proof:
+    """
+    >>> nth_zip(smt.IntSort(), smt.BoolSort())
+    |= ForAll([xs, us, i],
+           Implies(i >= 0,
+                   Implies(i < Length(xs),
+                           Implies(i < Length(us),
+                                   Nth(seq.zip(xs, us), i) ==
+                                   Tuple2_Int_Bool(Nth(xs, i),
+                                            Nth(us, i))))))
+    """
+    xs, _, us, _ = _zip_vars(T, U)
+    same = smt.Eq(zip(xs, us)[_i], kd.tuple_(xs[_i], us[_i]))
+
+    @kd.Theorem(
+        smt.ForAll(
+            [xs, us, _i], _i >= 0, _i < smt.Length(xs), _i < smt.Length(us), same
+        )
+    )
+    def nth_zip(l):
+        xs, us, i = l.fixes()
+        l.intros()
+        l.unfold(zip_decl(T, U))
+        m, n = smt.Length(xs), smt.Length(us)
+        both = smt.SubSeq(xs, 0, smt.If(m <= n, m, n))
+        l.have(smt.Eq(both[i], xs[i]), by=[])
+        l.auto()
+
+    return nth_zip
+
+
+@functools.cache
+def zip_append(T: smt.SortRef, U: smt.SortRef) -> kd.Proof:
+    """
+    >>> zip_append(smt.IntSort(), smt.BoolSort())
+    |= ForAll([xs, ys, us, vs],
+           Implies(Length(xs) == Length(us),
+                   seq.zip(Concat(xs, ys), Concat(us, vs)) ==
+                   Concat(seq.zip(xs, us), seq.zip(ys, vs))))
+    """
+    xs, ys, us, vs = _zip_vars(T, U)
+    both = zip(xs, us) + zip(ys, vs)
+
+    @kd.Theorem(
+        smt.ForAll(
+            [xs, ys, us, vs],
+            smt.Length(xs) == smt.Length(us),
+            smt.Eq(zip(xs + ys, us + vs), both),
+        )
+    )
+    def zip_append(l):
+        xs, ys, us, vs = l.fixes()
+        l.intro()
+        whole, left, right = zip(xs + ys, us + vs), zip(xs, us), zip(ys, vs)
+        length, nth = length_zip(T, U), nth_zip(T, U)
+        lengths = [length(xs + ys, us + vs), length(xs, us), length(ys, vs)]
+        pairs = whole.sort().basis()
+        l.apply(ext_nth(pairs)(whole, left + right))
+        l.split()
+        l.auto(by=lengths)
+        i = l.fix()
+        l.intros()
+        j = i - smt.Length(xs)
+        pair = [nth(xs + ys, us + vs, i), nth(xs, us, i), nth(ys, vs, j)]
+        parts = [
+            nth_append(T)(xs, ys, i),
+            nth_append(U)(us, vs, i),
+            nth_append(pairs)(left, right, i),
+        ]
+        l.auto(by=lengths + pair + parts)
+
+    return zip_append
+
+
+@functools.cache
+def zip_cons(T: smt.SortRef, U: smt.SortRef) -> kd.Proof:
+    """
+    >>> zip_cons(smt.IntSort(), smt.BoolSort())
+    |= ForAll([x, xs, u, us],
+           seq.zip(Concat(Unit(x), xs), Concat(Unit(u), us)) ==
+           Concat(Unit(Tuple2_Int_Bool(x, u)), seq.zip(xs, us)))
+    """
+    xs, _, us, _ = _zip_vars(T, U)
+    x, u = smt.Const("x", T), smt.Const("u", U)
+    both = smt.Unit(kd.tuple_(x, u)) + zip(xs, us)
+
+    @kd.Theorem(
+        smt.ForAll(
+            [x, xs, u, us],
+            smt.Eq(zip(smt.Unit(x) + xs, smt.Unit(u) + us), both),
+        )
+    )
+    def zip_cons(l):
+        x, xs, u, us = l.fixes()
+        x, u = smt.Unit(x), smt.Unit(u)
+        l.auto(by=[zip_append(T, U)(x, xs, u, us), zip_decl(T, U).defn(x, u)])
+
+    return zip_cons
+
+
+@functools.cache
+def map_fst_zip(T: smt.SortRef, U: smt.SortRef) -> kd.Proof:
+    """
+    >>> map_fst_zip(smt.IntSort(), smt.BoolSort())
+    |= ForAll([xs, us],
+           Implies(Length(xs) <= Length(us),
+                   seq.map(Lambda(pair, _0(pair)),
+                           seq.zip(xs, us)) ==
+                   xs))
+    """
+    xs, _, us, _ = _zip_vars(T, U)
+    pair = smt.Const("pair", kd.TupleSort(T, U))
+    fst = smt.Lambda(pair, pair._0)
+    same = smt.Eq(map(fst, zip(xs, us)), xs)
+
+    @kd.Theorem(smt.ForAll([xs, us], smt.Length(xs) <= smt.Length(us), same))
+    def map_fst_zip(l):
+        xs, us = l.fixes()
+        l.intro()
+        l.apply(ext_nth(T)(map(fst, zip(xs, us)), xs))
+        l.split()
+        l.auto(by=[length_zip(T, U)(xs, us)])
+        i = l.fix()
+        l.auto(by=[length_zip(T, U)(xs, us), nth_zip(T, U)(xs, us, i)])
+
+    return map_fst_zip
+
+
+@functools.cache
+def map_snd_zip(T: smt.SortRef, U: smt.SortRef) -> kd.Proof:
+    """
+    >>> map_snd_zip(smt.IntSort(), smt.BoolSort())
+    |= ForAll([xs, us],
+           Implies(Length(us) <= Length(xs),
+                   seq.map(Lambda(pair, _1(pair)),
+                           seq.zip(xs, us)) ==
+                   us))
+    """
+    xs, _, us, _ = _zip_vars(T, U)
+    pair = smt.Const("pair", kd.TupleSort(T, U))
+    snd = smt.Lambda(pair, pair._1)
+    same = smt.Eq(map(snd, zip(xs, us)), us)
+
+    @kd.Theorem(smt.ForAll([xs, us], smt.Length(us) <= smt.Length(xs), same))
+    def map_snd_zip(l):
+        xs, us = l.fixes()
+        l.intro()
+        l.apply(ext_nth(U)(map(snd, zip(xs, us)), us))
+        l.split()
+        l.auto(by=[length_zip(T, U)(xs, us)])
+        i = l.fix()
+        l.auto(by=[length_zip(T, U)(xs, us), nth_zip(T, U)(xs, us, i)])
+
+    return map_snd_zip
