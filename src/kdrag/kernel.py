@@ -728,26 +728,6 @@ def define_simple(
     return define(name, args, body)
 
 
-def define_fix(name: str, args: list[smt.ExprRef], retsort, fix_lam) -> smt.FuncDeclRef:
-    """
-    Define a recursive definition.
-    """
-    sorts = [arg.sort() for arg in args]
-    sorts.append(retsort)
-    f = smt.Function(name, *sorts)
-
-    # wrapper to record calls
-    calls = set()
-
-    def record_f(*args):
-        calls.add(args)
-        return f(*args)
-
-    defn = define(name, args, fix_lam(record_f))
-    # TODO: check for well foundedness/termination, custom induction principle.
-    return defn
-
-
 def unfold_defns(
     e: smt.ExprRef, defns: Sequence[Unfolding]
 ) -> tuple[smt.ExprRef, Proof]:
