@@ -1,5 +1,46 @@
 """Translate Knuckledragger terms to WebAssembly text (WAT).
 
+EXPERIMENTAL BRANCH, not meant to be merged whole. ``main`` keeps the compiler
+simple: each z3 operation becomes its wasm construct. This branch collects the
+possible optimizations, one commit per pull request, so that one can be picked
+out when something needs it.
+
+In the compiler (more to trust):
+
+- Reuse locals across the branches of an ``If`` (#324). Big case splits stay
+  under wasm's limit of 50,000 locals, and Cranelift needs less memory.
+- Emit only the helpers a module calls (#325). Small modules build about 2x faster.
+- A sequence literal is one ``array.new_fixed`` (#302). Building one is linear
+  instead of quadratic: 50 elements took 5400 ns, now 140 ns.
+- Cache the wasm types and names of sorts (#261). About 10% off WAT generation.
+- A one-field datatype is held as its field (#326). A loop carrying one goes from
+  33 to 3 ns per step.
+- ``equations=``: compile a function from a proved equation instead of its
+  definition (#336). The hook for ``optimize``.
+
+Opt-in modules:
+
+- ``optimize``: proved rewrites to run before compiling, with nothing to trust
+  beyond ``equations=`` (#337). ``specialize`` takes a 6-field record loop from
+  35 to 6 ns per step.
+- ``flat``: arrays written in place that keep old versions readable, and bitsets
+  (#294). Trusts about 100 lines of helpers.
+- ``stepper``: transition systems with arrays in linear memory (#321). About 34M
+  6502 instructions per second on nestest. No floats, chars or multi-index arrays.
+- ``simd``: 128-bit vectors, with instructions defined in Knuckledragger (#245).
+  That the definitions match the instructions is tested, not proved.
+
+Left out, on their own branches:
+
+- Unboxed one-constructor datatypes as multi-value (#253, ``contrib-wasm-unboxed``).
+  Also removes the boxes of records returned by non-tail calls, which ``optimize``
+  does not. It predates sequences and arrays, and does not say how they hold a
+  record.
+- One-constructor datatypes without casts (#252): #253 does more.
+- Every small array in place (#246): ``flat`` does this only where asked.
+- Inline ``Int`` overflow checks (#327): about 3x on ``Int`` loops, but rejected as
+  too complicated.
+
 The compiler is one recursive walk, ``_Function.expr``, emitting WAT's folded
 form ``(op arg1 arg2)``: the walk's post-order is the stack machine's order, so
 the stack needs no bookkeeping. Parameters are locals. A term z3 shares (its
@@ -40,7 +81,8 @@ Representation:
   accessors ``struct.get`` after a ``ref.cast`` that traps on the wrong
   constructor (z3 leaves that case unspecified). A field update is a
   ``struct.new`` copying the other fields, or the value itself if another
-  constructor built it.
+  constructor built it. A datatype with one constructor of one field is held as
+  that field.
 - A sequence is a Wasm GC array: ``Length`` is ``array.len``, ``Nth`` is
   ``array.get`` (trapping out of range, which z3 leaves unspecified), and
   ``Concat``, ``At`` and ``Extract`` are helpers that copy into a new array.
