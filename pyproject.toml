@@ -133,6 +133,7 @@ dev = [
     "pytest-xdist>=3.6",
     "hypothesis>=6.124.1",
     "ruff>=0.11.13",
+    "numpy>=2.0",  # tests compare contrib.ndarray with NumPy
 ]
 rust = ["maturin[patchelf]>=1.8.6"]
 
