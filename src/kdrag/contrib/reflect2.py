@@ -1,11 +1,10 @@
 """
 Reflect a small immutable subset of Python into Knuckledragger definitions.
 
-`reflect` takes the sorts of the arguments and then of the result, like `smt.Function`.
+The annotations of the function give the sorts of its parameters and result.
 
->>> Int, Bool = smt.IntSort(), smt.BoolSort()
->>> @reflect(Int, Int)
-... def fact(n):
+>>> @reflect
+... def fact(n: int) -> int:
 ...     return 1 if n <= 0 else n * fact(n - 1)
 >>> fact.defn
 |= ForAll(n, fact(n) == If(n <= 0, 1, n*fact(n - 1)))
@@ -14,8 +13,8 @@ A loop becomes a tail-recursive function of the variables it uses. It returns th
 as a tuple if there are several. These functions are in `loops` and their parameters in `loop_params`.
 The end of a `range` is a parameter too, since Python evaluates it once.
 
->>> @reflect(Int, Int)
-... def sum_to(n):
+>>> @reflect
+... def sum_to(n: int) -> int:
 ...     acc = 0
 ...     for i in range(n + 1):
 ...         acc += i
@@ -47,32 +46,30 @@ So does a list or tuple, even with terms in it: write `f.term([n], 1)`, since `f
 
 Each expression is checked against the sort it is used at, if that is known. A variable has the sort of
 its first value. That needs an annotation if it is `[]` or a lambda, or an int that should be a BitVec.
-Annotations are Python types, like `list[int]` and `Callable[[int], bool]`. `Annotated` adds the sort when
-the type does not settle it. For example `float` could be Real or Float64.
+Annotations are Python types, like `list[int]` and `Callable[[int], bool]`. A z3 sort is not one. `Annotated`
+adds the sort when the type does not settle it, as for an int that should be a BitVec.
 
 >>> from typing import Annotated
->>> BV8 = smt.BitVecSort(8)
->>> @reflect(BV8, BV8)
-... def triple(x):
-...     total: Annotated[int, BV8] = 0
+>>> type Byte = Annotated[int, smt.BitVecSort(8)]
+>>> @reflect
+... def triple(x: Byte) -> Byte:
+...     total: Byte = 0
 ...     for _ in range(3):
 ...         total += x
 ...     return total
 >>> triple.wasm(100)
 44
 
-Annotations of the parameters and the result are ignored, since the decorator has their sorts.
-
->>> IntList = smt.SeqSort(Int)
->>> @reflect(IntList, smt.ArraySort(Int, Bool), IntList)
-... def keep(xs, p):
+>>> from collections.abc import Callable
+>>> @reflect
+... def keep(xs: list[int], p: Callable[[int], bool]) -> list[int]:
 ...     out: list[int] = []
 ...     for x in xs:
 ...         if p(x):
 ...             out = out + [x]
 ...     return out
->>> @reflect(IntList, Int, IntList)
-... def above(xs, n):
+>>> @reflect
+... def above(xs: list[int], n: int) -> list[int]:
 ...     return keep(xs, lambda x: x > n)
 >>> above.defn
 |= ForAll([xs, n], above(xs, n) == keep(xs, Lambda(x, x > n)))
@@ -83,28 +80,10 @@ Values are immutable, so `xs += [x]` on a list is an error, which says what to w
 can only use variables that are assigned once, outside of loops. In Python it would see later changes to
 the others.
 
-A `match` can also take datatypes apart, but only in the definition, since their constructors are not
-Python classes. Such a function can't use `agrees`. Compare it with an expected value in WebAssembly.
-There are no guards. A match may do nothing, unless it ends in `case _` or has a case for each constructor.
-The constructors of a list are `[]` and `[x, *rest]`.
+There are no guards in a `match`. It may do nothing, unless it ends in `case _` or has a case for each
+constructor. The constructors of a list are `[]` and `[x, *rest]`.
 
->>> Tree = kd.Inductive("Reflect2BinTree")
->>> Tree.declare("Leaf")
->>> Tree.declare("Node", ("left", Tree), ("key", Int), ("right", Tree))
->>> Tree = Tree.create()
->>> @reflect(Tree, Int)
-... def size(t):
-...     match t:
-...         case Tree.Leaf:
-...             return 0
-...         case Tree.Node(l, _, r):
-...             return size(l) + 1 + size(r)
->>> from kdrag.contrib.wasm import WasmFunction
->>> WasmFunction([], size(Tree.Node(Tree.Leaf, 5, Tree.Leaf)) == 1)()
-True
-
-Unless they come from dataclasses. `reflect` also takes Python types, and `sort_of` gives their sorts. A named
-union of dataclasses is a datatype with them as its constructors. Then the function runs in Python too.
+A named union of dataclasses is a datatype with them as its constructors. `sort_of` gives the sort of a type.
 
 >>> from dataclasses import dataclass
 >>> @dataclass(frozen=True)
@@ -115,8 +94,8 @@ union of dataclasses is a datatype with them as its constructors. Then the funct
 ...     left: "Expr"
 ...     right: "Expr"
 >>> type Expr = Num | Add
->>> @reflect(Expr, int)
-... def evaluate(e):
+>>> @reflect
+... def evaluate(e: Expr) -> int:
 ...     match e:
 ...         case Num(n):
 ...             return n
@@ -136,8 +115,8 @@ supported.
 ... class Pixel:
 ...     x: int
 ...     y: int
->>> @reflect(Pixel, int, Pixel)
-... def shift(p, d):
+>>> @reflect
+... def shift(p: Pixel, d: int) -> Pixel:
 ...     return Pixel(p.x + d, p.y)
 >>> shift.defn
 |= ForAll([p, d], shift(p, d) == Pixel(x(p) + d, y(p)))
@@ -147,16 +126,16 @@ Pixel(x=4, y=2)
 A dict is an array to options, so `k in d` is known. `d | {k: v}` is `d` with an entry added or changed.
 Where Python raises a `KeyError`, `d[k]` is unspecified, and WebAssembly traps if it evaluates it.
 
->>> @reflect(list[int], int, int)
-... def count(xs, x):
+>>> @reflect
+... def count(xs: list[int], x: int) -> int:
 ...     counts: dict[int, int] = {}
 ...     for y in xs:
 ...         counts = counts | {y: counts.get(y, 0) + 1}
 ...     return counts[x] if x in counts else 0
 >>> count.agrees([3, 1, 3], 3)
 True
->>> @reflect(dict[int, int], int, dict[int, int])
-... def bump(d, k):
+>>> @reflect
+... def bump(d: dict[int, int], k: int) -> dict[int, int]:
 ...     return d | {k: d[k] + 1}
 >>> bump.defn
 |= ForAll([d, k], bump(d, k) == Store(d, k, Some(val(d[k]) + 1)))
@@ -169,17 +148,10 @@ and these intrinsics, which have a translation built in:
 
 - `store(f, i, v)` is the function `f` changed to give `v` at `i`. In Python an array is a function, so
   read it with `f(i)`. `f[i]` also works in a definition, but not in Python.
-- `p._replace(x=1)` is the struct `p` with some fields changed.
+- `p._replace(x=1)` is the struct `p` with some fields changed. A dataclass lacks it, so not in Python.
 - `len`, `abs`, `min` and `max` of two arguments, and `range` in a `for`.
 
 `x in (1, 2)` is `Or(x == 1, x == 2)`.
-
->>> Point = kd.Struct("Reflect2Point", ("x", Int), ("y", Int))
->>> @reflect(Point, Point)
-... def flip(p):
-...     return Point(p.y, p.x)._replace(y=~p.x)
->>> flip.defn
-|= ForAll(p, flip(p) == Reflect2Point(y(p), -x(p) - 1))
 
 Names are looked up once, when `reflect` runs, in the function's closure, its globals and then the
 builtins. An intrinsic is recognized by the object found, so `import store as put` works and a `store`
@@ -187,8 +159,8 @@ of your own is not mistaken for it. Python looks names up again at each call, so
 later changes what the Python does and not the definition.
 
 >>> offset = 1
->>> @reflect(Int, Int)
-... def shift(n):
+>>> @reflect
+... def shift(n: int) -> int:
 ...     return n + offset
 >>> offset = 100
 >>> shift(0), shift.wasm(0), shift.agrees(0)
@@ -315,17 +287,9 @@ class Reflected(smt.FuncDeclRef):
         return bool(WasmFunction([], smt.Eq(self.term(*args), value))())
 
 
-def reflect(*sorts: typing.Any) -> Callable[[types.FunctionType], Reflected]:
-    """
-    Define the function that a Python function computes. `sorts` are its argument sorts, then its result sort.
-    A Python type stands for its `sort_of`.
-    """
-    *domain, result = [s if isinstance(s, smt.SortRef) else sort_of(s) for s in sorts]
-
-    def decorate(f: types.FunctionType) -> Reflected:
-        return _Reflector(f, domain, result).define()
-
-    return decorate
+def reflect(f: types.FunctionType) -> Reflected:
+    """Define the function that a Python function computes. Its annotations give the sorts."""
+    return _Reflector(f).define()
 
 
 def store(f, i, v):
@@ -645,7 +609,7 @@ class _Loop(NamedTuple):
 
 
 class _Reflector:
-    def __init__(self, f: types.FunctionType, domain, result: smt.SortRef):
+    def __init__(self, f: types.FunctionType):
         self.f = f
         lines, self.first = inspect.getsourcelines(f)
         source = textwrap.dedent("".join(lines))
@@ -660,10 +624,14 @@ class _Reflector:
         if inspect.isgeneratorfunction(f):  # even if the `yield` is unreachable
             raise self.error(fun, "generators are not supported")
         names = self.names(fun)
-        if len(names) != len(domain):
-            raise self.error(
-                fun, f"{len(names)} parameters but {len(domain)} argument sorts"
-            )
+        hints = typing.get_type_hints(f, include_extras=True)
+        for x in names:
+            if x not in hints:
+                raise self.error(fun, f"annotate `{x}` with its type")
+        if fun.returns is None:
+            raise self.error(fun, "annotate the result with its type")
+        domain = [self.sort_of(arg, hints[arg.arg]) for arg in fun.args.args]
+        result = self.sort_of(fun.returns, hints["return"])
         self.params = {x: smt.FreshConst(s, x) for x, s in zip(names, domain)}
         self.result = result
         self.decl = smt.Function(fun.name, *domain, result)
@@ -718,12 +686,16 @@ class _Reflector:
         except NameError as err:
             # Since Python 3.14 a function does not capture names it only uses in annotations
             raise self.error(ann, f"{err}; define it at module level") from err
+        return self.sort_of(ann, t)
+
+    def sort_of(self, node, t: object) -> smt.SortRef:
+        """The sort of the type `t` that is written at `node`."""
         try:
             return sort_of(t)
         except TypeError as err:
-            raise self.error(ann, str(err)) from err
+            raise self.error(node, str(err)) from err
         except NotImplementedError as err:
-            raise self.error(ann, f"{err}; use `Annotated`") from err
+            raise self.error(node, f"{err}; use `Annotated`") from err
 
     def error(self, node, msg: str) -> SyntaxError:
         """An error that Python prints with the offending source line."""
