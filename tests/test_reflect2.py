@@ -4,7 +4,9 @@ Reflection is trusted, not proved, so compare the definitions with the Python th
 
 import functools
 import itertools
+import linecache
 import runpy
+import typing
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -851,9 +853,15 @@ def appends(x):
     return len(out)
 
 
-def sets_item(x):
+def sets_nested_item(x):
+    xs = [[x]]
+    xs[0][0] = 1
+    return xs[0][0]
+
+
+def sets_slice(x):
     xs = [x]
-    xs[0] = 1
+    xs[0:1] = [1]
     return xs[0]
 
 
@@ -893,6 +901,31 @@ def function_key(x):
 
 def adds_entry_to_int(x):
     return x | {x: 1}
+
+
+def sorts_in_place(x):
+    xs = [x]
+    xs.sort()
+    return xs[0]
+
+
+def sets_negated_index(x):
+    xs = [x]
+    xs[-x] = 1
+    return xs[0]
+
+
+def sets_unknown_field(x):
+    p = HintPoint(x, x)
+    p.pz = 1
+    return p.px
+
+
+def loops_over_copy(x):
+    xs = [x]
+    for y in xs.copy():
+        x += y
+    return x
 
 
 def sums(x):
@@ -948,12 +981,11 @@ def return_in_loop(x):
         (function_in_literal, "functions and dicts cannot be compared"),
         (function_in_list, "functions and dicts cannot be compared"),
         (truthy, "has sort Int, expected Bool"),
-        (grows, "this mutates `xs`"),
+        (grows, r"use `xs = xs \+ \[1\]`"),
         (variable_step, "nonzero literal"),
         (step_by_branch, "nonzero literal"),
         (two_sorts, "`y` has sort Int, expected Bool"),
         (appends, r"use `out = out \+ \[i \+ 1\]`"),
-        (sets_item, "this changes a value"),
         (sets_entry, "this changes a value"),
         (bare_empty_dict, "annotate"),
         (unpacks, r"`\*\*` is not supported"),
@@ -962,6 +994,12 @@ def return_in_loop(x):
         (equal_dicts, "functions and dicts cannot be compared"),
         (function_key, "functions cannot be keys"),
         (adds_entry_to_int, "cannot add entries to Int"),
+        (sets_nested_item, "this changes a value"),
+        (sets_slice, "this changes a value"),
+        (sorts_in_place, "the value of this is not used"),
+        (sets_negated_index, r"use `xs = .*` if `-x >= 0`"),
+        (sets_unknown_field, "this changes a value; assign a new one"),
+        (loops_over_copy, "no attribute 'copy'"),
         (sums, "`sum` is not a reflected"),
         (comprehends, "unsupported expression"),
         (len_of_two, "unsupported arguments of `len`"),
@@ -1181,3 +1219,63 @@ def test_unsupported_types(t, error, msg):
     for _ in range(2):  # the first failure leaves nothing behind
         with pytest.raises(error, match=msg):
             sort_of(t)
+
+
+@dataclass(frozen=True)
+class HintPoint:
+    px: int
+    py: int
+
+
+sort_of(HintPoint)  # now functions can construct it
+
+HINTED = itertools.count()
+MUTATIONS = {
+    list[int]: [
+        "a.append(i + 1)",
+        "a.extend([i, i])",
+        "a += [i]",
+        "a.insert(0, i)",
+        "a.pop()",
+        "a.pop(0)",
+        "i = a.pop()",
+        "i = a.pop(0)",
+        "a.clear()",
+        "a[0] = i",
+        "a[-1] = i",
+        "a[-2] = i",
+        "a[1] = i",
+        "a[i] = 4",
+        "a[i if i > 1 else 0] = 4",
+        "a[i] *= i + 1",
+    ],
+    # Python does not allow these
+    Fun: ["a[i] = 4", "a[i] += 4"],
+    HintPoint: ["a.px = i", "a.py *= i + 1"],
+    kd.Struct("Reflect2Hint", ("px", Int), ("py", Int)): ["a.px = i"],
+}
+
+
+@pytest.mark.parametrize("t, old", [(t, x) for t, xs in MUTATIONS.items() for x in xs])
+def test_mutation_hints(t, old, tmp_path):
+    """The error for a mutation has a replacement that `reflect` takes and that does the same in Python."""
+
+    def function(name, stmt):
+        file = tmp_path / "hint.py"
+        file.write_text(f"def {name}(a, i):\n    {stmt}\n    return a, i\n")
+        linecache.checkcache(str(file))
+        scope = {"HintPoint": HintPoint, "store": store}
+        exec(compile(file.read_text(), str(file), "exec"), scope)
+        return scope[name]
+
+    name = f"hinted{next(HINTED)}"  # a name can be defined only once
+    sort = t if isinstance(t, smt.SortRef) else sort_of(t)
+    reflect_ = reflect(sort, Int, kd.TupleSort(sort, Int))
+    with pytest.raises(SyntaxError, match="changes a value in place") as err:
+        reflect_(function(name, old))
+    new = err.value.msg.split("`")[1]
+    reflect_(function(name, new))
+    if typing.get_origin(t) is list:
+        f, g = function(name, old), function(name, new)
+        for i in (1, 2):
+            assert g([7, 8, 9], i) == f([7, 8, 9], i)
