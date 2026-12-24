@@ -13,8 +13,7 @@ Importing this module will add some syntactic sugar to smt.
 - Expr overload by single dispatch
 - Bool supports `&`, `|`, `~`
 - Sets support `|`, `&`, `~`, `-`, `<=`, `>=`
-- Sorts support `>>` for ArraySort and `|` for `kd.UnionSort`
-- Function application and `U.cast` inject into a union sort `U`; `u == None` is `u == None_`
+- Sorts supports `>>` for ArraySort
 """
 
 from collections.abc import Callable
@@ -25,31 +24,6 @@ from kdrag.cast import cast
 
 
 smt.SortRef.__rshift__ = lambda self, other: smt.ArraySort(self, other)  # type: ignore[ty:missing-attribute]
-def _sort_or(a: smt.SortRef, b: object) -> smt.SortRef:
-    if b is not None and not isinstance(b, smt.SortRef):
-        return NotImplemented
-    return kd.UnionSort(a, b)
-
-
-smt.SortRef.__or__ = _sort_or  # type: ignore[ty:invalid-assignment]
-smt.SortRef.__ror__ = _sort_or  # type: ignore[ty:invalid-assignment]
-
-# Function application casts its arguments with `domain.cast`
-_z3_datatype_cast = smt.DatatypeSortRef.cast
-smt.DatatypeSortRef.cast = lambda self, val: (
-    kd.union_cast(self, val) if kd.is_union_sort(self) else _z3_datatype_cast(self, val)
-)
-
-
-def _union_none(x: smt.ExprRef, y: object) -> object:
-    """
-    z3py's `x == None` is Python `False`, so `Implies(u == None, ...)` would prove vacuously.
-    For a union with a `None` summand it is `u == None_`.
-    """
-    s = x.sort()
-    if y is None and kd.is_union_sort(s) and kd.UnitSort() in kd.union_parts(s):
-        return kd.union_cast(s, None)
-    return y
 
 smt.ArrayRef.__call__ = lambda self, *arg: self[arg]
 
@@ -433,12 +407,12 @@ gt.register(smt.RealSort(), lambda x, y: x > y)
 
 eq = SortDispatch(name="eq", default=smt.Eq)
 """Sort based dispatch for `==` syntax"""
-smt.ExprRef.__eq__ = lambda x, y: eq(x, _union_none(x, y))  # type: ignore[ty:invalid-assignment]
+smt.ExprRef.__eq__ = lambda x, y: eq(x, y)  # type: ignore[ty:invalid-assignment]
 
 
 ne = SortDispatch(name="ne", default=smt.NEq)
 """Sort based dispatch for `!=` syntax"""
-smt.ExprRef.__ne__ = lambda x, y: ne(x, _union_none(x, y))  # type: ignore[ty:invalid-assignment]
+smt.ExprRef.__ne__ = lambda x, y: ne(x, y)  # type: ignore[ty:invalid-assignment]
 
 wf = SortDispatch(name="wf")
 """`wf` is a special predicate for well-formedness. It is auto inserted by QForAll and QExists."""

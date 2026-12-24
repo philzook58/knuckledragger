@@ -2,6 +2,7 @@ import pytest
 
 import kdrag as kd
 import kdrag.smt as smt
+from kdrag import UnionSort, union_cast
 from kdrag.smt import ForAll, If, Implies
 
 I, B, R = smt.IntSort(), smt.BoolSort(), smt.RealSort()
@@ -9,88 +10,72 @@ BV8 = smt.BitVecSort(8)
 
 
 def test_union_flattens_dedupes_and_orders():
-    assert (I | B) | R == I | (B | R) == R | B | I | B
-    assert I | I == I
-    assert I | None == None | I == kd.UnionSort(I, kd.Unit)
-    assert kd.union_parts(I | None) == (I, kd.Unit)
+    assert UnionSort(UnionSort(I, B), R) == UnionSort(R, UnionSort(B, I), B)
+    assert UnionSort(I, I) == I
+    assert UnionSort(None, I) == UnionSort(I, kd.Unit)
+    assert kd.union_parts(UnionSort(I, None)) == (I, kd.Unit)
+    assert kd.union_parts(I) == (I,)
     with pytest.raises(ValueError):
-        kd.UnionSort()
-    with pytest.raises(TypeError):
-        I | int
+        UnionSort()
 
 
-def test_cast_and_application_inject():
+def test_a_name_does_not_make_a_union():
+    T = kd.Inductive("Union2_Mine_Yours")
+    T.declare("Mine", ("mine", I))
+    T.declare("Yours", ("yours", I))
+    T = T.create()
+    assert not kd.is_union_sort(T)
+    # so it is one summand, not two
+    assert set(kd.union_parts(UnionSort(T, None))) == {T, kd.Unit}
+
+
+def test_option_style_function():
     x, y = smt.Ints("x y")
-    U = I | None
+    U = UnionSort(I, None)
     safe_div = kd.define(
-        "safe_div_union", [x, y], If(y == 0, U.cast(None), U.cast(x / y))
+        "safe_div_union", [x, y], If(y == 0, U.None_, union_cast(U, x / y))
     )
-    kd.prove(ForAll([x], safe_div(x, 0) == None), by=[safe_div.defn])  # noqa: E711
+    kd.prove(ForAll([x], safe_div(x, 0) == U.None_), by=[safe_div.defn])
     kd.prove(
-        ForAll([x, y], Implies(y != 0, safe_div(x, y) == U.cast(x / y))),
+        ForAll([x, y], Implies(y != 0, safe_div(x, y) == U.Int(x / y))),
         by=[safe_div.defn],
     )
-    u = smt.Const("u", U)
-    get_or = kd.define("get_or_union", [u, x], If(u.is_Int, u.val_Int, x))
-    kd.prove(get_or(3, 0) == 3, by=[get_or.defn])
-    kd.prove(get_or(None, 0) == 0, by=[get_or.defn])
-    kd.prove(ForAll([y], get_or(y, 0) == y), by=[get_or.defn])
-
-
-def test_eq_none_is_not_vacuous():
-    u = smt.Const("u", I | None)
-    assert (u == None).eq(u == (I | None).None_)  # noqa: E711
-    assert (u != None).eq(u != (I | None).None_)  # noqa: E711
-    # z3py's `== None` is Python False, which made this provable as Implies(False, ...)
-    with pytest.raises(kd.kernel.LemmaError):
-        kd.prove(Implies(u == None, smt.BoolVal(False)))  # noqa: E711
-    # a union without a None summand keeps z3py's behaviour
-    w = smt.Const("w", I | B)
-    assert (w == None) is False  # noqa: E711
-    assert None not in [w]
 
 
 def test_literals_check_against_summands():
-    r = smt.Const("r", R | None)
-    assert (r == 3).arg(1).eq((R | None).Real(smt.RealVal(3)))
-    b = smt.Const("b", BV8 | None)
-    kd.prove(ForAll([b], Implies(b == 3, b != None)))  # noqa: E711
-    u = smt.Const("u", I | None)
+    U = UnionSort(R, None)
+    assert union_cast(U, 3).eq(U.Real(smt.RealVal(3)))
+    assert union_cast(UnionSort(BV8, None), 3).arg(0).eq(smt.BitVecVal(3, 8))
     for v in [True, 3.0, "3"]:
         with pytest.raises(TypeError, match="not a value of exactly one summand"):
-            u == v
+            union_cast(UnionSort(I, None), v)
     with pytest.raises(TypeError):
-        b == True  # noqa: E712
+        union_cast(UnionSort(BV8, None), True)
     with pytest.raises(TypeError):
-        smt.Const("w", R | BV8) == 3  # Real or BitVec?
+        union_cast(UnionSort(R, BV8), 3)  # Real or BitVec?
 
 
 def test_widening_is_linear():
     c, d = smt.Bools("c d")
     x = smt.Int("x")
-    V = I | None
-    U = I | smt.StringSort() | None
-    e = kd.union_cast(U, If(c, V.cast(None), If(d, V.cast(x), smt.Const("v", V))))
+    V = UnionSort(I, None)
+    U = UnionSort(I, smt.StringSort(), None)
+    e = union_cast(U, If(c, V.None_, If(d, V.Int(x), smt.Const("v", V))))
     assert e.sort() == U
     # the If is widened through its branches; only the opaque `v` is split by cases
     assert str(e).count(str(x)) == 1
 
 
 def test_union_widens_into_larger_union():
-    u = smt.Const("u", I | None)
-    U = I | B | None
-    v = smt.Const("v", U)
-    kd.prove(
-        ForAll([u], Implies(u.is_Int, (v == U.cast(u)) == (v == U.cast(u.val_Int))))
-    )
+    u = smt.Const("u", UnionSort(I, None))
+    U = UnionSort(I, B, None)
+    kd.prove(ForAll([u], Implies(u.is_Int, union_cast(U, u) == U.Int(u.val_Int))))
+    kd.prove(ForAll([u], Implies(u.is_None_, union_cast(U, u) == U.None_)))
 
 
 def test_summands_are_exact():
     # z3py has Bool <: Int; lifting it would make Int | Bool | None a subsort of Int | None too
-    U = I | None
-    with pytest.raises(TypeError, match="not a summand"):
-        U.cast(smt.Bool("b"))
-    with pytest.raises(TypeError, match="not a summand"):
-        U.cast(smt.Real("r"))
-    with pytest.raises(TypeError, match="not a summand"):
-        U.cast(smt.Const("v", B | None))
+    U = UnionSort(I, None)
+    for e in [smt.Bool("b"), smt.Real("r"), smt.Const("v", UnionSort(B, None))]:
+        with pytest.raises(TypeError, match="not a summand"):
+            union_cast(U, e)

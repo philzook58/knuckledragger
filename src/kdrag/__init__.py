@@ -363,8 +363,8 @@ def is_tuple(e: smt.ExprRef) -> bool:
 
 def UnionSort(*sorts: smt.SortRef | None) -> smt.SortRef:
     """
-    The union of sorts, like Python's `int | None`, also written `A | B`.
-    Unions flatten, drop repeats and order their summands by name, so `|` is associative and commutative.
+    The union of sorts, like Python's `int | None`.
+    Unions flatten, drop repeats and order their summands by name, so neither order nor nesting matters.
     `None` stands for `Unit`. A summand's constructor is named after its sort; `Unit`'s is `None_`.
 
     >>> I, B = smt.IntSort(), smt.BoolSort()
@@ -385,6 +385,10 @@ def UnionSort(*sorts: smt.SortRef | None) -> smt.SortRef:
     return ps[0] if len(ps) == 1 else _UnionSort(tuple(ps))
 
 
+_unions: dict[smt.SortRef, tuple[smt.SortRef, ...]] = {}
+"""The summands of every sort that `UnionSort` made."""
+
+
 @functools.cache
 def _UnionSort(parts: tuple[smt.SortRef, ...]) -> smt.DatatypeSortRef:
     names = [_sort_name(p) for p in parts]
@@ -394,25 +398,19 @@ def _UnionSort(parts: tuple[smt.SortRef, ...]) -> smt.DatatypeSortRef:
             U.declare("None_")
         else:
             U.declare(name, ("val_" + name, p))
-    return U.create()
+    sort = U.create()
+    _unions[sort] = parts
+    return sort
 
 
 def is_union_sort(s: smt.SortRef) -> bool:
-    return (
-        isinstance(s, smt.DatatypeSortRef)
-        and re.match(r"Union\d+_", s.name()) is not None
-    )
+    """Did `UnionSort` make this sort? The name does not matter."""
+    return s in _unions
 
 
 def union_parts(s: smt.SortRef) -> tuple[smt.SortRef, ...]:
     """The summands of a union sort. Any other sort is its own only summand."""
-    if not is_union_sort(s):
-        return (s,)
-    assert isinstance(s, smt.DatatypeSortRef)
-    return tuple(
-        s.constructor(i).domain(0) if s.constructor(i).arity() == 1 else UnitSort()
-        for i in range(s.num_constructors())
-    )
+    return _unions.get(s, (s,))
 
 
 def union_cast(U: smt.SortRef, e: object) -> smt.ExprRef:
@@ -423,16 +421,16 @@ def union_cast(U: smt.SortRef, e: object) -> smt.ExprRef:
     Summands are exact: lifting z3's Bool <: Int into unions would make
     `Int | Bool` a subsort of `Int` and the other way round.
 
-    >>> U = smt.IntSort() | smt.BoolSort() | None
+    >>> U = UnionSort(smt.IntSort(), smt.BoolSort(), None)
     >>> union_cast(U, 3), union_cast(U, None)
     (Int(3), None_)
-    >>> union_cast(smt.RealSort() | None, 3)
+    >>> union_cast(UnionSort(smt.RealSort(), None), 3)
     Real(3)
-    >>> union_cast(U, smt.Const("u", smt.IntSort() | None))
+    >>> union_cast(U, smt.Const("u", UnionSort(smt.IntSort(), None)))
     If(is(Int, u), Int(val_Int(u)), None_)
     >>> c, x = smt.Bool("c"), smt.Int("x")
-    >>> V = smt.IntSort() | None
-    >>> union_cast(U, smt.If(c, V.cast(None), V.cast(x)))
+    >>> V = UnionSort(smt.IntSort(), None)
+    >>> union_cast(U, smt.If(c, V.None_, V.Int(x)))
     If(c, None_, Int(x))
     """
     assert isinstance(U, smt.DatatypeSortRef) and is_union_sort(U)
