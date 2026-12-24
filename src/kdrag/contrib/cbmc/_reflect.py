@@ -298,7 +298,7 @@ class _Reflector:
         self, name: str, args: list[smt.ExprRef], body: smt.ExprRef
     ) -> smt.FuncDeclRef:
         """A definition named within this program's namespace."""
-        return kd.definitions.define_simple(f"{self.prefix}.{name}", args, body)
+        return kd.define(f"{self.prefix}.{name}", args, body)
 
     def setup_sorts(self) -> None:
         """Declare Frame (one constructor per function), World, and State."""

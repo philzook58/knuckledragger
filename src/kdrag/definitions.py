@@ -53,33 +53,6 @@ def define(
     return defn.decl
 
 
-def define_simple(
-    name: str, args: list[smt.ExprRef], body: smt.ExprRef
-) -> smt.FuncDeclRef:
-    """
-    A simple non recursive definition is a conservative extension
-    https://en.wikipedia.org/wiki/Conservative_extension
-
-    >>> x = smt.Int("x")
-    >>> define_simple("mysucc9034", [x], x + 1)
-    mysucc9034
-    >>> f = smt.Function("f102", smt.IntSort(), smt.IntSort())
-    >>> define_simple("f102", [x], f(x))
-    Traceback (most recent call last):
-        ...
-    ValueError: ('Symbol appears in it's own definition. This is not a simple definition and requires further checks for consistency', f102, f102(x))
-    """
-    sorts = [arg.sort() for arg in args] + [body.sort()]
-    f = kernel.declare(name, *sorts)
-    if f in kernel._symbols(body):
-        raise ValueError(
-            "Symbol appears in it's own definition. This is not a simple definition and requires further checks for consistency",
-            f,
-            body,
-        )
-    return define(name, args, body)
-
-
 def unfold(
     e: smt.ExprRef, decls: Sequence[smt.FuncDeclRef]
 ) -> tuple[smt.ExprRef, kernel.Proof]:

@@ -23,7 +23,7 @@ def copy_definitions(program: Program) -> tuple[FuncDeclRef, FuncDeclRef]:
     dst, src, size, address = BitVecs("dst src size address", 64)
     world = Const("world", program.World)
     image = program.World.heap
-    valid_copy = kd.definitions.define_simple(
+    valid_copy = kd.define(
         f"{program.State}.valid_copy",
         [world, dst, src, size],
         Or(
@@ -36,7 +36,7 @@ def copy_definitions(program: Program) -> tuple[FuncDeclRef, FuncDeclRef]:
         ),
     )
 
-    copied_world = kd.definitions.define_simple(
+    copied_world = kd.define(
         f"{program.State}.copied_world",
         [world, dst, src, size],
         world.update_field(

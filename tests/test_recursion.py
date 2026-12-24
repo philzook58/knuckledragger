@@ -278,6 +278,16 @@ def test_registered_unfolding_is_not_a_definition(monkeypatch):
     assert not kd.define("rec_registered", [n], n + 1).defn.admit
 
 
+def test_registering_keeps_the_kernel_definition():
+    # Registering a proved equation in place of the definition changes only the lookup table
+    f = kd.define("rec_replaced", [n], n + 1)
+    first = kd.kernel._defined[f]
+    other = kd.kernel.make_unfolding(kd.prove(smt.ForAll([n], f(n) == 1 + n), by=[f.defn]))
+    kd.definitions.register_definition(other)
+    assert kd.definitions.defns[f] is other
+    assert kd.kernel._defined[f] is first
+
+
 def test_recfunction():
     g = z3.RecFunction("rec_g", Z, Z)
     f = smt.Function("rec_f", Z, Z)
