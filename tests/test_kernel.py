@@ -554,3 +554,11 @@ def test_define_fresh_name():
     for name in [c.decl().name(), d.decl().name(), f.name()]:
         with pytest.raises(ValueError, match="reserved"):
             kd.define(name, [], smt.IntVal(0))
+
+
+def test_proof_direct_construction_error():
+    """Calling Proof(...) directly raises a clear TypeError guiding users to prove/@Theorem."""
+    p = smt.Bool("direct_proof_p")
+    for args in [(), (p,), (p, ["reason"])]:
+        with pytest.raises(TypeError, match="Never construct Proof"):
+            kd.Proof(*args)
