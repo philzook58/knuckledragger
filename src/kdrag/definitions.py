@@ -11,9 +11,32 @@ smt.FuncDeclRef.defn = property(lambda self: defns[self].ax)
 smt.ExprRef.defn = property(lambda self: defns[self.decl()].ax)
 
 
+code_equations: dict[smt.FuncDeclRef, kernel.Unfolding] = {}
+"""
+What to compute a symbol with, if not its definition, which can then be the one that is good for
+proofs. This is like Isabelle's `[code]` equations and ACL2's `mbe`. `kdrag.contrib.wasm` uses it.
+"""
+
+
 def register_definition(defn: kernel.Unfolding) -> None:
     """Use a proved equation as the unfolding for its left-hand symbol."""
     defns[defn.decl] = defn
+
+
+def register_code_equation(defn: kernel.Unfolding) -> None:
+    """
+    Compute the left-hand symbol with a proved equation. `unfold` and `.defn` do not change.
+
+    >>> n = smt.Int("n")
+    >>> double = define("code_double", [n], n + n)
+    >>> pf = kernel.prove(smt.ForAll([n], double(n) == 2 * n), by=[double.defn])
+    >>> register_code_equation(kernel.make_unfolding(pf))
+    >>> code_equations[double].body
+    2*n!...
+    >>> double.defn
+    |= ForAll(n, code_double(n) == n + n)
+    """
+    code_equations[defn.decl] = defn
 
 
 def is_defined(x: smt.ExprRef) -> bool:

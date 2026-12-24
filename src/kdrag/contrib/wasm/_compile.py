@@ -52,10 +52,16 @@ Representation:
   values cannot be passed to or from Python.
 - A function symbol with a ``kd.define`` definition becomes a wasm function.
   Recursive calls in tail position become ``return_call``, so tail recursion
-  runs as a loop.
+  runs as a loop. If the symbol has an equation in
+  ``kd.definitions.code_equations``, that is compiled instead of its definition.
+  This is sound even if the equation calls the symbol: the code computes the
+  least fixed point of the equations, and the functions themselves are a total
+  solution of them, so an answer is always the right one. A useless equation
+  like ``f(x) == f(x)`` just runs forever.
 """
 
 import ctypes
+from collections import ChainMap
 from dataclasses import dataclass
 
 import z3
@@ -441,6 +447,10 @@ class _Lambda:
     function: str
 
 
+_unfoldings = ChainMap(kd.definitions.code_equations, kd.definitions.defns)
+"""What to compile each function symbol from."""
+
+
 class _Module:
     """The wasm functions needed so far, one per defined function symbol."""
 
@@ -538,7 +548,7 @@ class _Module:
         while self.pending or self.pending_lambdas:
             if self.pending:
                 decl = self.pending.pop()
-                definition = kd.definitions.defns[decl]
+                definition = _unfoldings[decl]
                 self.definitions.append(definition)
                 self.add_function(self.names[decl], definition.args, definition.body)
             else:
@@ -669,7 +679,7 @@ class _Function:
             raise NotImplementedError(f"cannot compile {term}")
         decl, kind, args = term.decl(), term.decl().kind(), term.children()
         if kind == z3.Z3_OP_UNINTERPRETED:
-            if decl not in kd.definitions.defns:
+            if decl not in _unfoldings:
                 raise NotImplementedError(
                     f"{term} is neither a parameter nor a defined function"
                 )
@@ -1092,7 +1102,7 @@ def compile_module(
     entries: dict[str, tuple[list[smt.ExprRef], smt.ExprRef]],
 ) -> tuple[str, list[kd.kernel.Unfolding]]:
     """WAT for a module exporting ``name`` as ``params |-> body`` for each entry,
-    and the definitions whose bodies it compiled."""
+    and the definitions and code equations whose bodies it compiled."""
     module = _Module()
     for export, (params, body) in entries.items():
         module.add_function(

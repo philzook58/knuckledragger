@@ -1254,3 +1254,27 @@ def test_floats_in_heap_values():
     for goal in goals:
         assert smt.is_true(smt.simplify(goal)), goal
         assert native_decide(goal)
+
+
+def test_code_equation():
+    n = smt.Int("n")
+    Int = smt.IntSort()
+    f = smt.Function("code_f", Int, Int)
+    f = kd.define("code_f", [n], smt.If(n <= 0, 0, f(n - 1) + 1))
+    g = kd.define("code_g", [n], f(n) + 1)
+    assert native_decide(f(5) == 5).reason[3:] == [f.defn]
+    fast = kd.prove(
+        smt.ForAll([n], f(n) == smt.If(n <= 0, 0, f(n - 1) + 1 + 0)), by=[f.defn]
+    )
+    try:
+        kd.definitions.register_code_equation(kd.kernel.make_unfolding(fast))
+        # Also for a call inside another definition. The proof says what was used.
+        assert native_decide(g(5) == 6).reason[3:] == [g.defn, fast]
+        # An equation that says nothing runs forever, but never answers wrongly.
+        loop = kd.prove(smt.ForAll([n], f(n) == f(n)))
+        kd.definitions.register_code_equation(kd.kernel.make_unfolding(loop))
+        with pytest.raises(WasmTrap):
+            WasmFunction([n], f(n))(3, timeout=0.2)
+    finally:
+        kd.definitions.code_equations.pop(f, None)
+    assert native_decide(f(5) == 5).reason[3:] == [f.defn]

@@ -5,6 +5,7 @@ import pytest
 import kdrag as kd
 from kdrag import smt
 from kdrag.contrib import seq
+from kdrag.contrib.wasm import WasmFunction
 
 Int = smt.IntSort()
 
@@ -65,3 +66,17 @@ def test_contains_at_rounding_mode():
 
 def test_lemmas_are_cached():
     assert seq.filter_append(Int) is seq.filter_append(smt.IntSort())
+
+
+def test_range():
+    """WebAssembly makes a range by its halves, and agrees with Python."""
+    n, k, i = smt.Ints("n k i")
+    length = WasmFunction([n, k], smt.Length(seq.range(n, k)))
+    nth = WasmFunction([n, k, i], seq.range(n, k)[i])
+    for lo in range(-3, 4):
+        for hi in range(-3, 9):
+            size = len(range(lo, hi))
+            assert length(lo, hi) == size
+            assert [nth(lo, hi, j) for j in range(size)] == [*range(lo, hi)]
+    # Far more numbers than there is stack for if each was a call within the last
+    assert length(0, 200_000) == 200_000
