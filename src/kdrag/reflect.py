@@ -44,7 +44,8 @@ def sort_of_type(t: type | types.GenericAlias) -> smt.SortRef:
         elif t is bool:
             return smt.BoolSort()
         elif t is float:
-            return smt.RealSort()  # Floats correspond to reals in SMT
+            assert sys.float_info.mant_dig == 53
+            return smt.Float64()
         elif t is str:
             return smt.StringSort()
         elif t is tuple:

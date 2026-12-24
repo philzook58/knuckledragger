@@ -182,6 +182,16 @@ round down and negative indices count from the end. Where the Python raises, the
 some value. This holds for Int, Bool, lists (Seq), tuples, datatypes and functions (arrays). Other sorts
 use their Knuckledragger operators: `<` on BitVec is signed, and `+` wraps.
 
+A `float` is a Float64, with literals, `+`, `-`, `*`, `/`, comparisons, `abs`, `min` and `max` as in
+Python. There `==` is `fpEQ`, not z3's `==`, for which NaN equals itself and `0.0` is not `-0.0`. What
+contains floats can't be compared. Ints are not converted, so write `x + 1.0`.
+
+>>> @reflect
+... def relu(x: float) -> float:
+...     return x if x > 0.0 else 0.0
+>>> relu(-0.5), relu.wasm(0.1), relu.agrees(float("nan"))
+(0.0, 0.1, True)
+
 A recursive function is checked by `kd.define`: its first argument must decrease in recursive calls,
 unless they are all tail calls. Loops become tail calls, so whether they terminate is not checked.
 
@@ -399,8 +409,8 @@ def _dict_sorts(s: smt.SortRef) -> tuple[smt.SortRef, smt.DatatypeSortRef] | Non
         if isinstance(V, smt.DatatypeSortRef) and V.num_constructors() == 2:
             some = V.constructor(1)
             if some.name() == "Some" and V.eq(kd.OptionSort(some.domain(0))):
-                if _has_function(s.domain()):
-                    raise TypeError("functions cannot be keys of a dict")
+                if _has_function(s.domain()) or _has_float(s.domain()):
+                    raise TypeError("functions and floats cannot be keys of a dict")
                 # `V` itself lacks attributes like `Some`
                 return s.domain(), kd.OptionSort(some.domain(0))
     return None
@@ -415,8 +425,6 @@ def sort_of(t: object) -> smt.SortRef:
     """
     if isinstance(t, smt.SortRef):
         raise TypeError("a sort is not a Python type; use `Annotated`")
-    if t is float:
-        raise TypeError("`float` could be Real or Float64; use `Annotated`")
     if isinstance(t, typing.TypeAliasType) or dataclasses.is_dataclass(t):
         if t not in _sorts:
             _sorts[t] = None  # while it is being made
@@ -499,6 +507,21 @@ def _has_function(s: smt.SortRef) -> bool:
         mk = s.constructor(0)
         return any(_has_function(mk.domain(i)) for i in range(mk.arity()))
     return isinstance(s, smt.ArraySortRef)
+
+
+def _has_float(s: smt.SortRef, seen: tuple[smt.SortRef, ...] = ()) -> bool:
+    """Is a value of this sort a float, or something with one in it?"""
+    if isinstance(s, smt.SeqSortRef):
+        parts = [s.basis()]
+    elif isinstance(s, smt.ArraySortRef):
+        parts = [*smt.domains(s), s.range()]
+    elif isinstance(s, smt.DatatypeSortRef) and s not in seen:
+        seen = (*seen, s)
+        mks = [s.constructor(i) for i in range(s.num_constructors())]
+        parts = [mk.domain(i) for mk in mks for i in range(mk.arity())]
+    else:
+        return isinstance(s, smt.FPSortRef)
+    return any(_has_float(part, seen) for part in parts)
 
 
 def _drop(s, n: int):
@@ -886,6 +909,8 @@ class _Reflector:
             return smt.BoolVal(v)
         if isinstance(v, int):
             return smt.IntVal(v)
+        if isinstance(v, float):
+            return smt.FPVal(v, smt.Float64())
         raise self.error(e, f"`{ast.unparse(e)}` is not a term")
 
     def binop(self, e, left, op, right, env: Env) -> smt.ExprRef:
@@ -902,6 +927,8 @@ class _Reflector:
         if smt.is_int(x) and isinstance(op, ast.Mod):
             return _mod(x, y)
         if isinstance(op, ast.Div):
+            if smt.is_fp(x):
+                return x / y
             raise self.error(e, "`/` is a float in Python; use `//`")
         if (
             type(op) not in _OPS
@@ -927,6 +954,9 @@ class _Reflector:
         """In Python two functions are equal only if they are the same object."""
         if _has_function(sort):
             raise self.error(e, "functions and dicts cannot be compared")
+        if _has_float(sort):
+            # z3 has one NaN, equal to itself, and tells 0.0 from -0.0
+            raise self.error(e, "floats can only be compared directly, like `x == y`")
 
     def compare(self, e, left, op, right, env: Env) -> smt.BoolRef:
         match op:
@@ -954,7 +984,11 @@ class _Reflector:
                 return smt.Not(self.compare(e, left, ast.In(), right, env))
             case _ if type(op) in _OPS:
                 x, y = self.both(left, right, env)
-                self.comparable(e, x.sort())
+                if smt.is_fp(x) and isinstance(op, (ast.Eq, ast.NotEq)):
+                    same = smt.fpEQ(x, y)
+                    return same if isinstance(op, ast.Eq) else smt.Not(same)
+                if not smt.is_fp(x):
+                    self.comparable(e, x.sort())
                 return _OPS[type(op)](x, y)
             case _:
                 raise self.error(e, "unsupported comparison")
@@ -982,15 +1016,18 @@ class _Reflector:
             a = self.infer(args[0], env)
             if not isinstance(a.sort(), smt.ArraySortRef):
                 raise self.error(e, f"cannot store in {a.sort()}")
+            self.comparable(e, a.sort().domain())
             i = self.check(args[1], a.sort().domain(), env)
             return smt.Store(a, i, self.check(args[2], a.sort().range(), env))
         elif f is len and len(args) == 1:
             return smt.Length(self.infer(args[0], env))
         elif f is abs and len(args) == 1:
             x = self.infer(args[0], env)
-            return smt.If(x >= 0, x, -x)
+            return smt.fpAbs(x) if smt.is_fp(x) else smt.If(x >= 0, x, -x)
         elif (f is min or f is max) and len(args) == 2:
             x, y = self.both(*args, env)
+            if smt.is_fp(x):  # `x` if either is NaN, as in Python
+                return smt.If(y < x if f is min else y > x, y, x)
             return smt.If(x <= y if f is min else x >= y, x, y)
         else:
             name = ast.unparse(e.func)

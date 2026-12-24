@@ -7,6 +7,7 @@ import dataclasses
 import functools
 import itertools
 import linecache
+import math
 import runpy
 import types
 import typing
@@ -781,9 +782,41 @@ def missing_case(x: int) -> int:
             return y
 
 
-def float_local(x: int) -> int:
-    ys: list[float] = []
-    return len(ys)
+@dataclass(frozen=True)
+class R2Sample:
+    value: float
+
+
+def equal_float_lists(x: float) -> bool:
+    return [x] == [x]
+
+
+def float_in_list(x: float) -> bool:
+    return x in [0.0, 1.0]
+
+
+def float_case(x: float) -> bool:
+    match x:
+        case 0.0:
+            return True
+        case _:
+            return False
+
+
+def float_key(d: dict[float, int]) -> bool:
+    return 0.0 in d
+
+
+def stores_at_float(f: Callable[[float], int], x: float) -> int:
+    return store(f, 0.0, 1)(x)
+
+
+def equal_structs_of_floats(x: R2Sample, y: R2Sample) -> bool:
+    return x == y
+
+
+def adds_int_to_float(x: float) -> float:
+    return x + 1
 
 
 def undefined_local(x: int) -> int:
@@ -1040,7 +1073,7 @@ def return_in_loop(x: int) -> int:
         (no_annotation, "annotate `x` with its type"),
         (no_result, "annotate the result"),
         (sort_parameter, "not a Python type; use `Annotated`"),
-        (float_result, "could be Real or Float64"),
+        (float_result, "has sort Int, expected FPSort"),
         (set_parameter, "not supported; use `Annotated`"),
         (no_return, "may reach its end"),
         (float_div, "use `//`"),
@@ -1052,7 +1085,13 @@ def return_in_loop(x: int) -> int:
         (guarded, "guards are not supported"),
         (missing_case, "may reach its end"),
         (returned_empty, "annotate"),
-        (float_local, "could be Real or Float64"),
+        (equal_float_lists, "floats can only be compared directly"),
+        (float_in_list, "floats can only be compared directly"),
+        (float_case, "floats can only be compared directly"),
+        (float_key, "floats cannot be keys"),
+        (stores_at_float, "floats can only be compared directly"),
+        (equal_structs_of_floats, "floats can only be compared directly"),
+        (adds_int_to_float, "has sort Int, expected FPSort"),
         (undefined_local, "define it at module level"),
         (sort_local, "not a Python type; use `Annotated`"),
         (set_local, "not supported; use `Annotated`"),
@@ -1072,7 +1111,7 @@ def return_in_loop(x: int) -> int:
         (unions, "unsupported operator on Array"),
         (get_or_none, "`get` needs a default"),
         (equal_dicts, "functions and dicts cannot be compared"),
-        (function_key, "functions cannot be keys"),
+        (function_key, "functions and floats cannot be keys"),
         (adds_entry_to_int, "cannot add entries to Int"),
         (sets_nested_item, "this changes a value"),
         (sets_slice, "this changes a value"),
@@ -1448,5 +1487,46 @@ def test_smt_takes_types():
     assert smt.Const("x", sort=int).eq(smt.Int("x"))
     # A set still works as a sort
     assert smt.Const("n", smt.FullSet(int)).assumes is not None
-    with pytest.raises(TypeError, match="Real or Float64"):
-        smt.Const("x", float)
+    assert smt.Const("x", float).sort() == smt.Float64()
+
+
+@reflect
+def r2_arith(x: float, y: float) -> float:
+    return -x * 0.1 + x / 3.0 - abs(y)
+
+
+@reflect
+def r2_min(x: float, y: float) -> float:
+    return min(x, y)
+
+
+@reflect
+def r2_max(x: float, y: float) -> float:
+    return max(x, y)
+
+
+@reflect
+def r2_compare(x: float, y: float) -> tuple[bool, bool, bool, bool]:
+    return x == y, x != y, x < y, x >= y
+
+
+@reflect
+def r2_total(xs: list[float]) -> float:
+    total = 0.0
+    for x in xs:
+        total += x
+    return total
+
+
+def test_floats():
+    xs = [0.0, -0.0, 0.1, -2.5, 5e-324, 1.7e308, math.inf, -math.inf, math.nan]
+    for f in [r2_arith, r2_min, r2_max, r2_compare]:
+        for x in xs:
+            for y in xs:
+                assert f.agrees(x, y), (f, x, y)
+    assert r2_total.agrees([0.1, 0.2, 0.3])
+    x = smt.Const("x", float)
+    kd.prove(
+        smt.ForAll([x], r2_compare(x, x)._0 == smt.Not(smt.fpIsNaN(x))),
+        by=[r2_compare.defn],
+    )
