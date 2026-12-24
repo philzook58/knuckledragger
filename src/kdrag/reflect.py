@@ -37,25 +37,7 @@ def sort_of_type(t: type | types.GenericAlias) -> smt.SortRef:
     origin = typing.get_origin(t)
 
     if origin is None:
-        if t is int:
-            return smt.IntSort()
-        elif t is fractions.Fraction:
-            return smt.RealSort()
-        elif t is bool:
-            return smt.BoolSort()
-        elif t is float:
-            assert sys.float_info.mant_dig == 53
-            return smt.Float64()
-        elif t is str:
-            return smt.StringSort()
-        elif t is tuple:
-            return kd.Unit
-        # elif is_subclassof(t, NamedTuple):
-        #    # Handle NamedTuple fields as a tuple sort
-        #    fields = t._field_types  # Get fields and types from the NamedTuple
-        #    return smt.TupleSort(*[sort_of_type(typ) for typ in fields.values()])
-        else:
-            raise NotImplementedError(f"Type {t} is not supported")
+        return smt.sort_of(t)
     else:
         # Handle generic types
         args = typing.get_args(t)

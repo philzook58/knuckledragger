@@ -22,7 +22,7 @@ import pytest
 import kdrag as kd
 from kdrag import smt
 from kdrag.contrib import seq
-from kdrag.contrib.reflect2 import reflect, sort_of, store
+from kdrag.contrib.reflect2 import reflect, store
 from kdrag.contrib.wasm import WasmFunction, WasmTrap
 
 Int, Bool = smt.IntSort(), smt.BoolSort()
@@ -548,7 +548,7 @@ def test_datatypes_and_calls():
         return tree_map(t, lambda x: x + n)
 
     assert add.agrees(R2Branch(R2Nil(), 1, R2Nil()), 2)
-    T, x = sort_of(R2Bin), smt.Int("x")
+    T, x = smt.sort_of(R2Bin), smt.Int("x")
     one = T.R2Branch(T.R2Nil, x, T.R2Nil)
     kd.prove(T.R2Branch_val(add(one, 2)) == x + 2, by=[add.defn, tree_map.defn])
 
@@ -601,7 +601,7 @@ def test_updates():
     def step(s: R2CPU) -> R2CPU:
         return replace(R2CPU(s.pc + 1, 0), acc=~s.acc)
 
-    s = smt.Const("s", sort_of(R2CPU))
+    s = smt.Const("s", smt.sort_of(R2CPU))
     kd.prove(step(step(s)).acc == s.acc, by=[step.defn])
 
 
@@ -685,7 +685,7 @@ def test_comprehension_proof():
     def all_larger(xs: list[int], k: int) -> bool:
         return all([x > k for x in xs])
 
-    xs = smt.Const("xs", sort_of(list[int]))
+    xs = smt.Const("xs", smt.sort_of(list[int]))
     k, i = smt.Ints("k i")
 
     @kd.Theorem(smt.ForAll([xs, k], all_larger(larger(xs, k), k)))
@@ -709,7 +709,7 @@ def test_dict_proof():
     def insert(d: dict[int, int], k: int, v: int) -> dict[int, int]:
         return d | {k: v}
 
-    d = smt.Const("d", sort_of(dict[int, int]))
+    d = smt.Const("d", smt.sort_of(dict[int, int]))
     j, k, v, w = smt.Ints("j k v w")
     swapped = insert(insert(d, k, w), j, v)
     kd.prove(
@@ -1314,8 +1314,8 @@ def fill(t: R2Term, new: R2Term) -> R2Term:
 
 
 def test_dataclasses():
-    T = sort_of(R2Term)
-    assert sort_of(R2Term) is T
+    T = smt.sort_of(R2Term)
+    assert smt.sort_of(R2Term) is T
     names = [T.constructor(i).name() for i in range(T.num_constructors())]
     assert names == ["R2Var", "R2App", "R2Hole"]
 
@@ -1342,7 +1342,7 @@ def test_substitution():
 
 
 def test_structs():
-    P = sort_of(R2Point)
+    P = smt.sort_of(R2Point)
     kd.prove(P(1, 2).x == 1)
 
     @reflect
@@ -1390,7 +1390,7 @@ def test_fields_named_like_z3_methods():
         return d.arg - d.sort if d.is_ready else 0
 
     assert r2_reading.agrees(R2Device(True, 5, 3))
-    D = sort_of(R2Device)
+    D = smt.sort_of(R2Device)
     d = smt.Const("d", D)
     kd.prove(
         smt.ForAll(
@@ -1408,12 +1408,12 @@ def test_fields_named_like_z3_methods():
 
 def test_type_aliases():
     # A list of a dataclass is not a union of it
-    assert sort_of(R2Points).eq(smt.SeqSort(sort_of(R2Point)))
+    assert smt.sort_of(R2Points).eq(smt.SeqSort(smt.sort_of(R2Point)))
     type Corner = R2Point
-    assert sort_of(Corner).eq(sort_of(R2Point))
+    assert smt.sort_of(Corner).eq(smt.sort_of(R2Point))
     type Byte = Annotated[int, smt.BitVecSort(8)]
     Bytes = smt.ArraySort(Int, kd.OptionSort(smt.BitVecSort(8)))
-    assert sort_of(dict[int, Byte]).eq(Bytes)
+    assert smt.sort_of(dict[int, Byte]).eq(Bytes)
 
 
 @dataclass(frozen=True)
@@ -1466,10 +1466,10 @@ type R2Wrapped = R2Leaf | R2Wrap  # `R2Wrap.leaf` makes `R2Leaf` a struct
     ],
 )
 def test_unsupported_types(t, error, msg):
-    sort_of(R2Term), sort_of(R2Point)
+    smt.sort_of(R2Term), smt.sort_of(R2Point)
     for _ in range(2):  # the first failure leaves nothing behind
         with pytest.raises(error, match=msg):
-            sort_of(t)
+            smt.sort_of(t)
 
 
 @dataclass(frozen=True)
@@ -1478,7 +1478,7 @@ class HintPoint:
     py: int
 
 
-sort_of(HintPoint)  # now functions can construct it
+smt.sort_of(HintPoint)  # now functions can construct it
 
 HINTED = itertools.count()
 MUTATIONS = {
@@ -1591,7 +1591,7 @@ def test_qualified_range():
 
 
 def test_smt_takes_types():
-    T, P = sort_of(R2Term), sort_of(R2Point)
+    T, P = smt.sort_of(R2Term), smt.sort_of(R2Point)
     assert smt.Const("t", R2Term).sort().eq(T)
     assert [x.sort() for x in smt.Consts("x y", int)] == [smt.IntSort()] * 2
     f = smt.Function("f", R2Term, R2Point, bool)
