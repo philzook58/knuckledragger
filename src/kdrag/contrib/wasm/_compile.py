@@ -40,13 +40,16 @@ Representation:
 - A sequence is a Wasm GC array: ``Length`` is ``array.len``, ``Nth`` is
   ``array.get`` (trapping out of range, which z3 leaves unspecified), and
   ``Concat``, ``At`` and ``Extract`` are helpers that copy into a new array.
+  ``Contains``, ``SeqMap`` and ``SeqFoldLeft`` are loops. The last two call
+  their function on every element, so they trap if it traps on any.
 - A function value ``Array(A, B)`` is defunctionalized, as in MLton: a struct
   type per way of building one (``K``, ``Store``, and each lambda in the
   program, holding the variables it captures), and ``Select`` is a generated
   ``$apply`` that dispatches on it. A lambda's body is a wasm function.
 - ``==`` on a datatype or sequence is structural equality; on a function value
-  it returns true on the same reference and traps otherwise. Heap values cannot
-  be passed to or from Python.
+  it returns true on the same reference and traps otherwise. ``Contains``
+  compares elements with it, so it can trap if they contain functions. Heap
+  values cannot be passed to or from Python.
 - A function symbol with a ``kd.define`` definition becomes a wasm function.
   Recursive calls in tail position become ``return_call``, so tail recursion
   runs as a loop.
@@ -278,6 +281,57 @@ def _sequence_functions(sort: smt.SeqSortRef) -> list[str]:
     ]
 
 
+def _contains(sort: smt.SeqSortRef) -> str:
+    """``Contains`` on ``sort``: is ``t`` equal to the elements of ``s`` from some ``i`` on?"""
+    name, typ = _type_name(sort), wasm_type(sort)
+    x = f"(array.get {name} (local.get $s) (i32.add (local.get $i) (local.get $j)))"
+    y = f"(array.get {name} (local.get $t) (local.get $j))"
+    return f"""  (func $contains.{_sort_key(sort)} (param $s {typ}) (param $t {typ}) (result i32) (local $i i32) (local $j i32)
+    (loop $next
+      (if (i32.gt_u (i32.add (local.get $i) (array.len (local.get $t))) (array.len (local.get $s)))
+        (then (return (i32.const 0))))
+      (local.set $j (i32.const 0))
+      (block $differ (loop $same
+        (if (i32.ge_u (local.get $j) (array.len (local.get $t))) (then (return (i32.const 1))))
+        (br_if $differ (i32.eqz {_same(sort.basis(), x, y)}))
+        (local.set $j (i32.add (local.get $j) (i32.const 1)))
+        (br $same)))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $next))
+    unreachable)"""
+
+
+def _map(sort: smt.ArraySortRef) -> str:
+    """``SeqMap`` of a function of ``sort``."""
+    domain, result = smt.SeqSort(sort.domain()), smt.SeqSort(sort.range())
+    s, r = _type_name(domain), _type_name(result)
+    f_s_i = f"(call {_apply_name(sort)} (local.get $f) (array.get {s} (local.get $s) (local.get $i)))"
+    # array.new needs an initial element: the first one of the result.
+    return f"""  (func $map.{_sort_key(sort)} (param $f {wasm_type(sort)}) (param $s {wasm_type(domain)}) (result {wasm_type(result)}) (local $r {wasm_type(result)}) (local $i i32)
+    (if (i32.eqz (array.len (local.get $s))) (then (return (array.new_fixed {r} 0))))
+    (local.set $r (array.new {r} {f_s_i} (array.len (local.get $s))))
+    (loop $next
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (if (i32.ge_u (local.get $i) (array.len (local.get $s))) (then (return (local.get $r))))
+      (array.set {r} (local.get $r) (local.get $i) {f_s_i})
+      (br $next))
+    unreachable)"""
+
+
+def _foldl(sort: smt.ArraySortRef) -> str:
+    """``SeqFoldLeft`` with a function of ``sort``, from accumulator and element to accumulator."""
+    domain = smt.SeqSort(smt.domains(sort)[1])
+    s, acc = _type_name(domain), wasm_type(sort.range())
+    s_i = f"(array.get {s} (local.get $s) (local.get $i))"
+    return f"""  (func $foldl.{_sort_key(sort)} (param $f {wasm_type(sort)}) (param $a {acc}) (param $s {wasm_type(domain)}) (result {acc}) (local $i i32)
+    (loop $next
+      (if (i32.ge_u (local.get $i) (array.len (local.get $s))) (then (return (local.get $a))))
+      (local.set $a (call {_apply_name(sort)} (local.get $f) (local.get $a) {s_i}))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $next))
+    unreachable)"""
+
+
 def _apply(sort: smt.ArraySortRef, lambdas: list["_Lambda"]) -> str:
     """``Select`` on ``sort``: dispatch on how the function value was built.
 
@@ -401,6 +455,7 @@ class _Module:
         self.lambdas: dict[tuple[int, tuple[int, ...]], _Lambda] = {}
         self.pending_lambdas: list[_Lambda] = []
         self.strings: dict[tuple[int, ...], str] = {}  # contents -> data segment
+        self.sequence_loops: dict[str, str] = {}  # contains, map, foldl: name -> code
         self.datatype_positions: dict[
             tuple[int, smt.DatatypeSortRef], dict[smt.FuncDeclRef, tuple[int, int]]
         ] = {}
@@ -510,6 +565,7 @@ class _Module:
                 functions += [_apply(sort, lams), _function_equality(sort)]
         # One recursive group, so heap types may mention each other.
         rec = "\n  (rec\n    " + "\n    ".join(types) + ")" if types else ""
+        functions += self.sequence_loops.values()
         functions += self.functions
         functions += [_data(name, chars) for chars, name in self.strings.items()]
         return "(module" + rec + runtime + "\n" + "\n".join(functions) + ")\n"
@@ -819,6 +875,11 @@ class _Function:
         if kind == z3.Z3_OP_SEQ_NTH:
             seq = _type_name(args[0].sort())
             return f"(array.get {seq} {codes[0]} (call $seq.index {codes[1]}))"
+        if kind in _SEQUENCE_LOOPS:
+            op, function = _SEQUENCE_LOOPS[kind]
+            name = f"${op}.{_sort_key(args[0].sort())}"
+            self.module.sequence_loops[name] = function(args[0].sort())
+            return f"(call {name} {' '.join(codes)})"
         seq, key = _type_name(term.sort()), _sort_key(term.sort())
         if kind == z3.Z3_OP_SEQ_EMPTY:
             return f"(array.new_fixed {seq} 0)"
@@ -1202,7 +1263,13 @@ _DATATYPE_OPS = (
     z3.Z3_OP_DT_ACCESSOR,
     z3.Z3_OP_DT_UPDATE_FIELD,
 )
+_SEQUENCE_LOOPS = {
+    z3.Z3_OP_SEQ_CONTAINS: ("contains", _contains),
+    z3.Z3_OP_SEQ_MAP: ("map", _map),
+    z3.Z3_OP_SEQ_FOLDL: ("foldl", _foldl),
+}
 _SEQUENCE_OPS = (
+    *_SEQUENCE_LOOPS,
     z3.Z3_OP_SEQ_EMPTY,
     z3.Z3_OP_SEQ_UNIT,
     z3.Z3_OP_SEQ_CONCAT,
