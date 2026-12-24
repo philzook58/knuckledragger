@@ -462,6 +462,7 @@ def make_unfolding(pf: Proof) -> Unfolding:
     assert smt.is_eq(body)
     lhs, rhs = body.children()
     f = lhs.decl()
+    assert lhs.num_args() == len(vs)
     assert all(a.eq(v) for a, v in zip(lhs.children(), vs))
 
     return Unfolding(
