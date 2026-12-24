@@ -57,7 +57,9 @@ Representation:
 """
 
 import ctypes
+import functools
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import z3
@@ -66,6 +68,15 @@ import kdrag as kd
 import kdrag.smt as smt
 
 
+def _cached(f: Callable) -> Callable:
+    """Cache ``f`` by the z3 context of its first argument as well as its
+    arguments: sorts and declarations are compared by AST id, which different
+    contexts reuse."""
+    cached = functools.lru_cache(maxsize=256)(lambda _ctx, *args: f(*args))
+    return functools.wraps(f)(lambda *args: cached(args[0].ctx, *args))
+
+
+@_cached
 def wasm_type(sort: smt.SortRef) -> str:
     """The wasm value type that holds values of ``sort``."""
     if sort == smt.BoolSort(sort.ctx):
@@ -100,6 +111,7 @@ def _is_heap(sort: smt.SortRef) -> bool:
     return isinstance(sort, (smt.DatatypeSortRef, smt.SeqSortRef, smt.ArraySortRef))
 
 
+@_cached
 def bit_width(sort: smt.SortRef) -> int:
     """The number of meaningful low bits in the wasm value of ``sort``."""
     if sort == smt.BoolSort(sort.ctx):
@@ -141,6 +153,7 @@ def _identifier(name: str) -> str:
     return "$" + _escape(name)
 
 
+@_cached
 def _sort_key(sort: smt.SortRef) -> str:
     """A name for ``sort`` in WAT identifiers: a datatype's escaped name, or for a
     built-in sort one starting with ``.``, which escaped names never contain."""
@@ -169,6 +182,7 @@ def _type_name(sort: smt.SortRef) -> str:
     return "$" + _sort_key(sort)
 
 
+@_cached
 def _struct(sort: smt.DatatypeSortRef, constructor: smt.FuncDeclRef) -> str:
     """The struct type of one constructor of a datatype, e.g. ``$List.Cons``."""
     return f"{_type_name(sort)}.{_escape(constructor.name())}"

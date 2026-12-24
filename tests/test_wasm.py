@@ -26,7 +26,7 @@ from kdrag.contrib.wasm import (
     new_engine,
     native_decide,
 )
-from kdrag.contrib.wasm._compile import bit_width, compile_module
+from kdrag.contrib.wasm._compile import bit_width, compile_module, wasm_type
 
 WIDTHS = [1, 3, 8, 16, 31, 32, 33, 48, 63, 64]
 
@@ -405,13 +405,17 @@ def test_datatype_accessors_in_separate_contexts():
     for fields in (1, 2):
         ctx = smt.Context()
         datatype = smt.Datatype(f"Record{fields}", ctx=ctx)
+        constructor = f"record{fields}"
         datatype.declare(
-            "record", *((f"field{i}", smt.IntSort(ctx)) for i in range(fields))
+            constructor, *((f"field{i}", smt.IntSort(ctx)) for i in range(fields))
         )
         sort = datatype.create()
         values = [smt.IntVal(i + 1, ctx) for i in range(fields)]
         read = sort.accessor(0, fields - 1)(sort.constructor(0)(*values))
-        assert WasmFunction([], read)() == fields
+        assert wasm_type(sort) == f"(ref $Record{fields})"
+        function = WasmFunction([], read)
+        assert f"(type $Record{fields}.{constructor} " in function.wat
+        assert function() == fields
 
 
 def test_scalar_arguments_and_results_in_another_context():
