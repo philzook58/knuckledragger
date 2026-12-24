@@ -8,6 +8,7 @@ import kdrag.config
 import kdrag.rewrite
 import kdrag.solvers as solvers
 from typing import TYPE_CHECKING, NamedTuple, Optional, Sequence, Callable, Any, cast
+from collections.abc import Iterable
 import pprint
 from functools import cache, partial
 import traceback
@@ -1008,28 +1009,37 @@ class ProofState:
             # We are kind of if lifting
             return self
 
-    def auto(self, **kwargs) -> "ProofState":
+    def auto(
+        self,
+        *,
+        by: kd.kernel.Proof
+        | smt.BoolRef
+        | Iterable[kd.kernel.Proof | smt.BoolRef]
+        | None = None,
+        **kwargs,
+    ) -> "ProofState":
         """
-        `auto` discharges a goal using z3. It forwards all parameters to `kd.prove`
+        Discharge the current goal using `kd.prove`.
+
+        `by` accepts proofs and hypotheses already present in the goal's context.
         """
         goalctx = self.top_goal()
-        if "by" in kwargs and kwargs["by"] is not None:
-            raw_by = kwargs["by"]
-            if isinstance(raw_by, (kd.kernel.Proof, smt.BoolRef)):
-                raw_by = [raw_by]
-            filtered_by = []
-            for p in raw_by:
-                if isinstance(p, smt.BoolRef):
-                    if any(p.eq(c) for c in goalctx.ctx):
-                        continue
-                    raise kd.kernel.LemmaError(
-                        "In by reasons:",
-                        p,
-                        "is a BoolRef not in the current proof context (and not a Proof object)",
-                    )
-                filtered_by.append(p)
-            kwargs = {**kwargs, "by": filtered_by}
-        pf = kd.prove(goalctx.to_expr(), _goal=goalctx, **kwargs)
+        if by is not None and not isinstance(by, kd.Proof):
+            if isinstance(by, smt.BoolRef):
+                by = (by,)
+            elif not isinstance(by, (list, tuple)):
+                by = tuple(by)
+            if not all(type(p) is kd.Proof for p in by):
+                for hyp in (p for p in by if isinstance(p, smt.BoolRef)):
+                    if not any(hyp.eq(c) for c in goalctx.ctx):
+                        raise kd.kernel.LemmaError(
+                            "In by reasons:",
+                            hyp,
+                            "is a BoolRef not in the current proof context",
+                        )
+                by = [p for p in by if not isinstance(p, smt.BoolRef)]
+        proofs = cast("kd.Proof | Sequence[kd.Proof] | None", by)
+        pf = kd.prove(goalctx.to_expr(), by=proofs, _goal=goalctx, **kwargs)
         self.add_lemma(pf)
         self.pop_goal()
         self.top_goal()  # TODO: This is clearing lemmacallbacks but why do I need to?
