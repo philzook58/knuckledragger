@@ -2,7 +2,7 @@
 Python's `map`, `filter`, `any`, `all` and `range` as functions on z3 sequences, with lemmas about them.
 
 `map` and `foldl` are z3's own. `any(bs)` says that `bs` contains `True`, and `all(bs)` that it does
-not contain `False`. `filter` is defined with `foldl`, and `range` by recursion.
+not contain `False`. `filter` is defined with `foldl`, and `range` by recursion on its two halves.
 
 >>> Int, Bool = smt.IntSort(), smt.BoolSort()
 >>> x = smt.Int("x")
@@ -44,7 +44,7 @@ import functools
 
 import kdrag as kd
 import kdrag.smt as smt
-from kdrag.int import induct_nat
+from kdrag.int import induct_nat, induct_nat_strong
 
 INT, BOOL = smt.IntSort(), smt.BoolSort()
 
@@ -87,10 +87,16 @@ def filter(p: smt.ArrayRef, xs: smt.SeqRef) -> smt.SeqRef:
 _lo, _hi = smt.Ints("lo hi")
 range = smt.Function("seq.range", INT, INT, smt.SeqSort(INT))
 """`range(lo, hi)` is the integers from `lo` up to but not including `hi`."""
+# By halves, so that WebAssembly can make long ones. For proofs there is `range_eq_cons`.
+_mid = _lo + (_hi - _lo) / 2
 range = kd.define(
     "seq.range",
     [_lo, _hi],
-    smt.If(_lo < _hi, smt.Unit(_lo) + range(_lo + 1, _hi), smt.Empty(smt.SeqSort(INT))),
+    kd.cond(
+        (_hi <= _lo, smt.Empty(smt.SeqSort(INT))),
+        (_hi == _lo + 1, smt.Unit(_lo)),
+        default=range(_lo, _mid) + range(_mid, _hi),
+    ),
     decreases=_hi - _lo,
 )
 
@@ -555,7 +561,66 @@ def filter_map(T: smt.SortRef, U: smt.SortRef) -> kd.Proof:
 
 # `range`
 
-_n = smt.Int("n")
+_m, _n = smt.Ints("m n")
+_split = smt.Eq(range(_lo, _hi), range(_lo, _m) + range(_m, _hi))
+
+
+@kd.Theorem(
+    smt.ForAll(
+        [_n],
+        _n >= 0,
+        smt.ForAll([_lo, _m, _hi], _lo <= _m, _m <= _hi, _hi - _lo == _n, _split),
+    )
+)
+def _range_split(l):
+    n = l.fix()
+    l.intro()
+    l.induct(n, using=induct_nat_strong)
+    n = l.fix()
+    l.intro()
+    ih = l.intro()
+    lo, m, hi = l.fixes()
+    l.intros()
+    mid = lo + (hi - lo) / 2
+    # At most one number
+    l.cases(hi <= lo + 1)
+    l.auto(by=[range.defn(lo, hi), range.defn(lo, m), range.defn(m, hi)])
+    # `m` is an end
+    l.cases(smt.Or(m == lo, m == hi))
+    l.auto(by=[range.defn(lo, lo), range.defn(hi, hi)])
+
+    def split(lo, m, hi):
+        """Use the induction hypothesis. z3 does not always find these instances."""
+        k = hi - lo
+        premises = [l.have(k >= 0, by=[]), l.have(k < n, by=[])]
+        l.specialize(ih, k, *premises, lo, m, hi, keep=True)
+
+    # Split the half that `m` is in, and join a part of it with the other half
+    l.cases(m <= mid)
+    split(lo, m, mid)
+    split(m, mid, hi)
+    l.auto(by=[range.defn(lo, hi)])
+    split(mid, m, hi)
+    split(lo, mid, m)
+    l.auto(by=[range.defn(lo, hi)])
+
+
+@kd.Theorem(smt.ForAll([_lo, _m, _hi], _lo <= _m, _m <= _hi, _split))
+def range_split(l):
+    lo, m, hi = l.fixes()
+    l.auto(by=[_range_split(hi - lo)])
+
+
+@kd.Theorem(
+    smt.ForAll(
+        [_lo, _hi],
+        _lo < _hi,
+        smt.Eq(range(_lo, _hi), smt.Unit(_lo) + range(_lo + 1, _hi)),
+    )
+)
+def range_eq_cons(l):
+    lo, hi = l.fixes()
+    l.auto(by=[range_split(lo, lo + 1, hi), range.defn(lo, lo + 1)])
 
 
 @kd.Theorem(
@@ -570,7 +635,7 @@ def _length_range(l):
     n = l.fix()
     l.intros()
     lo = l.fix()
-    l.auto(by=[range.defn(lo, lo + n + 1)])
+    l.auto(by=[range_eq_cons(lo, lo + n + 1)])
 
 
 @kd.Theorem(
@@ -595,14 +660,14 @@ def _nth_range(l):
     l.intro()
     l.induct(i, using=induct_nat)
     lo, hi = l.fixes()
-    l.auto(by=[range.defn(lo, hi)])
+    l.auto(by=[range_eq_cons(lo, hi)])
     # The rest of a range is a range, one shorter
     i = l.fix()
     l.intro()
     ih = l.intro()
     lo, hi = l.fixes()
     l.specialize(ih, lo + 1, hi)
-    l.auto(by=[range.defn(lo, hi), length_range(lo + 1, hi)])
+    l.auto(by=[range_eq_cons(lo, hi), length_range(lo + 1, hi)])
 
 
 @kd.Theorem(
