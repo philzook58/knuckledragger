@@ -579,6 +579,8 @@ class _Module:
         self.names: dict[smt.FuncDeclRef, str] = {}
         self.pending: list[smt.FuncDeclRef] = []
         self.functions: list[str] = []
+        # A Stepper's array variables: id -> the code reading index $i of it
+        self.state_arrays: dict[int, str] = {}
         self.used_names: set[str] = set()
         self.definitions: list[kd.kernel.Unfolding] = []
         self.heap_sorts: dict[str, smt.SortRef] = {}
@@ -667,10 +669,11 @@ class _Module:
         self,
         name: str,
         params: list[smt.ExprRef],
-        body: smt.ExprRef,
+        body: smt.ExprRef | list[smt.ExprRef],
         export: str | None = None,
     ) -> None:
-        """Compile ``params |-> body`` into the wasm function ``name``."""
+        """Compile ``params |-> body`` into the wasm function ``name``. A list of
+        bodies is a function with several results, sharing their common subterms."""
         self.functions.append(_Function(self, params).compile(name, body, export))
 
     def finish(self) -> str:
@@ -737,10 +740,16 @@ class _Function:
                 f"$p{index}_{_identifier(param.decl().name())[1:]}"
             )
 
-    def compile(self, name: str, body: smt.ExprRef, export: str | None) -> str:
+    def compile(
+        self, name: str, body: smt.ExprRef | list[smt.ExprRef], export: str | None
+    ) -> str:
         """The text of the whole function."""
-        self.count_uses(body)
-        result = self.expr(body, tail=True)
+        bodies = body if isinstance(body, list) else [body]
+        for b in bodies:
+            self.count_uses(b)
+        # Computed in order, so a subterm shared between results is computed once
+        result = " ".join(self.expr(b, tail=len(bodies) == 1) for b in bodies)
+        results = " ".join(wasm_type(b.sort()) for b in bodies)
         params = " ".join(
             f"(param {self.env[param.get_id()]} {wasm_type(param.sort())})"
             for param in self.params
@@ -748,7 +757,7 @@ class _Function:
         locals_ = " ".join(f"(local {local} {typ})" for local, typ in self.locals)
         exported = f' (export "{export}")' if export is not None else ""
         lines = [
-            f"  (func {name}{exported} {params} (result {wasm_type(body.sort())}) {locals_}",
+            f"  (func {name}{exported} {params} (result {results}) {locals_}",
             f"    {result})",
         ]
         return "\n".join(lines)
@@ -854,6 +863,9 @@ class _Function:
             return self.sequence(term, z3.Z3_OP_SEQ_NTH, args)
         if kind == z3.Z3_OP_INTERNAL and decl.name() == "seq.nth_u":
             return "(unreachable)"
+        if kind == z3.Z3_OP_SELECT and args[0].get_id() in self.module.state_arrays:
+            read = self.module.state_arrays[args[0].get_id()]
+            return read.replace("(local.get $i)", self.expr(args[1]))
         if kind == z3.Z3_OP_SELECT:
             op = "return_call" if tail else "call"
             codes = " ".join(self.expr(arg) for arg in args)

@@ -106,7 +106,8 @@ __all__ = ["WasmFunction", "WasmTrap", "native_decide"]
 
 
 def new_engine() -> wasmtime.Engine:
-    """A wasmtime engine with tail calls and GC on, interruptible by epoch.
+    """A wasmtime engine with tail calls, GC and 64-bit and multiple memories
+    on, interruptible by epoch.
 
     Each function gets its own (a few microseconds), because the epoch that
     times out a call belongs to the engine.
@@ -115,6 +116,8 @@ def new_engine() -> wasmtime.Engine:
     config.wasm_tail_call = True
     config.wasm_function_references = True
     config.wasm_gc = True
+    config.wasm_memory64 = True
+    config.wasm_multi_memory = True
     config.epoch_interruption = True
     engine = wasmtime.Engine(config)
     _engines.add(engine)
@@ -192,17 +195,28 @@ class WasmFunction:
         wasm_args = [
             _to_wasm(arg, param.sort()) for arg, param in zip(args, self.params)
         ]
-        self._store.set_epoch_deadline(1)
-        timer = threading.Timer(timeout, self._engine.increment_epoch)
-        timer.start()
-        try:
-            result = self._main(self._store, *wasm_args)
-        except (wasmtime.Trap, wasmtime.WasmtimeError) as error:
-            raise WasmTrap(str(error).splitlines()[0]) from error
-        finally:
-            timer.cancel()
+        result = _call(self._engine, self._store, self._main, wasm_args, timeout)
         assert isinstance(result, (int, float))
         return _of_wasm(result, self.body.sort())
+
+
+def _call(
+    engine: wasmtime.Engine,
+    store: wasmtime.Store,
+    func: wasmtime.Func,
+    args: Sequence[int | float],
+    timeout: float,
+):
+    """Call ``func``, trapping after ``timeout`` seconds."""
+    store.set_epoch_deadline(1)
+    timer = threading.Timer(timeout, engine.increment_epoch)
+    timer.start()
+    try:
+        return func(store, *args)
+    except (wasmtime.Trap, wasmtime.WasmtimeError) as error:
+        raise WasmTrap(str(error).splitlines()[0]) from error
+    finally:
+        timer.cancel()
 
 
 def _to_wasm(value: int | bool | float | str, sort: smt.SortRef) -> int | float:
