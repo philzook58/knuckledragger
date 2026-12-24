@@ -5,6 +5,7 @@ Reflection is trusted, not proved, so compare the definitions with the Python th
 import functools
 import itertools
 import runpy
+from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
 from types import SimpleNamespace
@@ -15,6 +16,7 @@ import pytest
 import kdrag as kd
 from kdrag import smt
 from kdrag.contrib.reflect2 import reflect, sort_of, store
+from kdrag.contrib.wasm import WasmFunction, WasmTrap
 
 Int, Bool = smt.IntSort(), smt.BoolSort()
 IntList = smt.SeqSort(Int)
@@ -575,6 +577,53 @@ def test_updates():
     kd.prove(step(step(s)).acc == s.acc, by=[step.defn])
 
 
+def dict_ops(d, k):
+    e = d | {k: True, 2: False}
+    e = e | {2: k in d}
+    new: dict[int, bool] = {}
+    for x in range(k):
+        new = new | {x: e.get(x, False)}
+    other = {k: 5} if k in new else {0: k}
+    return d.get(k, k > 0), k in e, 3 not in e, e[2], len([k]) in new, other.get(k, 7)
+
+
+def test_dicts():
+    result = tuple[bool, bool, bool, bool, bool, int]
+    f = reflect(dict[int, bool], int, result)(dict_ops)
+    # A key with the value False is still in the dict
+    for d, k in itertools.product([{}, {1: False}, {1: True, 3: False}], range(4)):
+        assert f.agrees(d, k)
+
+    @reflect(dict[int, int], int, int)
+    def lookup(d, k):
+        return d[k]
+
+    assert lookup.agrees({1: 7, 2: 8}, 1)
+    with pytest.raises(KeyError):
+        lookup({1: 7}, 2)
+    with pytest.raises(WasmTrap):
+        WasmFunction([], lookup.term({1: 7}, 2))()
+    with pytest.raises(smt.Z3Exception):  # in Python it has a value at 2
+        lookup.term(defaultdict(int), 2)
+
+
+def test_dict_proof():
+    @reflect(dict[int, int], int, int, dict[int, int])
+    def insert(d, k, v):
+        return d | {k: v}
+
+    d = smt.Const("d", sort_of(dict[int, int]))
+    j, k, v, w = smt.Ints("j k v w")
+    swapped = insert(insert(d, k, w), j, v)
+    kd.prove(
+        smt.ForAll(
+            [d, j, k, v, w],
+            smt.Implies(j != k, insert(insert(d, j, v), k, w) == swapped),
+        ),
+        by=[insert.defn],
+    )
+
+
 def test_python_term_and_wasm_calls():
     @reflect(Int, Int)
     def fib(n):
@@ -808,6 +857,44 @@ def sets_item(x):
     return xs[0]
 
 
+def sets_entry(x):
+    d = {x: 1}
+    d[x] = 2
+    return d[x]
+
+
+def bare_empty_dict(x):
+    d = {}
+    return x
+
+
+def unpacks(x):
+    d = {x: 1}
+    return {0: 1, **d}[x]
+
+
+def unions(x):
+    d = {x: 1}
+    return (d | d)[x]
+
+
+def get_or_none(x):
+    return {x: 1}.get(x)
+
+
+def equal_dicts(x):
+    return 1 if {x: 1} == {x: 2} else 0
+
+
+def function_key(x):
+    f: Fun = lambda y: x + y
+    return 1 if f in {f: 1} else 0
+
+
+def adds_entry_to_int(x):
+    return x | {x: 1}
+
+
 def sums(x):
     return sum([x])
 
@@ -856,10 +943,10 @@ def return_in_loop(x):
         (undefined_local, "define it at module level"),
         (sort_local, "not a Python type; use `Annotated`"),
         (set_local, "not supported; use `Annotated`"),
-        (equal_functions, "functions cannot be compared"),
-        (unequal_functions, "functions cannot be compared"),
-        (function_in_literal, "functions cannot be compared"),
-        (function_in_list, "functions cannot be compared"),
+        (equal_functions, "functions and dicts cannot be compared"),
+        (unequal_functions, "functions and dicts cannot be compared"),
+        (function_in_literal, "functions and dicts cannot be compared"),
+        (function_in_list, "functions and dicts cannot be compared"),
         (truthy, "has sort Int, expected Bool"),
         (grows, "this mutates `xs`"),
         (variable_step, "nonzero literal"),
@@ -867,6 +954,14 @@ def return_in_loop(x):
         (two_sorts, "`y` has sort Int, expected Bool"),
         (appends, r"use `out = out \+ \[i \+ 1\]`"),
         (sets_item, "this changes a value"),
+        (sets_entry, "this changes a value"),
+        (bare_empty_dict, "annotate"),
+        (unpacks, r"`\*\*` is not supported"),
+        (unions, "unsupported operator on Array"),
+        (get_or_none, "`get` needs a default"),
+        (equal_dicts, "functions and dicts cannot be compared"),
+        (function_key, "functions cannot be keys"),
+        (adds_entry_to_int, "cannot add entries to Int"),
         (sums, "`sum` is not a reflected"),
         (comprehends, "unsupported expression"),
         (len_of_two, "unsupported arguments of `len`"),
@@ -949,6 +1044,22 @@ def test_dataclasses():
         assert by_type.agrees(t, R2Var(2))
 
 
+def test_substitution():
+    @reflect(R2Term, dict[int, R2Term], R2Term)
+    def r2_subst(t, env):
+        match t:
+            case R2Var(x):
+                return env[x] if x in env else t
+            case R2App(f, a):
+                return R2App(r2_subst(f, env), r2_subst(a, env))
+            case R2Hole():
+                return t
+
+    t = R2App(R2Var(0), R2App(R2Var(1), R2Hole()))
+    assert r2_subst.agrees(t, {})
+    assert r2_subst.agrees(t, {0: R2App(R2Var(0), R2Var(1))})
+
+
 def test_structs():
     P = sort_of(R2Point)
     kd.prove(P(1, 2).x == 1)
@@ -1012,7 +1123,8 @@ def test_type_aliases():
     type Corner = R2Point
     assert sort_of(Corner).eq(sort_of(R2Point))
     type Byte = Annotated[int, smt.BitVecSort(8)]
-    assert sort_of(dict[int, Byte]).eq(smt.ArraySort(Int, smt.BitVecSort(8)))
+    Bytes = smt.ArraySort(Int, kd.OptionSort(smt.BitVecSort(8)))
+    assert sort_of(dict[int, Byte]).eq(Bytes)
 
 
 @dataclass(frozen=True)

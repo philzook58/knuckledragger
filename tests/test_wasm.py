@@ -6,7 +6,9 @@ natively (division by zero, INT_MIN / -1, shifts past the width).
 """
 
 import itertools
+import math
 import random
+import struct
 import subprocess
 import sys
 import threading
@@ -844,10 +846,54 @@ def test_store_over_a_closure():
     assert [function(10, k) for k in (-1, 0, 1, 5)] == [9, 100, 11, 15]
 
 
-def test_multi_index_arrays_are_not_compiled():
-    x, y = smt.Ints("x y")
-    with pytest.raises(NotImplementedError, match="multi-index"):
-        WasmFunction([], smt.Lambda([x, y], x + y)[1, 2])
+def test_multi_index_arrays():
+    # One index per parameter: a Store keyed by both indices over a lambda.
+    # (z3's K takes a single domain sort.)
+    x, y, m = smt.Ints("x y m")
+    f = smt.Store(smt.Store(smt.Lambda([x, y], m * x + y), 1, 2, 100), 2, 1, -1)
+    function = WasmFunction([m, x, y], f[x, y])
+    for args in [(10, 1, 2), (10, 2, 1), (10, 1, 3), (10, 3, 1), (-4, 5, 6)]:
+        values = [smt.IntVal(a) for a in args]
+        expected = smt.simplify(smt.substitute(function.body, *zip([m, x, y], values)))
+        assert function(*args) == expected.as_long()
+
+
+def test_multi_index_store_differs_in_second_index():
+    # Index sorts differ (Int, BitVec(8)), so swapped key fields would not
+    # validate. The outer Store differs from the inner one only in its second
+    # key: a read at the inner key must fall through the outer Store to the
+    # inner one, and a read at neither falls through both to the lambda,
+    # which captures m.
+    i, m = smt.Ints("i m")
+    b = smt.BitVec("b", 8)
+    lam = smt.Lambda([i, b], m * i + smt.BV2Int(b))
+    f = smt.Store(smt.Store(lam, 1, 2, 100), 1, 3, 200)
+    function = WasmFunction([m, i, b], f[i, b])
+    for args in [
+        (10, 1, 2),
+        (10, 1, 3),
+        (10, 1, 4),
+        (10, 2, 2),
+        (10, 2, 3),
+        (-4, 0, 255),
+    ]:
+        values = [smt.IntVal(args[0]), smt.IntVal(args[1]), smt.BitVecVal(args[2], 8)]
+        expected = smt.simplify(smt.substitute(function.body, *zip([m, i, b], values)))
+        assert function(*args) == expected.as_long()
+    assert [function(10, 1, k) for k in (2, 3, 4)] == [100, 200, 14]
+
+
+def test_multi_index_array_sort_names_do_not_collide():
+    A = kd.Enum("IndexA", ["a"])
+    B = kd.Enum("IndexB", ["b"])
+    Joined = kd.Enum("IndexA*IndexB", ["joined"])
+    x = smt.Const("x", A)
+    y = smt.Const("y", B)
+    z = smt.Const("z", Joined)
+
+    binary = smt.Lambda([x, y], smt.IntVal(5))
+    unary = smt.Lambda(z, smt.IntVal(4))
+    assert WasmFunction([], binary[A.a, B.b] + unary[Joined.joined])() == 9
 
 
 def test_sequences_and_functions_compose():
@@ -882,3 +928,233 @@ def test_clean_exit_with_live_wasm_function():
     )
     assert "Exception ignored" not in proc.stderr
     assert "wasmtime" not in proc.stderr
+
+
+# Floats. A wasm float is compared by its bits; every NaN is z3's one NaN.
+
+FLOATS = {"f32": smt.Float32(), "f64": smt.Float64()}
+
+
+def float_format(sort: smt.FPSortRef) -> str:
+    return "<f" if sort.ebits() == 8 else "<d"
+
+
+def float_of_bits(bits: int, sort: smt.FPSortRef) -> float:
+    fmt = float_format(sort)
+    return struct.unpack(fmt, bits.to_bytes(struct.calcsize(fmt), "little"))[0]
+
+
+def bits_of_float(value: float, sort: smt.FPSortRef) -> int:
+    return int.from_bytes(struct.pack(float_format(sort), value), "little")
+
+
+def z3_bits(value: smt.FPNumRef) -> int:
+    bits = smt.simplify(smt.fpToIEEEBV(value))
+    assert isinstance(bits, smt.BitVecNumRef), value
+    return bits.as_long()
+
+
+def float_values(sort: smt.FPSortRef) -> list[smt.FPNumRef]:
+    """Zeros, infinities, NaN, subnormals, ties, integer boundaries and random bits."""
+    e, p = sort.ebits(), sort.sbits()
+    patterns = [
+        1,  # smallest subnormal
+        (1 << (p - 1)) - 1,  # largest subnormal
+        1 << (p - 1),  # smallest normal
+        ((1 << e) - 1 << (p - 1)) - 1,  # largest finite
+    ]
+    rng = random.Random(p)
+    patterns += [rng.getrandbits(e + p) for _ in range(4)]
+    values = [float_of_bits(b, sort) for b in patterns]
+    values += [0.0, math.inf, 1.0, 0.5, 1.5, 2.5, 3.0, 2.0**-p, 1.0 + 2.0 ** (1 - p)]
+    values += [2.0 ** (p - 1) + 1, 128.5, 255.5, 2.0**31, 2.0**63, 2.0**64]
+    values += [-v for v in values]
+    return [smt.fpNaN(sort)] + [smt.FPVal(v, sort) for v in values]
+
+
+def as_python(value: smt.ExprRef) -> int | float:
+    """A z3 literal as a wasm argument."""
+    if isinstance(value, smt.BitVecNumRef):
+        n, bits = value.as_long(), 32 if value.size() <= 32 else 64
+        return n - (1 << bits) if n >> (bits - 1) else n
+    assert isinstance(value, smt.FPNumRef)
+    return math.nan if value.isNaN() else float_of_bits(z3_bits(value), value.sort())
+
+
+def same_float(got: float, want: smt.ExprRef) -> bool:
+    """Is ``got`` the z3 float value ``want``: the same bits, or both NaN?"""
+    assert isinstance(want, smt.FPNumRef), want
+    if want.isNaN():
+        return math.isnan(got)
+    return bits_of_float(got, want.sort()) == z3_bits(want)
+
+
+def check_float_ops(params, ops, args_list):
+    """Each op agrees with z3's ``simplify``, and traps exactly where z3 leaves it unspecified."""
+    store, exports = instantiate({name: (params, t) for name, t in ops.items()})
+    values = (smt.is_fp_value, smt.is_bv_value, smt.is_true, smt.is_false)
+    for name, term in ops.items():
+        for args in args_list:
+            ground = smt.simplify(smt.substitute(term, *zip(params, args)))
+            if not any(is_value(ground) for is_value in values):
+                with pytest.raises(wasmtime.Trap):
+                    exports[name](store, *map(as_python, args))
+                continue
+            got = exports[name](store, *map(as_python, args))
+            if isinstance(term.sort(), smt.FPSortRef):
+                assert same_float(got, ground), (name, args, got, ground)
+            else:
+                assert raw_matches_z3(got, ground), (name, args, got, ground)
+
+
+@pytest.mark.parametrize("typ", FLOATS)
+def test_float_binary_ops_match_z3(typ: str):
+    sort = FLOATS[typ]
+    x, y = smt.FPs("x y", sort)
+    ops = {
+        "add": x + y,
+        "sub": x - y,
+        "mul": x * y,
+        "div": x / y,
+        "min": smt.fpMin(x, y),
+        "max": smt.fpMax(x, y),
+        "fp_eq": smt.fpEQ(x, y),
+        "lt": x < y,
+        "le": x <= y,
+        "gt": x > y,
+        "ge": x >= y,
+        "eq": x == y,  # z3's =: NaN = NaN, +0 != -0
+        "ite": smt.If(x == y, x, y),
+    }
+    values = float_values(sort)
+    check_float_ops([x, y], ops, [(a, b) for a in values for b in values])
+
+
+@pytest.mark.parametrize("typ", FLOATS)
+def test_float_unary_ops_match_z3(typ: str):
+    sort = FLOATS[typ]
+    other = FLOATS["f64" if typ == "f32" else "f32"]
+    x = smt.FP("x", sort)
+    ops: dict[str, smt.ExprRef] = {
+        "neg": -x,
+        "abs": smt.fpAbs(x),
+        "sqrt": smt.fpSqrt(smt.RNE(), x),
+        "to_other": smt.fpToFP(smt.RNE(), x, other),
+        "to_same": smt.fpToFP(smt.RNE(), x, sort),
+        "bits": smt.fpToIEEEBV(x),
+    }
+    for name, pred in [
+        ("nan", smt.fpIsNaN),
+        ("inf", smt.fpIsInf),
+        ("zero", smt.fpIsZero),
+        ("normal", smt.fpIsNormal),
+        ("subnormal", smt.fpIsSubnormal),
+        ("negative", smt.fpIsNegative),
+        ("positive", smt.fpIsPositive),
+    ]:
+        ops[f"is_{name}"] = pred(x)
+    check_float_ops([x], ops, [(a,) for a in float_values(sort)])
+
+
+@pytest.mark.parametrize("typ", FLOATS)
+@pytest.mark.parametrize("width", [8, 32, 33, 64])
+def test_float_of_bitvec_matches_z3(typ: str, width: int):
+    sort = FLOATS[typ]
+    b = smt.BitVec("b", width)
+    ops = {
+        "signed": smt.fpSignedToFP(smt.RNE(), b, sort),
+        "unsigned": smt.fpUnsignedToFP(smt.RNE(), b, sort),
+    }
+    n, p = sort.ebits() + sort.sbits(), sort.sbits()
+    if width == n:  # the float with these bits
+        ops["of_bits"] = smt.fpBVToFP(b, sort)
+        parts = [
+            smt.Extract(n - 1, n - 1, b),
+            smt.Extract(n - 2, p - 1, b),
+            smt.Extract(p - 2, 0, b),
+        ]
+        ops["fp"] = smt.fpFP(*parts)
+    values = edge_values(width) + [(1 << width) - (1 << k) for k in range(0, width, 7)]
+    check_float_ops([b], ops, [(smt.BitVecVal(v, width),) for v in values])
+
+
+def test_float_rounding_modes_other_than_rne_are_refused():
+    x, y = smt.FPs("x y", smt.Float32())
+    rm = smt.Const("rm", smt.RNE().sort())
+    refused = [
+        smt.fpAdd(smt.RTZ(), x, y),
+        smt.fpSqrt(smt.RNA(), x),
+        smt.fpToFP(smt.RTP(), x, smt.Float16()),
+        smt.fpToFP(smt.RTN(), smt.FP("z", smt.Float64()), smt.Float32()),
+        smt.fpAdd(rm, x, y),
+        smt.fpRoundToIntegral(smt.RNE(), x),
+        smt.fpToSBV(smt.RNE(), x, smt.BitVecSort(32)),
+        smt.fpToUBV(smt.RNE(), x, smt.BitVecSort(32)),
+        smt.fpRem(x, y),  # no wasm instruction
+        smt.fpFMA(smt.RNE(), x, y, x),
+        smt.fpToReal(x) > 0,
+        smt.fpRealToFP(smt.RNE(), smt.RealVal(1) / 3, smt.Float32()) == x,
+        smt.FP("h", smt.Float16()) == smt.FP("h", smt.Float16()),
+    ]
+    for term in refused:
+        with pytest.raises(NotImplementedError):
+            WasmFunction([x, y], term)
+
+
+def test_floats_cross_the_boundary_exactly():
+    a = smt.FP("a", smt.Float32())
+    identity = WasmFunction([a], a)
+    for v in [0.0, -0.0, math.inf, 2.0**-149, 1.5]:
+        assert math.copysign(1, identity(v)) == math.copysign(1, v) and identity(v) == v
+    assert math.isnan(identity(math.nan))
+    with pytest.raises(ValueError, match="not a Float32"):
+        identity(0.1)  # wasmtime would round it to the nearest f32
+    with pytest.raises(ValueError, match="not a Float32"):
+        identity(1e300)
+    d = smt.FP("d", smt.Float64())
+    assert WasmFunction([d], d + 0.2)(0.1) == 0.1 + 0.2
+
+
+@pytest.mark.parametrize("typ", FLOATS)
+def test_integer_arguments_to_floats_must_be_exact(typ: str):
+    x = smt.FP("x", FLOATS[typ])
+    identity = WasmFunction([x], x)
+    assert identity(2**53) == 2**53
+    with pytest.raises(ValueError, match="Float"):
+        identity(2**53 + 1)  # Python's float() already rounds this integer
+    with pytest.raises(ValueError, match="Float"):
+        identity(2**1024)  # Python's float() overflows
+    if typ == "f32":
+        with pytest.raises(ValueError, match="Float32"):
+            identity(2**24 + 1)  # exact in Python's float, inexact in f32
+    else:
+        assert identity(2**24 + 1) == 2**24 + 1
+
+
+def test_native_decide_floats():
+    F = smt.Float64()
+    third = smt.FPVal(1.0, F) / smt.FPVal(3.0, F)
+    assert native_decide(smt.FPVal(0.1, F) + smt.FPVal(0.2, F) != smt.FPVal(0.3, F))
+    assert native_decide(third * 3 == smt.FPVal(1.0, F))
+    with pytest.raises(WasmTrap):  # z3 leaves the order of +0 and -0 unspecified
+        native_decide(
+            smt.fpIsNegative(smt.fpMin(smt.fpPlusZero(F), smt.fpMinusZero(F)))
+        )
+
+
+def test_floats_in_heap_values():
+    # Sequences, datatypes and function keys compare floats as z3 values.
+    F = smt.Float32()
+    nan, pz, nz = smt.fpNaN(F), smt.fpPlusZero(F), smt.fpMinusZero(F)
+    Pt = kd.Struct("PtF32", ("x", F), ("y", F))
+    table = smt.Store(smt.K(F, smt.IntVal(0)), pz, smt.IntVal(1))
+    goals = [
+        smt.Unit(nan) == smt.Unit(nan),
+        smt.Unit(pz) != smt.Unit(nz),
+        Pt(nan, pz) == Pt(nan, pz),
+        Pt(nan, pz) != Pt(nan, nz),
+        smt.And(table[pz] == 1, table[nz] == 0, table[nan] == 0),
+    ]
+    for goal in goals:
+        assert smt.is_true(smt.simplify(goal)), goal
+        assert native_decide(goal)
