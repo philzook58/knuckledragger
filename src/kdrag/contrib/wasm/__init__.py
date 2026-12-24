@@ -67,6 +67,19 @@ and returns the default value, while Wasm traps during the comparison.
 Traceback (most recent call last):
 ...
 kdrag.contrib.wasm.WasmTrap: ...
+
+``Contains`` compares elements in the same way. If they are functions, or
+contain functions, it traps when it compares two distinct references, even if a
+later element would match.
+
+>>> zero, one = smt.K(x.sort(), smt.IntVal(0)), smt.K(x.sort(), smt.IntVal(1))
+>>> found = smt.Contains(smt.Unit(zero) + smt.Unit(one), smt.Unit(one))
+>>> smt.simplify(found)
+True
+>>> WasmFunction([], found)()
+Traceback (most recent call last):
+...
+kdrag.contrib.wasm.WasmTrap: ...
 """
 
 import atexit

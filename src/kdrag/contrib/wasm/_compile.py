@@ -47,8 +47,9 @@ Representation:
   program, holding the variables it captures), and ``Select`` is a generated
   ``$apply`` that dispatches on it. A lambda's body is a wasm function.
 - ``==`` on a datatype or sequence is structural equality; on a function value
-  it returns true on the same reference and traps otherwise. Heap values cannot
-  be passed to or from Python.
+  it returns true on the same reference and traps otherwise. ``Contains``
+  compares elements with it, so it can trap if they contain functions. Heap
+  values cannot be passed to or from Python.
 - A function symbol with a ``kd.define`` definition becomes a wasm function.
   Recursive calls in tail position become ``return_call``, so tail recursion
   runs as a loop.

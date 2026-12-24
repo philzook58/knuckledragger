@@ -835,6 +835,25 @@ def test_function_equality_is_partial():
         WasmFunction([x], p == Fn.pair(smt.K(smt.IntSort(), x), x))(3)
 
 
+def test_contains_of_functions_is_partial():
+    # Contains compares elements with ==, so it traps at the first distinct function.
+    zero, one = (smt.K(smt.IntSort(), smt.IntVal(v)) for v in (0, 1))
+    funs = smt.Unit(zero) + smt.Unit(one)
+    assert WasmFunction([], smt.Contains(funs, smt.Unit(zero)))() is True
+    # Elements with a function in them: the ints are compared first.
+    Pair = kd.TupleSort(smt.IntSort(), IntFun)
+    pairs = smt.Unit(Pair(0, zero)) + smt.Unit(Pair(1, one))
+    assert WasmFunction([], smt.Contains(pairs, smt.Unit(Pair(1, one))))() is True
+    same_int = smt.Unit(Pair(1, zero)) + smt.Unit(Pair(1, one))
+    for term in [
+        smt.Contains(funs, smt.Unit(one)),
+        smt.Contains(same_int, smt.Unit(Pair(1, one))),
+    ]:
+        assert smt.is_true(smt.simplify(term))
+        with pytest.raises(WasmTrap):
+            WasmFunction([], term)()
+
+
 def test_functions_of_functions():
     # Store's key comparison is function equality here.
     f = smt.Const("f", IntFun)
