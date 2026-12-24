@@ -16,7 +16,6 @@ from . import utils
 from . import datatype
 from . import rewrite
 from . import tactics
-from . import reflect
 import functools
 import re
 from .parsers import microlean
@@ -594,8 +593,6 @@ def is_metavar(c: smt.ExprRef) -> bool:
     return smt.is_const(c) and c.decl().name().startswith("?")
 
 
-symdef = reflect.reflect
-struct = reflect.struct
 # Shortenings
 Expr = smt.ExprRef
 Sort = smt.SortRef
@@ -640,5 +637,4 @@ __all__ = [
     "simp",
     "search",
     "suggest",
-    "symdef",
 ]

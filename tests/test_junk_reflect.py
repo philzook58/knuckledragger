@@ -2,7 +2,7 @@ import pytest
 
 import kdrag as kd
 import kdrag.smt as smt
-from kdrag.reflect import reflect
+from kdrag.contrib.junk_drawer.reflect import reflect, struct
 
 @reflect
 def vapp1000(n : int, m : int, 
@@ -121,7 +121,7 @@ def test_requires_ensures():
 
 
 def test_assignattr():
-    @kd.struct
+    @struct
     class MyStruct42:
         foo : int 
     @reflect

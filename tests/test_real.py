@@ -6,7 +6,6 @@ from kdrag.real import *
 import kdrag.smt as smt
 import kdrag.solvers as solvers
 import kdrag.real as real
-import kdrag.solvers.sympy
 from kdrag.contrib.junk_drawer.theories.real import arb, arithmetic, axioms
 
 
