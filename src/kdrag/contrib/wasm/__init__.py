@@ -53,6 +53,7 @@ kdrag.contrib.wasm.WasmTrap: ...
 """
 
 import atexit
+from collections.abc import Sequence
 import hashlib
 import importlib.metadata
 import threading
@@ -117,6 +118,7 @@ class WasmFunction:
         self,
         params: list[smt.ExprRef],
         body: smt.ExprRef,
+        equations: Sequence[kd.Proof] = (),
     ) -> None:
         self.params = list(params)
         self.body = body
@@ -126,7 +128,9 @@ class WasmFunction:
                 raise NotImplementedError(
                     f"{sort} values cannot cross the wasm boundary, only Bool, BitVec and Int"
                 )
-        self.wat, self.definitions = compile_module({"main": (self.params, body)})
+        self.wat, self.definitions = compile_module(
+            {"main": (self.params, body)}, equations
+        )
         self._engine = new_engine()
         self._store = _new_store(self._engine)
         module = wasmtime.Module(self._engine, self.wat)
@@ -182,11 +186,14 @@ def _native_axiom(thm: smt.BoolRef, function: WasmFunction) -> kd.Proof:
     the definitions it compiled."""
     digest = hashlib.sha256(function.wat.encode()).hexdigest()
     version = importlib.metadata.version("wasmtime")
-    defns = [definition.ax for definition in function.definitions]
-    return kd.axiom(thm, by=["native_decide", f"wasmtime {version}", digest, *defns])
+    return kd.axiom(
+        thm, by=["native_decide", f"wasmtime {version}", digest, *function.definitions]
+    )
 
 
-def native_decide(goal: smt.BoolRef, timeout: float = 60.0) -> kd.Proof:
+def native_decide(
+    goal: smt.BoolRef, timeout: float = 60.0, equations: Sequence[kd.Proof] = ()
+) -> kd.Proof:
     """Prove a closed goal by compiling it to WebAssembly and running it.
 
     Like Lean's ``native_decide``, this trusts the compiler in ``_compile`` and
@@ -196,7 +203,7 @@ def native_decide(goal: smt.BoolRef, timeout: float = 60.0) -> kd.Proof:
     """
     if not isinstance(goal, smt.BoolRef):
         raise TypeError(f"native_decide: {goal} is not a Bool")
-    function = WasmFunction([], goal)
+    function = WasmFunction([], goal, equations)
     if not function(timeout=timeout):
         raise ValueError(f"native_decide: {goal} evaluates to False")
     return _native_axiom(goal, function)

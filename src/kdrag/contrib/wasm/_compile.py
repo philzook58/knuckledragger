@@ -37,8 +37,14 @@ Representation:
 - A function symbol with a ``kd.define`` definition becomes a wasm function.
   Recursive calls in tail position become ``return_call``, so tail recursion
   runs as a loop.
+- ``equations`` replace definitions: a proof of ``ForAll(xs, f(xs) == e)``
+  compiles ``f`` from ``e`` instead. This is sound even if ``e`` calls ``f``:
+  the compiled code computes the least fixed point of the equations, and ``f``
+  is a total solution of them, so any value it returns is ``f``'s. A useless
+  equation like ``f(x) == f(x)`` just runs forever.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 import z3
@@ -321,12 +327,13 @@ class _Lambda:
 class _Module:
     """The wasm functions needed so far, one per defined function symbol."""
 
-    def __init__(self) -> None:
+    def __init__(self, equations: Sequence[kd.Proof] = ()) -> None:
+        self.equations = dict(_equation(pf) for pf in equations)
         self.names: dict[smt.FuncDeclRef, str] = {}
         self.pending: list[smt.FuncDeclRef] = []
         self.functions: list[str] = []
         self.used_names: set[str] = set()
-        self.definitions: list[kd.kernel.Unfolding] = []
+        self.definitions: list[kd.Proof] = []
         self.heap_sorts: dict[str, smt.SortRef] = {}
         self.lambdas: dict[tuple[int, tuple[int, ...]], _Lambda] = {}
         self.pending_lambdas: list[_Lambda] = []
@@ -401,14 +408,23 @@ class _Module:
         """Compile ``params |-> body`` into the wasm function ``name``."""
         self.functions.append(_Function(self, params).compile(name, body, export))
 
+    def body(
+        self, decl: smt.FuncDeclRef
+    ) -> tuple[kd.Proof, list[smt.ExprRef], smt.ExprRef]:
+        """The equation ``decl`` is compiled from: a given one, else its definition."""
+        if decl in self.equations:
+            return self.equations[decl]
+        defn = kd.kernel.defns[decl]
+        return defn.ax, defn.args, defn.body
+
     def finish(self) -> str:
         """Compile every queued definition and lambda, and return the module text."""
         while self.pending or self.pending_lambdas:
             if self.pending:
                 decl = self.pending.pop()
-                definition = kd.kernel.defns[decl]
-                self.definitions.append(definition)
-                self.add_function(self.names[decl], definition.args, definition.body)
+                pf, args, body = self.body(decl)
+                self.definitions.append(pf)
+                self.add_function(self.names[decl], args, body)
             else:
                 lam = self.pending_lambdas.pop()
                 (variable,), body = kd.utils.open_binder(lam.term)
@@ -534,7 +550,7 @@ class _Function:
             raise NotImplementedError(f"cannot compile {term}")
         decl, kind, args = term.decl(), term.decl().kind(), term.children()
         if kind == z3.Z3_OP_UNINTERPRETED:
-            if decl not in kd.kernel.defns:
+            if decl not in kd.kernel.defns and decl not in self.module.equations:
                 raise NotImplementedError(
                     f"{term} is neither a parameter nor a defined function"
                 )
@@ -853,12 +869,35 @@ class _Function:
         raise NotImplementedError(f"cannot compile {term}")
 
 
+def _equation(
+    pf: kd.Proof,
+) -> tuple[smt.FuncDeclRef, tuple[kd.Proof, list[smt.ExprRef], smt.ExprRef]]:
+    """Check that ``pf`` proves ``ForAll(xs, f(xs) == e)``, and open it."""
+    thm = pf.thm
+    xs, eq = (
+        kd.utils.open_binder(thm) if isinstance(thm, smt.QuantifierRef) else ([], thm)
+    )
+    ok = isinstance(pf, kd.Proof) and smt.is_eq(eq) and smt.is_app(eq.arg(0))
+    if ok:
+        lhs = eq.arg(0)
+        ok = (
+            not (isinstance(thm, smt.QuantifierRef) and not thm.is_forall())
+            and smt.is_uninterp(lhs.decl())
+            and len(xs) == lhs.num_args()
+            and all(a.eq(x) for a, x in zip(lhs.children(), xs))
+        )
+    if not ok:
+        raise ValueError(f"not an equation ForAll(xs, f(xs) == e): {pf}")
+    return eq.arg(0).decl(), (pf, xs, eq.arg(1))
+
+
 def compile_module(
     entries: dict[str, tuple[list[smt.ExprRef], smt.ExprRef]],
-) -> tuple[str, list[kd.kernel.Unfolding]]:
+    equations: Sequence[kd.Proof] = (),
+) -> tuple[str, list[kd.Proof]]:
     """WAT for a module exporting ``name`` as ``params |-> body`` for each entry,
-    and the definitions whose bodies it compiled."""
-    module = _Module()
+    and the definitions and equations whose bodies it compiled."""
+    module = _Module(equations)
     for export, (params, body) in entries.items():
         module.add_function(
             module.fresh_name("entry_" + export), list(params), body, export

@@ -804,3 +804,35 @@ def test_clean_exit_with_live_wasm_function():
     )
     assert "Exception ignored" not in proc.stderr
     assert "wasmtime" not in proc.stderr
+
+
+def test_equations_replace_definitions():
+    n = smt.Int("n")
+    f = kd.define("eq_slow_wasm", [n], smt.If(n <= 0, 0, n + 0))
+    g = smt.Function("eq_rec_wasm", smt.IntSort(), smt.IntSort())
+    g = kd.define("eq_rec_wasm", [n], smt.If(n <= 0, 0, g(n - 1) + 1))
+    fast = kd.prove(smt.ForAll([n], f(n) == smt.If(n <= 0, 0, n)), by=[f.defn])
+    pf = native_decide(f(5) == 5, equations=[fast])
+    assert pf.reason[3:] == [fast]
+    # An equation that only restates the function runs forever, never answers wrongly.
+    loop = kd.prove(smt.ForAll([n], g(n) == g(n)))
+    with pytest.raises(WasmTrap):
+        WasmFunction([n], g(n), equations=[loop])(3, timeout=0.2)
+    # Only ForAll(xs, f(xs) == e), with xs the binders in order.
+    m = smt.Int("m")
+    h = smt.Function("eq_two_wasm", smt.IntSort(), smt.IntSort(), smt.IntSort())
+    h = kd.define("eq_two_wasm", [n, m], n + m)
+    bad = [
+        kd.prove(
+            smt.ForAll([n], g(n + 1) == smt.If(n + 1 <= 0, 0, g(n) + 1)), by=[g.defn]
+        ),
+        kd.prove(smt.ForAll([n], h(n, n) == 2 * n), by=[h.defn]),
+        kd.prove(smt.ForAll([n, m], h(m, n) == n + m), by=[h.defn]),
+        kd.prove(
+            smt.ForAll([n], smt.Implies(n > 0, g(n) == g(n - 1) + 1)), by=[g.defn]
+        ),
+        kd.prove(smt.Exists([n], g(n) == 0), by=[g.defn(smt.IntVal(0))]),
+    ]
+    for pf in bad:
+        with pytest.raises(ValueError):
+            WasmFunction([n], g(n), equations=[pf])
