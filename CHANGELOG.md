@@ -20,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Move the original `reflect` to `kdrag.contrib.junk_drawer.reflect`, and remove its aliases `kd.symdef` and `kd.struct`. Use `kdrag.contrib.reflect2`.
+- Move `kdrag.solvers.sympy` to `kdrag.contrib.junk_drawer.sympy`. The proof state methods `symp`, `esolve` and `solve` are now its functions `goal_simplify`, `goal_solve_exists` and `goal_solve`.
 - `kd.define` checks recursive definitions: the first argument must decrease in recursive calls, or the new `decreases=` must, unless every call is a tail call. `admit=True` skips the check. A symbol can no longer be defined after another definition used it, and a definition can no longer use a `RecFunction`.
 - Certificates (`kdrag.contrib.cert`) load definitions in dependency order, and proofs with a single `by`. Admitted proofs and definitions with `decreases=` cannot be serialized.
 - `kd.define` refuses names that contain `!`, which are reserved for fresh symbols. Defining a constant that `herb` or `obtain` had returned could prove `False`.
