@@ -6,7 +6,7 @@ builds terms and runs in WebAssembly, but gives other answers as Python.
 """
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Annotated
 
 import kdrag as kd
@@ -58,7 +58,7 @@ def jumps(jump: Word, out: Word) -> bool:
 def step(rom: Memory, s: HackCPU) -> HackCPU:
     insn = rom(s.pc)
     if insn >= 0:  # the top bit is clear: @value
-        return HackCPU(insn, s.d, s.pc + 1, s.ram)
+        return replace(s, a=insn, pc=s.pc + 1)
     # 111accccccdddjjj. Every part reads the registers as they were before the instruction.
     y = s.ram(s.a) if insn & 0x1000 != 0 else s.a
     out = alu((insn >> 6) & 0b111111, s.d, y)
