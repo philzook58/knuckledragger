@@ -886,6 +886,11 @@ def equal_dicts(x):
     return 1 if {x: 1} == {x: 2} else 0
 
 
+def function_key(x):
+    f: Fun = lambda y: x + y
+    return 1 if f in {f: 1} else 0
+
+
 def adds_entry_to_int(x):
     return x | {x: 1}
 
@@ -955,6 +960,7 @@ def return_in_loop(x):
         (unions, "unsupported operator on Array"),
         (get_or_none, "`get` needs a default"),
         (equal_dicts, "functions and dicts cannot be compared"),
+        (function_key, "functions cannot be keys"),
         (adds_entry_to_int, "cannot add entries to Int"),
         (sums, "`sum` is not a reflected"),
         (comprehends, "unsupported expression"),

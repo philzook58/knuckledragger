@@ -128,7 +128,8 @@ union of dataclasses is a datatype with them as its constructors. Then the funct
 >>> kd.prove(evaluate(E.Num(5)) == 5, by=[evaluate.defn])
 |= evaluate(Num(5)) == 5
 
-A dataclass that is not in a union is a struct. It can't be both.
+A dataclass that is not in a union is a struct. It can't be both. Only plain `@dataclass(frozen=True)` is
+supported.
 
 >>> @dataclass(frozen=True)
 ... class Pixel:
@@ -143,7 +144,7 @@ A dataclass that is not in a union is a struct. It can't be both.
 Pixel(x=4, y=2)
 
 A dict is an array to options, so `k in d` is known. `d | {k: v}` is `d` with an entry added or changed.
-Where Python raises a `KeyError`, `d[k]` is unspecified, and a trap in WebAssembly.
+Where Python raises a `KeyError`, `d[k]` is unspecified, and WebAssembly traps if it evaluates it.
 
 >>> @reflect(list[int], int, int)
 ... def count(xs, x):
@@ -160,6 +161,7 @@ True
 |= ForAll([d, k], bump(d, k) == Store(d, k, Some(val(d[k]) + 1)))
 
 Dicts can't be compared, iterated over or measured with `len`. So `agrees` needs a result without one.
+Any array to options counts as a dict. If it is really a function, read it with `f(i)`.
 
 Calls can be to reflected functions, `kd.define`d functions, constructors, variables that are functions,
 and these intrinsics, which have a translation built in:
@@ -399,6 +401,8 @@ def _dict_sorts(s: smt.SortRef) -> tuple[smt.SortRef, smt.DatatypeSortRef] | Non
         if isinstance(V, smt.DatatypeSortRef) and V.num_constructors() == 2:
             some = V.constructor(1)
             if some.name() == "Some" and V.eq(kd.OptionSort(some.domain(0))):
+                if _has_function(s.domain()):
+                    raise TypeError("functions cannot be keys of a dict")
                 # `V` itself lacks attributes like `Some`
                 return s.domain(), kd.OptionSort(some.domain(0))
     return None
