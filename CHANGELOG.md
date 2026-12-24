@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `kdrag.contrib.reflect2` supports list comprehensions with one `for` over a list, and `any` and `all` of a list. They become the functions of `kdrag.contrib.seq`.
+- Add `kdrag.contrib.seq`: `map`, `filter`, `foldl`, `any`, `all` and `range` on sequences, and lemmas about them for each element sort, like `filter_append(T)`. Some of them time out at z3's `RoundingMode` (#353).
+- `kdrag.contrib.wasm` compiles `SeqMap`, `SeqFoldLeft` and `Contains`.
+- `kdrag.contrib.wasm` compiles `Char` and string literals. `Char` terms compare with one-character Python strings (`"0" <= s[i]`).
+- `kdrag.contrib.reflect2.reflect` takes the sorts from the annotations of the function: `@reflect` on `def f(n: int) -> int`, not `@reflect(Int, Int)`. A named union of dataclasses, like `type Expr = Num | Add`, is a datatype. Any other dataclass is a struct. `sort_of` gives the sort of a type.
 - Add `kdrag.contrib.nitpick.nitpick(thm)`, which looks for a counterexample and proves it.
 - Add `kd.Fun(thm, lambda x, y, goal: ...)`, a term-style ∀-introduction like Lean's `fun`: each parameter but the last opens one binder, the last receives the remaining goal, and the lambda returns its proof. It replaces the unexported `tactics.forallI`.
 - Add term-style methods on statements: `thm.by(l1, l2)` for `prove(thm, by=[l1, l2])`, `thm.exact(pf)` for `exact(thm, pf)`, and `thm.fun(cb)` for `Fun(thm, cb)`, also usable as a decorator.
