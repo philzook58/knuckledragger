@@ -499,8 +499,12 @@ def induct_seq(a: smt.SeqRef, P) -> kd.kernel.Proof:
         smt.Implies(
             smt.And(
                 P(smt.Empty(sort)),
-                QForAll([z], P(smt.Unit(z))),
-                QForAll([x, y], P(x), P(y), P(smt.Concat(x, y))),
+                # Raw, because a hypothesis added about `z`, like `wf`, may not hold in `a`
+                smt.RawForAll([z], P(smt.Unit(z))),
+                smt.RawForAll(
+                    [x, y],
+                    smt.Implies(P(x), smt.Implies(P(y), P(smt.Concat(x, y)))),
+                ),
             ),
             # -------------------------------------------------
             P(a),
@@ -526,7 +530,8 @@ def induct_seq_list(x: smt.SeqRef, P) -> kd.kernel.Proof:
         smt.Implies(
             smt.And(
                 P(smt.Empty(x.sort())),
-                QForAll([hd, tl], P(tl), P(smt.Unit(hd) + tl)),
+                # Raw, because a hypothesis added about `hd`, like `wf`, may not hold in `x`
+                smt.RawForAll([hd, tl], smt.Implies(P(tl), P(smt.Unit(hd) + tl))),
             ),
             P(x),
         )
