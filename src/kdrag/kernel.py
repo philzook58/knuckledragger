@@ -376,6 +376,21 @@ Name of each constant made by `hashed_const`, with the formula and binder it was
 Reusing a name for a formula that is not alpha equivalent is a hash collision.
 """
 
+_chosen: dict[smt.FuncDeclRef, smt.ExprRef] = {}
+"""
+Each symbol made by `obtain`, `herb` or `choose`, with the formula it was chosen for.
+Like a definition, it depends on the symbols in that formula.
+"""
+
+
+def _record_choice(cs: Iterable[smt.FuncDeclRef], thm: smt.ExprRef) -> None:
+    """Record that `cs` were chosen for `thm`. They must be new, or this could hide a cycle."""
+    for c in cs:
+        if c not in _chosen:
+            if c in _used:
+                raise ValueError(f"`{c}` is already used by `{_used[c]}`")
+            _chosen[c] = thm
+
 
 def hashed_const(
     q: smt.QuantifierRef, tag: str, prefixes=None
@@ -467,25 +482,37 @@ def make_unfolding(pf: Proof) -> Unfolding:
 
 def _symbols(t: smt.ExprRef) -> set[smt.FuncDeclRef]:
     """
-    Every function symbol in `t`, including those inside other symbols like the `f` of `Map(f, a)`.
+    Every function symbol in `t`, including those inside other symbols like the `f` of `Map(f, a)`,
+    and those in the formula that a symbol was chosen for.
     Refuses RecFunctions: their bodies can hide a cycle, and z3 trusts them.
 
     >>> x, f = smt.Int("x"), smt.Function("f", smt.IntSort(), smt.IntSort())
     >>> f in _symbols(smt.Map(f, smt.K(smt.IntSort(), x))[0])
     True
+    >>> (c,), _ = obtain(smt.Exists([x], x == f(0) + 1))
+    >>> f in _symbols(c)
+    True
     """
-    todo = {e.decl() for e in kd.utils.subterms(t, into_binder=True) if smt.is_app(e)}
+
+    def heads(t: smt.ExprRef) -> set[smt.FuncDeclRef]:
+        return {
+            e.decl() for e in kd.utils.subterms(t, into_binder=True) if smt.is_app(e)
+        }
+
+    todo = heads(t)
     seen = set()
     while todo:
         decl = todo.pop()
         if smt.is_recfunction(decl):
             raise ValueError(f"`{decl}` is a RecFunction. Use `kd.define`")
         seen.add(decl)
+        if decl in _chosen:
+            todo |= heads(_chosen[decl])
         for p in decl.params():
             if isinstance(p, smt.FuncDeclRef):
                 todo.add(p)
             elif isinstance(p, smt.ExprRef):
-                todo |= _symbols(p)
+                todo |= heads(p)
         todo -= seen
     return seen
 
@@ -619,7 +646,10 @@ def check_recursion(
     good = call_f(ys, js)
     (junk,) = fresh([good.sort()])
     if f in _symbols(replace_calls(junk)):
-        raise ValueError(f"`{f}` is used other than by calling it", body)
+        raise ValueError(
+            f"`{f}` is used other than by calling it, maybe in what a constant was chosen for",
+            body,
+        )
     try:
         return prove(smt.Eq(body, replace_calls(smt.If(decreasing, good, junk))))
     except SolverFailure as e:
@@ -829,6 +859,7 @@ def obtain(thm: smt.QuantifierRef) -> tuple[list[smt.ExprRef], Proof]:
     assert smt.is_quantifier(thm) and thm.is_exists()
     # Named by the formula: reusing one for an identical formula repeats the same lemma
     skolems = hashed_const(thm, "obtain")
+    _record_choice([c.decl() for c in skolems], thm)
     return skolems, axiom(
         smt.Implies(thm, smt.substitute_body(thm, *skolems)),
         by=["obtain"],
@@ -857,6 +888,7 @@ def choose(pf: Proof) -> tuple[list[smt.FuncDeclRef], Proof]:
     skolems = [smt.FreshFunction(*[v.sort() for v in avs], ev.sort()) for ev in evs]
     if not _symbols(thm).isdisjoint(skolems):
         raise ValueError("Fresh functions are already in use. Rename yours", skolems)
+    _record_choice(skolems, thm)
     ts = [skolem(*avs) for skolem in skolems]
     return skolems, axiom(
         smt.ForAll(avs, smt.substitute(inner, *zip(evs, ts))),
@@ -877,6 +909,7 @@ def herb(thm: smt.QuantifierRef, prefixes=None) -> tuple[list[smt.ExprRef], Proo
     assert smt.is_quantifier(thm) and thm.is_forall()
     # Named by the formula, like ε x. ¬P(x): the lemma for a formula is always the same lemma
     herbs = hashed_const(thm, "herb", prefixes)
+    _record_choice([c.decl() for c in herbs], thm)
     return herbs, axiom(
         smt.Implies(smt.substitute_body(thm, *herbs), thm),
         by=["herbrand"],

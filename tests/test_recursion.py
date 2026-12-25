@@ -362,3 +362,69 @@ def test_ackermann():
         l.induct(_n, using=int_.induct_nat)
         l.auto(by=[ack.defn])
         l.auto(by=[ack.defn])
+
+
+def successor(t):
+    """A constant chosen to be `t + 1`, and the proof"""
+    pf = kd.prove(smt.Exists([m], m == t + 1))
+    (c,), lemma = kd.kernel.obtain(pf.thm)
+    return c, kd.kernel.modus(lemma, pf)
+
+
+def test_chosen_symbol_depends_on_its_formula():
+    """Each of these proved False: f(n) == c, where c was chosen to be f(0) + 1"""
+    f = smt.Function("rec_chosen", Z, Z)
+    c, _ = successor(f(0))
+    (h,), _ = kd.kernel.herb(smt.ForAll([m], m != f(0) + 1))
+    (g,), _ = kd.tactics.choose_fun([n], smt.Exists([m], m == f(n) + 1))
+    d, _ = successor(c)
+    for body in [c, h, g(n), d]:
+        with pytest.raises(ValueError, match="chosen for"):
+            kd.define("rec_chosen", [n], body)
+    with pytest.raises(ValueError, match="cannot depend on"):
+        kd.define("rec_chosen", [n], smt.If(n <= 0, 0, 1 + f(n - 1)), decreases=n + 0 * c)
+    # Through another definition
+    kd.define("rec_uses_chosen", [], c)
+    with pytest.raises(ValueError, match="already used"):
+        kd.define("rec_chosen", [n], n)
+
+
+def test_chosen_symbol_uses_later_definition():
+    f, g = smt.Function("rec_choice_f", Z, Z), smt.Function("rec_choice_g", Z, Z)
+    c, _ = successor(g(0))
+    kd.define("rec_choice_f", [n], c)
+    with pytest.raises(ValueError, match="already used"):
+        kd.define("rec_choice_g", [n], f(n))
+
+
+def test_chosen_symbol_of_a_defined_function():
+    f = kd.define("rec_choice_ok", [n], n + 1)
+    c, pf = successor(f(0))
+    g = kd.define("rec_choice_ok_const", [], c)
+    assert kd.prove(g() == 2, by=[g.defn, pf, f.defn(0)])
+
+
+def test_symbol_used_before_it_is_chosen(monkeypatch):
+    """The names of chosen symbols can be guessed"""
+    f = smt.Function("rec_guess_const", Z, Z)
+    ex = smt.Exists([m], m == f(0) + 1)
+    kd.define("rec_guess_const", [n], smt.Int(f"m!obtain{ex.hash():08x}"))
+    with pytest.raises(ValueError, match="already used"):
+        kd.kernel.obtain(ex)
+
+    g = smt.Function("rec_guess!1", Z, Z)
+    monkeypatch.setattr(smt, "FreshFunction", lambda *sorts: g)
+    f = kd.define("rec_guess_fun", [n], g(n))
+    pf = kd.prove(smt.ForAll([n], smt.Exists([m], m == f(n) + 1)))
+    with pytest.raises(ValueError, match="already used"):
+        kd.kernel.choose(pf)
+
+
+def test_chosen_symbols_in_a_cycle(monkeypatch):
+    """g(n) == c, where c was chosen to be g(0) + 1"""
+    g = smt.Function("rec_guess!2", Z, Z)
+    monkeypatch.setattr(smt, "FreshFunction", lambda *sorts: g)
+    c, _ = successor(g(0))
+    pf = kd.prove(smt.ForAll([n], smt.Exists([m], m == c)))
+    with pytest.raises(ValueError, match="already in use"):
+        kd.kernel.choose(pf)
