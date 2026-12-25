@@ -671,7 +671,7 @@ def sort_of(
     >>> sort_of(Circle | Square)
     Traceback (most recent call last):
         ...
-    TypeError: write `Shape`, the name of the union `Circle | Square`
+    TypeError: name the union `Circle | Square`, as in `type T = Circle | Square`
     >>> @dataclasses.dataclass(frozen=True)
     ... class End: ...
     >>> @dataclasses.dataclass(frozen=True)
@@ -709,13 +709,6 @@ def sort_of(
     if t is tuple:
         return kd.Unit
     if isinstance(t, typing.TypeAliasType) or dataclasses.is_dataclass(t):
-        for a in _being_made():
-            # When a notebook cell runs again, Python 3.14 looks up the fields before the new `type`
-            same_name = (a.__name__, a.__module__) == (t.__name__, t.__module__)
-            if isinstance(t, typing.TypeAliasType) and same_name and a is not t:
-                raise TypeError(
-                    f"a field uses an earlier `{t}`; put `type {t} = ...` above its dataclasses"
-                )
         if t not in _sorts:
             _sorts[t] = None  # while it is being made
             try:
@@ -741,9 +734,6 @@ def sort_of(
         return ArraySort(*map(sort_of, [*args[0], args[1]]))
     if variants := _variants(t):
         union = " | ".join(c.__name__ for c in variants)
-        for a in _sorts:
-            if isinstance(a, typing.TypeAliasType) and a.__value__ == t:
-                raise TypeError(f"write `{a}`, the name of the union `{union}`")
         raise TypeError(f"name the union `{union}`, as in `type T = {union}`")
     raise NotImplementedError(f"Type {t} is not supported")
 
@@ -751,15 +741,6 @@ def sort_of(
 _sorts: dict[typing.Any, Optional[SortRef]] = {}
 _constructors: dict[type, FuncDeclRef] = {}
 """The constructor that each dataclass stands for."""
-
-
-def _being_made() -> list[typing.TypeAliasType]:
-    """The named types whose sorts are being made."""
-    return [
-        t
-        for t, sort in _sorts.items()
-        if sort is None and isinstance(t, typing.TypeAliasType)
-    ]
 
 
 def _variants(t: typing.Any) -> tuple[type, ...]:
@@ -776,9 +757,6 @@ def _struct(cls: type) -> SortRef:
     if cls in _constructors:
         sort = _constructors[cls].range()
         raise TypeError(f"`{cls.__name__}` is a constructor of {sort}, not a sort")
-    for t in _being_made():
-        if cls in _variants(t.__value__):  # one of its fields has the type `cls`
-            raise TypeError(f"`{cls.__name__}` is a constructor of {t}, not a sort")
     hints = typing.get_type_hints(cls, include_extras=True)
     fields = [(f.name, sort_of(hints[f.name])) for f in dataclasses.fields(cls)]
     for x, _ in fields:
@@ -803,13 +781,35 @@ def _alias(t: typing.TypeAliasType) -> SortRef:
     for c in classes:
         # Quoted types are looked up in the globals, where `t` may not be
         hints = typing.get_type_hints(c, localns={t.__name__: t}, include_extras=True)
-        fields = [(f.name, hints[f.name]) for f in dataclasses.fields(c)]
+        fields = []
+        for f in dataclasses.fields(c):
+            h = hints[f.name]
+            field = f"{c.__name__}.{f.name}"
+            if h is t:
+                field_sort = T
+            elif h == v:
+                raise TypeError(
+                    f"write `{t}` for `{field}` to refer to the named union"
+                )
+            elif h in classes:
+                raise TypeError(
+                    f"`{h.__name__}` is a constructor of {t}, not a sort. "
+                    f"Use `{t}` for `{field}`."
+                )
+            elif isinstance(h, typing.TypeAliasType) and (h.__module__, h.__name__) == (
+                t.__module__,
+                t.__name__,
+            ):
+                # A rerun can bind a field to the alias from the previous run.
+                raise TypeError(
+                    f"`{field}` uses an earlier `{t}`; put `type {t} = ...` above its dataclasses"
+                )
+            else:
+                field_sort = sort_of(h)
+            fields.append((f"{c.__name__}_{f.name}", field_sort))
         # z3py sets these on the sort, where a field `name` would hide `sort.name()`
-        T.declare(
-            c.__name__,
-            *[(f"{c.__name__}_{x}", T if h is t else sort_of(h)) for x, h in fields],
-        )
-    # After making the sorts of the fields, which may be unions with these classes
+        T.declare(c.__name__, *fields)
+    # Sorts of fields can also claim constructors.
     if used := [c.__name__ for c in classes if c in _constructors]:
         raise TypeError(f"{used} of `{t}` are already structs, or in another union")
     sort = T.create()
