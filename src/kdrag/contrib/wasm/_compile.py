@@ -24,7 +24,22 @@ Opt-in modules:
   beyond ``equations=`` (#337). ``specialize`` takes a 6-field record loop from
   35 to 6 ns per step.
 - ``flat``: arrays written in place that keep old versions readable, and bitsets
-  (#294). Trusts about 100 lines of helpers.
+  (#294). Trusts about 100 lines of helpers. There are two designs, and neither is
+  settled on (times are Baker, then undo log):
+
+  - Baker's rerooting, here: wasm GC nodes, where an old version is a diff to the
+    next one. Never traps on an old version, and memory is collected.
+  - An undo log, on branch ``wasm-undo-log``: linear memory written in place, an
+    ``i64`` handle holding a version, and a log of the last 256 writes for reading
+    older versions, which trap past that. Memory is never freed, and is not reset
+    between calls yet. Close to Kumar, Blelloch and Harper, "Parallel Functional
+    Arrays" (POPL 2017), who copy the array when the log fills instead of trapping.
+  - Bubble sort, per step: 105 and 14 ns. Read-modify-write: 46 and 7.6 ns. Create,
+    set and get: 55 and 4.9 us. Reading up to 64 writes back: 170-190 and 44-48 ns.
+  - Forking on every step: 0.5 and 4 us with 64 elements, 0.8 and 12 us with 4096.
+
+  So the log suits interpreters and machine state, and Baker suits search that
+  keeps many versions.
 - ``stepper``: transition systems with arrays in linear memory (#321). About 34M
   6502 instructions per second on nestest. No floats, chars or multi-index arrays.
 - ``simd``: 128-bit vectors, with instructions defined in Knuckledragger (#245).
