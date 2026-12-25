@@ -475,6 +475,16 @@ def new_call(self: FuncDeclRef, *args, **kwargs):
         assert len(new_args) == self.arity(), (
             "Something has gone wrong with implicit argument filling"
         )
+    if (
+        len(new_args) == 1
+        and isinstance(new_args[0], (list, tuple))
+        and self.arity() == 1
+    ):
+        # z3 reads `f([x])` as `f(x)`, but here the list may be a value
+        (v,), D = new_args, self.domain(0)
+        if _is_tuple(D, len(v)) if isinstance(v, tuple) else _is_seq(D):
+            if not (len(v) == 1 and is_expr(v[0]) and v[0].sort() == D):
+                new_args = [[v]]
     try:
         res = old_call(self, *new_args)
     except Z3Exception as error:
@@ -1017,6 +1027,29 @@ def _has_float(s: SortRef, seen: tuple[SortRef, ...] = ()) -> bool:
     else:
         return isinstance(s, FPSortRef)
     return any(_has_float(part, seen) for part in parts)
+
+
+_sort_cast = SortRef.cast
+
+
+def _cast(self: SortRef, v: object) -> ExprRef:
+    """
+    z3 calls this on the arguments of functions and `==`, with the sort it expects.
+    Int, Real, Bool, bitvectors and floats have their own `cast`. For the rest z3 only took expressions.
+
+    >>> f = Function("f", list[int], tuple[int, bool], int)
+    >>> f([1, 2], (3, True))
+    f(Concat(Unit(1), Unit(2)), Tuple2_Int_Bool(3, True))
+    """
+    if isinstance(v, ExprRef):
+        return _sort_cast(self, v)
+    try:
+        return expr_of(v, self)
+    except TypeError as err:
+        raise Z3Exception(str(err)) from err
+
+
+SortRef.cast = _cast
 
 
 def _as_sort(t: object) -> object:
