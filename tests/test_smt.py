@@ -1,3 +1,10 @@
+import struct
+from collections.abc import Callable
+from dataclasses import dataclass
+from fractions import Fraction
+
+import pytest
+
 import kdrag.smt as smt
 
 
@@ -91,3 +98,144 @@ def test_sorts_and_declarations_from_different_contexts_compare_unequal():
     right = smt.Function("same_name", right_sort, right_sort)
     assert len({left_sort, right_sort}) == 2
     assert len({left, right}) == 2
+
+
+@dataclass(frozen=True)
+class ExprOfNil: ...
+
+
+@dataclass(frozen=True)
+class ExprOfCons:
+    head: int
+    tail: "ExprOfList"
+
+
+type ExprOfList = ExprOfCons | ExprOfNil
+
+
+@dataclass(frozen=True)
+class ExprOfPoint:
+    x: int
+    y: Fraction
+
+
+@dataclass(frozen=True)
+class ExprOfUnseen: ...
+
+
+def test_expr_of_has_the_sort_of_the_type():
+    values = [
+        (True, bool),
+        (-3, int),
+        (0.1, float),
+        (Fraction(1, 3), Fraction),
+        ("a\\u0041", str),
+        ((), tuple),
+        ((1, "a"), tuple[int, str]),
+        ([[1], [2, 3]], list[list[int]]),
+        ({1: [True]}, dict[int, list[bool]]),
+        (ExprOfPoint(1, Fraction(1, 2)), ExprOfPoint),
+        ([ExprOfNil(), ExprOfCons(1, ExprOfNil())], list[ExprOfList]),
+    ]
+    for v, T in values:
+        e = smt.expr_of(v, T)
+        assert e.sort() == smt.sort_of(T)
+        assert e.eq(smt.expr_of(v))  # the sort is known by now
+        assert smt.expr_of(e) is e
+
+
+def test_expr_of_values():
+    T = smt.sort_of(ExprOfList)
+    v = ExprOfCons(1, ExprOfCons(2, ExprOfNil()))
+    assert smt.expr_of(v).eq(T.ExprOfCons(1, T.ExprOfCons(2, T.ExprOfNil)))
+    # Where the expected type has more values than the value's own
+    assert smt.expr_of(1, Fraction).eq(smt.RealVal(1))
+    assert smt.expr_of([1, 2.5], list[float]).eq(smt.expr_of([1.0, 2.5]))
+    assert smt.expr_of(True, int).eq(smt.IntVal(1))
+    assert smt.expr_of((), tuple[()]).sort() == smt.sort_of(tuple[()])
+    n = smt.Int("n")
+    assert smt.expr_of([1, n], list[Fraction])[1].sort() == smt.RealSort()
+    f = smt.Function("f", int, bool)
+    assert smt.expr_of(f, Callable[[int], bool]).sort() == smt.sort_of(
+        Callable[[int], bool]
+    )
+    # A constant, not a function
+    assert smt.expr_of(n.decl()).eq(n) and smt.expr_of(n.decl(), int).eq(n)
+
+
+@pytest.mark.parametrize(
+    "x", [0.0, -0.0, 0.1, -1e300, 5e-324, 2.0**53, float("inf"), float("-inf")]
+)
+def test_expr_of_float_is_exact(x):
+    bits = smt.simplify(smt.fpToIEEEBV(smt.expr_of(x)))
+    assert bits.as_long() == int.from_bytes(struct.pack(">d", x))
+
+
+def test_expr_of_exact_numbers():
+    F32, R = smt.Float32(), smt.RealSort()
+    for v in (0.5, 7, -0.0, 2.0**-149, 2**24, float("inf")):
+        assert smt.expr_of(v, F32).eq(smt.FPVal(v, F32))
+    assert smt.is_true(smt.simplify(smt.fpIsNaN(smt.expr_of(float("nan"), F32))))
+    assert smt.expr_of(0.5, R).eq(smt.Q(1, 2))
+    # These would be rounded, or overflow. `RealVal(0.1)` is 1/10, which is not the float
+    for v in (0.1, 2.0**-150, 2**24 + 1, 1e300, 2**2000):
+        with pytest.raises(TypeError):
+            smt.expr_of(v, F32)
+    for v in (0.1, float("inf"), float("nan")):
+        with pytest.raises(TypeError):
+            smt.expr_of(v, R)
+
+
+def test_expr_of_in_another_context():
+    ctx = smt.Context()
+    for v, sort in [
+        (True, smt.BoolSort(ctx)),
+        (3, smt.IntSort(ctx)),
+        (Fraction(1, 2), smt.RealSort(ctx)),
+        (0.5, smt.RealSort(ctx)),
+        (0.5, smt.Float64(ctx)),
+        (7, smt.Float32(ctx)),
+        (3, smt.BitVecSort(8, ctx)),
+        ("a", smt.StringSort(ctx)),
+        ([1, 2], smt.SeqSort(smt.IntSort(ctx))),
+    ]:
+        e = smt.expr_of(v, sort)
+        assert e.ctx == ctx and e.sort() == sort
+
+
+def test_expr_of_errors():
+    n, r = smt.Int("n"), smt.Real("r")
+    for v, T in [
+        (1.5, int),
+        (0.1, Fraction),  # not 1/10
+        (1, bool),
+        (2**53 + 1, float),
+        (0.1, smt.Float32()),
+        ("a", int),
+        ([1], list[str]),
+        ((1, 2), tuple[int, int, int]),
+        ((1, 2), ExprOfPoint),
+        (ExprOfNil(), int),
+        (ExprOfPoint(1, Fraction(1)), ExprOfList),
+        (r, int),
+        (n, str),
+        (n, smt.BitVecSort(8)),
+        (smt.Function("f", int, bool), Callable[[int], int]),
+        (lambda x: x, Callable[[int], int]),
+        ({0.0: 1}, dict[float, int]),
+        (None, int),
+    ]:
+        with pytest.raises(TypeError):
+            smt.expr_of(v, T)
+    for v in (256, -1):
+        with pytest.raises(OverflowError, match="does not fit"):
+            smt.expr_of(v, smt.BitVecSort(8))
+    for v in ([], {}, [[]], None):
+        with pytest.raises(TypeError, match="give its type"):
+            smt.expr_of(v)
+    with pytest.raises(TypeError, match="give its type"):
+        smt.expr_of([1, "a"])
+    # It may still be put in a union
+    with pytest.raises(TypeError, match="has no sort yet"):
+        smt.expr_of(ExprOfUnseen())
+    assert ExprOfUnseen not in smt._constructors

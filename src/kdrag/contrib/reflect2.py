@@ -254,14 +254,23 @@ import textwrap
 import types
 import typing
 from collections.abc import Callable
-from typing import NamedTuple, TypeGuard
+from typing import NamedTuple
 
 import kdrag as kd
 import kdrag.smt as smt
-from kdrag.cast import cast
 from kdrag.contrib import seq
 from kdrag.datatype import accessor_num
-from kdrag.smt import _constructors, sort_of
+from kdrag.smt import (
+    _constructors,
+    _dict_sorts,
+    _has_float,
+    _has_function,
+    _is_seq,
+    _is_tuple,
+    _seq,
+    expr_of,
+    sort_of,
+)
 
 __all__ = ["Reflected", "reflect", "store"]
 
@@ -329,7 +338,7 @@ class Reflected(smt.FuncDeclRef):
         """Apply the definition to terms or Python values, like `f.term(n, [1, 2])`."""
         if len(args) != self.arity():
             raise TypeError(f"{self} takes {self.arity()} arguments, got {len(args)}")
-        return self.decl(*[_lower(x, self.domain(i)) for i, x in enumerate(args)])
+        return self.decl(*[expr_of(x, self.domain(i)) for i, x in enumerate(args)])
 
     @functools.cached_property
     def wasm(self):
@@ -347,7 +356,7 @@ class Reflected(smt.FuncDeclRef):
         """
         from kdrag.contrib.wasm import WasmFunction
 
-        value = _lower(self.__wrapped__(*args), self.range())  # type: ignore[ty:missing-attribute]
+        value = expr_of(self.__wrapped__(*args), self.range())  # type: ignore[ty:missing-attribute]
         return bool(WasmFunction([], smt.Eq(self.term(*args), value))())
 
 
@@ -372,56 +381,6 @@ def store(f, i, v):
     return lambda j: v if j == i else f(j)
 
 
-def _lower(v: object, sort: smt.SortRef) -> smt.ExprRef:
-    """A Python value as a term."""
-    if isinstance(v, smt.ExprRef):
-        return cast(sort, v)
-    if type(v) in _constructors:
-        mk = _constructors[type(v)]
-        fields = [getattr(v, f.name) for f in dataclasses.fields(v)]  # type: ignore[ty:invalid-argument-type]
-        return mk(*[_lower(x, mk.domain(i)) for i, x in enumerate(fields)])
-    if isinstance(v, tuple) and _is_tuple(sort, len(v)):
-        mk = sort.constructor(0)
-        return mk(*[_lower(x, mk.domain(i)) for i, x in enumerate(v)])
-    if isinstance(v, list) and _is_seq(sort):
-        return _seq([_lower(x, sort.basis()) for x in v], sort)
-    # Not a defaultdict, which has values at all keys
-    if type(v) is dict and (sorts := _dict_sorts(sort)):
-        K, V = sorts
-        d = smt.K(K, V.None_)
-        for k, x in v.items():
-            d = smt.Store(d, _lower(k, K), V.Some(_lower(x, V.val.range())))
-        return d
-    if isinstance(sort, smt.ArraySortRef) and callable(v):
-        # Running a Python function on a term would take one side of each `if`
-        if not isinstance(v, Reflected):
-            raise TypeError(f"Reflect {v} to use it as a term")
-        xs = [smt.FreshConst(s) for s in smt.domains(sort)]
-        return smt.Lambda(xs, v.decl(*xs))
-    if isinstance(v, int) and isinstance(sort, smt.BitVecSortRef):
-        # cast would wrap, and Python does not
-        if not 0 <= v < 1 << sort.size():
-            raise OverflowError(f"{v} does not fit in {sort}")
-    if isinstance(v, str) and sort.eq(smt.StringSort()):
-        return _string(v)
-    return cast(sort, v)
-
-
-def _string(v: str) -> smt.ExprRef:
-    """`StringVal` would read `\\u0041` in `v` as an escape, and mangle a character z3 does not have (#292)."""
-    if any(ord(c) > 0x2FFFF for c in v):
-        raise TypeError(f"z3 has no characters above U+2FFFF, as in {v!a}")
-    return smt.StringVal(v.replace("\\", "\\u{5c}"))
-
-
-def _seq(elts: list[smt.ExprRef], sort: smt.SeqSortRef) -> smt.ExprRef:
-    if len(elts) < 2:
-        return smt.Unit(elts[0]) if elts else smt.Empty(sort)
-    # Balanced, since what traverses a term recursively fails on a deep one
-    mid = len(elts) // 2
-    return smt.Concat(_seq(elts[:mid], sort), _seq(elts[mid:], sort))
-
-
 def _numeral(t: smt.ExprRef) -> int | None:
     return t.as_long() if isinstance(t, smt.IntNumRef) else None
 
@@ -437,66 +396,6 @@ def _mod(x, y):
     if (_numeral(y) or 0) > 0:
         return x % y
     return smt.If(y >= 0, x % y, -(-x % -y))
-
-
-def _is_tuple(s: smt.SortRef, n: int) -> TypeGuard[smt.DatatypeSortRef]:
-    return (
-        isinstance(s, smt.DatatypeSortRef)
-        and kd.is_tuple_sort(s)
-        and s.constructor(0).arity() == n
-    )
-
-
-def _is_seq(s: smt.SortRef) -> TypeGuard[smt.SeqSortRef]:
-    return isinstance(s, smt.SeqSortRef) and not s.is_string()
-
-
-def _dict_sorts(s: smt.SortRef) -> tuple[smt.SortRef, smt.DatatypeSortRef] | None:
-    """
-    The sort of the keys and the `OptionSort` of the values, if `s` is the sort of a dict.
-    A dict is an array to options, with `None_` at the keys it does not have.
-    """
-    if isinstance(s, smt.ArraySortRef) and len(smt.domains(s)) == 1:
-        V = s.range()
-        if isinstance(V, smt.DatatypeSortRef) and V.num_constructors() == 2:
-            some = V.constructor(1)
-            if some.name() == "Some" and V.eq(kd.OptionSort(some.domain(0))):
-                if _has_function(s.domain()) or _has_float(s.domain()):
-                    raise TypeError("functions and floats cannot be keys of a dict")
-                # `V` itself lacks attributes like `Some`
-                return s.domain(), kd.OptionSort(some.domain(0))
-    return None
-
-
-def _has_function(s: smt.SortRef) -> bool:
-    """Is a value of this sort a function, or a list or tuple with one in it?"""
-    if _is_seq(s):
-        return _has_function(s.basis())
-    if isinstance(s, smt.DatatypeSortRef) and kd.is_tuple_sort(s):
-        mk = s.constructor(0)
-        return any(_has_function(mk.domain(i)) for i in range(mk.arity()))
-    return isinstance(s, smt.ArraySortRef)
-
-
-def _has_float(s: smt.SortRef, seen: tuple[smt.SortRef, ...] = ()) -> bool:
-    """
-    Is a value of this sort a float, or something with one in it?
-
-    Two floats are compared with `fpEQ`, as in Python. But z3 compares what contains them with its own `==`,
-    for which `0.0` is not `-0.0` and NaN equals itself. So `[0.0] == [-0.0]` would be false, and in Python
-    it is true. This finds such comparisons, and keys of dicts, so that they are errors.
-    """
-    if isinstance(s, smt.SeqSortRef):
-        parts = [s.basis()]
-    elif isinstance(s, smt.ArraySortRef):
-        parts = [*smt.domains(s), s.range()]
-    elif isinstance(s, smt.DatatypeSortRef) and s not in seen:
-        seen = (*seen, s)
-        mks = [s.constructor(i) for i in range(s.num_constructors())]
-        parts = [mk.domain(i) for mk in mks for i in range(mk.arity())]
-    else:
-        return isinstance(s, smt.FPSortRef)
-    return any(_has_float(part, seen) for part in parts)
 
 
 def _drop(s, n: int):
@@ -900,14 +799,8 @@ class _Reflector:
     def term(self, e: ast.expr, v: object) -> smt.ExprRef:
         if isinstance(v, smt.ExprRef):
             return v
-        if isinstance(v, bool):
-            return smt.BoolVal(v)
-        if isinstance(v, int):
-            return smt.IntVal(v)
-        if isinstance(v, float):
-            return smt.FPVal(v, smt.Float64())
-        if isinstance(v, str):
-            return _string(v)
+        if isinstance(v, (bool, int, float, str)):
+            return expr_of(v)
         raise self.error(e, f"`{ast.unparse(e)}` is not a term")
 
     def binop(self, e, left, op, right, env: Env) -> smt.ExprRef:
