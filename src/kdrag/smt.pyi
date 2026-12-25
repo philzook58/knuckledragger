@@ -4127,7 +4127,10 @@ def DatatypeSort(name, ctx=...):  # -> DatatypeSortRef:
     """Create a reference to a sort that was declared, or will be declared, as a recursive datatype"""
     ...
 
-def TupleSort(name, sorts, ctx=...):  # -> tuple[Any, Any, list[Any]]:
+@typing.overload
+def TupleSort(*elts: SortRef | type | types.GenericAlias | typing.TypeAliasType) -> DatatypeSortRef: ...
+@typing.overload
+def TupleSort(name: str, sorts, ctx=...) -> tuple[DatatypeSortRef, FuncDeclRef, list[FuncDeclRef]]:
     """Create a named tuple sort base on a set of underlying sorts
     Example:
         >>> pair, mk_pair, (first, second) = TupleSort("pair", [IntSort(), StringSort()])
@@ -8417,6 +8420,12 @@ def domains(f: FuncRef | ArraySortRef) -> list[SortRef]:
     ...
 
 def codomain(f: FuncRef | ArraySortRef) -> SortRef: ...
+
+def _sort_name(s: SortRef) -> str: ...
+def OptionSort(
+    T: SortRef | type | types.GenericAlias | typing.TypeAliasType,
+) -> DatatypeSortRef: ...
+def is_tuple_sort(s: SortRef) -> bool: ...
 
 def sort_of(
     t: type | types.GenericAlias | types.UnionType | typing.TypeAliasType,

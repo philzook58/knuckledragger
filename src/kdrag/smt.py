@@ -13,6 +13,7 @@ import fractions
 import functools
 import inspect
 import os
+import re
 import sys
 import types
 import typing
@@ -772,6 +773,81 @@ def CreatePolymorphicDatatype(d, type_params) -> DatatypeSortRef:
     return _create([d], lambda: RawCreatePolymorphicDatatype(d, type_params))
 
 
+def _sort_name(s: SortRef) -> str:
+    """
+    A name for `s` as a parameter of another sort. Unlike `s.name()` it tells `Seq(Int)` from `Seq(Bool)`.
+    A user's sort can still clash, like one named `Seq_Int`. Then `Datatype` complains of a duplicate name.
+
+    >>> _sort_name(SeqSort(BitVecSort(8)))
+    'Seq_BitVec_8'
+    """
+    # Indexed sorts look like `(_ BitVec 8)`
+    return re.sub(r"(\(_ |\W)+", "_", s.sexpr()).strip("_")
+
+
+@functools.cache
+def OptionSort(T: SortRef) -> DatatypeSortRef:
+    """
+    Define an Option type for a given type T
+
+    >>> OInt = OptionSort(IntSort())
+    >>> OInt.Some(1)
+    Some(1)
+    >>> OInt.None_
+    None_
+    >>> OInt.Some(1).val
+    val(Some(1))
+    """
+    Option = Datatype("Option_" + _sort_name(T))
+    Option.declare("None_")
+    Option.declare("Some", ("val", T))
+    return Option.create()
+
+
+_NamedTupleSort = TupleSort
+
+
+def TupleSort(*elts, **kwargs):
+    """
+    The sort of tuples of these sorts. Given a name and a list of sorts, it is z3's `TupleSort`.
+
+    >>> T = TupleSort(IntSort(), BoolSort())
+    >>> t = T(42, True)
+    >>> t
+    Tuple2_Int_Bool(42, True)
+    >>> t._0
+    _0(Tuple2_Int_Bool(42, True))
+    >>> t._1
+    _1(Tuple2_Int_Bool(42, True))
+    >>> TupleSort(SeqSort(IntSort()), BitVecSort(8))
+    Tuple2_Seq_Int_BitVec_8
+    >>> TupleSort(T, IntSort())
+    Tuple2_Tuple2_Int_Bool_Int
+    >>> pair, mk_pair, (first, second) = TupleSort("IntString", [IntSort(), StringSort()])
+    >>> mk_pair(1, StringVal("a"))
+    IntString(1, "a")
+    """
+    if kwargs or (elts and isinstance(elts[0], str)):
+        return _NamedTupleSort(*elts, **kwargs)
+    return _tuple_sort(*elts)
+
+
+@functools.cache
+def _tuple_sort(*elts: SortRef) -> DatatypeSortRef:
+    # The length tells `((Int, Bool), Int)` from `((Int,), Bool, Int)`
+    name = "_".join([f"Tuple{len(elts)}", *map(_sort_name, elts)])
+    Tuple = Datatype(name)
+    Tuple.declare(name, *[(f"_{i}", elt) for i, elt in enumerate(elts)])
+    return Tuple.create()
+
+
+def is_tuple_sort(s: SortRef) -> bool:
+    return (
+        isinstance(s, DatatypeSortRef)
+        and re.match(r"Tuple\d+(_|$)", s.name()) is not None
+    )
+
+
 def sort_of(
     t: type | types.GenericAlias | types.UnionType | typing.TypeAliasType,
 ) -> SortRef:
@@ -808,8 +884,6 @@ def sort_of(
     >>> Const("x", int) + 1
     x + 1
     """
-    import kdrag as kd  # it is built on this module
-
     if isinstance(t, SortRef):
         raise TypeError("a sort is not a Python type; use `Annotated`")
     if t is int:
@@ -824,6 +898,8 @@ def sort_of(
     if t is fractions.Fraction:
         return RealSort()
     if t is tuple:
+        import kdrag as kd  # it is built on this module
+
         return kd.Unit
     if isinstance(t, typing.TypeAliasType) or dataclasses.is_dataclass(t):
         if t not in _sorts:
@@ -844,9 +920,9 @@ def sort_of(
     if origin is list:
         return SeqSort(sort_of(args[0]))
     if origin is tuple:
-        return kd.TupleSort(*map(sort_of, args))
+        return TupleSort(*map(sort_of, args))
     if origin is dict:
-        return ArraySort(sort_of(args[0]), kd.OptionSort(sort_of(args[1])))
+        return ArraySort(sort_of(args[0]), OptionSort(sort_of(args[1])))
     if origin is collections.abc.Callable and args[0] and args[0] is not ...:
         return ArraySort(*map(sort_of, [*args[0], args[1]]))
     raise NotImplementedError(f"Type {t} is not supported")
@@ -932,3 +1008,5 @@ EmptySet = _takes_types(EmptySet)
 FullSet = _takes_types(FullSet)
 SeqSort = _takes_types(SeqSort)
 Empty = _takes_types(Empty)
+OptionSort = _takes_types(OptionSort)
+TupleSort = _takes_types(TupleSort)
