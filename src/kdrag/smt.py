@@ -769,6 +769,235 @@ def _alias(t: typing.TypeAliasType) -> SortRef:
     return sort
 
 
+def expr_of(
+    v: object,
+    T: type
+    | types.GenericAlias
+    | types.UnionType
+    | typing.TypeAliasType
+    | SortRef
+    | None = None,
+) -> ExprRef:
+    """
+    A Python value as an expression, of the sort that `sort_of` gives its type.
+
+    >>> expr_of([1, 2])
+    Concat(Unit(1), Unit(2))
+    >>> expr_of({1: "a"})
+    Store(K(Int, None_), 1, Some("a"))
+
+    The type is needed if the value does not determine it. It can also be a sort.
+
+    >>> expr_of([], list[int])
+    Empty(Seq(Int))
+    >>> expr_of(255, BitVecSort(8))
+    255
+    >>> expr_of([])
+    Traceback (most recent call last):
+    ...
+    TypeError: the sort of [] is not known; give its type, like `expr_of([], list[int])`
+
+    A dataclass becomes its constructor. Its type is needed if `sort_of` has not made the sort yet.
+
+    >>> @dataclasses.dataclass(frozen=True)
+    ... class Leaf: ...
+    >>> @dataclasses.dataclass(frozen=True)
+    ... class Node:
+    ...     left: "Tree"
+    ...     right: "Tree"
+    >>> type Tree = Leaf | Node
+    >>> expr_of(Node(Leaf(), Leaf()), Tree)
+    Node(Leaf, Leaf)
+
+    An expression is returned as it is, so values can contain expressions.
+
+    >>> expr_of([1, Int("x")])
+    Concat(Unit(1), Unit(x))
+
+    The expression means what the value does in Python. A value that the sort does not have is an error.
+
+    >>> expr_of(1.5, int)
+    Traceback (most recent call last):
+    ...
+    TypeError: 1.5 is not a value of sort Int
+    """
+    import kdrag as kd
+
+    sort = _sort_of_value(v) if T is None else _as_sort(T)
+    if isinstance(v, ExprRef):
+        if v.sort() == sort:
+            return v
+        # As for values: `True` is also an int, and an int is also a fraction
+        if isinstance(sort, ArithSortRef) and (is_bool(v) or is_int(v)):
+            return sort.cast(v)
+        raise TypeError(f"{v} has sort {v.sort()}, not {sort}")
+    if type(v) in _constructors:
+        mk = _constructors[type(v)]
+        if mk.range() == sort:
+            fields = [getattr(v, f.name) for f in dataclasses.fields(v)]
+            return mk(*[expr_of(x, mk.domain(i)) for i, x in enumerate(fields)])
+    elif isinstance(v, tuple) and _is_tuple(sort, len(v)):
+        mk = sort.constructor(0)
+        return mk(*[expr_of(x, mk.domain(i)) for i, x in enumerate(v)])
+    elif isinstance(v, tuple) and not v and sort == kd.Unit:
+        return kd.Unit.tt
+    elif isinstance(v, list) and _is_seq(sort):
+        return _seq([expr_of(x, sort.basis()) for x in v], sort)
+    # Not a defaultdict, which has values at all keys
+    elif type(v) is dict and (sorts := _dict_sorts(sort)):
+        key, option = sorts
+        d = K(key, option.None_)
+        for k, x in v.items():
+            x = option.Some(expr_of(x, option.val.range()))
+            d = Store(d, expr_of(k, key), x)
+        return d
+    elif isinstance(v, FuncDeclRef):
+        if _sort_of_value(v) == sort:
+            xs = [FreshConst(s) for s in domains(sort)]
+            return Lambda(xs, v(*xs))
+    elif isinstance(sort, ArraySortRef) and callable(v):
+        # Running a Python function on a term would take one side of each `if`
+        raise TypeError(f"Reflect {v} to use it as a term")
+    elif isinstance(v, bool) and sort == BoolSort():
+        return BoolVal(v)
+    elif isinstance(v, int):
+        if isinstance(sort, ArithSortRef):
+            return sort.cast(int(v))
+        if isinstance(sort, BitVecSortRef):
+            # z3 would wrap, and Python does not
+            if not 0 <= v < 1 << sort.size():
+                raise OverflowError(f"{v} does not fit in {sort}")
+            return BitVecVal(int(v), sort)
+        if sort == Float64() and float(v) == v:
+            return FPVal(float(v), sort)
+    elif isinstance(v, float) and sort == Float64():
+        return FPVal(v, sort)
+    elif isinstance(v, fractions.Fraction) and sort == RealSort():
+        return RealVal(v)
+    elif isinstance(v, str) and sort == StringSort():
+        return _string(v)
+    raise TypeError(f"{v!r} is not a value of sort {sort}")
+
+
+def _sort_of_value(v: object) -> SortRef:
+    import kdrag as kd
+
+    if isinstance(v, ExprRef):
+        return v.sort()
+    if isinstance(v, FuncDeclRef):
+        return ArraySort(*[v.domain(i) for i in range(v.arity())], v.range())
+    for t in (bool, int, float, str, fractions.Fraction):
+        if isinstance(v, t):
+            return sort_of(t)
+    if type(v) in _constructors:
+        return _constructors[type(v)].range()
+    if dataclasses.is_dataclass(v) and not isinstance(v, type):
+        # Making a struct here would be wrong if it is in a union
+        raise TypeError(
+            f"`{type(v).__name__}` has no sort yet; give the type of {v!r}, or call `sort_of` on it"
+        )
+    if isinstance(v, tuple):
+        return kd.TupleSort(*map(_sort_of_value, v)) if v else kd.Unit
+    if isinstance(v, list) and v:
+        return SeqSort(_common_sort(v))
+    if type(v) is dict and v:
+        option = kd.OptionSort(_common_sort(list(v.values())))
+        return ArraySort(_common_sort(list(v)), option)
+    if callable(v):
+        raise TypeError(f"Reflect {v} to use it as a term")
+    raise TypeError(
+        f"the sort of {v!r} is not known; give its type, like `expr_of([], list[int])`"
+    )
+
+
+def _common_sort(vs: list) -> SortRef:
+    sorts = list(dict.fromkeys(map(_sort_of_value, vs)))
+    if len(sorts) > 1:
+        raise TypeError(f"{vs} has values of sorts {sorts}; give its type")
+    return sorts[0]
+
+
+def _string(v: str) -> ExprRef:
+    """`StringVal` would read `\\u0041` in `v` as an escape, and mangle a character z3 does not have (#292)."""
+    if any(ord(c) > 0x2FFFF for c in v):
+        raise TypeError(f"z3 has no characters above U+2FFFF, as in {v!a}")
+    return StringVal(v.replace("\\", "\\u{5c}"))
+
+
+def _seq(elts: list[ExprRef], sort: SeqSortRef) -> ExprRef:
+    if len(elts) < 2:
+        return Unit(elts[0]) if elts else Empty(sort)
+    # Balanced, since what traverses a term recursively fails on a deep one
+    mid = len(elts) // 2
+    return Concat(_seq(elts[:mid], sort), _seq(elts[mid:], sort))
+
+
+def _is_tuple(s: SortRef, n: int) -> TypeGuard[DatatypeSortRef]:
+    import kdrag as kd
+
+    return (
+        isinstance(s, DatatypeSortRef)
+        and kd.is_tuple_sort(s)
+        and s.constructor(0).arity() == n
+    )
+
+
+def _is_seq(s: SortRef) -> TypeGuard[SeqSortRef]:
+    return isinstance(s, SeqSortRef) and not s.is_string()
+
+
+def _dict_sorts(s: SortRef) -> tuple[SortRef, DatatypeSortRef] | None:
+    """
+    The sort of the keys and the `OptionSort` of the values, if `s` is the sort of a dict.
+    A dict is an array to options, with `None_` at the keys it does not have.
+    """
+    import kdrag as kd
+
+    if isinstance(s, ArraySortRef) and len(domains(s)) == 1:
+        V = s.range()
+        if isinstance(V, DatatypeSortRef) and V.num_constructors() == 2:
+            some = V.constructor(1)
+            if some.name() == "Some" and V.eq(kd.OptionSort(some.domain(0))):
+                if _has_function(s.domain()) or _has_float(s.domain()):
+                    raise TypeError("functions and floats cannot be keys of a dict")
+                # `V` itself lacks attributes like `Some`
+                return s.domain(), kd.OptionSort(some.domain(0))
+    return None
+
+
+def _has_function(s: SortRef) -> bool:
+    """Is a value of this sort a function, or a list or tuple with one in it?"""
+    import kdrag as kd
+
+    if _is_seq(s):
+        return _has_function(s.basis())
+    if isinstance(s, DatatypeSortRef) and kd.is_tuple_sort(s):
+        mk = s.constructor(0)
+        return any(_has_function(mk.domain(i)) for i in range(mk.arity()))
+    return isinstance(s, ArraySortRef)
+
+
+def _has_float(s: SortRef, seen: tuple[SortRef, ...] = ()) -> bool:
+    """
+    Is a value of this sort a float, or something with one in it?
+
+    Two floats are compared with `fpEQ`, as in Python. But z3 compares what contains them with its own `==`,
+    for which `0.0` is not `-0.0` and NaN equals itself. So `[0.0] == [-0.0]` would be false, and in Python
+    it is true. This finds such comparisons, and keys of dicts, so that they are errors.
+    """
+    if isinstance(s, SeqSortRef):
+        parts = [s.basis()]
+    elif isinstance(s, ArraySortRef):
+        parts = [*domains(s), s.range()]
+    elif isinstance(s, DatatypeSortRef) and s not in seen:
+        seen = (*seen, s)
+        mks = [s.constructor(i) for i in range(s.num_constructors())]
+        parts = [mk.domain(i) for mk in mks for i in range(mk.arity())]
+    else:
+        return isinstance(s, FPSortRef)
+    return any(_has_float(part, seen) for part in parts)
+
+
 def _as_sort(t: object) -> object:
     """The sort of a type. Anything else is returned unchanged."""
     if isinstance(t, (type, typing.TypeAliasType)) or typing.get_origin(t) is not None:
