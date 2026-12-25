@@ -12,9 +12,19 @@ results is Python's `==`. Everything is computable, unlike with a Real, so it ru
 >>> kd.prove(smt.Eq(frac(2, -4), literal(Fraction(-1, 2))), by=[frac.defn, lowest.defn, gcd.defn])
 |= Fraction.frac(2, -4) == Fraction(-1, 2)
 
+A term of sort `Q` on the left of an operator converts an int, an Int or a `Fraction` on the right. On the left of
+one, convert an Int always, and a Python number for `-` and `/`:
+
+>>> n = smt.Int("n")
+>>> x == Fraction(1, 2), x * n, 1 + x
+(x == Fraction(1, 2), Fraction.mul(x, Fraction(n, 1)), Fraction.add(Fraction(1, 1), x))
+>>> of_int(n) + x, literal(1) / x
+(Fraction.add(Fraction(n, 1), x), Fraction.div(Fraction(1, 1), x))
+
+There is no `**`. For a variable that is a real number, with z3's arithmetic, use `smt.Real("x")`.
+
 A variable of sort `Q` may also be something that is not a `Fraction`, like `2/4` or `1/0`. `reduced(x)` says that
-it is one, and most statements need it as a hypothesis. `kdrag.contrib.fraction.lemmas` proves that `to_real`
-turns the operators into those of the reals, and that reduced fractions with the same `to_real` are equal.
+it is one, and most statements need it as a hypothesis.
 """
 
 import fractions
@@ -111,6 +121,8 @@ for _table, _f in [
     (kd.notation.le, le),
 ]:
     _table.register(Q, lambda x, y, f=_f: f(x, cast(Q, y)))
+kd.notation.eq.register(Q, lambda x, y: smt.Eq(x, cast(Q, y)))
+kd.notation.ne.register(Q, lambda x, y: smt.NEq(x, cast(Q, y)))
 kd.notation.gt.register(Q, lambda x, y: lt(cast(Q, y), x))
 kd.notation.ge.register(Q, lambda x, y: le(cast(Q, y), x))
 kd.notation.radd.register(Q, lambda x, y: add(cast(Q, y), x))

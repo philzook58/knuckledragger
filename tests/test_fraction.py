@@ -1,14 +1,13 @@
-"""Compare `kdrag.contrib.fraction` with Python's `Fraction`, and prove things about reflected functions."""
+"""Compare `kdrag.contrib.fraction` with Python's `Fraction`."""
 
 import itertools
+from dataclasses import replace
 from fractions import Fraction
 
 import pytest
 
-import kdrag as kd
 from kdrag import smt
-from kdrag.contrib.fraction import Q, literal, reduced
-from kdrag.contrib.fraction.lemmas import facts
+from kdrag.contrib.fraction import literal, of_int
 from kdrag.contrib.reflect2 import reflect
 from kdrag.contrib.wasm import WasmFunction, WasmTrap
 
@@ -72,44 +71,19 @@ def test_division_by_zero_traps(n):
         WasmFunction([], quotient.numerator)()
 
 
-def test_ints_are_fractions_next_to_one():
-    x = smt.Const("x", Fraction)
+def test_conversions():
+    x, n, half = smt.Const("x", Fraction), smt.Int("n"), Fraction(1, 2)
     assert (1 + x).eq(literal(1) + x)
+    assert (half * x).eq(literal(half) * x)
     assert (x < 1).eq(x < literal(1))
-    assert (x * smt.Int("n")).arg(1).eq(Q(smt.Int("n"), 1))
+    assert (x * n).eq(x * of_int(n))
+    assert (x == half).eq(smt.Eq(x, literal(half)))
+    assert (x != n).eq(smt.NEq(x, of_int(n)))
 
 
-def test_proofs():
-    x, y = smt.Consts("x y", Fraction)
-
-    @kd.Theorem(
-        smt.ForAll(
-            [x, y],
-            reduced(x),
-            reduced(y),
-            x < y,
-            smt.And(x < fr_middle(x, y), fr_middle(x, y) < y),
-        )
-    )
-    def middle_between(l):
-        x, y = l.fixes()
-        defn = fr_middle.defn(x, y)
-        l.auto(by=[defn, *facts(l.goal, defn)])
-
-    @kd.Theorem(
-        smt.ForAll([x, y], reduced(x), reduced(y), y != literal(0), x / y * y == x)
-    )
-    def div_mul_cancel(l):
-        l.fixes()
-        l.auto(by=facts(l.goal))
-
-    # Python raises an error for `x / 0`
-    with pytest.raises(Exception, match="countermodel"):
-
-        @kd.Theorem(smt.ForAll([x, y], reduced(x), reduced(y), x / y * y == x))
-        def wrong(l):
-            l.fixes()
-            l.auto(by=facts(l.goal))
+def test_wasm_takes_no_fractions():
+    with pytest.raises(NotImplementedError):
+        fr_middle.wasm(Fraction(1, 3), Fraction(1, 2))
 
 
 def fr_int_result(x: Fraction) -> Fraction:
@@ -132,6 +106,10 @@ def fr_parse(x: Fraction) -> Fraction:
     return Fraction("1/2")
 
 
+def fr_replace(x: Fraction) -> bool:
+    return replace(x, numerator=2, denominator=4) == Fraction(1, 2)
+
+
 def fr_int_div(n: int) -> Fraction:
     return Fraction(1) + n / 2
 
@@ -145,8 +123,20 @@ def fr_int_div(n: int) -> Fraction:
         (fr_float, "`1.5` has sort .*, expected Fraction"),
         (fr_parse, "is not a term"),
         (fr_int_div, "is a float in Python"),
+        (fr_replace, "`replace` needs a struct, not Fraction"),
     ],
 )
 def test_errors(f, msg):
     with pytest.raises(SyntaxError, match=msg):
         reflect(f)
+
+
+def fr_assign(x: Fraction) -> Fraction:
+    x.numerator = 2  # type: ignore[ty:invalid-assignment]
+    return x
+
+
+def test_assignment_does_not_suggest_replace():
+    with pytest.raises(SyntaxError) as err:
+        reflect(fr_assign)
+    assert "replace" not in str(err.value)

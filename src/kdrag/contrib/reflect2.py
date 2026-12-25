@@ -163,8 +163,9 @@ Pixel(x=4, y=2)
 >>> flatten(Pixel(1, 2))
 Pixel(x=1, y=0)
 
-A `Fraction` is a pair of ints in lowest terms. An int next to one in `+`, `<` and so on is one too. See
-`kdrag.contrib.fraction` for proofs about them.
+A `Fraction` is a pair of ints in lowest terms, see `kdrag.contrib.fraction`. An int next to one in `+`, `<` and
+so on is one too. Like other structs, it cannot be passed to or returned from `wasm`: `middle.wasm(x, y)` is an
+error. `agrees` works, since it compiles the comparison of the result.
 
 >>> from fractions import Fraction
 >>> @reflect
@@ -504,11 +505,15 @@ def _fields(t: smt.ExprRef) -> list[smt.ExprRef]:
 
 
 def _accessors(sort: smt.SortRef) -> dict[str, smt.FuncDeclRef] | None:
-    """How to read each field of a struct. None if the sort is not one."""
+    """
+    How to read each field of a struct. None if the sort is not one. A `Fraction` is not: Python cannot
+    replace its fields, and the result might not be in lowest terms.
+    """
     if (
         not isinstance(sort, smt.DatatypeSortRef)
         or sort.num_constructors() != 1
         or kd.is_tuple_sort(sort)
+        or sort.eq(fraction.Q)
     ):
         return None
     accessors = [sort.accessor(0, i) for i in range(sort.constructor(0).arity())]
