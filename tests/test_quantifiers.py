@@ -39,6 +39,13 @@ def test_variable_assumptions_precede_explicit_premises(forall):
     assert forall([x, y], x <= y, x + y >= 0).eq(expected)
 
 
+@pytest.mark.parametrize("forall", [smt.ForAll, kd.QForAll])
+def test_assumption_is_not_the_conclusion(forall):
+    n = smt.Const("n", kd.NatP)
+    with pytest.raises(smt.Z3Exception):
+        forall([n])
+
+
 @pytest.mark.parametrize("exists", [smt.Exists, kd.QExists])
 def test_existential_premises_still_conjoin(exists):
     x = smt.Int("curried_exists_x")

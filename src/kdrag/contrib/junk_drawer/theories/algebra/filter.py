@@ -31,7 +31,7 @@ def is_filter(T: smt.SortRef) -> smt.FuncDeclRef:
     A, B = Consts("A B", SetSort(T))
     F = Const("F", dt)
     return define(
-        f"{dt}.wf",
+        dt.sexpr() + ".wf",
         [F],
         And(
             F(FullSet(T)),

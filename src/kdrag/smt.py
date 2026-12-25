@@ -343,12 +343,12 @@ def ForAll(vs: list[ExprRef] | ExprRef, *hyp_conc, **kwargs) -> QuantifierRef:
     try:
         if isinstance(vs, ExprRef):
             vs = [vs]
+        assert hyp_conc  # before `assumes` is added, or that would be the conclusion
         if any(v.assumes is not None for v in vs):
             # fast path avoids this
             hyp_conc0 = hyp_conc
             hyp_conc = [v.assumes for v in vs if v.assumes is not None]
             hyp_conc.extend(hyp_conc0)
-        assert hyp_conc
         body = hyp_conc[-1]
         for hyp in reversed(hyp_conc[:-1]):
             body = Implies(hyp, body)
