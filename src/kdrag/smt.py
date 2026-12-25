@@ -9,6 +9,7 @@ This is controlled by setting the environment variable KNUCKLE_SOLVER to "cvc5" 
 import collections.abc
 import dataclasses
 import fractions
+import math
 import functools
 import os
 import sys
@@ -852,14 +853,16 @@ def expr_of(
             d = Store(d, expr_of(k, key), x)
         return d
     elif isinstance(v, FuncDeclRef):
+        if v.arity() == 0:
+            return expr_of(v(), sort)
         if _sort_of_value(v) == sort:
             xs = [FreshConst(s) for s in domains(sort)]
             return Lambda(xs, v(*xs))
     elif isinstance(sort, ArraySortRef) and callable(v):
         # Running a Python function on a term would take one side of each `if`
         raise TypeError(f"Reflect {v} to use it as a term")
-    elif isinstance(v, bool) and sort == BoolSort():
-        return BoolVal(v)
+    elif isinstance(v, bool) and isinstance(sort, BoolSortRef):
+        return BoolVal(v, sort.ctx)
     elif isinstance(v, int):
         if isinstance(sort, ArithSortRef):
             return sort.cast(int(v))
@@ -868,15 +871,31 @@ def expr_of(
             if not 0 <= v < 1 << sort.size():
                 raise OverflowError(f"{v} does not fit in {sort}")
             return BitVecVal(int(v), sort)
-        if sort == Float64() and float(v) == v:
-            return FPVal(float(v), sort)
-    elif isinstance(v, float) and sort == Float64():
-        return FPVal(v, sort)
-    elif isinstance(v, fractions.Fraction) and sort == RealSort():
-        return RealVal(v)
-    elif isinstance(v, str) and sort == StringSort():
-        return _string(v)
+        if isinstance(sort, FPSortRef) and (x := _float(v, sort)) is not None:
+            return x
+    elif isinstance(v, float):
+        if isinstance(sort, FPSortRef) and (x := _float(v, sort)) is not None:
+            return x
+        # `RealVal` reads the decimal that Python prints, which for 0.1 is not the value
+        if sort.kind() == Z3_REAL_SORT and math.isfinite(v):
+            if fractions.Fraction(repr(v)) == fractions.Fraction(v):
+                return RealVal(v, sort.ctx)
+    elif isinstance(v, fractions.Fraction) and sort.kind() == Z3_REAL_SORT:
+        return RealVal(v, sort.ctx)
+    elif isinstance(v, str) and isinstance(sort, SeqSortRef) and sort.is_string():
+        return _string(v, sort.ctx)
     raise TypeError(f"{v!r} is not a value of sort {sort}")
+
+
+def _float(v: int | float, sort: FPSortRef) -> ExprRef | None:
+    """`v` as a float of this sort, or `None` if it would be rounded."""
+    x = FPVal(v, sort, ctx=sort.ctx)
+    if isinstance(v, float):
+        has_all = sort.ebits() >= 11 and sort.sbits() >= 53
+        if has_all or not math.isfinite(v):
+            return x
+    r = simplify(fpToReal(x, sort.ctx))
+    return x if is_rational_value(r) and r.as_fraction() == v else None
 
 
 def _sort_of_value(v: object) -> SortRef:
@@ -885,6 +904,8 @@ def _sort_of_value(v: object) -> SortRef:
     if isinstance(v, ExprRef):
         return v.sort()
     if isinstance(v, FuncDeclRef):
+        if v.arity() == 0:
+            return v.range()
         return ArraySort(*[v.domain(i) for i in range(v.arity())], v.range())
     for t in (bool, int, float, str, fractions.Fraction):
         if isinstance(v, t):
@@ -917,11 +938,11 @@ def _common_sort(vs: list) -> SortRef:
     return sorts[0]
 
 
-def _string(v: str) -> ExprRef:
+def _string(v: str, ctx=None) -> ExprRef:
     """`StringVal` would read `\\u0041` in `v` as an escape, and mangle a character z3 does not have (#292)."""
     if any(ord(c) > 0x2FFFF for c in v):
         raise TypeError(f"z3 has no characters above U+2FFFF, as in {v!a}")
-    return StringVal(v.replace("\\", "\\u{5c}"))
+    return StringVal(v.replace("\\", "\\u{5c}"), ctx)
 
 
 def _seq(elts: list[ExprRef], sort: SeqSortRef) -> ExprRef:

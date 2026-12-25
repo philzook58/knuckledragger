@@ -159,6 +159,8 @@ def test_expr_of_values():
     assert smt.expr_of(f, Callable[[int], bool]).sort() == smt.sort_of(
         Callable[[int], bool]
     )
+    # A constant, not a function
+    assert smt.expr_of(n.decl()).eq(n) and smt.expr_of(n.decl(), int).eq(n)
 
 
 @pytest.mark.parametrize(
@@ -167,6 +169,38 @@ def test_expr_of_values():
 def test_expr_of_float_is_exact(x):
     bits = smt.simplify(smt.fpToIEEEBV(smt.expr_of(x)))
     assert bits.as_long() == int.from_bytes(struct.pack(">d", x))
+
+
+def test_expr_of_exact_numbers():
+    F32, R = smt.Float32(), smt.RealSort()
+    for v in (0.5, 7, -0.0, 2.0**-149, 2**24, float("inf")):
+        assert smt.expr_of(v, F32).eq(smt.FPVal(v, F32))
+    assert smt.is_true(smt.simplify(smt.fpIsNaN(smt.expr_of(float("nan"), F32))))
+    assert smt.expr_of(0.5, R).eq(smt.Q(1, 2))
+    # These would be rounded, or overflow. `RealVal(0.1)` is 1/10, which is not the float
+    for v in (0.1, 2.0**-150, 2**24 + 1, 1e300, 2**2000):
+        with pytest.raises(TypeError):
+            smt.expr_of(v, F32)
+    for v in (0.1, float("inf"), float("nan")):
+        with pytest.raises(TypeError):
+            smt.expr_of(v, R)
+
+
+def test_expr_of_in_another_context():
+    ctx = smt.Context()
+    for v, sort in [
+        (True, smt.BoolSort(ctx)),
+        (3, smt.IntSort(ctx)),
+        (Fraction(1, 2), smt.RealSort(ctx)),
+        (0.5, smt.RealSort(ctx)),
+        (0.5, smt.Float64(ctx)),
+        (7, smt.Float32(ctx)),
+        (3, smt.BitVecSort(8, ctx)),
+        ("a", smt.StringSort(ctx)),
+        ([1, 2], smt.SeqSort(smt.IntSort(ctx))),
+    ]:
+        e = smt.expr_of(v, sort)
+        assert e.ctx == ctx and e.sort() == sort
 
 
 def test_expr_of_errors():

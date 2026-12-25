@@ -577,6 +577,21 @@ def test_reflected_callbacks():
     assert smt.is_bool(all_upto.term(2, small))
 
 
+def test_exact_floats_as_arguments():
+    @reflect
+    def single(x: Annotated[float, smt.Float32()]) -> Annotated[float, smt.Float32()]:
+        return x
+
+    @reflect
+    def real(x: Annotated[float, smt.RealSort()]) -> Annotated[float, smt.RealSort()]:
+        return x
+
+    assert single.agrees(0.5) and single.agrees(7)
+    assert real.term(0.5).eq(real(smt.Q(1, 2)))
+    with pytest.raises(TypeError):
+        single.term(0.1)
+
+
 @dataclass(frozen=True)
 class R2CPU:
     pc: Byte
