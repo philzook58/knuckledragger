@@ -163,6 +163,29 @@ Pixel(x=4, y=2)
 >>> flatten(Pixel(1, 2))
 Pixel(x=1, y=0)
 
+An `Enum` is a datatype with its members as the constructors. Members can be compared and matched on. The
+`value` of a variable is not supported.
+
+>>> from enum import Enum
+>>> class Light(Enum):
+...     RED = 0
+...     YELLOW = 1
+...     GREEN = 2
+>>> @reflect
+... def after(c: Light) -> Light:
+...     match c:
+...         case Light.RED:
+...             return Light.GREEN
+...         case Light.YELLOW:
+...             return Light.RED
+...         case Light.GREEN:
+...             return Light.YELLOW
+>>> after(Light.RED), after.agrees(Light.RED)
+(<Light.GREEN: 2>, True)
+>>> c = smt.Const("c", Light)
+>>> kd.prove(smt.ForAll([c], after(after(after(c))) == c), by=[after.defn])
+|= ForAll(c, after(after(after(c))) == c)
+
 A dict is an array to options, so `k in d` is known. `d | {k: v}` is `d` with an entry added or changed.
 Where Python raises a `KeyError`, `d[k]` is unspecified, and WebAssembly traps if it evaluates it.
 
@@ -235,6 +258,7 @@ import ast
 import builtins
 import collections
 import dataclasses
+import enum
 import functools
 import inspect
 import operator
@@ -249,7 +273,7 @@ import kdrag.smt as smt
 from kdrag.cast import cast
 from kdrag.contrib import seq
 from kdrag.datatype import accessor_num
-from kdrag.smt import _constructors, sort_of
+from kdrag.smt import _constructors, _is_enum, sort_of
 
 __all__ = ["Reflected", "reflect", "store"]
 
@@ -368,6 +392,8 @@ def _lower(v: object, sort: smt.SortRef) -> smt.ExprRef:
         mk = _constructors[type(v)]
         fields = [getattr(v, f.name) for f in dataclasses.fields(v)]  # type: ignore[ty:invalid-argument-type]
         return mk(*[_lower(x, mk.domain(i)) for i, x in enumerate(fields)])
+    if isinstance(v, enum.Enum) and _is_enum(type(v)):
+        return _member(v)
     if isinstance(v, tuple) and _is_tuple(sort, len(v)):
         mk = sort.constructor(0)
         return mk(*[_lower(x, mk.domain(i)) for i, x in enumerate(v)])
@@ -391,6 +417,16 @@ def _lower(v: object, sort: smt.SortRef) -> smt.ExprRef:
         if not 0 <= v < 1 << sort.size():
             raise OverflowError(f"{v} does not fit in {sort}")
     return cast(sort, v)
+
+
+def _member(v: enum.Enum) -> smt.ExprRef:
+    """The constructor of a member of an enum."""
+    cls = type(v)
+    return sort_of(cls).constructor(list(cls).index(v))()  # type: ignore[ty:missing-attribute]
+
+
+def _disjuncts(p: smt.ExprRef) -> list[smt.ExprRef]:
+    return [q for c in p.children() for q in _disjuncts(c)] if smt.is_or(p) else [p]
 
 
 def _seq(elts: list[smt.ExprRef], sort: smt.SeqSortRef) -> smt.ExprRef:
@@ -885,6 +921,8 @@ class _Reflector:
             return smt.IntVal(v)
         if isinstance(v, float):
             return smt.FPVal(v, smt.Float64())
+        if isinstance(v, enum.Enum) and _is_enum(type(v)):
+            return _member(v)
         raise self.error(e, f"`{ast.unparse(e)}` is not a term")
 
     def binop(self, e, left, op, right, env: Env) -> smt.ExprRef:
@@ -1286,14 +1324,17 @@ class _Reflector:
             conds, binds = self.pattern(case.pattern, x, env)
             arms.append((smt.And(*conds), case.body, env | binds))
             tests.append(conds)
-        # The tests that together always hold
+        # The tests that together always hold, each in the forms that patterns give it
         sort, every = x.sort(), []
         if isinstance(sort, smt.DatatypeSortRef):
-            every = [sort.recognizer(i)(x) for i in range(sort.num_constructors())]
+            for i in range(sort.num_constructors()):
+                mk = sort.constructor(i)
+                equal = [smt.Eq(x, mk())] if mk.arity() == 0 else []
+                every.append([sort.recognizer(i)(x), *equal])
         elif _is_seq(sort):
-            every = [smt.Length(x) == 0, smt.Length(x) >= 1]
-        alone = [conds[0] for conds in tests if len(conds) == 1]
-        covered = every and all(any(c.eq(d) for d in alone) for c in every)
+            every = [[smt.Length(x) == 0], [smt.Length(x) >= 1]]
+        alone = [d for conds in tests if len(conds) == 1 for d in _disjuncts(conds[0])]
+        covered = every and all(any(c.eq(d) for c in cs for d in alone) for cs in every)
         if [] not in tests and not covered:
             arms.append((smt.BoolVal(True), [], env))  # go on after the match
         return arms
