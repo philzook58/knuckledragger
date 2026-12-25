@@ -22,7 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- `kd.define` checks recursive definitions: the first argument must decrease in recursive calls, or the new `decreases=` must, unless every call is a tail call. `by=` gives lemmas for this check, and `admit=True` skips it. A symbol can no longer be defined after another definition used it, and a definition can no longer use a `RecFunction`.
+- `kd.define` checks recursive definitions: the first argument must decrease in recursive calls, or the new `decreases=` must, unless every call is a tail call. `by=` gives lemmas for this check, and `admit=True` skips it. Below a datatype value are its fields of the same sort and the elements of its list fields, so `subst` can recurse on the arguments of `App(f, args)`. A symbol can no longer be defined after another definition used it, and a definition can no longer use a `RecFunction`.
 - Certificates (`kdrag.contrib.cert`) load definitions in dependency order, and proofs with a single `by`. Admitted proofs and definitions with `decreases=` or `by=` cannot be serialized.
 - `kd.define` refuses names that contain `!`, which are reserved for fresh symbols. Defining a constant that `herb` or `obtain` had returned could prove `False`.
 - `kernel.make_unfolding` requires the arguments of `f` to be exactly the binders. It accepted `ForAll([n], f(n, n) == 1)`, and unfolding `f(5, 3)` with it could prove `False`.
