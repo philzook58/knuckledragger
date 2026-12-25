@@ -677,4 +677,4 @@ def range_halves(l):
     l.auto(by=[range_split(lo, mid, hi), range.defn(lo, hi), range.defn(lo + 1, hi)])
 
 
-kd.definitions.register_code_equation(kd.kernel.make_unfolding(range_halves))
+kd.definitions.register_code_definition(kd.kernel.make_unfolding(range_halves))

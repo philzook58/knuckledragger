@@ -1283,7 +1283,7 @@ def test_floats_in_heap_values():
         assert native_decide(goal)
 
 
-def test_code_equation():
+def test_code_definition():
     n = smt.Int("n")
     Int = smt.IntSort()
     f = smt.Function("code_f", Int, Int)
@@ -1294,12 +1294,12 @@ def test_code_equation():
         smt.ForAll([n], f(n) == smt.If(n <= 0, 0, f(n - 1) + 1 + 0)), by=[f.defn]
     )
     try:
-        kd.definitions.register_code_equation(kd.kernel.make_unfolding(fast))
+        kd.definitions.register_code_definition(kd.kernel.make_unfolding(fast))
         # Also for a call inside another definition. The proof says what was used.
         assert native_decide(g(5) == 6).reason[3:] == [g.defn, fast]
         # An equation that says nothing runs forever, but never answers wrongly.
         loop = kd.prove(smt.ForAll([n], f(n) == f(n)))
-        kd.definitions.register_code_equation(kd.kernel.make_unfolding(loop))
+        kd.definitions.register_code_definition(kd.kernel.make_unfolding(loop))
         with pytest.raises(WasmTrap):
             WasmFunction([n], f(n))(3, timeout=0.2)
     finally:
@@ -1331,11 +1331,11 @@ def test_redefinition_does_not_change_execution(monkeypatch):
     assert native_decide(f(1) == 2).reason[3:] == [checked]
 
 
-def test_code_equation_without_definition():
+def test_code_definition_without_definition():
     n, y = smt.Ints("n y")
     (double,), chosen = kd.tactics.choose_fun([n], smt.Exists([y], y == 2 * n))
     with pytest.raises(NotImplementedError, match="nor a defined function"):
         WasmFunction([n], double(n))
     pf = kd.prove(smt.ForAll([n], double(n) == n + n), by=[chosen])
-    kd.definitions.register_code_equation(kd.kernel.make_unfolding(pf))
+    kd.definitions.register_code_definition(kd.kernel.make_unfolding(pf))
     assert WasmFunction([n], double(n))(21) == 42

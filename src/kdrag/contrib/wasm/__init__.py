@@ -268,7 +268,7 @@ def native_decide(goal: smt.BoolRef, timeout: float = 60.0) -> kd.Proof:
     Like Lean's ``native_decide``, this trusts the compiler in ``_compile`` and
     wasmtime, not just the kernel. The proof is an axiom whose reason names
     the wasmtime version, the hash of the module that ran, and the definitional
-    axioms, or code equations, of the functions it compiled.
+    axioms, or code definitions, of the functions it compiled.
     """
     if not isinstance(goal, smt.BoolRef):
         raise TypeError(f"native_decide: {goal} is not a Bool")

@@ -16,7 +16,7 @@ _defined: dict[smt.FuncDeclRef, kernel.Unfolding] = {}
 
 _code_definitions: dict[smt.FuncDeclRef, kernel.Unfolding] = {}
 """
-What to compute a symbol with, if not its definition. See `register_code_equation`.
+What to compute a symbol with, if not its definition. See `register_code_definition`.
 """
 
 
@@ -25,7 +25,7 @@ def register_definition(defn: kernel.Unfolding) -> None:
     defns[defn.decl] = defn
 
 
-def register_code_equation(defn: kernel.Unfolding) -> None:
+def register_code_definition(defn: kernel.Unfolding) -> None:
     """
     Compute the left-hand symbol with a proved equation, like Isabelle's `[code]` equations and
     ACL2's `mbe`. The definition can then be the one that is good for proofs. `unfold` and `.defn`
@@ -37,8 +37,8 @@ def register_code_equation(defn: kernel.Unfolding) -> None:
     >>> n = smt.Int("n")
     >>> double = define("code_double", [n], n + n)
     >>> pf = kernel.prove(smt.ForAll([n], double(n) == 2 * n), by=[double.defn])
-    >>> register_code_equation(kernel.make_unfolding(pf))
-    >>> code_equation(double).body
+    >>> register_code_definition(kernel.make_unfolding(pf))
+    >>> code_definition(double).body
     2*n!...
     >>> double.defn
     |= ForAll(n, code_double(n) == n + n)
@@ -47,21 +47,21 @@ def register_code_equation(defn: kernel.Unfolding) -> None:
 
     >>> m = smt.Int("m")
     >>> comm = kernel.prove(smt.ForAll([n, m], n + m == m + n))
-    >>> register_code_equation(kernel.make_unfolding(comm))
+    >>> register_code_definition(kernel.make_unfolding(comm))
     Traceback (most recent call last):
         ...
-    ValueError: ('Only an uninterpreted symbol can have a code equation', +)
+    ValueError: ('Only an uninterpreted symbol can have a code definition', +)
     """
     if not smt.is_uninterp(defn.decl):
         raise ValueError(
-            "Only an uninterpreted symbol can have a code equation", defn.decl
+            "Only an uninterpreted symbol can have a code definition", defn.decl
         )
     _code_definitions[defn.decl] = defn
 
 
-def code_equation(decl: smt.FuncDeclRef) -> kernel.Unfolding | None:
+def code_definition(decl: smt.FuncDeclRef) -> kernel.Unfolding | None:
     """
-    What to compute `decl` with: its code equation, or else what `define` made. This does not
+    What to compute `decl` with: its code definition, or else what `define` made. This does not
     depend on `register_definition`, which is about proofs.
     """
     return _code_definitions.get(decl) or _defined.get(decl)

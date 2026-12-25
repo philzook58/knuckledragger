@@ -53,10 +53,10 @@ Representation:
   values cannot be passed to or from Python.
 - A function symbol with a ``kd.define`` definition becomes a wasm function.
   Recursive calls in tail position become ``return_call``, so tail recursion
-  runs as a loop. ``kd.definitions.register_code_equation`` gives another
+  runs as a loop. ``kd.definitions.register_code_definition`` gives another
   equation to compile instead, or one for a symbol without a definition. What
   ``unfold`` uses does not matter.
-  A code equation can call its own symbol: the code computes the least fixed
+  A code definition can call its own symbol: the code computes the least fixed
   point of the equations, and the functions themselves are a total solution of
   them, so an answer is always the right one. A useless equation like
   ``f(x) == f(x)`` just runs forever.
@@ -503,7 +503,7 @@ class _Module:
         """The wasm name of a function symbol, queuing it for compilation. None if
         there is no equation to compile it from."""
         if decl not in self.names:
-            equation = kd.definitions.code_equation(decl)
+            equation = kd.definitions.code_definition(decl)
             if equation is None:
                 return None
             self.names[decl] = self.fresh_name(decl.name())
@@ -1110,7 +1110,7 @@ def compile_module(
     entries: dict[str, tuple[list[smt.ExprRef], smt.ExprRef]],
 ) -> tuple[str, list[kd.kernel.Unfolding]]:
     """WAT for a module exporting ``name`` as ``params |-> body`` for each entry,
-    and the definitions and code equations whose bodies it compiled."""
+    and the definitions and code definitions whose bodies it compiled."""
     module = _Module()
     for export, (params, body) in entries.items():
         module.add_function(
