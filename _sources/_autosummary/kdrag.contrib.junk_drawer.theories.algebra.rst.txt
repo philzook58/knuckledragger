@@ -1,0 +1,60 @@
+kdrag.contrib.junk\_drawer.theories.algebra
+===========================================
+
+.. automodule:: kdrag.contrib.junk_drawer.theories.algebra
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      check_semigroup
+   
+   
+
+   
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      AddSemigroup
+      CommAddSemigroup
+      CommSemigroup
+      Group
+      Monoid
+      SemiGroup
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.contrib.junk_drawer.theories.algebra
+
+
+
+
+.. rubric:: Modules
+
+.. autosummary::
+   :toctree:
+   :recursive:
+
+   category
+   filter
+   group
+   kleene
+   lattice
+   ordering
+   sqmatrix
+   topology
+   vector
+

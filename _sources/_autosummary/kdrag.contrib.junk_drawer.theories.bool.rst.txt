@@ -1,0 +1,27 @@
+kdrag.contrib.junk\_drawer.theories.bool
+========================================
+
+.. automodule:: kdrag.contrib.junk_drawer.theories.bool
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.contrib.junk_drawer.theories.bool
+
+
+
+

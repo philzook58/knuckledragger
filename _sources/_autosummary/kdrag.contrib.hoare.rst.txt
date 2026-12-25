@@ -1,0 +1,38 @@
+kdrag.contrib.hoare
+===================
+
+.. automodule:: kdrag.contrib.hoare
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      wp
+      wp_str
+      wps
+   
+   
+
+   
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      Hoare
+   
+   
+
+   
+   
+   
+
+
+
+

@@ -1,0 +1,37 @@
+kdrag.contrib.junk\_drawer.contracts
+====================================
+
+.. automodule:: kdrag.contrib.junk_drawer.contracts
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      contract
+      lemmas
+   
+   
+
+   
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      Contract
+   
+   
+
+   
+   
+   
+
+
+
+

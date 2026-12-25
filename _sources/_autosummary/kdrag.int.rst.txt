@@ -1,0 +1,35 @@
+kdrag.int
+=========
+
+.. automodule:: kdrag.int
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      induct_nat
+      induct_nat_strong
+      induct_strong
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.int
+
+
+
+

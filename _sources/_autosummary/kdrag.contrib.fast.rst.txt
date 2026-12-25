@@ -1,0 +1,33 @@
+kdrag.contrib.fast
+==================
+
+.. automodule:: kdrag.contrib.fast
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      astptr
+      ctxptr
+      intify
+      test
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+

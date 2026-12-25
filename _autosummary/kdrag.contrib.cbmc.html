@@ -1,0 +1,938 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>kdrag.contrib.cbmc &mdash; knuckledragger 0.1 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/theorems.css?v=9d40d0b4" />
+      <link rel="stylesheet" type="text/css" href="../_static/kdrag.css?v=b3c87a1c" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=2709fde1"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script defer="defer" src="../_static/theorem-search.js?v=d6edcd84"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="kdrag.contrib.cbmc.ebmc" href="kdrag.contrib.cbmc.ebmc.html" />
+    <link rel="prev" title="kdrag.contrib.analysis.weierstrass" href="kdrag.contrib.analysis.weierstrass.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            knuckledragger
+          </a>
+<form action="../theorems.html" method="get" role="search" aria-label="Theorem search">
+  <input type="text" name="theorem" placeholder="Find theorem names or symbols" aria-label="Theorem name or symbol" />
+</form>
+
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+
+
+              <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="kdrag.int.html">kdrag.int</a></li>
+<li class="toctree-l1"><a class="reference internal" href="kdrag.real.html">kdrag.real</a></li>
+<li class="toctree-l1"><a class="reference internal" href="kdrag.zf.html">kdrag.zf</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="kdrag.html">kdrag</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Fun"><code class="docutils literal notranslate"><span class="pre">Fun()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Inductive"><code class="docutils literal notranslate"><span class="pre">Inductive()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Lemma"><code class="docutils literal notranslate"><span class="pre">Lemma()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.NewType"><code class="docutils literal notranslate"><span class="pre">NewType()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.PTheorem"><code class="docutils literal notranslate"><span class="pre">PTheorem()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Proof"><code class="docutils literal notranslate"><span class="pre">Proof</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.QImplies"><code class="docutils literal notranslate"><span class="pre">QImplies()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Struct"><code class="docutils literal notranslate"><span class="pre">Struct()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Theorem"><code class="docutils literal notranslate"><span class="pre">Theorem()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.axiom"><code class="docutils literal notranslate"><span class="pre">axiom()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.cond"><code class="docutils literal notranslate"><span class="pre">cond()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.define"><code class="docutils literal notranslate"><span class="pre">define()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.exact"><code class="docutils literal notranslate"><span class="pre">exact()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.pretty_expr"><code class="docutils literal notranslate"><span class="pre">pretty_expr()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.prove"><code class="docutils literal notranslate"><span class="pre">prove()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.register_infix"><code class="docutils literal notranslate"><span class="pre">register_infix()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.search"><code class="docutils literal notranslate"><span class="pre">search()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.simp"><code class="docutils literal notranslate"><span class="pre">simp()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.suggest"><code class="docutils literal notranslate"><span class="pre">suggest()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.symdef"><code class="docutils literal notranslate"><span class="pre">symdef()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.all.html">kdrag.all</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.cast.html">kdrag.cast</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.config.html">kdrag.config</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="kdrag.contrib.html">kdrag.contrib</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.absint.html">kdrag.contrib.absint</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.analysis.html">kdrag.contrib.analysis</a></li>
+<li class="toctree-l3 current"><a class="current reference internal" href="#">kdrag.contrib.cbmc</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#kdrag.contrib.cbmc.Block"><code class="docutils literal notranslate"><span class="pre">Block</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#kdrag.contrib.cbmc.DEFAULT_CHECKS"><code class="docutils literal notranslate"><span class="pre">DEFAULT_CHECKS</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#kdrag.contrib.cbmc.FrameRef"><code class="docutils literal notranslate"><span class="pre">FrameRef</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#kdrag.contrib.cbmc.Function"><code class="docutils literal notranslate"><span class="pre">Function</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#kdrag.contrib.cbmc.Instruction"><code class="docutils literal notranslate"><span class="pre">Instruction</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#kdrag.contrib.cbmc.OK_EVENT"><code class="docutils literal notranslate"><span class="pre">OK_EVENT</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#kdrag.contrib.cbmc.Program"><code class="docutils literal notranslate"><span class="pre">Program</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#kdrag.contrib.cbmc.RETURNED_PC"><code class="docutils literal notranslate"><span class="pre">RETURNED_PC</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#kdrag.contrib.cbmc.STANDARD_CHECKS"><code class="docutils literal notranslate"><span class="pre">STANDARD_CHECKS</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#kdrag.contrib.cbmc.STOPPED_EVENT"><code class="docutils literal notranslate"><span class="pre">STOPPED_EVENT</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#kdrag.contrib.cbmc.STOPPED_PC"><code class="docutils literal notranslate"><span class="pre">STOPPED_PC</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#kdrag.contrib.cbmc.StateRef"><code class="docutils literal notranslate"><span class="pre">StateRef</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#kdrag.contrib.cbmc.UnsupportedGoto"><code class="docutils literal notranslate"><span class="pre">UnsupportedGoto</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#kdrag.contrib.cbmc.WorldRef"><code class="docutils literal notranslate"><span class="pre">WorldRef</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#kdrag.contrib.cbmc.cbmc_properties"><code class="docutils literal notranslate"><span class="pre">cbmc_properties()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#kdrag.contrib.cbmc.failed"><code class="docutils literal notranslate"><span class="pre">failed()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#kdrag.contrib.cbmc.goto_model"><code class="docutils literal notranslate"><span class="pre">goto_model()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#kdrag.contrib.cbmc.reflect"><code class="docutils literal notranslate"><span class="pre">reflect()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.cbmc.ebmc.html">kdrag.contrib.cbmc.ebmc</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.cbmc.memory.html">kdrag.contrib.cbmc.memory</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.cbmc.proof.html">kdrag.contrib.cbmc.proof</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.cert.html">kdrag.contrib.cert</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.cpp.html">kdrag.contrib.cpp</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.data_modulo.html">kdrag.contrib.data_modulo</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.expr.html">kdrag.contrib.expr</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.fast.html">kdrag.contrib.fast</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.hoare.html">kdrag.contrib.hoare</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.ir.html">kdrag.contrib.ir</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.junk_drawer.html">kdrag.contrib.junk_drawer</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.modal.html">kdrag.contrib.modal</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.nand2tetris.html">kdrag.contrib.nand2tetris</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.nitpick.html">kdrag.contrib.nitpick</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.pcode.html">kdrag.contrib.pcode</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.pcode2.html">kdrag.contrib.pcode2</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.refine.html">kdrag.contrib.refine</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.reflect2.html">kdrag.contrib.reflect2</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.seq.html">kdrag.contrib.seq</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.term.html">kdrag.contrib.term</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.wasm.html">kdrag.contrib.wasm</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.yosys.html">kdrag.contrib.yosys</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.zf.html">kdrag.contrib.zf</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.datatype.html">kdrag.datatype</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.definitions.html">kdrag.definitions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.diagnose.html">kdrag.diagnose</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.int.html">kdrag.int</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.kernel.html">kdrag.kernel</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.notation.html">kdrag.notation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.parsers.html">kdrag.parsers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.printers.html">kdrag.printers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.real.html">kdrag.real</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.reflect.html">kdrag.reflect</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.rewrite.html">kdrag.rewrite</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.smt.html">kdrag.smt</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.solvers.html">kdrag.solvers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.tactics.html">kdrag.tactics</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.utils.html">kdrag.utils</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.zf.html">kdrag.zf</a></li>
+</ul>
+</li>
+</ul>
+
+
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">knuckledragger</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="kdrag.html">kdrag</a></li>
+          <li class="breadcrumb-item"><a href="kdrag.contrib.html">kdrag.contrib</a></li>
+      <li class="breadcrumb-item active">kdrag.contrib.cbmc</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/_autosummary/kdrag.contrib.cbmc.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="module-kdrag.contrib.cbmc">
+<span id="kdrag-contrib-cbmc"></span><h1>kdrag.contrib.cbmc<a class="headerlink" href="#module-kdrag.contrib.cbmc" title="Link to this heading"></a></h1>
+<p>Prove C programs correct by reflecting CBMC’s GOTO into Knuckledragger.</p>
+<p>Needs the <code class="docutils literal notranslate"><span class="pre">cbmcpy</span></code> bindings (<code class="docutils literal notranslate"><span class="pre">kdrag-cbmc</span></code> on PyPI, in the <code class="docutils literal notranslate"><span class="pre">solvers</span></code>
+extra). The workflow:</p>
+<ol class="arabic simple">
+<li><p>Build an instrumented GOTO model with <a class="reference internal" href="#kdrag.contrib.cbmc.goto_model" title="kdrag.contrib.cbmc.goto_model"><code class="xref py py-func docutils literal notranslate"><span class="pre">goto_model()</span></code></a>. It adds an
+assertion before each operation CBMC can check for undefined behavior
+(<a class="reference internal" href="#kdrag.contrib.cbmc.DEFAULT_CHECKS" title="kdrag.contrib.cbmc.DEFAULT_CHECKS"><code class="xref py py-data docutils literal notranslate"><span class="pre">DEFAULT_CHECKS</span></code></a>), and with <code class="docutils literal notranslate"><span class="pre">enforce=</span></code> turns C contracts
+(<code class="docutils literal notranslate"><span class="pre">__CPROVER_requires</span></code>, <code class="docutils literal notranslate"><span class="pre">__CPROVER_ensures</span></code>, …) into assumptions
+and assertions.</p></li>
+<li><p>Ask CBMC first: <a class="reference internal" href="#kdrag.contrib.cbmc.cbmc_properties" title="kdrag.contrib.cbmc.cbmc_properties"><code class="xref py py-func docutils literal notranslate"><span class="pre">cbmc_properties()</span></code></a> runs the bundled <code class="docutils literal notranslate"><span class="pre">cbmc</span></code> on the
+same model. A wrong spec fails in milliseconds.</p></li>
+<li><p><a class="reference internal" href="#kdrag.contrib.cbmc.reflect" title="kdrag.contrib.cbmc.reflect"><code class="xref py py-func docutils literal notranslate"><span class="pre">reflect()</span></code></a> the model. Every basic block becomes a definition
+<code class="docutils literal notranslate"><span class="pre">step(before,</span> <span class="pre">event,</span> <span class="pre">after)</span></code>; <code class="docutils literal notranslate"><span class="pre">Function.pretty</span></code> lists them.</p></li>
+<li><p>State the theorem with <a class="reference internal" href="#kdrag.contrib.cbmc.Program.meets_spec" title="kdrag.contrib.cbmc.Program.meets_spec"><code class="xref py py-meth docutils literal notranslate"><span class="pre">Program.meets_spec()</span></code></a>: no assertion
+fails, and every return satisfies <code class="docutils literal notranslate"><span class="pre">ensures</span></code>. A proof means exactly
+that, under CBMC’s semantics of C: undefined behavior that no check
+covers gets CBMC’s meaning instead of being ruled out. See “What a
+proof means” in <code class="docutils literal notranslate"><span class="pre">README.md</span></code>.</p></li>
+<li><p>Prove it with <a class="reference internal" href="kdrag.contrib.cbmc.proof.html#kdrag.contrib.cbmc.proof.prove_invariant" title="kdrag.contrib.cbmc.proof.prove_invariant"><code class="xref py py-func docutils literal notranslate"><span class="pre">kdrag.contrib.cbmc.proof.prove_invariant()</span></code></a> from
+an invariant at each PC. <a class="reference internal" href="kdrag.contrib.cbmc.memory.html#module-kdrag.contrib.cbmc.memory" title="kdrag.contrib.cbmc.memory"><code class="xref py py-mod docutils literal notranslate"><span class="pre">kdrag.contrib.cbmc.memory</span></code></a> has lemmas
+about memory.</p></li>
+</ol>
+<p><code class="docutils literal notranslate"><span class="pre">inc</span></code> fails its assertion for one input, which CBMC finds, but never
+when <code class="docutils literal notranslate"><span class="pre">x</span> <span class="pre">&lt;</span> <span class="pre">100</span></code>:</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">tempfile</span><span class="o">,</span><span class="w"> </span><span class="nn">pathlib</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">kdrag</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">kd</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">kdrag</span><span class="w"> </span><span class="kn">import</span> <span class="n">smt</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">kdrag.contrib.cbmc.proof</span><span class="w"> </span><span class="kn">import</span> <span class="n">PCInvariant</span><span class="p">,</span> <span class="n">finish_meets_spec</span><span class="p">,</span> <span class="n">prove_invariant</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">c</span> <span class="o">=</span> <span class="n">pathlib</span><span class="o">.</span><span class="n">Path</span><span class="p">(</span><span class="n">tempfile</span><span class="o">.</span><span class="n">mkdtemp</span><span class="p">())</span> <span class="o">/</span> <span class="s2">&quot;inc.c&quot;</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">_</span> <span class="o">=</span> <span class="n">c</span><span class="o">.</span><span class="n">write_text</span><span class="p">(</span><span class="s1">&#39;unsigned inc(unsigned x) { __CPROVER_assert(x + 1 != 0, &quot;no wrap&quot;); return x + 1; }&#39;</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">model</span> <span class="o">=</span> <span class="n">goto_model</span><span class="p">(</span><span class="n">c</span><span class="p">,</span> <span class="n">function</span><span class="o">=</span><span class="s2">&quot;inc&quot;</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="p">[(</span><span class="n">r</span><span class="p">[</span><span class="s2">&quot;description&quot;</span><span class="p">],</span> <span class="n">r</span><span class="p">[</span><span class="s2">&quot;status&quot;</span><span class="p">])</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">cbmc_properties</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="s2">&quot;inc&quot;</span><span class="p">)]</span>
+<span class="go">[(&#39;no wrap&#39;, &#39;FAILURE&#39;)]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">program</span> <span class="o">=</span> <span class="n">reflect</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">entries</span><span class="o">=</span><span class="p">(</span><span class="s2">&quot;inc&quot;</span><span class="p">,))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">f</span> <span class="o">=</span> <span class="n">program</span><span class="o">.</span><span class="n">functions</span><span class="p">[</span><span class="s2">&quot;inc&quot;</span><span class="p">]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">x</span> <span class="o">=</span> <span class="n">smt</span><span class="o">.</span><span class="n">BitVec</span><span class="p">(</span><span class="s2">&quot;x&quot;</span><span class="p">,</span> <span class="mi">32</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nd">@kd</span><span class="o">.</span><span class="n">Theorem</span><span class="p">(</span><span class="n">smt</span><span class="o">.</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">],</span> <span class="n">program</span><span class="o">.</span><span class="n">meets_spec</span><span class="p">(</span>
+<span class="gp">... </span>    <span class="s2">&quot;inc&quot;</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">requires</span><span class="o">=</span><span class="n">smt</span><span class="o">.</span><span class="n">ULT</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="mi">100</span><span class="p">),</span> <span class="n">ensures</span><span class="o">=</span><span class="k">lambda</span> <span class="n">r</span><span class="p">,</span> <span class="n">world</span><span class="p">:</span> <span class="n">r</span> <span class="o">==</span> <span class="n">x</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)))</span>
+<span class="gp">... </span><span class="k">def</span><span class="w"> </span><span class="nf">inc_ok</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+<span class="gp">... </span>    <span class="n">x</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">fix</span><span class="p">()</span>  <span class="c1"># any input x</span>
+<span class="gp">... </span>    <span class="n">requires</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">intro</span><span class="p">()</span>  <span class="c1"># with x &lt; 100</span>
+<span class="gp">... </span>    <span class="k">def</span><span class="w"> </span><span class="nf">at_pc</span><span class="p">(</span><span class="n">state</span><span class="p">):</span>  <span class="c1"># what holds at each PC; f.pretty() lists the PCs</span>
+<span class="gp">... </span>        <span class="n">frame</span> <span class="o">=</span> <span class="n">program</span><span class="o">.</span><span class="n">State</span><span class="o">.</span><span class="n">frame</span><span class="p">(</span><span class="n">state</span><span class="p">)</span>
+<span class="gp">... </span>        <span class="n">arg</span> <span class="o">=</span> <span class="n">f</span><span class="o">.</span><span class="n">locals</span><span class="p">[</span><span class="s2">&quot;inc::x&quot;</span><span class="p">](</span><span class="n">frame</span><span class="p">)</span> <span class="o">==</span> <span class="n">x</span>
+<span class="gp">... </span>        <span class="n">done</span> <span class="o">=</span> <span class="n">smt</span><span class="o">.</span><span class="n">And</span><span class="p">(</span><span class="n">arg</span><span class="p">,</span> <span class="n">f</span><span class="o">.</span><span class="n">return_value</span><span class="p">(</span><span class="n">frame</span><span class="p">)</span> <span class="o">==</span> <span class="n">x</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
+<span class="gp">... </span>        <span class="k">return</span> <span class="p">{</span><span class="n">f</span><span class="o">.</span><span class="n">entry_pc</span><span class="p">:</span> <span class="n">arg</span><span class="p">,</span> <span class="mi">16</span><span class="p">:</span> <span class="n">arg</span><span class="p">,</span> <span class="mi">18</span><span class="p">:</span> <span class="n">done</span><span class="p">,</span> <span class="mi">19</span><span class="p">:</span> <span class="n">done</span><span class="p">,</span> <span class="n">RETURNED_PC</span><span class="p">:</span> <span class="n">done</span><span class="p">}</span>
+<span class="gp">... </span>    <span class="c1"># The invariants hold in every reachable state, and no step fails. inc</span>
+<span class="gp">... </span>    <span class="c1"># is called directly, so its call stack is empty while it runs.</span>
+<span class="gp">... </span>    <span class="n">invariant</span><span class="p">:</span> <span class="n">PCInvariant</span> <span class="o">=</span> <span class="n">prove_invariant</span><span class="p">(</span>
+<span class="gp">... </span>        <span class="n">program</span><span class="p">,</span> <span class="n">program</span><span class="o">.</span><span class="n">entry</span><span class="p">(</span><span class="s2">&quot;inc&quot;</span><span class="p">,</span> <span class="n">x</span><span class="p">),</span> <span class="n">requires</span><span class="p">,</span>
+<span class="gp">... </span>        <span class="n">invariants</span><span class="o">=</span><span class="p">{</span><span class="s2">&quot;inc&quot;</span><span class="p">:</span> <span class="n">at_pc</span><span class="p">},</span>
+<span class="gp">... </span>        <span class="n">call_stacks</span><span class="o">=</span><span class="p">{</span><span class="s2">&quot;inc&quot;</span><span class="p">:</span> <span class="k">lambda</span> <span class="n">call_stack</span><span class="p">:</span> <span class="n">smt</span><span class="o">.</span><span class="n">Length</span><span class="p">(</span><span class="n">call_stack</span><span class="p">)</span> <span class="o">==</span> <span class="mi">0</span><span class="p">})</span>
+<span class="gp">... </span>    <span class="c1"># So no step fails, and a returned state has the invariant at RETURNED_PC.</span>
+<span class="gp">... </span>    <span class="n">finish_meets_spec</span><span class="p">(</span><span class="n">program</span><span class="p">,</span> <span class="n">l</span><span class="p">,</span> <span class="n">invariant</span><span class="p">,</span> <span class="s2">&quot;inc&quot;</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>More: <code class="docutils literal notranslate"><span class="pre">README.md</span></code> next to this file, and the proofs in <code class="docutils literal notranslate"><span class="pre">examples/cbmc</span></code>.</p>
+<p class="rubric">Module Attributes</p>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#kdrag.contrib.cbmc.OK_EVENT" title="kdrag.contrib.cbmc.OK_EVENT"><code class="xref py py-obj docutils literal notranslate"><span class="pre">OK_EVENT</span></code></a></p></td>
+<td><p>Event of an ordinary step.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#kdrag.contrib.cbmc.STOPPED_EVENT" title="kdrag.contrib.cbmc.STOPPED_EVENT"><code class="xref py py-obj docutils literal notranslate"><span class="pre">STOPPED_EVENT</span></code></a></p></td>
+<td><p>Event of the step that runs out of object IDs, which stops the run.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#kdrag.contrib.cbmc.RETURNED_PC" title="kdrag.contrib.cbmc.RETURNED_PC"><code class="xref py py-obj docutils literal notranslate"><span class="pre">RETURNED_PC</span></code></a></p></td>
+<td><p>PC of a frame whose function has executed <code class="docutils literal notranslate"><span class="pre">END_FUNCTION</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#kdrag.contrib.cbmc.STOPPED_PC" title="kdrag.contrib.cbmc.STOPPED_PC"><code class="xref py py-obj docutils literal notranslate"><span class="pre">STOPPED_PC</span></code></a></p></td>
+<td><p>PC of a frame stopped by exhausted object IDs (event <code class="docutils literal notranslate"><span class="pre">-1</span></code>).</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#kdrag.contrib.cbmc.STANDARD_CHECKS" title="kdrag.contrib.cbmc.STANDARD_CHECKS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">STANDARD_CHECKS</span></code></a></p></td>
+<td><p>The checks <code class="docutils literal notranslate"><span class="pre">cbmc</span></code> enables by default (<code class="docutils literal notranslate"><span class="pre">--no-standard-checks</span></code> turns them off).</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#kdrag.contrib.cbmc.DEFAULT_CHECKS" title="kdrag.contrib.cbmc.DEFAULT_CHECKS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DEFAULT_CHECKS</span></code></a></p></td>
+<td><p>CBMC's defaults, plus pointer arithmetic overflow.</p></td>
+</tr>
+</tbody>
+</table>
+<p class="rubric">Functions</p>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#kdrag.contrib.cbmc.cbmc_properties" title="kdrag.contrib.cbmc.cbmc_properties"><code class="xref py py-obj docutils literal notranslate"><span class="pre">cbmc_properties</span></code></a>(model, function, *options[, ...])</p></td>
+<td><p>CBMC's verdict for each property of this exact GOTO model.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#kdrag.contrib.cbmc.failed" title="kdrag.contrib.cbmc.failed"><code class="xref py py-obj docutils literal notranslate"><span class="pre">failed</span></code></a>(event)</p></td>
+<td><p>The step's event is a failed assertion: a positive property ID.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#kdrag.contrib.cbmc.goto_model" title="kdrag.contrib.cbmc.goto_model"><code class="xref py py-obj docutils literal notranslate"><span class="pre">goto_model</span></code></a>(*sources, function[, enforce, checks])</p></td>
+<td><p>Compile C <code class="docutils literal notranslate"><span class="pre">sources</span></code> to GOTO with entry <code class="docutils literal notranslate"><span class="pre">function</span></code>, ready for <a class="reference internal" href="#kdrag.contrib.cbmc.reflect" title="kdrag.contrib.cbmc.reflect"><code class="xref py py-func docutils literal notranslate"><span class="pre">reflect()</span></code></a>.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#kdrag.contrib.cbmc.reflect" title="kdrag.contrib.cbmc.reflect"><code class="xref py py-obj docutils literal notranslate"><span class="pre">reflect</span></code></a>(model, *[, entries, namespace, ...])</p></td>
+<td><p>Reflect available bodies, or the call graph of <code class="docutils literal notranslate"><span class="pre">entries</span></code> and initialization.</p></td>
+</tr>
+</tbody>
+</table>
+<p class="rubric">Classes</p>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#kdrag.contrib.cbmc.Block" title="kdrag.contrib.cbmc.Block"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Block</span></code></a>(pc, name, instructions, step, successors)</p></td>
+<td><p>A basic block and its definition <code class="docutils literal notranslate"><span class="pre">step(before,</span> <span class="pre">event,</span> <span class="pre">after)</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#kdrag.contrib.cbmc.Function" title="kdrag.contrib.cbmc.Function"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Function</span></code></a>(name, parameters, ...], entry_pc, ...)</p></td>
+<td><p>A reflected <code class="docutils literal notranslate"><span class="pre">goto_functiont</span></code> and its frame constructor.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#kdrag.contrib.cbmc.Instruction" title="kdrag.contrib.cbmc.Instruction"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Instruction</span></code></a>(location_number, type, text, ...)</p></td>
+<td><p>A reflected GOTO instruction (<code class="docutils literal notranslate"><span class="pre">goto_programt::instructiont</span></code>).</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#kdrag.contrib.cbmc.Program" title="kdrag.contrib.cbmc.Program"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Program</span></code></a>(functions, ...)</p></td>
+<td><p>Reflected functions and the transition system they define.</p></td>
+</tr>
+</tbody>
+</table>
+<p class="rubric">Exceptions</p>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#kdrag.contrib.cbmc.UnsupportedGoto" title="kdrag.contrib.cbmc.UnsupportedGoto"><code class="xref py py-obj docutils literal notranslate"><span class="pre">UnsupportedGoto</span></code></a></p></td>
+<td><p>The model uses an operation outside the reflected GOTO fragment.</p></td>
+</tr>
+</tbody>
+</table>
+<dl class="py class">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.Block">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">kdrag.contrib.cbmc.</span></span><span class="sig-name descname"><span class="pre">Block</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">pc</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">instructions</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#kdrag.contrib.cbmc.Instruction" title="kdrag.contrib.cbmc.Instruction"><span class="pre">Instruction</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">step</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">FuncDeclRef</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">successors</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">callee</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#kdrag.contrib.cbmc.Block" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>A basic block and its definition <code class="docutils literal notranslate"><span class="pre">step(before,</span> <span class="pre">event,</span> <span class="pre">after)</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">pc</span></code> is the location number of the first instruction. <code class="docutils literal notranslate"><span class="pre">successors</span></code>
+are intraprocedural CFG edges; a call’s successor is its return site.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>pc</strong> (<em>int</em>)</p></li>
+<li><p><strong>name</strong> (<em>str</em>)</p></li>
+<li><p><strong>instructions</strong> (<em>tuple</em><em>[</em><a class="reference internal" href="#kdrag.contrib.cbmc.Instruction" title="kdrag.contrib.cbmc.Instruction"><em>Instruction</em></a><em>, </em><em>...</em><em>]</em>)</p></li>
+<li><p><strong>step</strong> (<em>FuncDeclRef</em>)</p></li>
+<li><p><strong>successors</strong> (<em>tuple</em><em>[</em><em>int</em><em>, </em><em>...</em><em>]</em>)</p></li>
+<li><p><strong>callee</strong> (<em>str</em><em> | </em><em>None</em>)</p></li>
+</ul>
+</dd>
+</dl>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.Block.callee">
+<span class="sig-name descname"><span class="pre">callee</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#kdrag.contrib.cbmc.Block.callee" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.Block.instructions">
+<span class="sig-name descname"><span class="pre">instructions</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#kdrag.contrib.cbmc.Instruction" title="kdrag.contrib.cbmc.Instruction"><span class="pre">Instruction</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#kdrag.contrib.cbmc.Block.instructions" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.Block.name">
+<span class="sig-name descname"><span class="pre">name</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">str</span></span><a class="headerlink" href="#kdrag.contrib.cbmc.Block.name" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.Block.pc">
+<span class="sig-name descname"><span class="pre">pc</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">int</span></span><a class="headerlink" href="#kdrag.contrib.cbmc.Block.pc" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.Block.step">
+<span class="sig-name descname"><span class="pre">step</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">FuncDeclRef</span></span><a class="headerlink" href="#kdrag.contrib.cbmc.Block.step" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.Block.successors">
+<span class="sig-name descname"><span class="pre">successors</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#kdrag.contrib.cbmc.Block.successors" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.DEFAULT_CHECKS">
+<span class="sig-prename descclassname"><span class="pre">kdrag.contrib.cbmc.</span></span><span class="sig-name descname"><span class="pre">DEFAULT_CHECKS</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">('bounds-check',</span> <span class="pre">'pointer-check',</span> <span class="pre">'div-by-zero-check',</span> <span class="pre">'signed-overflow-check',</span> <span class="pre">'undefined-shift-check',</span> <span class="pre">'pointer-primitive-check',</span> <span class="pre">'pointer-overflow-check')</span></span><a class="headerlink" href="#kdrag.contrib.cbmc.DEFAULT_CHECKS" title="Link to this definition"></a></dt>
+<dd><p>CBMC’s defaults, plus pointer arithmetic overflow.</p>
+<p><code class="docutils literal notranslate"><span class="pre">conversion-check</span></code> is left out: it also flags casts C defines, such as
+signed to unsigned.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference internal" href="#kdrag.contrib.cbmc.goto_model" title="kdrag.contrib.cbmc.goto_model"><code class="xref py py-func docutils literal notranslate"><span class="pre">goto_model()</span></code></a>’s checks</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py type">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.FrameRef">
+<span class="property"><span class="k"><span class="pre">type</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">kdrag.contrib.cbmc.</span></span><span class="sig-name descname"><span class="pre">FrameRef</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">ExprRef</span></span><a class="headerlink" href="#kdrag.contrib.cbmc.FrameRef" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.Function">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">kdrag.contrib.cbmc.</span></span><span class="sig-name descname"><span class="pre">Function</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="pre">name:</span> <span class="pre">str,</span> <span class="pre">parameters:</span> <span class="pre">tuple[str,</span> <span class="pre">...],</span> <span class="pre">entry_pc:</span> <span class="pre">int,</span> <span class="pre">loop_heads:</span> <span class="pre">tuple[int,</span> <span class="pre">...],</span> <span class="pre">constructor:</span> <span class="pre">~z3.z3.FuncDeclRef,</span> <span class="pre">recognizer:</span> <span class="pre">~z3.z3.FuncDeclRef,</span> <span class="pre">pc:</span> <span class="pre">~z3.z3.FuncDeclRef,</span> <span class="pre">locals:</span> <span class="pre">dict[str,</span> <span class="pre">~z3.z3.FuncDeclRef],</span> <span class="pre">addresses:</span> <span class="pre">dict[str,</span> <span class="pre">~z3.z3.FuncDeclRef],</span> <span class="pre">return_value:</span> <span class="pre">~z3.z3.FuncDeclRef</span> <span class="pre">|</span> <span class="pre">None,</span> <span class="pre">blocks:</span> <span class="pre">dict[int,</span> <span class="pre">~kdrag.contrib.cbmc.Block]</span> <span class="pre">=</span> <span class="pre">&lt;factory&gt;,</span> <span class="pre">properties:</span> <span class="pre">dict[int,</span> <span class="pre">~kdrag.contrib.cbmc.Instruction]</span> <span class="pre">=</span> <span class="pre">&lt;factory&gt;</span></em><span class="sig-paren">)</span><a class="headerlink" href="#kdrag.contrib.cbmc.Function" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>A reflected <code class="docutils literal notranslate"><span class="pre">goto_functiont</span></code> and its frame constructor.</p>
+<p><code class="docutils literal notranslate"><span class="pre">entry_pc</span></code> is the first instruction’s PC, unless the function needs
+setting up first (a return value, or parameters whose address is
+taken): then it is an extra block’s PC, <code class="docutils literal notranslate"><span class="pre">-3</span></code> or below.
+<code class="docutils literal notranslate"><span class="pre">blocks</span></code> and <code class="docutils literal notranslate"><span class="pre">properties</span></code> fill in as <a class="reference internal" href="#kdrag.contrib.cbmc.reflect" title="kdrag.contrib.cbmc.reflect"><code class="xref py py-func docutils literal notranslate"><span class="pre">reflect()</span></code></a> defines blocks.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>name</strong> (<em>str</em>)</p></li>
+<li><p><strong>parameters</strong> (<em>tuple</em><em>[</em><em>str</em><em>, </em><em>...</em><em>]</em>)</p></li>
+<li><p><strong>entry_pc</strong> (<em>int</em>)</p></li>
+<li><p><strong>loop_heads</strong> (<em>tuple</em><em>[</em><em>int</em><em>, </em><em>...</em><em>]</em>)</p></li>
+<li><p><strong>constructor</strong> (<em>FuncDeclRef</em>)</p></li>
+<li><p><strong>recognizer</strong> (<em>FuncDeclRef</em>)</p></li>
+<li><p><strong>pc</strong> (<em>FuncDeclRef</em>)</p></li>
+<li><p><strong>locals</strong> (<em>dict</em><em>[</em><em>str</em><em>, </em><em>FuncDeclRef</em><em>]</em>)</p></li>
+<li><p><strong>addresses</strong> (<em>dict</em><em>[</em><em>str</em><em>, </em><em>FuncDeclRef</em><em>]</em>)</p></li>
+<li><p><strong>return_value</strong> (<em>FuncDeclRef</em><em> | </em><em>None</em>)</p></li>
+<li><p><strong>blocks</strong> (<em>dict</em><em>[</em><em>int</em><em>, </em><a class="reference internal" href="#kdrag.contrib.cbmc.Block" title="kdrag.contrib.cbmc.Block"><em>Block</em></a><em>]</em>)</p></li>
+<li><p><strong>properties</strong> (<em>dict</em><em>[</em><em>int</em><em>, </em><a class="reference internal" href="#kdrag.contrib.cbmc.Instruction" title="kdrag.contrib.cbmc.Instruction"><em>Instruction</em></a><em>]</em>)</p></li>
+</ul>
+</dd>
+</dl>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.Function.addresses">
+<span class="sig-name descname"><span class="pre">addresses</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">FuncDeclRef</span><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#kdrag.contrib.cbmc.Function.addresses" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.Function.block_at">
+<span class="sig-name descname"><span class="pre">block_at</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">location_number</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#kdrag.contrib.cbmc.Block" title="kdrag.contrib.cbmc.Block"><span class="pre">Block</span></a></span></span><a class="headerlink" href="#kdrag.contrib.cbmc.Function.block_at" title="Link to this definition"></a></dt>
+<dd><p>The block containing the instruction at <code class="docutils literal notranslate"><span class="pre">location_number</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>location_number</strong> (<em>int</em>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#kdrag.contrib.cbmc.Block" title="kdrag.contrib.cbmc.Block"><em>Block</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.Function.blocks">
+<span class="sig-name descname"><span class="pre">blocks</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="#kdrag.contrib.cbmc.Block" title="kdrag.contrib.cbmc.Block"><span class="pre">Block</span></a><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#kdrag.contrib.cbmc.Function.blocks" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.Function.constructor">
+<span class="sig-name descname"><span class="pre">constructor</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">FuncDeclRef</span></span><a class="headerlink" href="#kdrag.contrib.cbmc.Function.constructor" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.Function.entry_pc">
+<span class="sig-name descname"><span class="pre">entry_pc</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">int</span></span><a class="headerlink" href="#kdrag.contrib.cbmc.Function.entry_pc" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.Function.locals">
+<span class="sig-name descname"><span class="pre">locals</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">FuncDeclRef</span><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#kdrag.contrib.cbmc.Function.locals" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.Function.loop_heads">
+<span class="sig-name descname"><span class="pre">loop_heads</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#kdrag.contrib.cbmc.Function.loop_heads" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.Function.name">
+<span class="sig-name descname"><span class="pre">name</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">str</span></span><a class="headerlink" href="#kdrag.contrib.cbmc.Function.name" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.Function.parameters">
+<span class="sig-name descname"><span class="pre">parameters</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#kdrag.contrib.cbmc.Function.parameters" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.Function.pc">
+<span class="sig-name descname"><span class="pre">pc</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">FuncDeclRef</span></span><a class="headerlink" href="#kdrag.contrib.cbmc.Function.pc" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.Function.pretty">
+<span class="sig-name descname"><span class="pre">pretty</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">width</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">80</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">show_goto</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">show_equations</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pc</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">str</span></span></span><a class="headerlink" href="#kdrag.contrib.cbmc.Function.pretty" title="Link to this definition"></a></dt>
+<dd><p>Show every block (or the block at <code class="docutils literal notranslate"><span class="pre">pc</span></code>) with C source and equations.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>width</strong> (<em>int</em>)</p></li>
+<li><p><strong>show_goto</strong> (<em>bool</em>)</p></li>
+<li><p><strong>show_equations</strong> (<em>bool</em>)</p></li>
+<li><p><strong>pc</strong> (<em>int</em><em> | </em><em>None</em>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>str</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.Function.properties">
+<span class="sig-name descname"><span class="pre">properties</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="#kdrag.contrib.cbmc.Instruction" title="kdrag.contrib.cbmc.Instruction"><span class="pre">Instruction</span></a><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#kdrag.contrib.cbmc.Function.properties" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.Function.recognizer">
+<span class="sig-name descname"><span class="pre">recognizer</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">FuncDeclRef</span></span><a class="headerlink" href="#kdrag.contrib.cbmc.Function.recognizer" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.Function.return_value">
+<span class="sig-name descname"><span class="pre">return_value</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">FuncDeclRef</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#kdrag.contrib.cbmc.Function.return_value" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.Instruction">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">kdrag.contrib.cbmc.</span></span><span class="sig-name descname"><span class="pre">Instruction</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">location_number</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">type</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">text</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">file</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">line</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">comment</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#kdrag.contrib.cbmc.Instruction" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>A reflected GOTO instruction (<code class="docutils literal notranslate"><span class="pre">goto_programt::instructiont</span></code>).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>location_number</strong> (<em>int</em>)</p></li>
+<li><p><strong>type</strong> (<em>str</em>)</p></li>
+<li><p><strong>text</strong> (<em>str</em>)</p></li>
+<li><p><strong>file</strong> (<em>str</em>)</p></li>
+<li><p><strong>line</strong> (<em>int</em><em> | </em><em>None</em>)</p></li>
+<li><p><strong>comment</strong> (<em>str</em>)</p></li>
+</ul>
+</dd>
+</dl>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.Instruction.comment">
+<span class="sig-name descname"><span class="pre">comment</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">str</span></span><a class="headerlink" href="#kdrag.contrib.cbmc.Instruction.comment" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.Instruction.file">
+<span class="sig-name descname"><span class="pre">file</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">str</span></span><a class="headerlink" href="#kdrag.contrib.cbmc.Instruction.file" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.Instruction.line">
+<span class="sig-name descname"><span class="pre">line</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#kdrag.contrib.cbmc.Instruction.line" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.Instruction.location_number">
+<span class="sig-name descname"><span class="pre">location_number</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">int</span></span><a class="headerlink" href="#kdrag.contrib.cbmc.Instruction.location_number" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.Instruction.text">
+<span class="sig-name descname"><span class="pre">text</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">str</span></span><a class="headerlink" href="#kdrag.contrib.cbmc.Instruction.text" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.Instruction.type">
+<span class="sig-name descname"><span class="pre">type</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">str</span></span><a class="headerlink" href="#kdrag.contrib.cbmc.Instruction.type" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.OK_EVENT">
+<span class="sig-prename descclassname"><span class="pre">kdrag.contrib.cbmc.</span></span><span class="sig-name descname"><span class="pre">OK_EVENT</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">0</span></span><a class="headerlink" href="#kdrag.contrib.cbmc.OK_EVENT" title="Link to this definition"></a></dt>
+<dd><p>Event of an ordinary step. A positive event is the ID of the property
+whose assertion failed (<code class="docutils literal notranslate"><span class="pre">Program.properties</span></code>).</p>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.Program">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">kdrag.contrib.cbmc.</span></span><span class="sig-name descname"><span class="pre">Program</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="pre">functions:</span> <span class="pre">dict[str,</span> <span class="pre">~kdrag.contrib.cbmc.Function],</span> <span class="pre">properties:</span> <span class="pre">dict[int,</span> <span class="pre">~kdrag.contrib.cbmc.Instruction],</span> <span class="pre">State:</span> <span class="pre">~z3.z3.DatatypeSortRef,</span> <span class="pre">Frame:</span> <span class="pre">~z3.z3.DatatypeSortRef,</span> <span class="pre">World:</span> <span class="pre">~z3.z3.DatatypeSortRef,</span> <span class="pre">zero_world:</span> <span class="pre">~z3.z3.ExprRef,</span> <span class="pre">globals:</span> <span class="pre">dict[str,</span> <span class="pre">~z3.z3.FuncDeclRef],</span> <span class="pre">pointer_bits:</span> <span class="pre">int,</span> <span class="pre">object_bits:</span> <span class="pre">int,</span> <span class="pre">step:</span> <span class="pre">~z3.z3.FuncDeclRef,</span> <span class="pre">_trace:</span> <span class="pre">~z3.z3.FuncDeclRef,</span> <span class="pre">reach:</span> <span class="pre">~z3.z3.FuncDeclRef,</span> <span class="pre">no_fail:</span> <span class="pre">~z3.z3.FuncDeclRef,</span> <span class="pre">no_stop:</span> <span class="pre">~z3.z3.FuncDeclRef,</span> <span class="pre">memory_ops:</span> <span class="pre">dict[str,</span> <span class="pre">~z3.z3.FuncDeclRef]</span> <span class="pre">=</span> <span class="pre">&lt;factory&gt;</span></em><span class="sig-paren">)</span><a class="headerlink" href="#kdrag.contrib.cbmc.Program" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Reflected functions and the transition system they define.</p>
+<p><code class="docutils literal notranslate"><span class="pre">step(before,</span> <span class="pre">event,</span> <span class="pre">after)</span></code> is the disjunction of every block’s step.
+The event is <code class="docutils literal notranslate"><span class="pre">OK_EVENT</span></code>, <code class="docutils literal notranslate"><span class="pre">STOPPED_EVENT</span></code>, or a property ID: see
+<a class="reference internal" href="#kdrag.contrib.cbmc.failed" title="kdrag.contrib.cbmc.failed"><code class="xref py py-func docutils literal notranslate"><span class="pre">failed()</span></code></a>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>functions</strong> (<em>dict</em><em>[</em><em>str</em><em>, </em><a class="reference internal" href="#kdrag.contrib.cbmc.Function" title="kdrag.contrib.cbmc.Function"><em>Function</em></a><em>]</em>)</p></li>
+<li><p><strong>properties</strong> (<em>dict</em><em>[</em><em>int</em><em>, </em><a class="reference internal" href="#kdrag.contrib.cbmc.Instruction" title="kdrag.contrib.cbmc.Instruction"><em>Instruction</em></a><em>]</em>)</p></li>
+<li><p><strong>State</strong> (<em>DatatypeSortRef</em>)</p></li>
+<li><p><strong>Frame</strong> (<em>DatatypeSortRef</em>)</p></li>
+<li><p><strong>World</strong> (<em>DatatypeSortRef</em>)</p></li>
+<li><p><strong>zero_world</strong> (<em>ExprRef</em>)</p></li>
+<li><p><strong>globals</strong> (<em>dict</em><em>[</em><em>str</em><em>, </em><em>FuncDeclRef</em><em>]</em>)</p></li>
+<li><p><strong>pointer_bits</strong> (<em>int</em>)</p></li>
+<li><p><strong>object_bits</strong> (<em>int</em>)</p></li>
+<li><p><strong>step</strong> (<em>FuncDeclRef</em>)</p></li>
+<li><p><strong>_trace</strong> (<em>FuncDeclRef</em>)</p></li>
+<li><p><strong>reach</strong> (<em>FuncDeclRef</em>)</p></li>
+<li><p><strong>no_fail</strong> (<em>FuncDeclRef</em>)</p></li>
+<li><p><strong>no_stop</strong> (<em>FuncDeclRef</em>)</p></li>
+<li><p><strong>memory_ops</strong> (<em>dict</em><em>[</em><em>str</em><em>, </em><em>FuncDeclRef</em><em>]</em>)</p></li>
+</ul>
+</dd>
+</dl>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.Program.Frame">
+<span class="sig-name descname"><span class="pre">Frame</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">DatatypeSortRef</span></span><a class="headerlink" href="#kdrag.contrib.cbmc.Program.Frame" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.Program.State">
+<span class="sig-name descname"><span class="pre">State</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">DatatypeSortRef</span></span><a class="headerlink" href="#kdrag.contrib.cbmc.Program.State" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.Program.World">
+<span class="sig-name descname"><span class="pre">World</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">DatatypeSortRef</span></span><a class="headerlink" href="#kdrag.contrib.cbmc.Program.World" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.Program.entry">
+<span class="sig-name descname"><span class="pre">entry</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">function</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">arguments</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ExprRef</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">world</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#kdrag.contrib.cbmc.WorldRef" title="kdrag.contrib.cbmc.WorldRef"><span class="pre">WorldRef</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#kdrag.contrib.cbmc.StateRef" title="kdrag.contrib.cbmc.StateRef"><span class="pre">StateRef</span></a></span></span><a class="headerlink" href="#kdrag.contrib.cbmc.Program.entry" title="Link to this definition"></a></dt>
+<dd><p>Construct a direct entry. Pass the initialized world for a C call.</p>
+<p><code class="docutils literal notranslate"><span class="pre">zero_world</span></code> is the input to <code class="docutils literal notranslate"><span class="pre">__CPROVER__start</span></code> or
+<code class="docutils literal notranslate"><span class="pre">__CPROVER_initialize</span></code>. Direct calls with a supplied world share it.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>function</strong> (<em>str</em>)</p></li>
+<li><p><strong>arguments</strong> (<em>ExprRef</em>)</p></li>
+<li><p><strong>world</strong> (<a class="reference internal" href="#kdrag.contrib.cbmc.WorldRef" title="kdrag.contrib.cbmc.WorldRef"><em>WorldRef</em></a><em> | </em><em>None</em>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#kdrag.contrib.cbmc.StateRef" title="kdrag.contrib.cbmc.StateRef"><em>StateRef</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.Program.functions">
+<span class="sig-name descname"><span class="pre">functions</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="#kdrag.contrib.cbmc.Function" title="kdrag.contrib.cbmc.Function"><span class="pre">Function</span></a><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#kdrag.contrib.cbmc.Program.functions" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.Program.globals">
+<span class="sig-name descname"><span class="pre">globals</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">FuncDeclRef</span><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#kdrag.contrib.cbmc.Program.globals" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.Program.meets_spec">
+<span class="sig-name descname"><span class="pre">meets_spec</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="pre">function:</span> <span class="pre">str,</span> <span class="pre">*arguments:</span> <span class="pre">~z3.z3.ExprRef,</span> <span class="pre">world:</span> <span class="pre">~kdrag.contrib.cbmc.WorldRef</span> <span class="pre">|</span> <span class="pre">None</span> <span class="pre">=</span> <span class="pre">None,</span> <span class="pre">requires:</span> <span class="pre">~z3.z3.BoolRef</span> <span class="pre">|</span> <span class="pre">bool</span> <span class="pre">=</span> <span class="pre">True,</span> <span class="pre">ensures:</span> <span class="pre">~collections.abc.Callable[[~z3.z3.ExprRef</span> <span class="pre">|</span> <span class="pre">None,</span> <span class="pre">~kdrag.contrib.cbmc.WorldRef],</span> <span class="pre">~z3.z3.BoolRef</span> <span class="pre">|</span> <span class="pre">bool]</span> <span class="pre">=</span> <span class="pre">&lt;function</span> <span class="pre">Program.&lt;lambda&gt;&gt;</span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">BoolRef</span></span></span><a class="headerlink" href="#kdrag.contrib.cbmc.Program.meets_spec" title="Link to this definition"></a></dt>
+<dd><p>A direct call never fails: no check fails, and <code class="docutils literal notranslate"><span class="pre">ensures</span></code> holds on return.</p>
+<p>Under <code class="docutils literal notranslate"><span class="pre">requires</span></code>, no reachable step fails a check, and every
+top-level return satisfies <code class="docutils literal notranslate"><span class="pre">ensures(return_value,</span> <span class="pre">final_world)</span></code>
+(<code class="docutils literal notranslate"><span class="pre">None</span></code> for void). Like AutoCorres <code class="docutils literal notranslate"><span class="pre">validNF</span></code>, this is partial
+correctness: it says nothing about calls that never return. Running
+out of object IDs (<code class="docutils literal notranslate"><span class="pre">2**object_bits</span> <span class="pre">-</span> <span class="pre">2</span></code> allocations) stops
+execution at <code class="docutils literal notranslate"><span class="pre">STOPPED_PC</span></code> with <code class="docutils literal notranslate"><span class="pre">STOPPED_EVENT</span></code> without failing;
+combine with <a class="reference internal" href="#kdrag.contrib.cbmc.Program.no_stop" title="kdrag.contrib.cbmc.Program.no_stop"><code class="xref py py-attr docutils literal notranslate"><span class="pre">no_stop</span></code></a> if the function allocates in a loop and
+you want to rule out capacity truncation. Quantify symbolic inputs
+outside this call.</p>
+<p>For a function checked with CBMC’s <code class="docutils literal notranslate"><span class="pre">code_contractst</span></code> the C
+contract is already in the program as assumptions and assertions,
+so <code class="docutils literal notranslate"><span class="pre">meets_spec(name,</span> <span class="pre">*args,</span> <span class="pre">world=world)</span></code> states it.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>function</strong> (<em>str</em>)</p></li>
+<li><p><strong>arguments</strong> (<em>ExprRef</em>)</p></li>
+<li><p><strong>world</strong> (<a class="reference internal" href="#kdrag.contrib.cbmc.WorldRef" title="kdrag.contrib.cbmc.WorldRef"><em>WorldRef</em></a><em> | </em><em>None</em>)</p></li>
+<li><p><strong>requires</strong> (<em>BoolRef</em><em> | </em><em>bool</em>)</p></li>
+<li><p><strong>ensures</strong> (<em>Callable</em><em>[</em><em>[</em><em>ExprRef</em><em> | </em><em>None</em><em>, </em><a class="reference internal" href="#kdrag.contrib.cbmc.WorldRef" title="kdrag.contrib.cbmc.WorldRef"><em>WorldRef</em></a><em>]</em><em>, </em><em>BoolRef</em><em> | </em><em>bool</em><em>]</em>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><em>BoolRef</em></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.Program.memory_ops">
+<span class="sig-name descname"><span class="pre">memory_ops</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">FuncDeclRef</span><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#kdrag.contrib.cbmc.Program.memory_ops" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.Program.no_fail">
+<span class="sig-name descname"><span class="pre">no_fail</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">FuncDeclRef</span></span><a class="headerlink" href="#kdrag.contrib.cbmc.Program.no_fail" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.Program.no_stop">
+<span class="sig-name descname"><span class="pre">no_stop</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">FuncDeclRef</span></span><a class="headerlink" href="#kdrag.contrib.cbmc.Program.no_stop" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.Program.object_bits">
+<span class="sig-name descname"><span class="pre">object_bits</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">int</span></span><a class="headerlink" href="#kdrag.contrib.cbmc.Program.object_bits" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.Program.pointer_bits">
+<span class="sig-name descname"><span class="pre">pointer_bits</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">int</span></span><a class="headerlink" href="#kdrag.contrib.cbmc.Program.pointer_bits" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.Program.pointer_object">
+<span class="sig-name descname"><span class="pre">pointer_object</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">pointer</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ExprRef</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">ExprRef</span></span></span><a class="headerlink" href="#kdrag.contrib.cbmc.Program.pointer_object" title="Link to this definition"></a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">__CPROVER_POINTER_OBJECT</span></code>: the high <code class="docutils literal notranslate"><span class="pre">object_bits</span></code> of a pointer.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>pointer</strong> (<em>ExprRef</em>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><em>ExprRef</em></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.Program.pointer_offset">
+<span class="sig-name descname"><span class="pre">pointer_offset</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">pointer</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ExprRef</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">ExprRef</span></span></span><a class="headerlink" href="#kdrag.contrib.cbmc.Program.pointer_offset" title="Link to this definition"></a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">__CPROVER_POINTER_OFFSET</span></code>: the remaining low bits of a pointer.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>pointer</strong> (<em>ExprRef</em>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><em>ExprRef</em></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.Program.properties">
+<span class="sig-name descname"><span class="pre">properties</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="#kdrag.contrib.cbmc.Instruction" title="kdrag.contrib.cbmc.Instruction"><span class="pre">Instruction</span></a><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#kdrag.contrib.cbmc.Program.properties" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.Program.reach">
+<span class="sig-name descname"><span class="pre">reach</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">FuncDeclRef</span></span><a class="headerlink" href="#kdrag.contrib.cbmc.Program.reach" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.Program.returned">
+<span class="sig-name descname"><span class="pre">returned</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">function</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">state</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#kdrag.contrib.cbmc.StateRef" title="kdrag.contrib.cbmc.StateRef"><span class="pre">StateRef</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">BoolRef</span></span></span><a class="headerlink" href="#kdrag.contrib.cbmc.Program.returned" title="Link to this definition"></a></dt>
+<dd><p>The active frame of <code class="docutils literal notranslate"><span class="pre">function</span></code> has executed <code class="docutils literal notranslate"><span class="pre">END_FUNCTION</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>function</strong> (<em>str</em>)</p></li>
+<li><p><strong>state</strong> (<a class="reference internal" href="#kdrag.contrib.cbmc.StateRef" title="kdrag.contrib.cbmc.StateRef"><em>StateRef</em></a>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><em>BoolRef</em></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.Program.step">
+<span class="sig-name descname"><span class="pre">step</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">FuncDeclRef</span></span><a class="headerlink" href="#kdrag.contrib.cbmc.Program.step" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.Program.zero_world">
+<span class="sig-name descname"><span class="pre">zero_world</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">ExprRef</span></span><a class="headerlink" href="#kdrag.contrib.cbmc.Program.zero_world" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.RETURNED_PC">
+<span class="sig-prename descclassname"><span class="pre">kdrag.contrib.cbmc.</span></span><span class="sig-name descname"><span class="pre">RETURNED_PC</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">-1</span></span><a class="headerlink" href="#kdrag.contrib.cbmc.RETURNED_PC" title="Link to this definition"></a></dt>
+<dd><p>PC of a frame whose function has executed <code class="docutils literal notranslate"><span class="pre">END_FUNCTION</span></code>.</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.STANDARD_CHECKS">
+<span class="sig-prename descclassname"><span class="pre">kdrag.contrib.cbmc.</span></span><span class="sig-name descname"><span class="pre">STANDARD_CHECKS</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">('bounds-check',</span> <span class="pre">'pointer-check',</span> <span class="pre">'div-by-zero-check',</span> <span class="pre">'signed-overflow-check',</span> <span class="pre">'undefined-shift-check',</span> <span class="pre">'pointer-primitive-check')</span></span><a class="headerlink" href="#kdrag.contrib.cbmc.STANDARD_CHECKS" title="Link to this definition"></a></dt>
+<dd><p>The checks <code class="docutils literal notranslate"><span class="pre">cbmc</span></code> enables by default (<code class="docutils literal notranslate"><span class="pre">--no-standard-checks</span></code> turns them off).</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.STOPPED_EVENT">
+<span class="sig-prename descclassname"><span class="pre">kdrag.contrib.cbmc.</span></span><span class="sig-name descname"><span class="pre">STOPPED_EVENT</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">-1</span></span><a class="headerlink" href="#kdrag.contrib.cbmc.STOPPED_EVENT" title="Link to this definition"></a></dt>
+<dd><p>Event of the step that runs out of object IDs, which stops the run.</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.STOPPED_PC">
+<span class="sig-prename descclassname"><span class="pre">kdrag.contrib.cbmc.</span></span><span class="sig-name descname"><span class="pre">STOPPED_PC</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">-2</span></span><a class="headerlink" href="#kdrag.contrib.cbmc.STOPPED_PC" title="Link to this definition"></a></dt>
+<dd><p>PC of a frame stopped by exhausted object IDs (event <code class="docutils literal notranslate"><span class="pre">-1</span></code>).</p>
+</dd></dl>
+
+<dl class="py type">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.StateRef">
+<span class="property"><span class="k"><span class="pre">type</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">kdrag.contrib.cbmc.</span></span><span class="sig-name descname"><span class="pre">StateRef</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">ExprRef</span></span><a class="headerlink" href="#kdrag.contrib.cbmc.StateRef" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py exception">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.UnsupportedGoto">
+<span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">kdrag.contrib.cbmc.</span></span><span class="sig-name descname"><span class="pre">UnsupportedGoto</span></span><a class="headerlink" href="#kdrag.contrib.cbmc.UnsupportedGoto" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">NotImplementedError</span></code></p>
+<p>The model uses an operation outside the reflected GOTO fragment.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.UnsupportedGoto.add_note">
+<span class="sig-name descname"><span class="pre">add_note</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">object</span></span></em>, <em class="sig-param"><span class="positional-only-separator o"><abbr title="Positional-only parameter separator (PEP 570)"><span class="pre">/</span></abbr></span></em><span class="sig-paren">)</span><a class="headerlink" href="#kdrag.contrib.cbmc.UnsupportedGoto.add_note" title="Link to this definition"></a></dt>
+<dd><p>Exception.add_note(note) –
+add a note to the exception</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.UnsupportedGoto.args">
+<span class="sig-name descname"><span class="pre">args</span></span><a class="headerlink" href="#kdrag.contrib.cbmc.UnsupportedGoto.args" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.UnsupportedGoto.with_traceback">
+<span class="sig-name descname"><span class="pre">with_traceback</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">object</span></span></em>, <em class="sig-param"><span class="positional-only-separator o"><abbr title="Positional-only parameter separator (PEP 570)"><span class="pre">/</span></abbr></span></em><span class="sig-paren">)</span><a class="headerlink" href="#kdrag.contrib.cbmc.UnsupportedGoto.with_traceback" title="Link to this definition"></a></dt>
+<dd><p>Exception.with_traceback(tb) –
+set self.__traceback__ to tb and return self.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py type">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.WorldRef">
+<span class="property"><span class="k"><span class="pre">type</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">kdrag.contrib.cbmc.</span></span><span class="sig-name descname"><span class="pre">WorldRef</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">ExprRef</span></span><a class="headerlink" href="#kdrag.contrib.cbmc.WorldRef" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.cbmc_properties">
+<span class="sig-prename descclassname"><span class="pre">kdrag.contrib.cbmc.</span></span><span class="sig-name descname"><span class="pre">cbmc_properties</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">cp.goto_modelt</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">function</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">options</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">timeout</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">60</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">dict</span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#kdrag.contrib.cbmc.cbmc_properties" title="Link to this definition"></a></dt>
+<dd><p>CBMC’s verdict for each property of this exact GOTO model.</p>
+<p>Writes the model (after any instrumentation, such as <a class="reference internal" href="#kdrag.contrib.cbmc.goto_model" title="kdrag.contrib.cbmc.goto_model"><code class="xref py py-func docutils literal notranslate"><span class="pre">goto_model()</span></code></a>
+does) and runs <code class="docutils literal notranslate"><span class="pre">cbmc</span></code> on it, so CBMC checks the same assertions a
+reflected proof is about; CBMC does not instrument a GOTO binary again.
+It does add its unwinding assertions, which fail for loops <code class="docutils literal notranslate"><span class="pre">--unwind</span></code>
+does not cover: CBMC’s other verdicts are then only bounded. Uses the
+<code class="docutils literal notranslate"><span class="pre">cbmc</span></code> bundled with cbmcpy, else the one on <code class="docutils literal notranslate"><span class="pre">PATH</span></code>. <code class="docutils literal notranslate"><span class="pre">options</span></code> are
+extra CBMC arguments, e.g. <code class="docutils literal notranslate"><span class="pre">&quot;--unwind&quot;,</span> <span class="pre">&quot;5&quot;</span></code> for code with loops.
+Returns CBMC’s result for each property: a dict with <code class="docutils literal notranslate"><span class="pre">property</span></code> (the
+ID CBMC assigns), <code class="docutils literal notranslate"><span class="pre">description</span></code> and <code class="docutils literal notranslate"><span class="pre">status</span></code> (<code class="docutils literal notranslate"><span class="pre">SUCCESS</span></code>,
+<code class="docutils literal notranslate"><span class="pre">FAILURE</span></code>, …). In-process instrumentation leaves reflected
+properties without IDs, so match them by description.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>model</strong> (<em>cp.goto_modelt</em>)</p></li>
+<li><p><strong>function</strong> (<em>str</em>)</p></li>
+<li><p><strong>options</strong> (<em>str</em>)</p></li>
+<li><p><strong>timeout</strong> (<em>float</em><em> | </em><em>None</em>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>list[dict]</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.failed">
+<span class="sig-prename descclassname"><span class="pre">kdrag.contrib.cbmc.</span></span><span class="sig-name descname"><span class="pre">failed</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">event</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ExprRef</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">BoolRef</span></span></span><a class="headerlink" href="#kdrag.contrib.cbmc.failed" title="Link to this definition"></a></dt>
+<dd><p>The step’s event is a failed assertion: a positive property ID.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>event</strong> (<em>ExprRef</em>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><em>BoolRef</em></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.goto_model">
+<span class="sig-prename descclassname"><span class="pre">kdrag.contrib.cbmc.</span></span><span class="sig-name descname"><span class="pre">goto_model</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">sources</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">os.PathLike</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">function</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">enforce</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Iterable</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">checks</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Iterable</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">('bounds-check',</span> <span class="pre">'pointer-check',</span> <span class="pre">'div-by-zero-check',</span> <span class="pre">'signed-overflow-check',</span> <span class="pre">'undefined-shift-check',</span> <span class="pre">'pointer-primitive-check',</span> <span class="pre">'pointer-overflow-check')</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">cp.goto_modelt</span></span></span><a class="headerlink" href="#kdrag.contrib.cbmc.goto_model" title="Link to this definition"></a></dt>
+<dd><p>Compile C <code class="docutils literal notranslate"><span class="pre">sources</span></code> to GOTO with entry <code class="docutils literal notranslate"><span class="pre">function</span></code>, ready for <a class="reference internal" href="#kdrag.contrib.cbmc.reflect" title="kdrag.contrib.cbmc.reflect"><code class="xref py py-func docutils literal notranslate"><span class="pre">reflect()</span></code></a>.</p>
+<p>Each function in <code class="docutils literal notranslate"><span class="pre">enforce</span></code> is wrapped to check its C contract
+(<code class="docutils literal notranslate"><span class="pre">__CPROVER_requires</span></code>/<code class="docutils literal notranslate"><span class="pre">ensures</span></code>/<code class="docutils literal notranslate"><span class="pre">assigns</span></code>), as
+<code class="docutils literal notranslate"><span class="pre">goto-instrument</span> <span class="pre">--enforce-contract</span></code> does. Then <code class="docutils literal notranslate"><span class="pre">goto_check_c</span></code> adds
+an assertion for each of <code class="docutils literal notranslate"><span class="pre">checks</span></code> (default <a class="reference internal" href="#kdrag.contrib.cbmc.DEFAULT_CHECKS" title="kdrag.contrib.cbmc.DEFAULT_CHECKS"><code class="xref py py-data docutils literal notranslate"><span class="pre">DEFAULT_CHECKS</span></code></a>).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>sources</strong> (<em>str</em><em> | </em><em>os.PathLike</em><em>[</em><em>str</em><em>]</em>)</p></li>
+<li><p><strong>function</strong> (<em>str</em>)</p></li>
+<li><p><strong>enforce</strong> (<em>Iterable</em><em>[</em><em>str</em><em>]</em>)</p></li>
+<li><p><strong>checks</strong> (<em>Iterable</em><em>[</em><em>str</em><em>]</em>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>cp.goto_modelt</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.reflect">
+<span class="sig-prename descclassname"><span class="pre">kdrag.contrib.cbmc.</span></span><span class="sig-name descname"><span class="pre">reflect</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">cp.goto_modelt</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">entries</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">namespace</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'goto'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">object_bits</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">8</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#kdrag.contrib.cbmc.Program" title="kdrag.contrib.cbmc.Program"><span class="pre">Program</span></a></span></span><a class="headerlink" href="#kdrag.contrib.cbmc.reflect" title="Link to this definition"></a></dt>
+<dd><p>Reflect available bodies, or the call graph of <code class="docutils literal notranslate"><span class="pre">entries</span></code> and initialization.</p>
+<p>Use the same <code class="docutils literal notranslate"><span class="pre">object_bits</span></code> as CBMC. Only little-endian targets are
+supported. Runs CBMC’s <code class="docutils literal notranslate"><span class="pre">rewrite_rw_ok</span></code> and recomputes the model’s
+location numbers, which become PCs.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>model</strong> (<em>cp.goto_modelt</em>)</p></li>
+<li><p><strong>entries</strong> (<em>tuple</em><em>[</em><em>str</em><em>, </em><em>...</em><em>] </em><em>| </em><em>None</em>)</p></li>
+<li><p><strong>namespace</strong> (<em>str</em>)</p></li>
+<li><p><strong>object_bits</strong> (<em>int</em>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#kdrag.contrib.cbmc.Program" title="kdrag.contrib.cbmc.Program">Program</a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<p class="rubric">Modules</p>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="kdrag.contrib.cbmc.ebmc.html#module-kdrag.contrib.cbmc.ebmc" title="kdrag.contrib.cbmc.ebmc"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ebmc</span></code></a></p></td>
+<td><p>Reflect EBMC's word-level hardware transition relation into SMT.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="kdrag.contrib.cbmc.memory.html#module-kdrag.contrib.cbmc.memory" title="kdrag.contrib.cbmc.memory"><code class="xref py py-obj docutils literal notranslate"><span class="pre">memory</span></code></a></p></td>
+<td><p>Byte-range facts for the reflected object and offset encoding.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="kdrag.contrib.cbmc.proof.html#module-kdrag.contrib.cbmc.proof" title="kdrag.contrib.cbmc.proof"><code class="xref py py-obj docutils literal notranslate"><span class="pre">proof</span></code></a></p></td>
+<td><p>Proof lemmas for the reflected block and finite-trace definitions.</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="kdrag.contrib.analysis.weierstrass.html" class="btn btn-neutral float-left" title="kdrag.contrib.analysis.weierstrass" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="kdrag.contrib.cbmc.ebmc.html" class="btn btn-neutral float-right" title="kdrag.contrib.cbmc.ebmc" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2024, Philip Zucker.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

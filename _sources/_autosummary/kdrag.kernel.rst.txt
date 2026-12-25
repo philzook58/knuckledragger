@@ -1,0 +1,73 @@
+kdrag.kernel
+============
+
+.. automodule:: kdrag.kernel
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      Inductive
+      andI
+      axiom
+      check_recursion
+      choose
+      compose
+      cong_binder
+      declare
+      define
+      ext
+      forget
+      fresh_const
+      hashed_const
+      herb
+      induct_inductive
+      instan
+      is_declared
+      is_proof
+      make_unfolding
+      modus
+      obtain
+      open_binder
+      prove
+      rename_vars2
+      specialize
+      subst
+      trans
+      trigger
+      unfold_defns
+   
+   
+
+   
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      Judgement
+      Proof
+      Unfolding
+   
+   
+
+   
+   
+   .. rubric:: Exceptions
+
+   .. autosummary::
+   
+      LemmaError
+      SolverFailure
+   
+   
+
+
+
+

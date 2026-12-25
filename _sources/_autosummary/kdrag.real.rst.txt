@@ -1,0 +1,48 @@
+kdrag.real
+==========
+
+.. automodule:: kdrag.real
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      interior_point
+      rlemma
+      sin_lower
+      sqrt_lower
+      sqrt_upper
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.real
+
+
+
+
+.. rubric:: Modules
+
+.. autosummary::
+   :toctree:
+   :recursive:
+
+   completeness
+   cont
+   rseq
+   rset
+

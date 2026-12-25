@@ -1,0 +1,24 @@
+kdrag.contrib.analysis.polynomial
+=================================
+
+.. automodule:: kdrag.contrib.analysis.polynomial
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+

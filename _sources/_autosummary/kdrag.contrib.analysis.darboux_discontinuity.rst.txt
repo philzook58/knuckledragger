@@ -1,0 +1,24 @@
+kdrag.contrib.analysis.darboux\_discontinuity
+=============================================
+
+.. automodule:: kdrag.contrib.analysis.darboux_discontinuity
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+

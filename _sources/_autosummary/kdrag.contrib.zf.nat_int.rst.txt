@@ -1,0 +1,30 @@
+kdrag.contrib.zf.nat\_int
+=========================
+
+.. automodule:: kdrag.contrib.zf.nat_int
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      induct_int
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+

@@ -1,0 +1,1191 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>kdrag.kernel &mdash; knuckledragger 0.1 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/theorems.css?v=9d40d0b4" />
+      <link rel="stylesheet" type="text/css" href="../_static/kdrag.css?v=b3c87a1c" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=2709fde1"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script defer="defer" src="../_static/theorem-search.js?v=d6edcd84"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="kdrag.notation" href="kdrag.notation.html" />
+    <link rel="prev" title="kdrag.diagnose" href="kdrag.diagnose.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            knuckledragger
+          </a>
+<form action="../theorems.html" method="get" role="search" aria-label="Theorem search">
+  <input type="text" name="theorem" placeholder="Find theorem names or symbols" aria-label="Theorem name or symbol" />
+</form>
+
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+
+
+              <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="kdrag.int.html">kdrag.int</a></li>
+<li class="toctree-l1"><a class="reference internal" href="kdrag.real.html">kdrag.real</a></li>
+<li class="toctree-l1"><a class="reference internal" href="kdrag.zf.html">kdrag.zf</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="kdrag.html">kdrag</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Fun"><code class="docutils literal notranslate"><span class="pre">Fun()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Inductive"><code class="docutils literal notranslate"><span class="pre">Inductive()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Lemma"><code class="docutils literal notranslate"><span class="pre">Lemma()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.NewType"><code class="docutils literal notranslate"><span class="pre">NewType()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.PTheorem"><code class="docutils literal notranslate"><span class="pre">PTheorem()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Proof"><code class="docutils literal notranslate"><span class="pre">Proof</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.QImplies"><code class="docutils literal notranslate"><span class="pre">QImplies()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Struct"><code class="docutils literal notranslate"><span class="pre">Struct()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Theorem"><code class="docutils literal notranslate"><span class="pre">Theorem()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.axiom"><code class="docutils literal notranslate"><span class="pre">axiom()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.cond"><code class="docutils literal notranslate"><span class="pre">cond()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.define"><code class="docutils literal notranslate"><span class="pre">define()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.exact"><code class="docutils literal notranslate"><span class="pre">exact()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.pretty_expr"><code class="docutils literal notranslate"><span class="pre">pretty_expr()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.prove"><code class="docutils literal notranslate"><span class="pre">prove()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.register_infix"><code class="docutils literal notranslate"><span class="pre">register_infix()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.search"><code class="docutils literal notranslate"><span class="pre">search()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.simp"><code class="docutils literal notranslate"><span class="pre">simp()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.suggest"><code class="docutils literal notranslate"><span class="pre">suggest()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.symdef"><code class="docutils literal notranslate"><span class="pre">symdef()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.all.html">kdrag.all</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.cast.html">kdrag.cast</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.config.html">kdrag.config</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.contrib.html">kdrag.contrib</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.datatype.html">kdrag.datatype</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.definitions.html">kdrag.definitions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.diagnose.html">kdrag.diagnose</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.int.html">kdrag.int</a></li>
+<li class="toctree-l2 current"><a class="current reference internal" href="#">kdrag.kernel</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#kdrag.kernel.Inductive"><code class="docutils literal notranslate"><span class="pre">Inductive()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#kdrag.kernel.Judgement"><code class="docutils literal notranslate"><span class="pre">Judgement</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#kdrag.kernel.LemmaError"><code class="docutils literal notranslate"><span class="pre">LemmaError</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#kdrag.kernel.LemmaError.add_note"><code class="docutils literal notranslate"><span class="pre">LemmaError.add_note()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#kdrag.kernel.LemmaError.args"><code class="docutils literal notranslate"><span class="pre">LemmaError.args</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#kdrag.kernel.LemmaError.with_traceback"><code class="docutils literal notranslate"><span class="pre">LemmaError.with_traceback()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="#kdrag.kernel.Proof"><code class="docutils literal notranslate"><span class="pre">Proof</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#kdrag.kernel.Proof.__call__"><code class="docutils literal notranslate"><span class="pre">Proof.__call__()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#kdrag.kernel.Proof.admit"><code class="docutils literal notranslate"><span class="pre">Proof.admit</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#kdrag.kernel.Proof.reason"><code class="docutils literal notranslate"><span class="pre">Proof.reason</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#kdrag.kernel.Proof.thm"><code class="docutils literal notranslate"><span class="pre">Proof.thm</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="#kdrag.kernel.SolverFailure"><code class="docutils literal notranslate"><span class="pre">SolverFailure</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#kdrag.kernel.SolverFailure.add_note"><code class="docutils literal notranslate"><span class="pre">SolverFailure.add_note()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#kdrag.kernel.SolverFailure.args"><code class="docutils literal notranslate"><span class="pre">SolverFailure.args</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#kdrag.kernel.SolverFailure.diagnostic"><code class="docutils literal notranslate"><span class="pre">SolverFailure.diagnostic</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#kdrag.kernel.SolverFailure.with_traceback"><code class="docutils literal notranslate"><span class="pre">SolverFailure.with_traceback()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="#kdrag.kernel.Unfolding"><code class="docutils literal notranslate"><span class="pre">Unfolding</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#kdrag.kernel.Unfolding.args"><code class="docutils literal notranslate"><span class="pre">Unfolding.args</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#kdrag.kernel.Unfolding.ax"><code class="docutils literal notranslate"><span class="pre">Unfolding.ax</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#kdrag.kernel.Unfolding.body"><code class="docutils literal notranslate"><span class="pre">Unfolding.body</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#kdrag.kernel.Unfolding.decl"><code class="docutils literal notranslate"><span class="pre">Unfolding.decl</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#kdrag.kernel.Unfolding.name"><code class="docutils literal notranslate"><span class="pre">Unfolding.name</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="#kdrag.kernel.andI"><code class="docutils literal notranslate"><span class="pre">andI()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#kdrag.kernel.axiom"><code class="docutils literal notranslate"><span class="pre">axiom()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#kdrag.kernel.check_recursion"><code class="docutils literal notranslate"><span class="pre">check_recursion()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#kdrag.kernel.choose"><code class="docutils literal notranslate"><span class="pre">choose()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#kdrag.kernel.compose"><code class="docutils literal notranslate"><span class="pre">compose()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#kdrag.kernel.cong_binder"><code class="docutils literal notranslate"><span class="pre">cong_binder()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#kdrag.kernel.declare"><code class="docutils literal notranslate"><span class="pre">declare()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#kdrag.kernel.define"><code class="docutils literal notranslate"><span class="pre">define()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#kdrag.kernel.ext"><code class="docutils literal notranslate"><span class="pre">ext()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#kdrag.kernel.forget"><code class="docutils literal notranslate"><span class="pre">forget()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#kdrag.kernel.fresh_const"><code class="docutils literal notranslate"><span class="pre">fresh_const()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#kdrag.kernel.hashed_const"><code class="docutils literal notranslate"><span class="pre">hashed_const()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#kdrag.kernel.herb"><code class="docutils literal notranslate"><span class="pre">herb()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#kdrag.kernel.induct_inductive"><code class="docutils literal notranslate"><span class="pre">induct_inductive()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#kdrag.kernel.instan"><code class="docutils literal notranslate"><span class="pre">instan()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#kdrag.kernel.is_declared"><code class="docutils literal notranslate"><span class="pre">is_declared()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#kdrag.kernel.is_proof"><code class="docutils literal notranslate"><span class="pre">is_proof()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#kdrag.kernel.make_unfolding"><code class="docutils literal notranslate"><span class="pre">make_unfolding()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#kdrag.kernel.modus"><code class="docutils literal notranslate"><span class="pre">modus()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#kdrag.kernel.obtain"><code class="docutils literal notranslate"><span class="pre">obtain()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#kdrag.kernel.open_binder"><code class="docutils literal notranslate"><span class="pre">open_binder()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#kdrag.kernel.prove"><code class="docutils literal notranslate"><span class="pre">prove()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#kdrag.kernel.rename_vars2"><code class="docutils literal notranslate"><span class="pre">rename_vars2()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#kdrag.kernel.specialize"><code class="docutils literal notranslate"><span class="pre">specialize()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#kdrag.kernel.subst"><code class="docutils literal notranslate"><span class="pre">subst()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#kdrag.kernel.trans"><code class="docutils literal notranslate"><span class="pre">trans()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#kdrag.kernel.trigger"><code class="docutils literal notranslate"><span class="pre">trigger()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#kdrag.kernel.unfold_defns"><code class="docutils literal notranslate"><span class="pre">unfold_defns()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.notation.html">kdrag.notation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.parsers.html">kdrag.parsers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.printers.html">kdrag.printers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.real.html">kdrag.real</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.reflect.html">kdrag.reflect</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.rewrite.html">kdrag.rewrite</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.smt.html">kdrag.smt</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.solvers.html">kdrag.solvers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.tactics.html">kdrag.tactics</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.utils.html">kdrag.utils</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.zf.html">kdrag.zf</a></li>
+</ul>
+</li>
+</ul>
+
+
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">knuckledragger</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="kdrag.html">kdrag</a></li>
+      <li class="breadcrumb-item active">kdrag.kernel</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/_autosummary/kdrag.kernel.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="module-kdrag.kernel">
+<span id="kdrag-kernel"></span><h1>kdrag.kernel<a class="headerlink" href="#module-kdrag.kernel" title="Link to this heading"></a></h1>
+<p>The kernel hold core proof datatypes and core inference rules. By and large, all proofs must flow through this module.</p>
+<p class="rubric">Functions</p>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#kdrag.kernel.Inductive" title="kdrag.kernel.Inductive"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Inductive</span></code></a>(name[, ctx, auto_fresh])</p></td>
+<td><p>Declare datatypes with auto generated induction principles.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#kdrag.kernel.andI" title="kdrag.kernel.andI"><code class="xref py py-obj docutils literal notranslate"><span class="pre">andI</span></code></a>(pfs)</p></td>
+<td><p>Prove an and from two kd.Proofs of its conjuncts.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#kdrag.kernel.axiom" title="kdrag.kernel.axiom"><code class="xref py py-obj docutils literal notranslate"><span class="pre">axiom</span></code></a>(thm[, by])</p></td>
+<td><p>Assert an axiom.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#kdrag.kernel.check_recursion" title="kdrag.kernel.check_recursion"><code class="xref py py-obj docutils literal notranslate"><span class="pre">check_recursion</span></code></a>(f, args, body[, decreases, by])</p></td>
+<td><p>Check that some function satisfies <cite>f(*args) == body</cite>, where <cite>body</cite> calls <cite>f</cite>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#kdrag.kernel.choose" title="kdrag.kernel.choose"><code class="xref py py-obj docutils literal notranslate"><span class="pre">choose</span></code></a>(pf)</p></td>
+<td><p>Convert a theorem of the form <a href="#id1"><span class="problematic" id="id2">`</span></a><a href="#id3"><span class="problematic" id="id4">|</span></a>= forall xs, exists y0 y1.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#kdrag.kernel.compose" title="kdrag.kernel.compose"><code class="xref py py-obj docutils literal notranslate"><span class="pre">compose</span></code></a>(ab, bc)</p></td>
+<td><p>Compose two implications.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#kdrag.kernel.cong_binder" title="kdrag.kernel.cong_binder"><code class="xref py py-obj docutils literal notranslate"><span class="pre">cong_binder</span></code></a>(q, pf)</p></td>
+<td><p>Congruence through a binder.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#kdrag.kernel.declare" title="kdrag.kernel.declare"><code class="xref py py-obj docutils literal notranslate"><span class="pre">declare</span></code></a>(name, *sorts)</p></td>
+<td><p>Reserve a name.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#kdrag.kernel.define" title="kdrag.kernel.define"><code class="xref py py-obj docutils literal notranslate"><span class="pre">define</span></code></a>(name, args, body[, decreases, admit, by])</p></td>
+<td><p>Define a function.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#kdrag.kernel.ext" title="kdrag.kernel.ext"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ext</span></code></a>(domain, range_)</p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#kdrag.kernel.forget" title="kdrag.kernel.forget"><code class="xref py py-obj docutils literal notranslate"><span class="pre">forget</span></code></a>(ts, thm)</p></td>
+<td><p>&quot;Forget&quot; a term using existentials.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#kdrag.kernel.fresh_const" title="kdrag.kernel.fresh_const"><code class="xref py py-obj docutils literal notranslate"><span class="pre">fresh_const</span></code></a>(q[, prefixes])</p></td>
+<td><p>Generate fresh constants of same sort as quantifier.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#kdrag.kernel.hashed_const" title="kdrag.kernel.hashed_const"><code class="xref py py-obj docutils literal notranslate"><span class="pre">hashed_const</span></code></a>(q, tag[, prefixes])</p></td>
+<td><p>Constants for the binders of <cite>q</cite>, named <cite>x!{tag}{hash}</cite> by z3's structural hash of <cite>q</cite>.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#kdrag.kernel.herb" title="kdrag.kernel.herb"><code class="xref py py-obj docutils literal notranslate"><span class="pre">herb</span></code></a>(thm[, prefixes])</p></td>
+<td><p>Herbrandize a theorem.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#kdrag.kernel.induct_inductive" title="kdrag.kernel.induct_inductive"><code class="xref py py-obj docutils literal notranslate"><span class="pre">induct_inductive</span></code></a>(x, P)</p></td>
+<td><p>Build a basic induction principle for an algebraic datatype</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#kdrag.kernel.instan" title="kdrag.kernel.instan"><code class="xref py py-obj docutils literal notranslate"><span class="pre">instan</span></code></a>(ts, pf)</p></td>
+<td><p>Instantiate a universally quantified formula.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#kdrag.kernel.is_declared" title="kdrag.kernel.is_declared"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_declared</span></code></a>(e)</p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#kdrag.kernel.is_proof" title="kdrag.kernel.is_proof"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_proof</span></code></a>(p)</p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#kdrag.kernel.make_unfolding" title="kdrag.kernel.make_unfolding"><code class="xref py py-obj docutils literal notranslate"><span class="pre">make_unfolding</span></code></a>(pf)</p></td>
+<td><p>Take an axiom of the form <a href="#id5"><span class="problematic" id="id6">|</span></a>= forall x0 x1 ..., xn, f(x0, x1, ..., xn) = body and return a Defn object for <cite>f</cite>. Unfolding judgments can be used with <cite>unfold_defns</cite>.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#kdrag.kernel.modus" title="kdrag.kernel.modus"><code class="xref py py-obj docutils literal notranslate"><span class="pre">modus</span></code></a>(ab, a)</p></td>
+<td><p>Modus ponens for implies and equality.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#kdrag.kernel.obtain" title="kdrag.kernel.obtain"><code class="xref py py-obj docutils literal notranslate"><span class="pre">obtain</span></code></a>(thm)</p></td>
+<td><p>Skolemize an existential quantifier.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#kdrag.kernel.open_binder" title="kdrag.kernel.open_binder"><code class="xref py py-obj docutils literal notranslate"><span class="pre">open_binder</span></code></a>(lam)</p></td>
+<td><p>Open a quantifier with fresh variables.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#kdrag.kernel.prove" title="kdrag.kernel.prove"><code class="xref py py-obj docutils literal notranslate"><span class="pre">prove</span></code></a>(thm[, by, admit, timeout, dump, solver])</p></td>
+<td><p>Prove a theorem using a list of previously proved lemmas.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#kdrag.kernel.rename_vars2" title="kdrag.kernel.rename_vars2"><code class="xref py py-obj docutils literal notranslate"><span class="pre">rename_vars2</span></code></a>(pf, vs[, patterns, no_patterns])</p></td>
+<td><p>Rename bound variables and also attach triggers</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#kdrag.kernel.specialize" title="kdrag.kernel.specialize"><code class="xref py py-obj docutils literal notranslate"><span class="pre">specialize</span></code></a>(ts, thm)</p></td>
+<td><p>Instantiate a universally quantified formula <cite>forall xs, P(xs) -&gt; P(ts)</cite> This is forall elimination</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#kdrag.kernel.subst" title="kdrag.kernel.subst"><code class="xref py py-obj docutils literal notranslate"><span class="pre">subst</span></code></a>(t, eqs)</p></td>
+<td><p>Substitute using equality proofs</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#kdrag.kernel.trans" title="kdrag.kernel.trans"><code class="xref py py-obj docutils literal notranslate"><span class="pre">trans</span></code></a>(ab, bc)</p></td>
+<td><p>Transitivity of equality.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#kdrag.kernel.trigger" title="kdrag.kernel.trigger"><code class="xref py py-obj docutils literal notranslate"><span class="pre">trigger</span></code></a>(pf[, patterns, no_patterns])</p></td>
+<td><p>Add e-matching triggers to a quantified proof.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#kdrag.kernel.unfold_defns" title="kdrag.kernel.unfold_defns"><code class="xref py py-obj docutils literal notranslate"><span class="pre">unfold_defns</span></code></a>(e, defns)</p></td>
+<td><p>Unfold definitions in an expression.</p></td>
+</tr>
+</tbody>
+</table>
+<p class="rubric">Classes</p>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#kdrag.kernel.Judgement" title="kdrag.kernel.Judgement"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Judgement</span></code></a>()</p></td>
+<td><p>Judgements should be constructed by smart constructors.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Proof</span></code></a>(*args, **kwargs)</p></td>
+<td><p>A proven theorem.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#kdrag.kernel.Unfolding" title="kdrag.kernel.Unfolding"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Unfolding</span></code></a>(*args, **kwargs)</p></td>
+<td><p>A record storing definition.</p></td>
+</tr>
+</tbody>
+</table>
+<p class="rubric">Exceptions</p>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#kdrag.kernel.LemmaError" title="kdrag.kernel.LemmaError"><code class="xref py py-obj docutils literal notranslate"><span class="pre">LemmaError</span></code></a></p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#kdrag.kernel.SolverFailure" title="kdrag.kernel.SolverFailure"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SolverFailure</span></code></a></p></td>
+<td><p>The solver could not establish a theorem.</p></td>
+</tr>
+</tbody>
+</table>
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.kernel.Inductive">
+<span class="sig-prename descclassname"><span class="pre">kdrag.kernel.</span></span><span class="sig-name descname"><span class="pre">Inductive</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ctx</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">auto_fresh</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Datatype</span></span></span><a class="headerlink" href="#kdrag.kernel.Inductive" title="Link to this definition"></a></dt>
+<dd><p>Declare datatypes with auto generated induction principles. Wrapper around z3.Datatype</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">Nat</span> <span class="o">=</span> <span class="n">Inductive</span><span class="p">(</span><span class="s2">&quot;Nat909&quot;</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">Nat</span><span class="o">.</span><span class="n">declare</span><span class="p">(</span><span class="s2">&quot;zero&quot;</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">Nat</span><span class="o">.</span><span class="n">declare</span><span class="p">(</span><span class="s2">&quot;succ&quot;</span><span class="p">,</span> <span class="p">(</span><span class="s2">&quot;pred&quot;</span><span class="p">,</span> <span class="n">Nat</span><span class="p">))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">Nat</span> <span class="o">=</span> <span class="n">Nat</span><span class="o">.</span><span class="n">create</span><span class="p">()</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">Nat</span><span class="o">.</span><span class="n">succ</span><span class="p">(</span><span class="n">Nat</span><span class="o">.</span><span class="n">zero</span><span class="p">)</span>
+<span class="go">succ(zero)</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>name</strong> (<em>str</em>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><em>Datatype</em></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="kdrag.kernel.Judgement">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">kdrag.kernel.</span></span><span class="sig-name descname"><span class="pre">Judgement</span></span><a class="headerlink" href="#kdrag.kernel.Judgement" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Judgements should be constructed by smart constructors.
+Having an object of supertype judgement represents having shown some kind of truth.
+Judgements are the things that go above and below inference lines in a proof system.
+Don’t worry about it. It is just nice to have a name for the concept.</p>
+<p>See:
+- <a class="reference external" href="https://en.wikipedia.org/wiki/Judgment_(mathematical_logic">https://en.wikipedia.org/wiki/Judgment_(mathematical_logic</a>)
+- <a class="reference external" href="https://mathoverflow.net/questions/254518/what-exactly-is-a-judgement">https://mathoverflow.net/questions/254518/what-exactly-is-a-judgement</a>
+- <a class="reference external" href="https://ncatlab.org/nlab/show/judgment">https://ncatlab.org/nlab/show/judgment</a></p>
+</dd></dl>
+
+<dl class="py exception">
+<dt class="sig sig-object py" id="kdrag.kernel.LemmaError">
+<span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">kdrag.kernel.</span></span><span class="sig-name descname"><span class="pre">LemmaError</span></span><a class="headerlink" href="#kdrag.kernel.LemmaError" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">Exception</span></code></p>
+<dl class="py method">
+<dt class="sig sig-object py" id="kdrag.kernel.LemmaError.add_note">
+<span class="sig-name descname"><span class="pre">add_note</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">object</span></span></em>, <em class="sig-param"><span class="positional-only-separator o"><abbr title="Positional-only parameter separator (PEP 570)"><span class="pre">/</span></abbr></span></em><span class="sig-paren">)</span><a class="headerlink" href="#kdrag.kernel.LemmaError.add_note" title="Link to this definition"></a></dt>
+<dd><p>Exception.add_note(note) –
+add a note to the exception</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.kernel.LemmaError.args">
+<span class="sig-name descname"><span class="pre">args</span></span><a class="headerlink" href="#kdrag.kernel.LemmaError.args" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="kdrag.kernel.LemmaError.with_traceback">
+<span class="sig-name descname"><span class="pre">with_traceback</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">object</span></span></em>, <em class="sig-param"><span class="positional-only-separator o"><abbr title="Positional-only parameter separator (PEP 570)"><span class="pre">/</span></abbr></span></em><span class="sig-paren">)</span><a class="headerlink" href="#kdrag.kernel.LemmaError.with_traceback" title="Link to this definition"></a></dt>
+<dd><p>Exception.with_traceback(tb) –
+set self.__traceback__ to tb and return self.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="kdrag.kernel.Proof">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">kdrag.kernel.</span></span><span class="sig-name descname"><span class="pre">Proof</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#kdrag.kernel.Proof" title="Link to this definition"></a></dt>
+<dd><p>Bases: <a class="reference internal" href="#kdrag.kernel.Judgement" title="kdrag.kernel.Judgement"><code class="xref py py-class docutils literal notranslate"><span class="pre">Judgement</span></code></a></p>
+<p>A proven theorem. Never construct <code class="docutils literal notranslate"><span class="pre">Proof</span></code> directly — use <code class="docutils literal notranslate"><span class="pre">kd.prove</span></code> or
+<code class="docutils literal notranslate"><span class="pre">&#64;kd.Theorem</span></code> instead.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>args</strong> (<em>Any</em>)</p></li>
+<li><p><strong>kwargs</strong> (<em>Any</em>)</p></li>
+</ul>
+</dd>
+</dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="kdrag.kernel.Proof.__call__">
+<span class="sig-name descname"><span class="pre">__call__</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ExprRef</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><span class="pre">Proof</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">float</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">complex</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">str</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#kdrag.kernel.Proof.__call__" title="Link to this definition"></a></dt>
+<dd><div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">x</span><span class="p">,</span><span class="n">y</span> <span class="o">=</span> <span class="n">smt</span><span class="o">.</span><span class="n">Ints</span><span class="p">(</span><span class="s2">&quot;x y&quot;</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">p</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">smt</span><span class="o">.</span><span class="n">ForAll</span><span class="p">([</span><span class="n">y</span><span class="p">],</span> <span class="n">smt</span><span class="o">.</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">],</span> <span class="n">x</span> <span class="o">&gt;=</span> <span class="n">x</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">p</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>
+<span class="go">|= ForAll(x, x &gt;= x - 1)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">p</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="mi">7</span><span class="p">)</span>
+<span class="go">|= 7 &gt;= 7 - 1</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">r</span> <span class="o">=</span> <span class="n">smt</span><span class="o">.</span><span class="n">Real</span><span class="p">(</span><span class="s2">&quot;r&quot;</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">prove</span><span class="p">(</span><span class="n">smt</span><span class="o">.</span><span class="n">ForAll</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="n">r</span> <span class="o">&lt;=</span> <span class="n">r</span><span class="p">))(</span><span class="mi">42</span><span class="p">)</span><span class="o">.</span><span class="n">thm</span><span class="o">.</span><span class="n">arg</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">sort</span><span class="p">()</span>
+<span class="go">Real</span>
+</pre></div>
+</div>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">a</span><span class="p">,</span><span class="n">b</span><span class="p">,</span><span class="n">c</span> <span class="o">=</span> <span class="n">smt</span><span class="o">.</span><span class="n">Bools</span><span class="p">(</span><span class="s2">&quot;a b c&quot;</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">ab</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">smt</span><span class="o">.</span><span class="n">Implies</span><span class="p">(</span><span class="n">a</span><span class="p">,</span><span class="n">smt</span><span class="o">.</span><span class="n">Implies</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">a</span><span class="p">)))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">a</span> <span class="o">=</span> <span class="n">axiom</span><span class="p">(</span><span class="n">a</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">ab</span><span class="p">(</span><span class="n">a</span><span class="p">)</span>
+<span class="go">|= Implies(a, a)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">ab</span><span class="p">(</span><span class="n">a</span><span class="p">,</span><span class="n">a</span><span class="p">)</span>
+<span class="go">|= a</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>args</strong> (<em>ExprRef</em><em> | </em><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><em>Proof</em></a><em> | </em><em>int</em><em> | </em><em>float</em><em> | </em><em>complex</em><em> | </em><em>str</em>)</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.kernel.Proof.admit">
+<span class="sig-name descname"><span class="pre">admit</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">bool</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">False</span></span><a class="headerlink" href="#kdrag.kernel.Proof.admit" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.kernel.Proof.reason">
+<span class="sig-name descname"><span class="pre">reason</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#kdrag.kernel.Proof.reason" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.kernel.Proof.thm">
+<span class="sig-name descname"><span class="pre">thm</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">BoolRef</span></span><a class="headerlink" href="#kdrag.kernel.Proof.thm" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py exception">
+<dt class="sig sig-object py" id="kdrag.kernel.SolverFailure">
+<span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">kdrag.kernel.</span></span><span class="sig-name descname"><span class="pre">SolverFailure</span></span><a class="headerlink" href="#kdrag.kernel.SolverFailure" title="Link to this definition"></a></dt>
+<dd><p>Bases: <a class="reference internal" href="#kdrag.kernel.LemmaError" title="kdrag.kernel.LemmaError"><code class="xref py py-class docutils literal notranslate"><span class="pre">LemmaError</span></code></a></p>
+<p>The solver could not establish a theorem.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="kdrag.kernel.SolverFailure.add_note">
+<span class="sig-name descname"><span class="pre">add_note</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">object</span></span></em>, <em class="sig-param"><span class="positional-only-separator o"><abbr title="Positional-only parameter separator (PEP 570)"><span class="pre">/</span></abbr></span></em><span class="sig-paren">)</span><a class="headerlink" href="#kdrag.kernel.SolverFailure.add_note" title="Link to this definition"></a></dt>
+<dd><p>Exception.add_note(note) –
+add a note to the exception</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.kernel.SolverFailure.args">
+<span class="sig-name descname"><span class="pre">args</span></span><a class="headerlink" href="#kdrag.kernel.SolverFailure.args" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.kernel.SolverFailure.diagnostic">
+<span class="sig-name descname"><span class="pre">diagnostic</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">Callable</span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#kdrag.kernel.SolverFailure.diagnostic" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="kdrag.kernel.SolverFailure.with_traceback">
+<span class="sig-name descname"><span class="pre">with_traceback</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">object</span></span></em>, <em class="sig-param"><span class="positional-only-separator o"><abbr title="Positional-only parameter separator (PEP 570)"><span class="pre">/</span></abbr></span></em><span class="sig-paren">)</span><a class="headerlink" href="#kdrag.kernel.SolverFailure.with_traceback" title="Link to this definition"></a></dt>
+<dd><p>Exception.with_traceback(tb) –
+set self.__traceback__ to tb and return self.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="kdrag.kernel.Unfolding">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">kdrag.kernel.</span></span><span class="sig-name descname"><span class="pre">Unfolding</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#kdrag.kernel.Unfolding" title="Link to this definition"></a></dt>
+<dd><p>Bases: <a class="reference internal" href="#kdrag.kernel.Judgement" title="kdrag.kernel.Judgement"><code class="xref py py-class docutils literal notranslate"><span class="pre">Judgement</span></code></a></p>
+<p>A record storing definition. It is useful to record definitions as special axioms because we often must unfold them.
+It’s more a recognition of a fact in unfoldable form. <cite>make_unfolding</cite> makes one from a proof.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>args</strong> (<em>list</em><em>[</em><em>ExprRef</em><em>]</em>)</p></li>
+<li><p><strong>kwargs</strong> (<em>Any</em>)</p></li>
+</ul>
+</dd>
+</dl>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.kernel.Unfolding.args">
+<span class="sig-name descname"><span class="pre">args</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">ExprRef</span><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#kdrag.kernel.Unfolding.args" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.kernel.Unfolding.ax">
+<span class="sig-name descname"><span class="pre">ax</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><span class="pre">Proof</span></a></span><a class="headerlink" href="#kdrag.kernel.Unfolding.ax" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.kernel.Unfolding.body">
+<span class="sig-name descname"><span class="pre">body</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">ExprRef</span></span><a class="headerlink" href="#kdrag.kernel.Unfolding.body" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.kernel.Unfolding.decl">
+<span class="sig-name descname"><span class="pre">decl</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">FuncDeclRef</span></span><a class="headerlink" href="#kdrag.kernel.Unfolding.decl" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.kernel.Unfolding.name">
+<span class="sig-name descname"><span class="pre">name</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">str</span></span><a class="headerlink" href="#kdrag.kernel.Unfolding.name" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.kernel.andI">
+<span class="sig-prename descclassname"><span class="pre">kdrag.kernel.</span></span><span class="sig-name descname"><span class="pre">andI</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">pfs</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Sequence</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><span class="pre">Proof</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><span class="pre">Proof</span></a></span></span><a class="headerlink" href="#kdrag.kernel.andI" title="Link to this definition"></a></dt>
+<dd><p>Prove an and from two kd.Proofs of its conjuncts.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="o">=</span> <span class="n">smt</span><span class="o">.</span><span class="n">Bools</span><span class="p">(</span><span class="s2">&quot;a b&quot;</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">pa</span> <span class="o">=</span> <span class="n">kd</span><span class="o">.</span><span class="n">axiom</span><span class="p">(</span><span class="n">smt</span><span class="o">.</span><span class="n">Implies</span><span class="p">(</span><span class="kc">True</span><span class="p">,</span> <span class="n">a</span><span class="p">))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">pb</span> <span class="o">=</span> <span class="n">kd</span><span class="o">.</span><span class="n">axiom</span><span class="p">(</span><span class="n">smt</span><span class="o">.</span><span class="n">Implies</span><span class="p">(</span><span class="kc">True</span><span class="p">,</span> <span class="n">b</span><span class="p">))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">andI</span><span class="p">([</span><span class="n">pa</span><span class="p">,</span> <span class="n">pb</span><span class="p">,</span> <span class="n">pb</span><span class="p">])</span>
+<span class="go">|= Implies(True, And(a, b, b))</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>pfs</strong> (<em>Sequence</em><em>[</em><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><em>Proof</em></a><em>]</em>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><em>Proof</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.kernel.axiom">
+<span class="sig-prename descclassname"><span class="pre">kdrag.kernel.</span></span><span class="sig-name descname"><span class="pre">axiom</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">thm</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">BoolRef</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">by</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">['axiom']</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><span class="pre">Proof</span></a></span></span><a class="headerlink" href="#kdrag.kernel.axiom" title="Link to this definition"></a></dt>
+<dd><p>Assert an axiom.</p>
+<p>Axioms are necessary and useful. But you must use great care.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>thm</strong> (<em>BoolRef</em>) – The axiom to assert.</p></li>
+<li><p><strong>by</strong> – A python object explaining why the axiom should exist. Often a string explaining the axiom.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><em>Proof</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.kernel.check_recursion">
+<span class="sig-prename descclassname"><span class="pre">kdrag.kernel.</span></span><span class="sig-name descname"><span class="pre">check_recursion</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">f</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">FuncDeclRef</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">args</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">ExprRef</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">body</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ExprRef</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">decreases</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ExprRef</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Sequence</span><span class="p"><span class="pre">[</span></span><span class="pre">ExprRef</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">by</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><span class="pre">Proof</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Iterable</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><span class="pre">Proof</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">[]</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><span class="pre">Proof</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">str</span></span></span><a class="headerlink" href="#kdrag.kernel.check_recursion" title="Link to this definition"></a></dt>
+<dd><p>Check that some function satisfies <cite>f(*args) == body</cite>, where <cite>body</cite> calls <cite>f</cite>. Return the reason.</p>
+<p>The first argument must decrease in recursive calls (see <cite>_below</cite>). To check that, suppose that
+every other call returns junk. If z3 proves that <cite>body</cite> is still the same, then it only depends
+on the calls that decrease, so there is such an <cite>f</cite> by well-founded recursion.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">n</span><span class="p">,</span> <span class="n">m</span> <span class="o">=</span> <span class="n">smt</span><span class="o">.</span><span class="n">Ints</span><span class="p">(</span><span class="s2">&quot;n m&quot;</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">fact</span> <span class="o">=</span> <span class="n">smt</span><span class="o">.</span><span class="n">Function</span><span class="p">(</span><span class="s2">&quot;fact&quot;</span><span class="p">,</span> <span class="n">smt</span><span class="o">.</span><span class="n">IntSort</span><span class="p">(),</span> <span class="n">smt</span><span class="o">.</span><span class="n">IntSort</span><span class="p">())</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">check_recursion</span><span class="p">(</span><span class="n">fact</span><span class="p">,</span> <span class="p">[</span><span class="n">n</span><span class="p">],</span> <span class="n">smt</span><span class="o">.</span><span class="n">If</span><span class="p">(</span><span class="n">n</span> <span class="o">&lt;=</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="n">n</span> <span class="o">*</span> <span class="n">fact</span><span class="p">(</span><span class="n">n</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)))</span>
+<span class="go">|= ...</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">check_recursion</span><span class="p">(</span><span class="n">fact</span><span class="p">,</span> <span class="p">[</span><span class="n">n</span><span class="p">],</span> <span class="n">smt</span><span class="o">.</span><span class="n">If</span><span class="p">(</span><span class="n">n</span> <span class="o">==</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="n">n</span> <span class="o">*</span> <span class="n">fact</span><span class="p">(</span><span class="n">n</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)))</span>
+<span class="gt">Traceback (most recent call last):</span>
+<span class="w">    </span><span class="o">...</span>
+<span class="gr">LemmaError</span>: <span class="n">Recursive calls of `fact` must decrease n, but those in fact(-1) may not.</span>
+<span class="x">Fix the base case, or pass what decreases as `decreases=`, or lemmas as `by=`.</span>
+</pre></div>
+</div>
+<p><cite>decreases</cite> is a term that decreases instead.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">sum_to</span> <span class="o">=</span> <span class="n">smt</span><span class="o">.</span><span class="n">Function</span><span class="p">(</span><span class="s2">&quot;sum_to&quot;</span><span class="p">,</span> <span class="n">smt</span><span class="o">.</span><span class="n">IntSort</span><span class="p">(),</span> <span class="n">smt</span><span class="o">.</span><span class="n">IntSort</span><span class="p">(),</span> <span class="n">smt</span><span class="o">.</span><span class="n">IntSort</span><span class="p">())</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">body</span> <span class="o">=</span> <span class="n">smt</span><span class="o">.</span><span class="n">If</span><span class="p">(</span><span class="n">m</span> <span class="o">&gt;=</span> <span class="n">n</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">m</span> <span class="o">+</span> <span class="n">sum_to</span><span class="p">(</span><span class="n">m</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">n</span><span class="p">))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">check_recursion</span><span class="p">(</span><span class="n">sum_to</span><span class="p">,</span> <span class="p">[</span><span class="n">m</span><span class="p">,</span> <span class="n">n</span><span class="p">],</span> <span class="n">body</span><span class="p">,</span> <span class="n">decreases</span><span class="o">=</span><span class="n">n</span> <span class="o">-</span> <span class="n">m</span><span class="p">)</span>
+<span class="go">|= ...</span>
+</pre></div>
+</div>
+<p>A list is compared lexicographically: a term may grow if one before it decreases.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">ack</span> <span class="o">=</span> <span class="n">smt</span><span class="o">.</span><span class="n">Function</span><span class="p">(</span><span class="s2">&quot;ack&quot;</span><span class="p">,</span> <span class="n">smt</span><span class="o">.</span><span class="n">IntSort</span><span class="p">(),</span> <span class="n">smt</span><span class="o">.</span><span class="n">IntSort</span><span class="p">(),</span> <span class="n">smt</span><span class="o">.</span><span class="n">IntSort</span><span class="p">())</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">body</span> <span class="o">=</span> <span class="n">smt</span><span class="o">.</span><span class="n">If</span><span class="p">(</span><span class="n">m</span> <span class="o">&lt;=</span> <span class="mi">0</span><span class="p">,</span> <span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">smt</span><span class="o">.</span><span class="n">If</span><span class="p">(</span><span class="n">n</span> <span class="o">&lt;=</span> <span class="mi">0</span><span class="p">,</span> <span class="n">ack</span><span class="p">(</span><span class="n">m</span> <span class="o">-</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="n">ack</span><span class="p">(</span><span class="n">m</span> <span class="o">-</span> <span class="mi">1</span><span class="p">,</span> <span class="n">ack</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">n</span> <span class="o">-</span> <span class="mi">1</span><span class="p">))))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">check_recursion</span><span class="p">(</span><span class="n">ack</span><span class="p">,</span> <span class="p">[</span><span class="n">m</span><span class="p">,</span> <span class="n">n</span><span class="p">],</span> <span class="n">body</span><span class="p">,</span> <span class="n">decreases</span><span class="o">=</span><span class="p">[</span><span class="n">m</span><span class="p">,</span> <span class="n">n</span><span class="p">])</span>
+<span class="go">|= ...</span>
+</pre></div>
+</div>
+<p>If the body is a <cite>Lambda</cite>, the index can decrease. Then <cite>decreases</cite> is a <cite>Lambda</cite> too.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">a</span> <span class="o">=</span> <span class="n">smt</span><span class="o">.</span><span class="n">Array</span><span class="p">(</span><span class="s2">&quot;a&quot;</span><span class="p">,</span> <span class="n">smt</span><span class="o">.</span><span class="n">IntSort</span><span class="p">(),</span> <span class="n">smt</span><span class="o">.</span><span class="n">IntSort</span><span class="p">())</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">cumsum</span> <span class="o">=</span> <span class="n">smt</span><span class="o">.</span><span class="n">Function</span><span class="p">(</span><span class="s2">&quot;cumsum&quot;</span><span class="p">,</span> <span class="n">a</span><span class="o">.</span><span class="n">sort</span><span class="p">(),</span> <span class="n">a</span><span class="o">.</span><span class="n">sort</span><span class="p">())</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">body</span> <span class="o">=</span> <span class="n">smt</span><span class="o">.</span><span class="n">Lambda</span><span class="p">([</span><span class="n">n</span><span class="p">],</span> <span class="n">smt</span><span class="o">.</span><span class="n">If</span><span class="p">(</span><span class="n">n</span> <span class="o">&lt;=</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">cumsum</span><span class="p">(</span><span class="n">a</span><span class="p">)[</span><span class="n">n</span> <span class="o">-</span> <span class="mi">1</span><span class="p">]</span> <span class="o">+</span> <span class="n">a</span><span class="p">[</span><span class="n">n</span><span class="p">]))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">check_recursion</span><span class="p">(</span><span class="n">cumsum</span><span class="p">,</span> <span class="p">[</span><span class="n">a</span><span class="p">],</span> <span class="n">body</span><span class="p">,</span> <span class="n">decreases</span><span class="o">=</span><span class="n">smt</span><span class="o">.</span><span class="n">Lambda</span><span class="p">([</span><span class="n">n</span><span class="p">],</span> <span class="n">n</span><span class="p">))</span>
+<span class="go">|= ...</span>
+</pre></div>
+</div>
+<p><cite>by</cite> are lemmas for the proof, for example that <cite>half(n)</cite> is less than <cite>n</cite>.</p>
+<p>If every call is a tail call, some function satisfies the equation even if the calls never end.
+So this does not show that they do. Pass <cite>decreases</cite> to check it.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">check_recursion</span><span class="p">(</span><span class="n">fact</span><span class="p">,</span> <span class="p">[</span><span class="n">n</span><span class="p">],</span> <span class="n">smt</span><span class="o">.</span><span class="n">If</span><span class="p">(</span><span class="n">n</span> <span class="o">==</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="n">fact</span><span class="p">(</span><span class="n">n</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)))</span>
+<span class="go">&#39;tail recursive&#39;</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>f</strong> (<em>FuncDeclRef</em>)</p></li>
+<li><p><strong>args</strong> (<em>list</em><em>[</em><em>ExprRef</em><em>]</em>)</p></li>
+<li><p><strong>body</strong> (<em>ExprRef</em>)</p></li>
+<li><p><strong>decreases</strong> (<em>ExprRef</em><em> | </em><em>Sequence</em><em>[</em><em>ExprRef</em><em>] </em><em>| </em><em>None</em>)</p></li>
+<li><p><strong>by</strong> (<a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><em>Proof</em></a><em> | </em><em>Iterable</em><em>[</em><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><em>Proof</em></a><em>]</em>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><em>Proof</em></a> | str</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.kernel.choose">
+<span class="sig-prename descclassname"><span class="pre">kdrag.kernel.</span></span><span class="sig-name descname"><span class="pre">choose</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">pf</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><span class="pre">Proof</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">FuncDeclRef</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><span class="pre">Proof</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#kdrag.kernel.choose" title="Link to this definition"></a></dt>
+<dd><p>Convert a theorem of the form <cite>|= forall xs, exists y0 y1… , P(xs, y0, y1, …)</cite> to <cite>|= forall xs, P(xs, f0(xs), f1(xs), …)</cite>.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">x</span><span class="p">,</span><span class="n">y</span><span class="p">,</span><span class="n">z</span> <span class="o">=</span> <span class="n">smt</span><span class="o">.</span><span class="n">Ints</span><span class="p">(</span><span class="s2">&quot;x y z&quot;</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">pf</span> <span class="o">=</span> <span class="n">kd</span><span class="o">.</span><span class="n">prove</span><span class="p">(</span><span class="n">smt</span><span class="o">.</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">],</span> <span class="n">smt</span><span class="o">.</span><span class="n">Exists</span><span class="p">([</span><span class="n">y</span><span class="p">],</span> <span class="n">y</span> <span class="o">&gt;=</span> <span class="n">x</span><span class="p">)))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">choose</span><span class="p">(</span><span class="n">pf</span><span class="p">)</span>
+<span class="go">([f!...], |= ForAll(x!..., f!...(x!...) &gt;= x!...))</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>pf</strong> (<a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><em>Proof</em></a>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>tuple[list[<em>FuncDeclRef</em>], <a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><em>Proof</em></a>]</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.kernel.compose">
+<span class="sig-prename descclassname"><span class="pre">kdrag.kernel.</span></span><span class="sig-name descname"><span class="pre">compose</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ab</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><span class="pre">Proof</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">bc</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><span class="pre">Proof</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><span class="pre">Proof</span></a></span></span><a class="headerlink" href="#kdrag.kernel.compose" title="Link to this definition"></a></dt>
+<dd><p>Compose two implications. Useful for chaining implications.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">a</span><span class="p">,</span><span class="n">b</span><span class="p">,</span><span class="n">c</span> <span class="o">=</span> <span class="n">smt</span><span class="o">.</span><span class="n">Bools</span><span class="p">(</span><span class="s2">&quot;a b c&quot;</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">ab</span> <span class="o">=</span> <span class="n">axiom</span><span class="p">(</span><span class="n">smt</span><span class="o">.</span><span class="n">Implies</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">bc</span> <span class="o">=</span> <span class="n">axiom</span><span class="p">(</span><span class="n">smt</span><span class="o">.</span><span class="n">Implies</span><span class="p">(</span><span class="n">b</span><span class="p">,</span> <span class="n">c</span><span class="p">))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">compose</span><span class="p">(</span><span class="n">ab</span><span class="p">,</span> <span class="n">bc</span><span class="p">)</span>
+<span class="go">|= Implies(a, c)</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>ab</strong> (<a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><em>Proof</em></a>)</p></li>
+<li><p><strong>bc</strong> (<a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><em>Proof</em></a>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><em>Proof</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.kernel.cong_binder">
+<span class="sig-prename descclassname"><span class="pre">kdrag.kernel.</span></span><span class="sig-name descname"><span class="pre">cong_binder</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">q</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">QuantifierRef</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pf</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><span class="pre">Proof</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><span class="pre">Proof</span></a></span></span><a class="headerlink" href="#kdrag.kernel.cong_binder" title="Link to this definition"></a></dt>
+<dd><p>Congruence through a binder. From <cite>|= ForAll(vs, body == body2)</cite>, where <cite>body</cite> is
+<cite>q</cite>’s body opened at <cite>vs</cite>, derive <cite>|= q == q2</cite>. <cite>q2</cite> keeps <cite>q</cite>’s binder names and patterns.
+For a Lambda this is function extensionality.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">x</span><span class="p">,</span> <span class="n">y</span> <span class="o">=</span> <span class="n">smt</span><span class="o">.</span><span class="n">Ints</span><span class="p">(</span><span class="s2">&quot;x y&quot;</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">pf</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">smt</span><span class="o">.</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">],</span> <span class="n">x</span> <span class="o">+</span> <span class="mi">0</span> <span class="o">==</span> <span class="n">x</span><span class="p">))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">cong_binder</span><span class="p">(</span><span class="n">smt</span><span class="o">.</span><span class="n">Lambda</span><span class="p">([</span><span class="n">y</span><span class="p">],</span> <span class="n">y</span> <span class="o">+</span> <span class="mi">0</span><span class="p">),</span> <span class="n">pf</span><span class="p">)</span>
+<span class="go">|= (Lambda(y, y + 0)) == (Lambda(y, y))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">pf</span> <span class="o">=</span> <span class="n">prove</span><span class="p">(</span><span class="n">smt</span><span class="o">.</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">],</span> <span class="p">(</span><span class="n">x</span> <span class="o">+</span> <span class="mi">0</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">)</span> <span class="o">==</span> <span class="p">(</span><span class="n">x</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">)))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">cong_binder</span><span class="p">(</span><span class="n">smt</span><span class="o">.</span><span class="n">Exists</span><span class="p">([</span><span class="n">y</span><span class="p">],</span> <span class="n">y</span> <span class="o">+</span> <span class="mi">0</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">),</span> <span class="n">pf</span><span class="p">)</span>
+<span class="go">|= (Exists(y, y + 0 &gt; 0)) == (Exists(y, y &gt; 0))</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>q</strong> (<em>QuantifierRef</em>)</p></li>
+<li><p><strong>pf</strong> (<a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><em>Proof</em></a>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><em>Proof</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.kernel.declare">
+<span class="sig-prename descclassname"><span class="pre">kdrag.kernel.</span></span><span class="sig-name descname"><span class="pre">declare</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">sorts</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">SortRef</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">FuncDeclRef</span></span></span><a class="headerlink" href="#kdrag.kernel.declare" title="Link to this definition"></a></dt>
+<dd><p>Reserve a name. This helps avoid accidental clashing of axioms over the same symbol.
+It also make serialization possible and easier.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">declare</span><span class="p">(</span><span class="s2">&quot;reserved_example&quot;</span><span class="p">,</span> <span class="n">smt</span><span class="o">.</span><span class="n">IntSort</span><span class="p">())</span>
+<span class="go">reserved_example</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">declare</span><span class="p">(</span><span class="s2">&quot;reserved_example&quot;</span><span class="p">,</span> <span class="n">smt</span><span class="o">.</span><span class="n">IntSort</span><span class="p">())</span>
+<span class="gt">Traceback (most recent call last):</span>
+<span class="w">    </span><span class="o">...</span>
+<span class="gr">ValueError</span>: <span class="n">(&#39;Declaration name already reserved: reserved_example&#39;, &#39;with sorts&#39;, [], Int)</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>name</strong> (<em>str</em>)</p></li>
+<li><p><strong>sorts</strong> (<em>SortRef</em>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><em>FuncDeclRef</em></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.kernel.define">
+<span class="sig-prename descclassname"><span class="pre">kdrag.kernel.</span></span><span class="sig-name descname"><span class="pre">define</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">args</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ExprRef</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">ExprRef</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">body</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ExprRef</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">decreases</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ExprRef</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Sequence</span><span class="p"><span class="pre">[</span></span><span class="pre">ExprRef</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">admit</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">by</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><span class="pre">Proof</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Iterable</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><span class="pre">Proof</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">[]</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#kdrag.kernel.Unfolding" title="kdrag.kernel.Unfolding"><span class="pre">Unfolding</span></a></span></span><a class="headerlink" href="#kdrag.kernel.define" title="Link to this definition"></a></dt>
+<dd><p>Define a function. The body may call the function, if <cite>check_recursion</cite> accepts it.
+A symbol cannot be defined after another definition used it, since that could hide a cycle.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>name</strong> (<em>str</em>) – The name of the term to define.</p></li>
+<li><p><strong>args</strong> (<em>ExprRef</em><em> | </em><em>list</em><em>[</em><em>ExprRef</em><em>]</em>) – A single argument or a list of arguments (empty for a constant).</p></li>
+<li><p><strong>body</strong> (<em>ExprRef</em>) – The definition of the term.</p></li>
+<li><p><strong>decreases</strong> (<em>ExprRef</em><em> | </em><em>Sequence</em><em>[</em><em>ExprRef</em><em>] </em><em>| </em><em>None</em>) – What decreases in recursive calls. By default, the first argument.</p></li>
+<li><p><strong>admit</strong> – If True, skip these checks. Then the definition is as risky as an axiom,
+and <cite>config.admit_enabled</cite> must be on.</p></li>
+<li><p><strong>by</strong> (<a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><em>Proof</em></a><em> | </em><em>Iterable</em><em>[</em><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><em>Proof</em></a><em>]</em>) – Lemmas for the proof that the recursive calls decrease.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p><dl class="simple">
+<dt>The definitional axiom in unfoldable form.</dt><dd><p><cite>kd.define</cite> also records it in <cite>kd.definitions.defns</cite>.</p>
+</dd>
+</dl>
+</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference internal" href="#kdrag.kernel.Unfolding" title="kdrag.kernel.Unfolding">Unfolding</a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.kernel.ext">
+<span class="sig-prename descclassname"><span class="pre">kdrag.kernel.</span></span><span class="sig-name descname"><span class="pre">ext</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">domain</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Sequence</span><span class="p"><span class="pre">[</span></span><span class="pre">SortRef</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">range_</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">SortRef</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><span class="pre">Proof</span></a></span></span><a class="headerlink" href="#kdrag.kernel.ext" title="Link to this definition"></a></dt>
+<dd><div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">ext</span><span class="p">([</span><span class="n">smt</span><span class="o">.</span><span class="n">IntSort</span><span class="p">()],</span> <span class="n">smt</span><span class="o">.</span><span class="n">IntSort</span><span class="p">())</span>
+<span class="go">|= ForAll([f, g], (f == g) == (ForAll(x0, f[x0] == g[x0])))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">ext</span><span class="p">([</span><span class="n">smt</span><span class="o">.</span><span class="n">IntSort</span><span class="p">(),</span> <span class="n">smt</span><span class="o">.</span><span class="n">RealSort</span><span class="p">()],</span> <span class="n">smt</span><span class="o">.</span><span class="n">IntSort</span><span class="p">())</span>
+<span class="go">|= ForAll([f, g],</span>
+<span class="go">       (f == g) ==</span>
+<span class="go">       (ForAll([x0, x1],</span>
+<span class="go">               Select(f, x0, x1) == Select(g, x0, x1))))</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>domain</strong> (<em>Sequence</em><em>[</em><em>SortRef</em><em>]</em>)</p></li>
+<li><p><strong>range_</strong> (<em>SortRef</em>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><em>Proof</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.kernel.forget">
+<span class="sig-prename descclassname"><span class="pre">kdrag.kernel.</span></span><span class="sig-name descname"><span class="pre">forget</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ts</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Sequence</span><span class="p"><span class="pre">[</span></span><span class="pre">ExprRef</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">thm</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">QuantifierRef</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><span class="pre">Proof</span></a></span></span><a class="headerlink" href="#kdrag.kernel.forget" title="Link to this definition"></a></dt>
+<dd><p>“Forget” a term using existentials. This is existential introduction.
+<cite>P(ts) -&gt; exists xs, P(xs)</cite>
+<cite>thm</cite> is an existential formula, and <cite>ts</cite> are terms to substitute those variables with.
+forget easily follows.
+<a class="reference external" href="https://en.wikipedia.org/wiki/Existential_generalization">https://en.wikipedia.org/wiki/Existential_generalization</a></p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>ts</strong> (<em>Sequence</em><em>[</em><em>ExprRef</em><em>]</em>)</p></li>
+<li><p><strong>thm</strong> (<em>QuantifierRef</em>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><em>Proof</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.kernel.fresh_const">
+<span class="sig-prename descclassname"><span class="pre">kdrag.kernel.</span></span><span class="sig-name descname"><span class="pre">fresh_const</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">q</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">QuantifierRef</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">prefixes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">ExprRef</span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#kdrag.kernel.fresh_const" title="Link to this definition"></a></dt>
+<dd><p>Generate fresh constants of same sort as quantifier.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>q</strong> (<em>QuantifierRef</em>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>list[<em>ExprRef</em>]</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.kernel.hashed_const">
+<span class="sig-prename descclassname"><span class="pre">kdrag.kernel.</span></span><span class="sig-name descname"><span class="pre">hashed_const</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">q</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">QuantifierRef</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tag</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">prefixes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">ExprRef</span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#kdrag.kernel.hashed_const" title="Link to this definition"></a></dt>
+<dd><p>Constants for the binders of <cite>q</cite>, named <cite>x!{tag}{hash}</cite> by z3’s structural hash of <cite>q</cite>.
+The hash ignores binder names and AST ids, so the same formula gets the same
+constants in every run, and alpha equivalent formulas share them.
+Raise on a hash collision between formulas that are not alpha equivalent.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">x</span><span class="p">,</span> <span class="n">y</span> <span class="o">=</span> <span class="n">smt</span><span class="o">.</span><span class="n">Ints</span><span class="p">(</span><span class="s2">&quot;x y&quot;</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">cs</span> <span class="o">=</span> <span class="n">hashed_const</span><span class="p">(</span><span class="n">smt</span><span class="o">.</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">],</span> <span class="n">x</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">),</span> <span class="s2">&quot;herb&quot;</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">cs</span>
+<span class="go">[x!herb...]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">hashed_const</span><span class="p">(</span><span class="n">smt</span><span class="o">.</span><span class="n">ForAll</span><span class="p">([</span><span class="n">y</span><span class="p">],</span> <span class="n">y</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">),</span> <span class="s2">&quot;herb&quot;</span><span class="p">,</span> <span class="s2">&quot;x&quot;</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">eq</span><span class="p">(</span><span class="n">cs</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
+<span class="go">True</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>q</strong> (<em>QuantifierRef</em>)</p></li>
+<li><p><strong>tag</strong> (<em>str</em>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>list[<em>ExprRef</em>]</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.kernel.herb">
+<span class="sig-prename descclassname"><span class="pre">kdrag.kernel.</span></span><span class="sig-name descname"><span class="pre">herb</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">thm</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">QuantifierRef</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">prefixes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">ExprRef</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><span class="pre">Proof</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#kdrag.kernel.herb" title="Link to this definition"></a></dt>
+<dd><p>Herbrandize a theorem.
+It is sufficient to prove a theorem for fresh consts to prove a universal.
+Note: Perhaps lambdaized form is better? Return vars and lamda that could receive <cite>|= P[vars]</cite></p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">x</span> <span class="o">=</span> <span class="n">smt</span><span class="o">.</span><span class="n">Int</span><span class="p">(</span><span class="s2">&quot;x&quot;</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">herb</span><span class="p">(</span><span class="n">smt</span><span class="o">.</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">],</span> <span class="n">x</span> <span class="o">&gt;=</span> <span class="n">x</span><span class="p">))</span>
+<span class="go">([x!...], |=  Implies(x!... &gt;= x!..., ForAll(x, x &gt;= x)))</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>thm</strong> (<em>QuantifierRef</em>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>tuple[list[<em>ExprRef</em>], <a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><em>Proof</em></a>]</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.kernel.induct_inductive">
+<span class="sig-prename descclassname"><span class="pre">kdrag.kernel.</span></span><span class="sig-name descname"><span class="pre">induct_inductive</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">x</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">DatatypeRef</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">P</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">QuantifierRef</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><span class="pre">Proof</span></a></span></span><a class="headerlink" href="#kdrag.kernel.induct_inductive" title="Link to this definition"></a></dt>
+<dd><p>Build a basic induction principle for an algebraic datatype</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>x</strong> (<em>DatatypeRef</em>)</p></li>
+<li><p><strong>P</strong> (<em>QuantifierRef</em>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><em>Proof</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.kernel.instan">
+<span class="sig-prename descclassname"><span class="pre">kdrag.kernel.</span></span><span class="sig-name descname"><span class="pre">instan</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ts</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Sequence</span><span class="p"><span class="pre">[</span></span><span class="pre">ExprRef</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pf</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><span class="pre">Proof</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><span class="pre">Proof</span></a></span></span><a class="headerlink" href="#kdrag.kernel.instan" title="Link to this definition"></a></dt>
+<dd><p>Instantiate a universally quantified formula.
+This is forall elimination</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>ts</strong> (<em>Sequence</em><em>[</em><em>ExprRef</em><em>]</em>)</p></li>
+<li><p><strong>pf</strong> (<a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><em>Proof</em></a>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><em>Proof</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.kernel.is_declared">
+<span class="sig-prename descclassname"><span class="pre">kdrag.kernel.</span></span><span class="sig-name descname"><span class="pre">is_declared</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">e</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ExprRef</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">FuncDeclRef</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">bool</span></span></span><a class="headerlink" href="#kdrag.kernel.is_declared" title="Link to this definition"></a></dt>
+<dd><dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>e</strong> (<em>ExprRef</em><em> | </em><em>FuncDeclRef</em>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>bool</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.kernel.is_proof">
+<span class="sig-prename descclassname"><span class="pre">kdrag.kernel.</span></span><span class="sig-name descname"><span class="pre">is_proof</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">p</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><span class="pre">Proof</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">bool</span></span></span><a class="headerlink" href="#kdrag.kernel.is_proof" title="Link to this definition"></a></dt>
+<dd><dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>p</strong> (<a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><em>Proof</em></a>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>bool</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.kernel.make_unfolding">
+<span class="sig-prename descclassname"><span class="pre">kdrag.kernel.</span></span><span class="sig-name descname"><span class="pre">make_unfolding</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">pf</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><span class="pre">Proof</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#kdrag.kernel.Unfolding" title="kdrag.kernel.Unfolding"><span class="pre">Unfolding</span></a></span></span><a class="headerlink" href="#kdrag.kernel.make_unfolding" title="Link to this definition"></a></dt>
+<dd><p>Take an axiom of the form <a href="#id7"><span class="problematic" id="id8">|</span></a>= forall x0 x1 …, xn, f(x0, x1, …, xn) = body
+and return a Defn object for <cite>f</cite>.
+Unfolding judgments can be used with <cite>unfold_defns</cite>.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">x</span><span class="p">,</span><span class="n">y</span><span class="p">,</span><span class="n">z</span> <span class="o">=</span> <span class="n">smt</span><span class="o">.</span><span class="n">Ints</span><span class="p">(</span><span class="s2">&quot;x y z&quot;</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">pf</span> <span class="o">=</span> <span class="n">kd</span><span class="o">.</span><span class="n">prove</span><span class="p">(</span><span class="n">smt</span><span class="o">.</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">,</span><span class="n">y</span><span class="p">],</span> <span class="n">x</span> <span class="o">+</span> <span class="n">y</span> <span class="o">==</span> <span class="n">y</span> <span class="o">+</span> <span class="n">x</span> <span class="o">+</span> <span class="mi">0</span><span class="p">))</span> <span class="c1"># has shape of definition, but not &quot;definitional&quot;</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">defn</span> <span class="o">=</span> <span class="n">make_unfolding</span><span class="p">(</span><span class="n">pf</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">unfold_defns</span><span class="p">(</span><span class="n">z</span> <span class="o">+</span> <span class="mi">42</span><span class="p">,</span> <span class="p">[</span><span class="n">defn</span><span class="p">])</span>
+<span class="go">(42 + z + 0, |= z + 42 == 42 + z + 0)</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>pf</strong> (<a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><em>Proof</em></a>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#kdrag.kernel.Unfolding" title="kdrag.kernel.Unfolding"><em>Unfolding</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.kernel.modus">
+<span class="sig-prename descclassname"><span class="pre">kdrag.kernel.</span></span><span class="sig-name descname"><span class="pre">modus</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ab</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><span class="pre">Proof</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">a</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><span class="pre">Proof</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><span class="pre">Proof</span></a></span></span><a class="headerlink" href="#kdrag.kernel.modus" title="Link to this definition"></a></dt>
+<dd><p>Modus ponens for implies and equality.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">a</span><span class="p">,</span><span class="n">b</span> <span class="o">=</span> <span class="n">smt</span><span class="o">.</span><span class="n">Bools</span><span class="p">(</span><span class="s2">&quot;a b&quot;</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">ab</span> <span class="o">=</span> <span class="n">axiom</span><span class="p">(</span><span class="n">smt</span><span class="o">.</span><span class="n">Implies</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">a</span> <span class="o">=</span> <span class="n">axiom</span><span class="p">(</span><span class="n">a</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">modus</span><span class="p">(</span><span class="n">ab</span><span class="p">,</span> <span class="n">a</span><span class="p">)</span>
+<span class="go">|= b</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">ab1</span> <span class="o">=</span> <span class="n">axiom</span><span class="p">(</span><span class="n">smt</span><span class="o">.</span><span class="n">Eq</span><span class="p">(</span><span class="n">a</span><span class="o">.</span><span class="n">thm</span><span class="p">,</span> <span class="n">b</span><span class="p">))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">modus</span><span class="p">(</span><span class="n">ab1</span><span class="p">,</span> <span class="n">a</span><span class="p">)</span>
+<span class="go">|= b</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>ab</strong> (<a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><em>Proof</em></a>)</p></li>
+<li><p><strong>a</strong> (<a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><em>Proof</em></a>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><em>Proof</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.kernel.obtain">
+<span class="sig-prename descclassname"><span class="pre">kdrag.kernel.</span></span><span class="sig-name descname"><span class="pre">obtain</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">thm</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">QuantifierRef</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">ExprRef</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><span class="pre">Proof</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#kdrag.kernel.obtain" title="Link to this definition"></a></dt>
+<dd><p>Skolemize an existential quantifier.
+<cite>exists xs, P(xs) -&gt; P(cs)</cite> for fresh cs
+<a class="reference external" href="https://en.wikipedia.org/wiki/Existential_instantiation">https://en.wikipedia.org/wiki/Existential_instantiation</a></p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">x</span> <span class="o">=</span> <span class="n">smt</span><span class="o">.</span><span class="n">Int</span><span class="p">(</span><span class="s2">&quot;x&quot;</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">obtain</span><span class="p">(</span><span class="n">smt</span><span class="o">.</span><span class="n">Exists</span><span class="p">([</span><span class="n">x</span><span class="p">],</span> <span class="n">x</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">))</span>
+<span class="go">([x!...], |=  Implies(Exists(x, x &gt;= 0), x!... &gt;= 0))</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>thm</strong> (<em>QuantifierRef</em>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>tuple[list[<em>ExprRef</em>], <a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><em>Proof</em></a>]</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.kernel.open_binder">
+<span class="sig-prename descclassname"><span class="pre">kdrag.kernel.</span></span><span class="sig-name descname"><span class="pre">open_binder</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">lam</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">QuantifierRef</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">ExprRef</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">ExprRef</span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#kdrag.kernel.open_binder" title="Link to this definition"></a></dt>
+<dd><p>Open a quantifier with fresh variables. This achieves the locally nameless representation
+<a class="reference external" href="https://chargueraud.org/research/2009/ln/main.pdf">https://chargueraud.org/research/2009/ln/main.pdf</a>
+where it is harder to go wrong.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">x</span> <span class="o">=</span> <span class="n">smt</span><span class="o">.</span><span class="n">Int</span><span class="p">(</span><span class="s2">&quot;x&quot;</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">open_binder</span><span class="p">(</span><span class="n">smt</span><span class="o">.</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">],</span> <span class="n">x</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">))</span>
+<span class="go">([x!...], x!... &gt; 0)</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>lam</strong> (<em>QuantifierRef</em>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>tuple[list[<em>ExprRef</em>], <em>ExprRef</em>]</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.kernel.prove">
+<span class="sig-prename descclassname"><span class="pre">kdrag.kernel.</span></span><span class="sig-name descname"><span class="pre">prove</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">thm</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">BoolRef</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">by</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><span class="pre">Proof</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Iterable</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><span class="pre">Proof</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">[]</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">admit</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">timeout</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dump</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">solver</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Callable</span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><span class="pre">Proof</span></a></span></span><a class="headerlink" href="#kdrag.kernel.prove" title="Link to this definition"></a></dt>
+<dd><p>Prove a theorem using a list of previously proved lemmas.</p>
+<p>In essence <cite>prove(Implies(by, thm))</cite>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>thm</strong> (<em>smt.BoolRef</em>) – The theorem to prove.</p></li>
+<li><p><strong>thm</strong> – The theorem to prove.</p></li>
+<li><p><strong>by</strong> (<em>list</em><em>[</em><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><em>Proof</em></a><em>]</em>) – A list of previously proved lemmas.</p></li>
+<li><p><strong>admit</strong> (<em>bool</em>) – If True, admit the theorem without proof.</p></li>
+<li><p><strong>solver</strong> (<em>str</em><em> | </em><em>Callable</em><em>[</em><em>[</em><em>]</em><em>, </em><em>Any</em><em>] </em><em>| </em><em>None</em>) – A solver factory or “z3”, “cvc5”, “vampire”, “eprover”.
+None uses the configured default.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>A proof object of thm</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof">Proof</a></p>
+</dd>
+</dl>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">prove</span><span class="p">(</span><span class="n">smt</span><span class="o">.</span><span class="n">BoolVal</span><span class="p">(</span><span class="kc">True</span><span class="p">))</span>
+<span class="go">|= True</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">prove</span><span class="p">(</span><span class="n">smt</span><span class="o">.</span><span class="n">RealVal</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span> <span class="o">&gt;=</span> <span class="n">smt</span><span class="o">.</span><span class="n">RealVal</span><span class="p">(</span><span class="mi">0</span><span class="p">))</span>
+<span class="go">|= 1 &gt;= 0</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.kernel.rename_vars2">
+<span class="sig-prename descclassname"><span class="pre">kdrag.kernel.</span></span><span class="sig-name descname"><span class="pre">rename_vars2</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">pf</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><span class="pre">Proof</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">vs</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">ExprRef</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">patterns</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">[]</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">no_patterns</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">[]</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><span class="pre">Proof</span></a></span></span><a class="headerlink" href="#kdrag.kernel.rename_vars2" title="Link to this definition"></a></dt>
+<dd><p>Rename bound variables and also attach triggers</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">x</span><span class="p">,</span><span class="n">y</span> <span class="o">=</span> <span class="n">smt</span><span class="o">.</span><span class="n">Ints</span><span class="p">(</span><span class="s2">&quot;x y&quot;</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">f</span> <span class="o">=</span> <span class="n">smt</span><span class="o">.</span><span class="n">Function</span><span class="p">(</span><span class="s2">&quot;f&quot;</span><span class="p">,</span> <span class="n">smt</span><span class="o">.</span><span class="n">IntSort</span><span class="p">(),</span> <span class="n">smt</span><span class="o">.</span><span class="n">IntSort</span><span class="p">())</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">rename_vars2</span><span class="p">(</span><span class="n">kd</span><span class="o">.</span><span class="n">prove</span><span class="p">(</span><span class="n">smt</span><span class="o">.</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">],</span> <span class="n">x</span> <span class="o">+</span> <span class="mi">1</span> <span class="o">&gt;</span> <span class="n">x</span><span class="p">)),</span> <span class="p">[</span><span class="n">y</span><span class="p">,</span><span class="n">x</span><span class="p">],</span> <span class="n">patterns</span><span class="o">=</span><span class="p">[</span><span class="n">x</span><span class="o">+</span><span class="n">y</span><span class="p">])</span>
+<span class="go">|= ForAll([y, x], y + 1 &gt; y)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">rename_vars2</span><span class="p">(</span><span class="n">kd</span><span class="o">.</span><span class="n">prove</span><span class="p">(</span><span class="n">smt</span><span class="o">.</span><span class="n">Exists</span><span class="p">([</span><span class="n">x</span><span class="p">],</span> <span class="n">x</span> <span class="o">+</span> <span class="mi">1</span> <span class="o">&gt;</span> <span class="n">y</span><span class="p">)),</span> <span class="p">[</span><span class="n">y</span><span class="p">])</span>
+<span class="gt">Traceback (most recent call last):</span>
+<span class="w">    </span><span class="o">...</span>
+<span class="gr">ValueError</span>: <span class="n">(&#39;Cannot rename vars to ones that already occur in term&#39;, [y], Exists(x, x + 1 &gt; y))</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>pf</strong> (<a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><em>Proof</em></a>)</p></li>
+<li><p><strong>vs</strong> (<em>list</em><em>[</em><em>ExprRef</em><em>]</em>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><em>Proof</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.kernel.specialize">
+<span class="sig-prename descclassname"><span class="pre">kdrag.kernel.</span></span><span class="sig-name descname"><span class="pre">specialize</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ts</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Sequence</span><span class="p"><span class="pre">[</span></span><span class="pre">ExprRef</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">thm</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">BoolRef</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><span class="pre">Proof</span></a></span></span><a class="headerlink" href="#kdrag.kernel.specialize" title="Link to this definition"></a></dt>
+<dd><p>Instantiate a universally quantified formula
+<cite>forall xs, P(xs) -&gt; P(ts)</cite>
+This is forall elimination</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>ts</strong> (<em>Sequence</em><em>[</em><em>ExprRef</em><em>]</em>)</p></li>
+<li><p><strong>thm</strong> (<em>BoolRef</em>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><em>Proof</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.kernel.subst">
+<span class="sig-prename descclassname"><span class="pre">kdrag.kernel.</span></span><span class="sig-name descname"><span class="pre">subst</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">t</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ExprRef</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">eqs</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Sequence</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><span class="pre">Proof</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">ExprRef</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><span class="pre">Proof</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#kdrag.kernel.subst" title="Link to this definition"></a></dt>
+<dd><p>Substitute using equality proofs</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">x</span><span class="p">,</span> <span class="n">y</span> <span class="o">=</span> <span class="n">smt</span><span class="o">.</span><span class="n">Ints</span><span class="p">(</span><span class="s2">&quot;x y&quot;</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">eq</span> <span class="o">=</span> <span class="n">kd</span><span class="o">.</span><span class="n">prove</span><span class="p">(</span><span class="n">x</span> <span class="o">==</span> <span class="p">((</span><span class="n">x</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="o">-</span> <span class="mi">1</span><span class="p">))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">subst</span><span class="p">(</span><span class="n">x</span> <span class="o">+</span> <span class="mi">3</span><span class="p">,</span> <span class="p">[</span><span class="n">eq</span><span class="p">])</span>
+<span class="go">(x + 1 - 1 + 3, |= x + 3 == x + 1 - 1 + 3)</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>t</strong> (<em>ExprRef</em>)</p></li>
+<li><p><strong>eqs</strong> (<em>Sequence</em><em>[</em><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><em>Proof</em></a><em>]</em>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>tuple[<em>ExprRef</em>, <a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><em>Proof</em></a>]</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.kernel.trans">
+<span class="sig-prename descclassname"><span class="pre">kdrag.kernel.</span></span><span class="sig-name descname"><span class="pre">trans</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ab</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><span class="pre">Proof</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">bc</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><span class="pre">Proof</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><span class="pre">Proof</span></a></span></span><a class="headerlink" href="#kdrag.kernel.trans" title="Link to this definition"></a></dt>
+<dd><p>Transitivity of equality.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">z</span> <span class="o">=</span> <span class="n">smt</span><span class="o">.</span><span class="n">Ints</span><span class="p">(</span><span class="s2">&quot;x y z&quot;</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">trans</span><span class="p">(</span><span class="n">axiom</span><span class="p">(</span><span class="n">x</span> <span class="o">==</span> <span class="n">y</span><span class="p">),</span> <span class="n">axiom</span><span class="p">(</span><span class="n">y</span> <span class="o">==</span> <span class="n">z</span><span class="p">))</span>
+<span class="go">|= x == z</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>ab</strong> (<a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><em>Proof</em></a>)</p></li>
+<li><p><strong>bc</strong> (<a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><em>Proof</em></a>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><em>Proof</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.kernel.trigger">
+<span class="sig-prename descclassname"><span class="pre">kdrag.kernel.</span></span><span class="sig-name descname"><span class="pre">trigger</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">pf</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><span class="pre">Proof</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">patterns</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">ExprRef</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">[]</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">no_patterns</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">ExprRef</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">[]</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><span class="pre">Proof</span></a></span></span><a class="headerlink" href="#kdrag.kernel.trigger" title="Link to this definition"></a></dt>
+<dd><p>Add e-matching triggers to a quantified proof. Logically speaking, does nothing.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">x</span><span class="p">,</span><span class="n">y</span> <span class="o">=</span> <span class="n">smt</span><span class="o">.</span><span class="n">Ints</span><span class="p">(</span><span class="s2">&quot;x y&quot;</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">p</span> <span class="o">=</span> <span class="n">kd</span><span class="o">.</span><span class="n">prove</span><span class="p">(</span><span class="n">smt</span><span class="o">.</span><span class="n">ForAll</span><span class="p">([</span><span class="n">x</span><span class="p">,</span><span class="n">y</span><span class="p">],</span> <span class="n">y</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">,</span> <span class="n">x</span> <span class="o">+</span> <span class="n">y</span> <span class="o">&gt;</span> <span class="n">x</span><span class="p">))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">p</span><span class="o">.</span><span class="n">thm</span><span class="o">.</span><span class="n">num_patterns</span><span class="p">()</span>
+<span class="go">0</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">p2</span> <span class="o">=</span> <span class="n">trigger</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">patterns</span><span class="o">=</span><span class="p">[</span><span class="n">x</span> <span class="o">+</span> <span class="n">y</span><span class="p">])</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">p2</span>
+<span class="go">|= ForAll([x, y], Implies(y &gt; 0, x + y &gt; x))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">p2</span><span class="o">.</span><span class="n">thm</span><span class="o">.</span><span class="n">pattern</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+<span class="go">Var(1) + Var(0)</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>pf</strong> (<a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><em>Proof</em></a>)</p></li>
+<li><p><strong>patterns</strong> (<em>list</em><em>[</em><em>ExprRef</em><em>]</em>)</p></li>
+<li><p><strong>no_patterns</strong> (<em>list</em><em>[</em><em>ExprRef</em><em>]</em>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><em>Proof</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.kernel.unfold_defns">
+<span class="sig-prename descclassname"><span class="pre">kdrag.kernel.</span></span><span class="sig-name descname"><span class="pre">unfold_defns</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">e</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ExprRef</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">defns</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Sequence</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#kdrag.kernel.Unfolding" title="kdrag.kernel.Unfolding"><span class="pre">Unfolding</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">ExprRef</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><span class="pre">Proof</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#kdrag.kernel.unfold_defns" title="Link to this definition"></a></dt>
+<dd><p>Unfold definitions in an expression.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>e</strong> (<em>ExprRef</em>)</p></li>
+<li><p><strong>defns</strong> (<em>Sequence</em><em>[</em><a class="reference internal" href="#kdrag.kernel.Unfolding" title="kdrag.kernel.Unfolding"><em>Unfolding</em></a><em>]</em>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>tuple[<em>ExprRef</em>, <a class="reference internal" href="#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><em>Proof</em></a>]</p>
+</dd>
+</dl>
+</dd></dl>
+
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="kdrag.diagnose.html" class="btn btn-neutral float-left" title="kdrag.diagnose" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="kdrag.notation.html" class="btn btn-neutral float-right" title="kdrag.notation" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2024, Philip Zucker.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

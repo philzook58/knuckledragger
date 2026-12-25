@@ -1,0 +1,40 @@
+kdrag.real.rseq
+===============
+
+.. automodule:: kdrag.real.rseq
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      near
+      test
+   
+   
+
+   
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      Series
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.real.rseq
+
+
+
+

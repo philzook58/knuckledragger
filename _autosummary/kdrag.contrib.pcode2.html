@@ -1,0 +1,855 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>kdrag.contrib.pcode2 &mdash; knuckledragger 0.1 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/theorems.css?v=9d40d0b4" />
+      <link rel="stylesheet" type="text/css" href="../_static/kdrag.css?v=b3c87a1c" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=2709fde1"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script defer="defer" src="../_static/theorem-search.js?v=d6edcd84"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="kdrag.contrib.pcode2.abi" href="kdrag.contrib.pcode2.abi.html" />
+    <link rel="prev" title="kdrag.contrib.pcode.bitvec" href="kdrag.contrib.pcode.bitvec.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            knuckledragger
+          </a>
+<form action="../theorems.html" method="get" role="search" aria-label="Theorem search">
+  <input type="text" name="theorem" placeholder="Find theorem names or symbols" aria-label="Theorem name or symbol" />
+</form>
+
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+
+
+              <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="kdrag.int.html">kdrag.int</a></li>
+<li class="toctree-l1"><a class="reference internal" href="kdrag.real.html">kdrag.real</a></li>
+<li class="toctree-l1"><a class="reference internal" href="kdrag.zf.html">kdrag.zf</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="kdrag.html">kdrag</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Fun"><code class="docutils literal notranslate"><span class="pre">Fun()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Inductive"><code class="docutils literal notranslate"><span class="pre">Inductive()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Lemma"><code class="docutils literal notranslate"><span class="pre">Lemma()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.NewType"><code class="docutils literal notranslate"><span class="pre">NewType()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.PTheorem"><code class="docutils literal notranslate"><span class="pre">PTheorem()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Proof"><code class="docutils literal notranslate"><span class="pre">Proof</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.QImplies"><code class="docutils literal notranslate"><span class="pre">QImplies()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Struct"><code class="docutils literal notranslate"><span class="pre">Struct()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Theorem"><code class="docutils literal notranslate"><span class="pre">Theorem()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.axiom"><code class="docutils literal notranslate"><span class="pre">axiom()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.cond"><code class="docutils literal notranslate"><span class="pre">cond()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.define"><code class="docutils literal notranslate"><span class="pre">define()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.exact"><code class="docutils literal notranslate"><span class="pre">exact()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.pretty_expr"><code class="docutils literal notranslate"><span class="pre">pretty_expr()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.prove"><code class="docutils literal notranslate"><span class="pre">prove()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.register_infix"><code class="docutils literal notranslate"><span class="pre">register_infix()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.search"><code class="docutils literal notranslate"><span class="pre">search()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.simp"><code class="docutils literal notranslate"><span class="pre">simp()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.suggest"><code class="docutils literal notranslate"><span class="pre">suggest()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.symdef"><code class="docutils literal notranslate"><span class="pre">symdef()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.all.html">kdrag.all</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.cast.html">kdrag.cast</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.config.html">kdrag.config</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="kdrag.contrib.html">kdrag.contrib</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.absint.html">kdrag.contrib.absint</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.analysis.html">kdrag.contrib.analysis</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.cbmc.html">kdrag.contrib.cbmc</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.cert.html">kdrag.contrib.cert</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.cpp.html">kdrag.contrib.cpp</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.data_modulo.html">kdrag.contrib.data_modulo</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.expr.html">kdrag.contrib.expr</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.fast.html">kdrag.contrib.fast</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.hoare.html">kdrag.contrib.hoare</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.ir.html">kdrag.contrib.ir</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.junk_drawer.html">kdrag.contrib.junk_drawer</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.modal.html">kdrag.contrib.modal</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.nand2tetris.html">kdrag.contrib.nand2tetris</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.nitpick.html">kdrag.contrib.nitpick</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.pcode.html">kdrag.contrib.pcode</a></li>
+<li class="toctree-l3 current"><a class="current reference internal" href="#">kdrag.contrib.pcode2</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#kdrag.contrib.pcode2.Block"><code class="docutils literal notranslate"><span class="pre">Block</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#kdrag.contrib.pcode2.Ensures"><code class="docutils literal notranslate"><span class="pre">Ensures</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#kdrag.contrib.pcode2.Exit"><code class="docutils literal notranslate"><span class="pre">Exit</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#kdrag.contrib.pcode2.Instruction"><code class="docutils literal notranslate"><span class="pre">Instruction</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#kdrag.contrib.pcode2.Invariant"><code class="docutils literal notranslate"><span class="pre">Invariant</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#kdrag.contrib.pcode2.Program"><code class="docutils literal notranslate"><span class="pre">Program</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#kdrag.contrib.pcode2.Requires"><code class="docutils literal notranslate"><span class="pre">Requires</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#kdrag.contrib.pcode2.StateRef"><code class="docutils literal notranslate"><span class="pre">StateRef</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#kdrag.contrib.pcode2.UnsupportedPcode"><code class="docutils literal notranslate"><span class="pre">UnsupportedPcode</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#kdrag.contrib.pcode2.reflect"><code class="docutils literal notranslate"><span class="pre">reflect()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.pcode2.abi.html">kdrag.contrib.pcode2.abi</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.pcode2.binary.html">kdrag.contrib.pcode2.binary</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.pcode2.memory.html">kdrag.contrib.pcode2.memory</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.pcode2.proof.html">kdrag.contrib.pcode2.proof</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.refine.html">kdrag.contrib.refine</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.reflect2.html">kdrag.contrib.reflect2</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.seq.html">kdrag.contrib.seq</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.term.html">kdrag.contrib.term</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.wasm.html">kdrag.contrib.wasm</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.yosys.html">kdrag.contrib.yosys</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.zf.html">kdrag.contrib.zf</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.datatype.html">kdrag.datatype</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.definitions.html">kdrag.definitions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.diagnose.html">kdrag.diagnose</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.int.html">kdrag.int</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.kernel.html">kdrag.kernel</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.notation.html">kdrag.notation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.parsers.html">kdrag.parsers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.printers.html">kdrag.printers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.real.html">kdrag.real</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.reflect.html">kdrag.reflect</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.rewrite.html">kdrag.rewrite</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.smt.html">kdrag.smt</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.solvers.html">kdrag.solvers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.tactics.html">kdrag.tactics</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.utils.html">kdrag.utils</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.zf.html">kdrag.zf</a></li>
+</ul>
+</li>
+</ul>
+
+
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">knuckledragger</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="kdrag.html">kdrag</a></li>
+          <li class="breadcrumb-item"><a href="kdrag.contrib.html">kdrag.contrib</a></li>
+      <li class="breadcrumb-item active">kdrag.contrib.pcode2</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/_autosummary/kdrag.contrib.pcode2.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="module-kdrag.contrib.pcode2">
+<span id="kdrag-contrib-pcode2"></span><h1>kdrag.contrib.pcode2<a class="headerlink" href="#module-kdrag.contrib.pcode2" title="Link to this heading"></a></h1>
+<p>Reflect machine code into ordinary Knuckledragger definitions, through SLEIGH p-code.</p>
+<ol class="arabic simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">reflect</span></code> the code, or load a binary with <code class="docutils literal notranslate"><span class="pre">binary.load_binary</span></code>.</p></li>
+<li><p>State a specification: <code class="docutils literal notranslate"><span class="pre">program.meets_spec(requires,</span> <span class="pre">ensures,</span> <span class="pre">exit)</span></code>,
+or <code class="docutils literal notranslate"><span class="pre">abi.subroutine</span></code> for a function call.</p></li>
+<li><p>Prove it with <code class="docutils literal notranslate"><span class="pre">proof.prove_meets_spec</span></code>, from invariants at loop heads.</p></li>
+</ol>
+<p>An RV64 loop that counts <code class="docutils literal notranslate"><span class="pre">t0</span></code> up while <code class="docutils literal notranslate"><span class="pre">a0</span></code> counts down, then returns
+<code class="docutils literal notranslate"><span class="pre">t0</span></code>:</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">kdrag</span><span class="w"> </span><span class="kn">import</span> <span class="n">smt</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">kdrag.contrib.pcode2</span><span class="w"> </span><span class="kn">import</span> <span class="n">reflect</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">kdrag.contrib.pcode2.proof</span><span class="w"> </span><span class="kn">import</span> <span class="n">prove_meets_spec</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">code</span> <span class="o">=</span> <span class="nb">bytes</span><span class="o">.</span><span class="n">fromhex</span><span class="p">(</span><span class="s2">&quot;9302000063080500938212001305f5ffe31c05fe1385020067800000&quot;</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">program</span> <span class="o">=</span> <span class="n">reflect</span><span class="p">(</span><span class="n">code</span><span class="p">,</span> <span class="s2">&quot;RISCV:LE:64:default&quot;</span><span class="p">,</span> <span class="p">[</span><span class="mh">0x1000</span><span class="p">],</span> <span class="n">base</span><span class="o">=</span><span class="mh">0x1000</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="s2">&quot;count64&quot;</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="p">[</span><span class="nb">hex</span><span class="p">(</span><span class="n">addr</span><span class="p">)</span> <span class="k">for</span> <span class="n">addr</span> <span class="ow">in</span> <span class="n">program</span><span class="o">.</span><span class="n">blocks</span><span class="p">]</span>  <span class="c1"># print(program.pretty()) shows them</span>
+<span class="go">[&#39;0x1000&#39;, &#39;0x1008&#39;, &#39;0x1014&#39;]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">program</span><span class="o">.</span><span class="n">instructions</span><span class="p">[</span><span class="mh">0x1008</span><span class="p">]</span><span class="o">.</span><span class="n">text</span>
+<span class="go">&#39;addi t0,t0,0x1&#39;</span>
+</pre></div>
+</div>
+<p>The specification: called at <code class="docutils literal notranslate"><span class="pre">0x1000</span></code>, it returns to <code class="docutils literal notranslate"><span class="pre">ra</span></code> with <code class="docutils literal notranslate"><span class="pre">a0</span></code>
+unchanged.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">a0</span><span class="p">,</span> <span class="n">t0</span><span class="p">,</span> <span class="n">ra</span> <span class="o">=</span> <span class="n">program</span><span class="p">[</span><span class="s2">&quot;a0&quot;</span><span class="p">],</span> <span class="n">program</span><span class="p">[</span><span class="s2">&quot;t0&quot;</span><span class="p">],</span> <span class="n">program</span><span class="p">[</span><span class="s2">&quot;ra&quot;</span><span class="p">]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">requires</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">initial_state</span><span class="p">:</span> <span class="n">program</span><span class="o">.</span><span class="n">pc</span><span class="p">(</span><span class="n">initial_state</span><span class="p">)</span> <span class="o">==</span> <span class="mh">0x1000</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">ensures</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">initial_state</span><span class="p">,</span> <span class="n">final_state</span><span class="p">:</span> <span class="n">a0</span><span class="p">(</span><span class="n">final_state</span><span class="p">)</span> <span class="o">==</span> <span class="n">a0</span><span class="p">(</span><span class="n">initial_state</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">exit</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">initial_state</span><span class="p">:</span> <span class="n">ra</span><span class="p">(</span><span class="n">initial_state</span><span class="p">)</span> <span class="o">&amp;</span> <span class="o">~</span><span class="mi">1</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">spec</span> <span class="o">=</span> <span class="n">program</span><span class="o">.</span><span class="n">meets_spec</span><span class="p">(</span><span class="n">requires</span><span class="p">,</span> <span class="n">ensures</span><span class="p">,</span> <span class="n">exit</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>The proof needs one invariant, at the loop head <code class="docutils literal notranslate"><span class="pre">0x1008</span></code>. It need not
+mention <code class="docutils literal notranslate"><span class="pre">ra</span></code>, which no instruction writes:</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">loop_invariant</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">initial_state</span><span class="p">,</span> <span class="n">state</span><span class="p">:</span> <span class="n">smt</span><span class="o">.</span><span class="n">And</span><span class="p">(</span>
+<span class="gp">... </span>    <span class="n">t0</span><span class="p">(</span><span class="n">state</span><span class="p">)</span> <span class="o">+</span> <span class="n">a0</span><span class="p">(</span><span class="n">state</span><span class="p">)</span> <span class="o">==</span> <span class="n">a0</span><span class="p">(</span><span class="n">initial_state</span><span class="p">),</span>
+<span class="gp">... </span>    <span class="n">a0</span><span class="p">(</span><span class="n">state</span><span class="p">)</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">,</span>
+<span class="gp">... </span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">invariants</span> <span class="o">=</span> <span class="p">{</span><span class="mh">0x1008</span><span class="p">:</span> <span class="n">loop_invariant</span><span class="p">}</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">proof</span> <span class="o">=</span> <span class="n">prove_meets_spec</span><span class="p">(</span><span class="n">program</span><span class="p">,</span> <span class="n">requires</span><span class="p">,</span> <span class="n">ensures</span><span class="p">,</span> <span class="n">exit</span><span class="p">,</span> <span class="n">invariants</span><span class="o">=</span><span class="n">invariants</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">proof</span><span class="o">.</span><span class="n">thm</span><span class="o">.</span><span class="n">eq</span><span class="p">(</span><span class="n">spec</span><span class="p">)</span>
+<span class="go">True</span>
+</pre></div>
+</div>
+<p>The definitions, for a program named <code class="docutils literal notranslate"><span class="pre">name</span></code>:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">State</span></code>: one bit-vector field per SLEIGH register the code touches, a
+whole register each (<code class="docutils literal notranslate"><span class="pre">EAX</span></code> is a slice of the <code class="docutils literal notranslate"><span class="pre">RAX</span></code> field), and
+<code class="docutils literal notranslate"><span class="pre">mem</span></code>, a byte array. The program counter register’s field is the PC.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">name.insn_&lt;addr&gt;(s)</span></code>: the state after the instruction at <code class="docutils literal notranslate"><span class="pre">addr</span></code>.
+<code class="docutils literal notranslate"><span class="pre">name.fault_&lt;addr&gt;(s)</span></code>: p-code is undefined there (division by zero,
+or a <code class="docutils literal notranslate"><span class="pre">CALLOTHER</span></code> such as <code class="docutils literal notranslate"><span class="pre">syscall</span></code>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">name.block_&lt;addr&gt;(s)</span></code>: the instructions of a basic block, composed.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">name.next(s)</span></code>: the state after the block at <code class="docutils literal notranslate"><span class="pre">s</span></code>’s PC. A state halts
+when its PC is not at a block, or the block faults; then <code class="docutils literal notranslate"><span class="pre">next(s)</span> <span class="pre">=</span> <span class="pre">s</span></code>.
+<code class="docutils literal notranslate"><span class="pre">run(n,</span> <span class="pre">s)</span></code> takes <code class="docutils literal notranslate"><span class="pre">n</span></code> steps.</p></li>
+</ul>
+<p class="rubric">Module Attributes</p>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#kdrag.contrib.pcode2.StateRef" title="kdrag.contrib.pcode2.StateRef"><code class="xref py py-obj docutils literal notranslate"><span class="pre">StateRef</span></code></a></p></td>
+<td><p>A term of <code class="docutils literal notranslate"><span class="pre">Program.State</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#kdrag.contrib.pcode2.Requires" title="kdrag.contrib.pcode2.Requires"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Requires</span></code></a></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">requires(initial_state)</span></code>: the precondition.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#kdrag.contrib.pcode2.Ensures" title="kdrag.contrib.pcode2.Ensures"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Ensures</span></code></a></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ensures(initial_state,</span> <span class="pre">final_state)</span></code>: the postcondition on the halted state.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#kdrag.contrib.pcode2.Invariant" title="kdrag.contrib.pcode2.Invariant"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Invariant</span></code></a></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">invariant(initial_state,</span> <span class="pre">state)</span></code>: holds whenever execution reaches its block.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#kdrag.contrib.pcode2.Exit" title="kdrag.contrib.pcode2.Exit"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Exit</span></code></a></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">exit(initial_state)</span></code>: the address execution should halt at.</p></td>
+</tr>
+</tbody>
+</table>
+<p class="rubric">Functions</p>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#kdrag.contrib.pcode2.reflect" title="kdrag.contrib.pcode2.reflect"><code class="xref py py-obj docutils literal notranslate"><span class="pre">reflect</span></code></a>(code, langid, entries, *[, base, ...])</p></td>
+<td><p>Reflect the instructions reachable from <code class="docutils literal notranslate"><span class="pre">entries</span></code>.</p></td>
+</tr>
+</tbody>
+</table>
+<p class="rubric">Classes</p>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#kdrag.contrib.pcode2.Block" title="kdrag.contrib.pcode2.Block"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Block</span></code></a>(address, instructions, exec, fault)</p></td>
+<td><p>A basic block of reflected instructions.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#kdrag.contrib.pcode2.Instruction" title="kdrag.contrib.pcode2.Instruction"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Instruction</span></code></a>(address, length, text, pcode, ...)</p></td>
+<td><p>One machine instruction, its p-code, and its definitions.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#kdrag.contrib.pcode2.Program" title="kdrag.contrib.pcode2.Program"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Program</span></code></a>(name, langid, State, registers, ...)</p></td>
+<td><p>Reflected instructions, blocks, and the transition system they define.</p></td>
+</tr>
+</tbody>
+</table>
+<p class="rubric">Exceptions</p>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#kdrag.contrib.pcode2.UnsupportedPcode" title="kdrag.contrib.pcode2.UnsupportedPcode"><code class="xref py py-obj docutils literal notranslate"><span class="pre">UnsupportedPcode</span></code></a></p></td>
+<td><p>The code uses a p-code feature outside the reflected fragment.</p></td>
+</tr>
+</tbody>
+</table>
+<dl class="py class">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.Block">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">kdrag.contrib.pcode2.</span></span><span class="sig-name descname"><span class="pre">Block</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">address</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">instructions</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#kdrag.contrib.pcode2.Instruction" title="kdrag.contrib.pcode2.Instruction"><span class="pre">Instruction</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">exec</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">FuncDeclRef</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fault</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">FuncDeclRef</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#kdrag.contrib.pcode2.Block" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>A basic block of reflected instructions.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>address</strong> (<em>int</em>)</p></li>
+<li><p><strong>instructions</strong> (<em>tuple</em><em>[</em><a class="reference internal" href="#kdrag.contrib.pcode2.Instruction" title="kdrag.contrib.pcode2.Instruction"><em>Instruction</em></a><em>, </em><em>...</em><em>]</em>)</p></li>
+<li><p><strong>exec</strong> (<em>FuncDeclRef</em>)</p></li>
+<li><p><strong>fault</strong> (<em>FuncDeclRef</em><em> | </em><em>None</em>)</p></li>
+</ul>
+</dd>
+</dl>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.Block.address">
+<span class="sig-name descname"><span class="pre">address</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">int</span></span><a class="headerlink" href="#kdrag.contrib.pcode2.Block.address" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.Block.exec">
+<span class="sig-name descname"><span class="pre">exec</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">FuncDeclRef</span></span><a class="headerlink" href="#kdrag.contrib.pcode2.Block.exec" title="Link to this definition"></a></dt>
+<dd><p>the instructions’ <code class="docutils literal notranslate"><span class="pre">exec</span></code>, composed.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><code class="docutils literal notranslate"><span class="pre">block_&lt;addr&gt;(s:</span> <span class="pre">State)</span> <span class="pre">-&gt;</span> <span class="pre">State</span></code></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.Block.fault">
+<span class="sig-name descname"><span class="pre">fault</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">FuncDeclRef</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#kdrag.contrib.pcode2.Block.fault" title="Link to this definition"></a></dt>
+<dd><p>some instruction faults, at the
+state it starts from. <code class="docutils literal notranslate"><span class="pre">None</span></code> if none can.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><code class="docutils literal notranslate"><span class="pre">blockfault_&lt;addr&gt;(s:</span> <span class="pre">State)</span> <span class="pre">-&gt;</span> <span class="pre">Bool</span></code></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.Block.indirect">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">indirect</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">bool</span></span><a class="headerlink" href="#kdrag.contrib.pcode2.Block.indirect" title="Link to this definition"></a></dt>
+<dd><p>The block can also continue at a computed address.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.Block.instructions">
+<span class="sig-name descname"><span class="pre">instructions</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#kdrag.contrib.pcode2.Instruction" title="kdrag.contrib.pcode2.Instruction"><span class="pre">Instruction</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#kdrag.contrib.pcode2.Block.instructions" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.Block.successors">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">successors</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#kdrag.contrib.pcode2.Block.successors" title="Link to this definition"></a></dt>
+<dd><p>Constant addresses the block can continue at.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py type">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.Ensures">
+<span class="property"><span class="k"><span class="pre">type</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">kdrag.contrib.pcode2.</span></span><span class="sig-name descname"><span class="pre">Ensures</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">Callable</span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#kdrag.contrib.pcode2.StateRef" title="kdrag.contrib.pcode2.StateRef"><span class="pre">StateRef</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="#kdrag.contrib.pcode2.StateRef" title="kdrag.contrib.pcode2.StateRef"><span class="pre">StateRef</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">BoolRef</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">bool</span><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#kdrag.contrib.pcode2.Ensures" title="Link to this definition"></a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">ensures(initial_state,</span> <span class="pre">final_state)</span></code>: the postcondition on the halted state.</p>
+</dd></dl>
+
+<dl class="py type">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.Exit">
+<span class="property"><span class="k"><span class="pre">type</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">kdrag.contrib.pcode2.</span></span><span class="sig-name descname"><span class="pre">Exit</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">Callable</span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#kdrag.contrib.pcode2.StateRef" title="kdrag.contrib.pcode2.StateRef"><span class="pre">StateRef</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">ExprRef</span><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#kdrag.contrib.pcode2.Exit" title="Link to this definition"></a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">exit(initial_state)</span></code>: the address execution should halt at.</p>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.Instruction">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">kdrag.contrib.pcode2.</span></span><span class="sig-name descname"><span class="pre">Instruction</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">address</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">length</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">text</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pcode</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">exec</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">FuncDeclRef</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fault</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">FuncDeclRef</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">targets</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">falls_through</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">indirect</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">call</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">writes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">frozenset</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#kdrag.contrib.pcode2.Instruction" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>One machine instruction, its p-code, and its definitions.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>address</strong> (<em>int</em>)</p></li>
+<li><p><strong>length</strong> (<em>int</em>)</p></li>
+<li><p><strong>text</strong> (<em>str</em>)</p></li>
+<li><p><strong>pcode</strong> (<em>tuple</em><em>[</em><em>str</em><em>, </em><em>...</em><em>]</em>)</p></li>
+<li><p><strong>exec</strong> (<em>FuncDeclRef</em>)</p></li>
+<li><p><strong>fault</strong> (<em>FuncDeclRef</em><em> | </em><em>None</em>)</p></li>
+<li><p><strong>targets</strong> (<em>tuple</em><em>[</em><em>int</em><em>, </em><em>...</em><em>]</em>)</p></li>
+<li><p><strong>falls_through</strong> (<em>bool</em>)</p></li>
+<li><p><strong>indirect</strong> (<em>bool</em>)</p></li>
+<li><p><strong>call</strong> (<em>bool</em>)</p></li>
+<li><p><strong>writes</strong> (<em>frozenset</em><em>[</em><em>str</em><em>]</em>)</p></li>
+</ul>
+</dd>
+</dl>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.Instruction.address">
+<span class="sig-name descname"><span class="pre">address</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">int</span></span><a class="headerlink" href="#kdrag.contrib.pcode2.Instruction.address" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.Instruction.call">
+<span class="sig-name descname"><span class="pre">call</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">bool</span></span><a class="headerlink" href="#kdrag.contrib.pcode2.Instruction.call" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.Instruction.exec">
+<span class="sig-name descname"><span class="pre">exec</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">FuncDeclRef</span></span><a class="headerlink" href="#kdrag.contrib.pcode2.Instruction.exec" title="Link to this definition"></a></dt>
+<dd><p>the state after the instruction.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><code class="docutils literal notranslate"><span class="pre">insn_&lt;addr&gt;(s:</span> <span class="pre">State)</span> <span class="pre">-&gt;</span> <span class="pre">State</span></code></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.Instruction.falls_through">
+<span class="sig-name descname"><span class="pre">falls_through</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">bool</span></span><a class="headerlink" href="#kdrag.contrib.pcode2.Instruction.falls_through" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.Instruction.fault">
+<span class="sig-name descname"><span class="pre">fault</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">FuncDeclRef</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#kdrag.contrib.pcode2.Instruction.fault" title="Link to this definition"></a></dt>
+<dd><p>p-code is undefined here (division
+by zero, <code class="docutils literal notranslate"><span class="pre">CALLOTHER</span></code>). <code class="docutils literal notranslate"><span class="pre">None</span></code> if it cannot fault.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><code class="docutils literal notranslate"><span class="pre">fault_&lt;addr&gt;(s:</span> <span class="pre">State)</span> <span class="pre">-&gt;</span> <span class="pre">Bool</span></code></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.Instruction.indirect">
+<span class="sig-name descname"><span class="pre">indirect</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">bool</span></span><a class="headerlink" href="#kdrag.contrib.pcode2.Instruction.indirect" title="Link to this definition"></a></dt>
+<dd><p>May jump to a computed address (<code class="docutils literal notranslate"><span class="pre">RETURN</span></code>, <code class="docutils literal notranslate"><span class="pre">BRANCHIND</span></code>, <code class="docutils literal notranslate"><span class="pre">CALLIND</span></code>).</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.Instruction.length">
+<span class="sig-name descname"><span class="pre">length</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">int</span></span><a class="headerlink" href="#kdrag.contrib.pcode2.Instruction.length" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.Instruction.next">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">next</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">int</span></span><a class="headerlink" href="#kdrag.contrib.pcode2.Instruction.next" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.Instruction.pcode">
+<span class="sig-name descname"><span class="pre">pcode</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#kdrag.contrib.pcode2.Instruction.pcode" title="Link to this definition"></a></dt>
+<dd><p>The p-code ops SLEIGH translates it to, printed.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.Instruction.targets">
+<span class="sig-name descname"><span class="pre">targets</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#kdrag.contrib.pcode2.Instruction.targets" title="Link to this definition"></a></dt>
+<dd><p>Constant branch and call targets.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.Instruction.text">
+<span class="sig-name descname"><span class="pre">text</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">str</span></span><a class="headerlink" href="#kdrag.contrib.pcode2.Instruction.text" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.Instruction.writes">
+<span class="sig-name descname"><span class="pre">writes</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">frozenset</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#kdrag.contrib.pcode2.Instruction.writes" title="Link to this definition"></a></dt>
+<dd><p>The fields it may change, including <code class="docutils literal notranslate"><span class="pre">mem</span></code>.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py type">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.Invariant">
+<span class="property"><span class="k"><span class="pre">type</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">kdrag.contrib.pcode2.</span></span><span class="sig-name descname"><span class="pre">Invariant</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">Callable</span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#kdrag.contrib.pcode2.StateRef" title="kdrag.contrib.pcode2.StateRef"><span class="pre">StateRef</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="#kdrag.contrib.pcode2.StateRef" title="kdrag.contrib.pcode2.StateRef"><span class="pre">StateRef</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">BoolRef</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">bool</span><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#kdrag.contrib.pcode2.Invariant" title="Link to this definition"></a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">invariant(initial_state,</span> <span class="pre">state)</span></code>: holds whenever execution reaches its block.</p>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.Program">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">kdrag.contrib.pcode2.</span></span><span class="sig-name descname"><span class="pre">Program</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="pre">name:</span> <span class="pre">str,</span> <span class="pre">langid:</span> <span class="pre">str,</span> <span class="pre">State:</span> <span class="pre">~z3.z3.DatatypeSortRef,</span> <span class="pre">registers:</span> <span class="pre">dict[str,</span> <span class="pre">~z3.z3.FuncDeclRef],</span> <span class="pre">pc:</span> <span class="pre">~z3.z3.FuncDeclRef,</span> <span class="pre">mem:</span> <span class="pre">~z3.z3.FuncDeclRef,</span> <span class="pre">addr_bits:</span> <span class="pre">int,</span> <span class="pre">instructions:</span> <span class="pre">dict[int,</span> <span class="pre">~kdrag.contrib.pcode2.Instruction],</span> <span class="pre">blocks:</span> <span class="pre">dict[int,</span> <span class="pre">~kdrag.contrib.pcode2.Block],</span> <span class="pre">next:</span> <span class="pre">~z3.z3.FuncDeclRef,</span> <span class="pre">run:</span> <span class="pre">~z3.z3.FuncDeclRef,</span> <span class="pre">halted:</span> <span class="pre">~z3.z3.FuncDeclRef,</span> <span class="pre">in_code:</span> <span class="pre">~z3.z3.FuncDeclRef,</span> <span class="pre">subregisters:</span> <span class="pre">dict[str,</span> <span class="pre">tuple[str,</span> <span class="pre">int,</span> <span class="pre">int]],</span> <span class="pre">symbols:</span> <span class="pre">dict[str,</span> <span class="pre">int]</span> <span class="pre">=</span> <span class="pre">&lt;factory&gt;</span></em><span class="sig-paren">)</span><a class="headerlink" href="#kdrag.contrib.pcode2.Program" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Reflected instructions, blocks, and the transition system they define.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>name</strong> (<em>str</em>)</p></li>
+<li><p><strong>langid</strong> (<em>str</em>)</p></li>
+<li><p><strong>State</strong> (<em>DatatypeSortRef</em>)</p></li>
+<li><p><strong>registers</strong> (<em>dict</em><em>[</em><em>str</em><em>, </em><em>FuncDeclRef</em><em>]</em>)</p></li>
+<li><p><strong>pc</strong> (<em>FuncDeclRef</em>)</p></li>
+<li><p><strong>mem</strong> (<em>FuncDeclRef</em>)</p></li>
+<li><p><strong>addr_bits</strong> (<em>int</em>)</p></li>
+<li><p><strong>instructions</strong> (<em>dict</em><em>[</em><em>int</em><em>, </em><a class="reference internal" href="#kdrag.contrib.pcode2.Instruction" title="kdrag.contrib.pcode2.Instruction"><em>Instruction</em></a><em>]</em>)</p></li>
+<li><p><strong>blocks</strong> (<em>dict</em><em>[</em><em>int</em><em>, </em><a class="reference internal" href="#kdrag.contrib.pcode2.Block" title="kdrag.contrib.pcode2.Block"><em>Block</em></a><em>]</em>)</p></li>
+<li><p><strong>next</strong> (<em>FuncDeclRef</em>)</p></li>
+<li><p><strong>run</strong> (<em>FuncDeclRef</em>)</p></li>
+<li><p><strong>halted</strong> (<em>FuncDeclRef</em>)</p></li>
+<li><p><strong>in_code</strong> (<em>FuncDeclRef</em>)</p></li>
+<li><p><strong>subregisters</strong> (<em>dict</em><em>[</em><em>str</em><em>, </em><em>tuple</em><em>[</em><em>str</em><em>, </em><em>int</em><em>, </em><em>int</em><em>]</em><em>]</em>)</p></li>
+<li><p><strong>symbols</strong> (<em>dict</em><em>[</em><em>str</em><em>, </em><em>int</em><em>]</em>)</p></li>
+</ul>
+</dd>
+</dl>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.Program.State">
+<span class="sig-name descname"><span class="pre">State</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">DatatypeSortRef</span></span><a class="headerlink" href="#kdrag.contrib.pcode2.Program.State" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.Program.addr_bits">
+<span class="sig-name descname"><span class="pre">addr_bits</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">int</span></span><a class="headerlink" href="#kdrag.contrib.pcode2.Program.addr_bits" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.Program.address">
+<span class="sig-name descname"><span class="pre">address</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">label</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">int</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">int</span></span></span><a class="headerlink" href="#kdrag.contrib.pcode2.Program.address" title="Link to this definition"></a></dt>
+<dd><p>The address of a label, such as <code class="docutils literal notranslate"><span class="pre">&quot;.loop&quot;</span></code>. Integers pass through.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>label</strong> (<em>str</em><em> | </em><em>int</em>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>int</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.Program.blocks">
+<span class="sig-name descname"><span class="pre">blocks</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="#kdrag.contrib.pcode2.Block" title="kdrag.contrib.pcode2.Block"><span class="pre">Block</span></a><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#kdrag.contrib.pcode2.Program.blocks" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.Program.execute">
+<span class="sig-name descname"><span class="pre">execute</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">state</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#kdrag.contrib.pcode2.StateRef" title="kdrag.contrib.pcode2.StateRef"><span class="pre">StateRef</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">fuel</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1000</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#kdrag.contrib.pcode2.StateRef" title="kdrag.contrib.pcode2.StateRef"><span class="pre">StateRef</span></a></span></span><a class="headerlink" href="#kdrag.contrib.pcode2.Program.execute" title="Link to this definition"></a></dt>
+<dd><p>Run a concrete state by unfolding definitions until it halts.</p>
+<p>Raises <code class="docutils literal notranslate"><span class="pre">RuntimeError</span></code> if <code class="docutils literal notranslate"><span class="pre">fuel</span></code> blocks are not enough.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>state</strong> (<a class="reference internal" href="#kdrag.contrib.pcode2.StateRef" title="kdrag.contrib.pcode2.StateRef"><em>StateRef</em></a>)</p></li>
+<li><p><strong>fuel</strong> (<em>int</em>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#kdrag.contrib.pcode2.StateRef" title="kdrag.contrib.pcode2.StateRef"><em>StateRef</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.Program.halted">
+<span class="sig-name descname"><span class="pre">halted</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">FuncDeclRef</span></span><a class="headerlink" href="#kdrag.contrib.pcode2.Program.halted" title="Link to this definition"></a></dt>
+<dd><p>the PC is at no block, or its block faults.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><code class="docutils literal notranslate"><span class="pre">halted(s:</span> <span class="pre">State)</span> <span class="pre">-&gt;</span> <span class="pre">Bool</span></code></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.Program.in_code">
+<span class="sig-name descname"><span class="pre">in_code</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">FuncDeclRef</span></span><a class="headerlink" href="#kdrag.contrib.pcode2.Program.in_code" title="Link to this definition"></a></dt>
+<dd><p>a reflected block starts at <code class="docutils literal notranslate"><span class="pre">addr</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><code class="docutils literal notranslate"><span class="pre">in_code(addr:</span> <span class="pre">BitVec(addr_bits))</span> <span class="pre">-&gt;</span> <span class="pre">Bool</span></code></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.Program.instructions">
+<span class="sig-name descname"><span class="pre">instructions</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="#kdrag.contrib.pcode2.Instruction" title="kdrag.contrib.pcode2.Instruction"><span class="pre">Instruction</span></a><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#kdrag.contrib.pcode2.Program.instructions" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.Program.langid">
+<span class="sig-name descname"><span class="pre">langid</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">str</span></span><a class="headerlink" href="#kdrag.contrib.pcode2.Program.langid" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.Program.load">
+<span class="sig-name descname"><span class="pre">load</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">state</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#kdrag.contrib.pcode2.StateRef" title="kdrag.contrib.pcode2.StateRef"><span class="pre">StateRef</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">addr</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">BitVecRef</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">nbytes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">ExprRef</span></span></span><a class="headerlink" href="#kdrag.contrib.pcode2.Program.load" title="Link to this definition"></a></dt>
+<dd><p>Read <code class="docutils literal notranslate"><span class="pre">nbytes</span></code> of memory in <code class="docutils literal notranslate"><span class="pre">state</span></code>, little-endian.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>state</strong> (<a class="reference internal" href="#kdrag.contrib.pcode2.StateRef" title="kdrag.contrib.pcode2.StateRef"><em>StateRef</em></a>)</p></li>
+<li><p><strong>addr</strong> (<em>BitVecRef</em>)</p></li>
+<li><p><strong>nbytes</strong> (<em>int</em>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><em>ExprRef</em></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.Program.meets_spec">
+<span class="sig-name descname"><span class="pre">meets_spec</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">requires</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#kdrag.contrib.pcode2.Requires" title="kdrag.contrib.pcode2.Requires"><span class="pre">Requires</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">ensures</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#kdrag.contrib.pcode2.Ensures" title="kdrag.contrib.pcode2.Ensures"><span class="pre">Ensures</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">exit</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#kdrag.contrib.pcode2.Exit" title="kdrag.contrib.pcode2.Exit"><span class="pre">Exit</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">QuantifierRef</span></span></span><a class="headerlink" href="#kdrag.contrib.pcode2.Program.meets_spec" title="Link to this definition"></a></dt>
+<dd><p>Partial correctness without failure (AutoCorres <code class="docutils literal notranslate"><span class="pre">validNF</span></code>).</p>
+<p>For every initial state <code class="docutils literal notranslate"><span class="pre">s0</span></code> with <code class="docutils literal notranslate"><span class="pre">requires(s0)</span></code> and an <code class="docutils literal notranslate"><span class="pre">exit(s0)</span></code>
+outside the reflected blocks, every halted state <code class="docutils literal notranslate"><span class="pre">run(n,</span> <span class="pre">s0)</span></code> is at
+<code class="docutils literal notranslate"><span class="pre">exit(s0)</span></code> and satisfies <code class="docutils literal notranslate"><span class="pre">ensures(s0,</span> <span class="pre">run(n,</span> <span class="pre">s0))</span></code>. Faults, and
+jumps to code that was not reflected, halt at another PC, so they
+violate it.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>requires</strong> (<a class="reference internal" href="#kdrag.contrib.pcode2.Requires" title="kdrag.contrib.pcode2.Requires"><em>Requires</em></a>)</p></li>
+<li><p><strong>ensures</strong> (<a class="reference internal" href="#kdrag.contrib.pcode2.Ensures" title="kdrag.contrib.pcode2.Ensures"><em>Ensures</em></a>)</p></li>
+<li><p><strong>exit</strong> (<a class="reference internal" href="#kdrag.contrib.pcode2.Exit" title="kdrag.contrib.pcode2.Exit"><em>Exit</em></a>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><em>QuantifierRef</em></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.Program.mem">
+<span class="sig-name descname"><span class="pre">mem</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">FuncDeclRef</span></span><a class="headerlink" href="#kdrag.contrib.pcode2.Program.mem" title="Link to this definition"></a></dt>
+<dd><p>byte memory.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><code class="docutils literal notranslate"><span class="pre">mem(s:</span> <span class="pre">State)</span> <span class="pre">-&gt;</span> <span class="pre">Array(BitVec(addr_bits),</span> <span class="pre">BitVec(8))</span></code></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.Program.name">
+<span class="sig-name descname"><span class="pre">name</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">str</span></span><a class="headerlink" href="#kdrag.contrib.pcode2.Program.name" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.Program.next">
+<span class="sig-name descname"><span class="pre">next</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">FuncDeclRef</span></span><a class="headerlink" href="#kdrag.contrib.pcode2.Program.next" title="Link to this definition"></a></dt>
+<dd><p>run the block at the PC; <code class="docutils literal notranslate"><span class="pre">s</span></code> if halted.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><code class="docutils literal notranslate"><span class="pre">next(s:</span> <span class="pre">State)</span> <span class="pre">-&gt;</span> <span class="pre">State</span></code></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.Program.pc">
+<span class="sig-name descname"><span class="pre">pc</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">FuncDeclRef</span></span><a class="headerlink" href="#kdrag.contrib.pcode2.Program.pc" title="Link to this definition"></a></dt>
+<dd><p>the program counter field.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><code class="docutils literal notranslate"><span class="pre">pc(s:</span> <span class="pre">State)</span> <span class="pre">-&gt;</span> <span class="pre">BitVec(addr_bits)</span></code></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.Program.pretty">
+<span class="sig-name descname"><span class="pre">pretty</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">width</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">80</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pcode</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">str</span></span></span><a class="headerlink" href="#kdrag.contrib.pcode2.Program.pretty" title="Link to this definition"></a></dt>
+<dd><p>Each block: its instructions, their p-code if <code class="docutils literal notranslate"><span class="pre">pcode</span></code>, and their definitions.</p>
+<p>Register slices show by name: <code class="docutils literal notranslate"><span class="pre">s.ESI</span></code> is <code class="docutils literal notranslate"><span class="pre">extract[31,</span> <span class="pre">0](s.RSI)</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>width</strong> (<em>int</em>)</p></li>
+<li><p><strong>pcode</strong> (<em>bool</em>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>str</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.Program.registers">
+<span class="sig-name descname"><span class="pre">registers</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">FuncDeclRef</span><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#kdrag.contrib.pcode2.Program.registers" title="Link to this definition"></a></dt>
+<dd><p>field accessors by SLEIGH
+register name, a whole register each, including the PC.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><code class="docutils literal notranslate"><span class="pre">registers[name](s:</span> <span class="pre">State)</span> <span class="pre">-&gt;</span> <span class="pre">BitVec</span></code></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.Program.run">
+<span class="sig-name descname"><span class="pre">run</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">FuncDeclRef</span></span><a class="headerlink" href="#kdrag.contrib.pcode2.Program.run" title="Link to this definition"></a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">next</span></code> applied <code class="docutils literal notranslate"><span class="pre">n</span></code> times, first step first.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><code class="docutils literal notranslate"><span class="pre">run(n:</span> <span class="pre">Int,</span> <span class="pre">s:</span> <span class="pre">State)</span> <span class="pre">-&gt;</span> <span class="pre">State</span></code></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.Program.state">
+<span class="sig-name descname"><span class="pre">state</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">mem</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Mapping</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">bytes</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">{}</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">registers</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#kdrag.contrib.pcode2.StateRef" title="kdrag.contrib.pcode2.StateRef"><span class="pre">StateRef</span></a></span></span><a class="headerlink" href="#kdrag.contrib.pcode2.Program.state" title="Link to this definition"></a></dt>
+<dd><p>A concrete state: <code class="docutils literal notranslate"><span class="pre">mem</span></code> holds the given bytes at their start addresses.</p>
+<p>Registers and memory not given are zero.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>mem</strong> (<em>Mapping</em><em>[</em><em>int</em><em>, </em><em>bytes</em><em>]</em>)</p></li>
+<li><p><strong>registers</strong> (<em>int</em>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#kdrag.contrib.pcode2.StateRef" title="kdrag.contrib.pcode2.StateRef"><em>StateRef</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.Program.subregisters">
+<span class="sig-name descname"><span class="pre">subregisters</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#kdrag.contrib.pcode2.Program.subregisters" title="Link to this definition"></a></dt>
+<dd><p>SLEIGH registers that are
+slices of a field, such as <code class="docutils literal notranslate"><span class="pre">ESI</span></code>, bits 0 to 31 of <code class="docutils literal notranslate"><span class="pre">RSI</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><code class="docutils literal notranslate"><span class="pre">subregisters[name]</span> <span class="pre">=</span> <span class="pre">(field,</span> <span class="pre">lo,</span> <span class="pre">bits)</span></code></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.Program.symbols">
+<span class="sig-name descname"><span class="pre">symbols</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#kdrag.contrib.pcode2.Program.symbols" title="Link to this definition"></a></dt>
+<dd><p>Labels from the binary, for <code class="docutils literal notranslate"><span class="pre">address</span></code>.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.Program.unchanged">
+<span class="sig-name descname"><span class="pre">unchanged</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">before</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#kdrag.contrib.pcode2.StateRef" title="kdrag.contrib.pcode2.StateRef"><span class="pre">StateRef</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">after</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#kdrag.contrib.pcode2.StateRef" title="kdrag.contrib.pcode2.StateRef"><span class="pre">StateRef</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">may_change</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Iterable</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">()</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">BoolRef</span></span></span><a class="headerlink" href="#kdrag.contrib.pcode2.Program.unchanged" title="Link to this definition"></a></dt>
+<dd><p>Every register outside <code class="docutils literal notranslate"><span class="pre">may_change</span></code>, other than the PC, is equal in <code class="docutils literal notranslate"><span class="pre">before</span></code> and <code class="docutils literal notranslate"><span class="pre">after</span></code>.</p>
+<p>The frame part of s2n-bignum’s <code class="docutils literal notranslate"><span class="pre">MAYCHANGE</span></code>. Memory is stated separately.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>before</strong> (<a class="reference internal" href="#kdrag.contrib.pcode2.StateRef" title="kdrag.contrib.pcode2.StateRef"><em>StateRef</em></a>)</p></li>
+<li><p><strong>after</strong> (<a class="reference internal" href="#kdrag.contrib.pcode2.StateRef" title="kdrag.contrib.pcode2.StateRef"><em>StateRef</em></a>)</p></li>
+<li><p><strong>may_change</strong> (<em>Iterable</em><em>[</em><em>str</em><em>]</em>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><em>BoolRef</em></p>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py type">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.Requires">
+<span class="property"><span class="k"><span class="pre">type</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">kdrag.contrib.pcode2.</span></span><span class="sig-name descname"><span class="pre">Requires</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">Callable</span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#kdrag.contrib.pcode2.StateRef" title="kdrag.contrib.pcode2.StateRef"><span class="pre">StateRef</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">BoolRef</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">bool</span><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#kdrag.contrib.pcode2.Requires" title="Link to this definition"></a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">requires(initial_state)</span></code>: the precondition.</p>
+</dd></dl>
+
+<dl class="py type">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.StateRef">
+<span class="property"><span class="k"><span class="pre">type</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">kdrag.contrib.pcode2.</span></span><span class="sig-name descname"><span class="pre">StateRef</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">ExprRef</span></span><a class="headerlink" href="#kdrag.contrib.pcode2.StateRef" title="Link to this definition"></a></dt>
+<dd><p>A term of <code class="docutils literal notranslate"><span class="pre">Program.State</span></code>.</p>
+</dd></dl>
+
+<dl class="py exception">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.UnsupportedPcode">
+<span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">kdrag.contrib.pcode2.</span></span><span class="sig-name descname"><span class="pre">UnsupportedPcode</span></span><a class="headerlink" href="#kdrag.contrib.pcode2.UnsupportedPcode" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">NotImplementedError</span></code></p>
+<p>The code uses a p-code feature outside the reflected fragment.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.UnsupportedPcode.add_note">
+<span class="sig-name descname"><span class="pre">add_note</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">object</span></span></em>, <em class="sig-param"><span class="positional-only-separator o"><abbr title="Positional-only parameter separator (PEP 570)"><span class="pre">/</span></abbr></span></em><span class="sig-paren">)</span><a class="headerlink" href="#kdrag.contrib.pcode2.UnsupportedPcode.add_note" title="Link to this definition"></a></dt>
+<dd><p>Exception.add_note(note) –
+add a note to the exception</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.UnsupportedPcode.args">
+<span class="sig-name descname"><span class="pre">args</span></span><a class="headerlink" href="#kdrag.contrib.pcode2.UnsupportedPcode.args" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.UnsupportedPcode.with_traceback">
+<span class="sig-name descname"><span class="pre">with_traceback</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">object</span></span></em>, <em class="sig-param"><span class="positional-only-separator o"><abbr title="Positional-only parameter separator (PEP 570)"><span class="pre">/</span></abbr></span></em><span class="sig-paren">)</span><a class="headerlink" href="#kdrag.contrib.pcode2.UnsupportedPcode.with_traceback" title="Link to this definition"></a></dt>
+<dd><p>Exception.with_traceback(tb) –
+set self.__traceback__ to tb and return self.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.contrib.pcode2.reflect">
+<span class="sig-prename descclassname"><span class="pre">kdrag.contrib.pcode2.</span></span><span class="sig-name descname"><span class="pre">reflect</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">code</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bytes</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Mapping</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">bytes</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">langid</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">entries</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Iterable</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">base</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'prog'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">registers</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Iterable</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">symbols</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Mapping</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">{}</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#kdrag.contrib.pcode2.Program" title="kdrag.contrib.pcode2.Program"><span class="pre">Program</span></a></span></span><a class="headerlink" href="#kdrag.contrib.pcode2.reflect" title="Link to this definition"></a></dt>
+<dd><p>Reflect the instructions reachable from <code class="docutils literal notranslate"><span class="pre">entries</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">code</span></code> is either bytes loaded at <code class="docutils literal notranslate"><span class="pre">base</span></code> or a map from load addresses
+to bytes. Constant branch and call targets inside <code class="docutils literal notranslate"><span class="pre">code</span></code> are followed,
+and so is the return site after a call. <code class="docutils literal notranslate"><span class="pre">registers</span></code> adds fields beyond
+the registers the code touches, for stating that they are preserved;
+a sub-register name such as <code class="docutils literal notranslate"><span class="pre">EAX</span></code> adds its whole register.
+Run <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">pypcode</span> <span class="pre">--list</span></code> for language IDs, such as
+<code class="docutils literal notranslate"><span class="pre">x86:LE:64:default</span></code> or <code class="docutils literal notranslate"><span class="pre">RISCV:LE:64:default</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">name</span></code> prefixes every definition. Reflecting the same code under the
+same name again returns the same <code class="docutils literal notranslate"><span class="pre">Program</span></code>. <code class="docutils literal notranslate"><span class="pre">symbols</span></code> maps labels to
+addresses, so that <code class="docutils literal notranslate"><span class="pre">entries</span></code> and proofs can name labels.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>code</strong> (<em>bytes</em><em> | </em><em>Mapping</em><em>[</em><em>int</em><em>, </em><em>bytes</em><em>]</em>)</p></li>
+<li><p><strong>langid</strong> (<em>str</em>)</p></li>
+<li><p><strong>entries</strong> (<em>Iterable</em><em>[</em><em>int</em><em> | </em><em>str</em><em>]</em>)</p></li>
+<li><p><strong>base</strong> (<em>int</em>)</p></li>
+<li><p><strong>name</strong> (<em>str</em>)</p></li>
+<li><p><strong>registers</strong> (<em>Iterable</em><em>[</em><em>str</em><em>]</em>)</p></li>
+<li><p><strong>symbols</strong> (<em>Mapping</em><em>[</em><em>str</em><em>, </em><em>int</em><em>]</em>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#kdrag.contrib.pcode2.Program" title="kdrag.contrib.pcode2.Program"><em>Program</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<p class="rubric">Modules</p>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="kdrag.contrib.pcode2.abi.html#module-kdrag.contrib.pcode2.abi" title="kdrag.contrib.pcode2.abi"><code class="xref py py-obj docutils literal notranslate"><span class="pre">abi</span></code></a></p></td>
+<td><p>Calling conventions, for stating what a function does as its callers see it.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="kdrag.contrib.pcode2.binary.html#module-kdrag.contrib.pcode2.binary" title="kdrag.contrib.pcode2.binary"><code class="xref py py-obj docutils literal notranslate"><span class="pre">binary</span></code></a></p></td>
+<td><p>Load an executable or object file with cle, and <code class="docutils literal notranslate"><span class="pre">reflect</span></code> it.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="kdrag.contrib.pcode2.memory.html#module-kdrag.contrib.pcode2.memory" title="kdrag.contrib.pcode2.memory"><code class="xref py py-obj docutils literal notranslate"><span class="pre">memory</span></code></a></p></td>
+<td><p>Flat byte memory: folded multi-byte loads and stores, and their lemmas.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="kdrag.contrib.pcode2.proof.html#module-kdrag.contrib.pcode2.proof" title="kdrag.contrib.pcode2.proof"><code class="xref py py-obj docutils literal notranslate"><span class="pre">proof</span></code></a></p></td>
+<td><p>Prove <code class="docutils literal notranslate"><span class="pre">Program.meets_spec</span></code> from invariants at blocks (Floyd's inductive assertions).</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="kdrag.contrib.pcode.bitvec.html" class="btn btn-neutral float-left" title="kdrag.contrib.pcode.bitvec" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="kdrag.contrib.pcode2.abi.html" class="btn btn-neutral float-right" title="kdrag.contrib.pcode2.abi" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2024, Philip Zucker.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

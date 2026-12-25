@@ -1,0 +1,31 @@
+kdrag.contrib.analysis.taylor
+=============================
+
+.. automodule:: kdrag.contrib.analysis.taylor
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      derivative_coefficients_recursion
+      taylor_weight
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+

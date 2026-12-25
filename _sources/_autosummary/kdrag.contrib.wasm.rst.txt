@@ -1,0 +1,43 @@
+kdrag.contrib.wasm
+==================
+
+.. automodule:: kdrag.contrib.wasm
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      native_decide
+      new_engine
+   
+   
+
+   
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      WasmFunction
+   
+   
+
+   
+   
+   .. rubric:: Exceptions
+
+   .. autosummary::
+   
+      WasmTrap
+   
+   
+
+
+
+

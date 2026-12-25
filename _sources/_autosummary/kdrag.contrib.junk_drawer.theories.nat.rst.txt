@@ -1,0 +1,27 @@
+kdrag.contrib.junk\_drawer.theories.nat
+=======================================
+
+.. automodule:: kdrag.contrib.junk_drawer.theories.nat
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.contrib.junk_drawer.theories.nat
+
+
+
+

@@ -1,0 +1,82 @@
+kdrag.notation
+==============
+
+.. automodule:: kdrag.notation
+
+   
+   
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      call
+      getitem
+      add
+      radd
+      sub
+      mul
+      rmul
+      matmul
+      neg
+      div
+      and_
+      or_
+      invert
+      lt
+      le
+      ge
+      gt
+      eq
+      ne
+      measure
+      choose
+      forall
+      exists
+      induct
+      to_int
+      to_real
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      ExistsUnique
+      GenericDispatch
+      Image
+      QImplies
+      QLambda
+      compose
+      cond
+      conde
+      default_getitem
+      induct_default
+      induct_int
+      induct_seq
+      induct_seq_list
+      quantifier_call
+      trans_factory
+   
+   
+
+   
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      Cond
+      SortDispatch
+   
+   
+
+   
+   
+   
+
+
+
+

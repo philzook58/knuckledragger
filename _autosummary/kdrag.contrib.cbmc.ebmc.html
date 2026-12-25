@@ -1,0 +1,337 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>kdrag.contrib.cbmc.ebmc &mdash; knuckledragger 0.1 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/theorems.css?v=9d40d0b4" />
+      <link rel="stylesheet" type="text/css" href="../_static/kdrag.css?v=b3c87a1c" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=2709fde1"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script defer="defer" src="../_static/theorem-search.js?v=d6edcd84"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="kdrag.contrib.cbmc.memory" href="kdrag.contrib.cbmc.memory.html" />
+    <link rel="prev" title="kdrag.contrib.cbmc" href="kdrag.contrib.cbmc.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            knuckledragger
+          </a>
+<form action="../theorems.html" method="get" role="search" aria-label="Theorem search">
+  <input type="text" name="theorem" placeholder="Find theorem names or symbols" aria-label="Theorem name or symbol" />
+</form>
+
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+
+
+              <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="kdrag.int.html">kdrag.int</a></li>
+<li class="toctree-l1"><a class="reference internal" href="kdrag.real.html">kdrag.real</a></li>
+<li class="toctree-l1"><a class="reference internal" href="kdrag.zf.html">kdrag.zf</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="kdrag.html">kdrag</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Fun"><code class="docutils literal notranslate"><span class="pre">Fun()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Inductive"><code class="docutils literal notranslate"><span class="pre">Inductive()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Lemma"><code class="docutils literal notranslate"><span class="pre">Lemma()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.NewType"><code class="docutils literal notranslate"><span class="pre">NewType()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.PTheorem"><code class="docutils literal notranslate"><span class="pre">PTheorem()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Proof"><code class="docutils literal notranslate"><span class="pre">Proof</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.QImplies"><code class="docutils literal notranslate"><span class="pre">QImplies()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Struct"><code class="docutils literal notranslate"><span class="pre">Struct()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Theorem"><code class="docutils literal notranslate"><span class="pre">Theorem()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.axiom"><code class="docutils literal notranslate"><span class="pre">axiom()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.cond"><code class="docutils literal notranslate"><span class="pre">cond()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.define"><code class="docutils literal notranslate"><span class="pre">define()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.exact"><code class="docutils literal notranslate"><span class="pre">exact()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.pretty_expr"><code class="docutils literal notranslate"><span class="pre">pretty_expr()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.prove"><code class="docutils literal notranslate"><span class="pre">prove()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.register_infix"><code class="docutils literal notranslate"><span class="pre">register_infix()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.search"><code class="docutils literal notranslate"><span class="pre">search()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.simp"><code class="docutils literal notranslate"><span class="pre">simp()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.suggest"><code class="docutils literal notranslate"><span class="pre">suggest()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.symdef"><code class="docutils literal notranslate"><span class="pre">symdef()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.all.html">kdrag.all</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.cast.html">kdrag.cast</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.config.html">kdrag.config</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="kdrag.contrib.html">kdrag.contrib</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.absint.html">kdrag.contrib.absint</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.analysis.html">kdrag.contrib.analysis</a></li>
+<li class="toctree-l3 current"><a class="reference internal" href="kdrag.contrib.cbmc.html">kdrag.contrib.cbmc</a><ul class="current">
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.Block"><code class="docutils literal notranslate"><span class="pre">Block</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.DEFAULT_CHECKS"><code class="docutils literal notranslate"><span class="pre">DEFAULT_CHECKS</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.FrameRef"><code class="docutils literal notranslate"><span class="pre">FrameRef</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.Function"><code class="docutils literal notranslate"><span class="pre">Function</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.Instruction"><code class="docutils literal notranslate"><span class="pre">Instruction</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.OK_EVENT"><code class="docutils literal notranslate"><span class="pre">OK_EVENT</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.Program"><code class="docutils literal notranslate"><span class="pre">Program</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.RETURNED_PC"><code class="docutils literal notranslate"><span class="pre">RETURNED_PC</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.STANDARD_CHECKS"><code class="docutils literal notranslate"><span class="pre">STANDARD_CHECKS</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.STOPPED_EVENT"><code class="docutils literal notranslate"><span class="pre">STOPPED_EVENT</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.STOPPED_PC"><code class="docutils literal notranslate"><span class="pre">STOPPED_PC</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.StateRef"><code class="docutils literal notranslate"><span class="pre">StateRef</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.UnsupportedGoto"><code class="docutils literal notranslate"><span class="pre">UnsupportedGoto</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.WorldRef"><code class="docutils literal notranslate"><span class="pre">WorldRef</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.cbmc_properties"><code class="docutils literal notranslate"><span class="pre">cbmc_properties()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.failed"><code class="docutils literal notranslate"><span class="pre">failed()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.goto_model"><code class="docutils literal notranslate"><span class="pre">goto_model()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.reflect"><code class="docutils literal notranslate"><span class="pre">reflect()</span></code></a></li>
+<li class="toctree-l4 current"><a class="current reference internal" href="#">kdrag.contrib.cbmc.ebmc</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.cbmc.memory.html">kdrag.contrib.cbmc.memory</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.cbmc.proof.html">kdrag.contrib.cbmc.proof</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.cert.html">kdrag.contrib.cert</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.cpp.html">kdrag.contrib.cpp</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.data_modulo.html">kdrag.contrib.data_modulo</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.expr.html">kdrag.contrib.expr</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.fast.html">kdrag.contrib.fast</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.hoare.html">kdrag.contrib.hoare</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.ir.html">kdrag.contrib.ir</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.junk_drawer.html">kdrag.contrib.junk_drawer</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.modal.html">kdrag.contrib.modal</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.nand2tetris.html">kdrag.contrib.nand2tetris</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.nitpick.html">kdrag.contrib.nitpick</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.pcode.html">kdrag.contrib.pcode</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.pcode2.html">kdrag.contrib.pcode2</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.refine.html">kdrag.contrib.refine</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.reflect2.html">kdrag.contrib.reflect2</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.seq.html">kdrag.contrib.seq</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.term.html">kdrag.contrib.term</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.wasm.html">kdrag.contrib.wasm</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.yosys.html">kdrag.contrib.yosys</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.zf.html">kdrag.contrib.zf</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.datatype.html">kdrag.datatype</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.definitions.html">kdrag.definitions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.diagnose.html">kdrag.diagnose</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.int.html">kdrag.int</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.kernel.html">kdrag.kernel</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.notation.html">kdrag.notation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.parsers.html">kdrag.parsers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.printers.html">kdrag.printers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.real.html">kdrag.real</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.reflect.html">kdrag.reflect</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.rewrite.html">kdrag.rewrite</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.smt.html">kdrag.smt</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.solvers.html">kdrag.solvers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.tactics.html">kdrag.tactics</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.utils.html">kdrag.utils</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.zf.html">kdrag.zf</a></li>
+</ul>
+</li>
+</ul>
+
+
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">knuckledragger</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="kdrag.html">kdrag</a></li>
+          <li class="breadcrumb-item"><a href="kdrag.contrib.html">kdrag.contrib</a></li>
+          <li class="breadcrumb-item"><a href="kdrag.contrib.cbmc.html">kdrag.contrib.cbmc</a></li>
+      <li class="breadcrumb-item active">kdrag.contrib.cbmc.ebmc</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/_autosummary/kdrag.contrib.cbmc.ebmc.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="module-kdrag.contrib.cbmc.ebmc">
+<span id="kdrag-contrib-cbmc-ebmc"></span><h1>kdrag.contrib.cbmc.ebmc<a class="headerlink" href="#module-kdrag.contrib.cbmc.ebmc" title="Link to this heading"></a></h1>
+<p>Reflect EBMC’s word-level hardware transition relation into SMT.</p>
+<p>With <code class="docutils literal notranslate"><span class="pre">kdrag-cbmc</span></code> 0.2.0 or later, elaborate a Verilog counter that starts at
+zero and wraps after nine on the rising clock edge:</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">tempfile</span><span class="w"> </span><span class="kn">import</span> <span class="n">NamedTemporaryFile</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">cbmcpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">cp</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">kdrag</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">kd</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">kdrag</span><span class="w"> </span><span class="kn">import</span> <span class="n">smt</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">kdrag.contrib.cbmc</span><span class="w"> </span><span class="kn">import</span> <span class="n">ebmc</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="k">with</span> <span class="n">NamedTemporaryFile</span><span class="p">(</span><span class="n">mode</span><span class="o">=</span><span class="s2">&quot;w&quot;</span><span class="p">,</span> <span class="n">suffix</span><span class="o">=</span><span class="s2">&quot;.v&quot;</span><span class="p">)</span> <span class="k">as</span> <span class="n">source</span><span class="p">:</span>
+<span class="gp">... </span>    <span class="n">_</span> <span class="o">=</span> <span class="n">source</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="s1">&#39;&#39;&#39;</span>
+<span class="gp">... </span><span class="s1">module mod10_counter(input clk, output reg [3:0] count);</span>
+<span class="gp">... </span><span class="s1">    initial count = 4&#39;d0;</span>
+<span class="gp">... </span><span class="s1">    always @(posedge clk)</span>
+<span class="gp">... </span><span class="s1">        count &lt;= count == 4&#39;d9 ? 4&#39;d0 : count + 4&#39;d1;</span>
+<span class="gp">... </span><span class="s1">endmodule</span>
+<span class="gp">... </span><span class="s1">&#39;&#39;&#39;</span><span class="p">)</span>
+<span class="gp">... </span>    <span class="n">source</span><span class="o">.</span><span class="n">flush</span><span class="p">()</span>
+<span class="gp">... </span>    <span class="n">system</span> <span class="o">=</span> <span class="n">cp</span><span class="o">.</span><span class="n">get_transition_system</span><span class="p">([</span><span class="n">source</span><span class="o">.</span><span class="n">name</span><span class="p">],</span> <span class="n">top</span><span class="o">=</span><span class="s2">&quot;mod10_counter&quot;</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">model</span> <span class="o">=</span> <span class="n">ebmc</span><span class="o">.</span><span class="n">reflect</span><span class="p">(</span><span class="n">system</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>The four-bit count is unsigned. Prove that the initial frame is in range
+and that a sampled transition preserves the range:</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">before</span><span class="p">,</span> <span class="n">after</span> <span class="o">=</span> <span class="n">smt</span><span class="o">.</span><span class="n">Consts</span><span class="p">(</span><span class="s2">&quot;before after&quot;</span><span class="p">,</span> <span class="n">model</span><span class="o">.</span><span class="n">Frame</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">count</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">signals</span><span class="p">[</span><span class="s2">&quot;mod10_counter.count&quot;</span><span class="p">]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="k">def</span><span class="w"> </span><span class="nf">in_range</span><span class="p">(</span><span class="n">frame</span><span class="p">):</span>
+<span class="gp">... </span>    <span class="k">return</span> <span class="n">smt</span><span class="o">.</span><span class="n">ULE</span><span class="p">(</span><span class="n">count</span><span class="p">(</span><span class="n">frame</span><span class="p">),</span> <span class="mi">9</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">base</span> <span class="o">=</span> <span class="n">kd</span><span class="o">.</span><span class="n">prove</span><span class="p">(</span>
+<span class="gp">... </span>    <span class="n">smt</span><span class="o">.</span><span class="n">ForAll</span><span class="p">(</span><span class="n">before</span><span class="p">,</span> <span class="n">smt</span><span class="o">.</span><span class="n">Implies</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">init</span><span class="p">(</span><span class="n">before</span><span class="p">),</span> <span class="n">in_range</span><span class="p">(</span><span class="n">before</span><span class="p">))),</span>
+<span class="gp">... </span>    <span class="n">unfold</span><span class="o">=</span><span class="p">[</span><span class="n">model</span><span class="o">.</span><span class="n">init</span><span class="p">],</span>
+<span class="gp">... </span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">preserve</span> <span class="o">=</span> <span class="n">kd</span><span class="o">.</span><span class="n">prove</span><span class="p">(</span>
+<span class="gp">... </span>    <span class="n">smt</span><span class="o">.</span><span class="n">ForAll</span><span class="p">([</span><span class="n">before</span><span class="p">,</span> <span class="n">after</span><span class="p">],</span> <span class="n">smt</span><span class="o">.</span><span class="n">Implies</span><span class="p">(</span>
+<span class="gp">... </span>        <span class="n">smt</span><span class="o">.</span><span class="n">And</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">step</span><span class="p">(</span><span class="n">before</span><span class="p">,</span> <span class="n">after</span><span class="p">),</span> <span class="n">in_range</span><span class="p">(</span><span class="n">before</span><span class="p">)),</span> <span class="n">in_range</span><span class="p">(</span><span class="n">after</span><span class="p">)</span>
+<span class="gp">... </span>    <span class="p">)),</span>
+<span class="gp">... </span>    <span class="n">unfold</span><span class="o">=</span><span class="p">[</span><span class="n">model</span><span class="o">.</span><span class="n">step</span><span class="p">],</span>
+<span class="gp">... </span><span class="p">)</span>
+</pre></div>
+</div>
+<p>By induction on the tick, these two facts imply that every frame of every
+run starting from <code class="docutils literal notranslate"><span class="pre">model.init</span></code> is in range. See <code class="docutils literal notranslate"><span class="pre">examples/verilog/counter.py</span></code>
+for a quantified trace statement and its induction proof.</p>
+<p class="rubric">Functions</p>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#kdrag.contrib.cbmc.ebmc.reflect" title="kdrag.contrib.cbmc.ebmc.reflect"><code class="xref py py-obj docutils literal notranslate"><span class="pre">reflect</span></code></a>(system, *[, namespace])</p></td>
+<td><p>Reflect the Boolean and bitvector part of an elaborated design.</p></td>
+</tr>
+</tbody>
+</table>
+<p class="rubric">Classes</p>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#kdrag.contrib.cbmc.ebmc.Model" title="kdrag.contrib.cbmc.ebmc.Model"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Model</span></code></a>(Frame, signals, init, invar, step)</p></td>
+<td><p>A frame contains state, input and wire values for one EBMC time step.</p></td>
+</tr>
+</tbody>
+</table>
+<dl class="py class">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.ebmc.Model">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">kdrag.contrib.cbmc.ebmc.</span></span><span class="sig-name descname"><span class="pre">Model</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">Frame</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">DatatypeSortRef</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">signals</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">FuncDeclRef</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">init</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">FuncDeclRef</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">invar</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">FuncDeclRef</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">step</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">FuncDeclRef</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#kdrag.contrib.cbmc.ebmc.Model" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>A frame contains state, input and wire values for one EBMC time step.</p>
+<p><code class="docutils literal notranslate"><span class="pre">init(frame)</span></code> includes the initial and combinational constraints.
+<code class="docutils literal notranslate"><span class="pre">step(before,</span> <span class="pre">after)</span></code> includes the combinational constraints on both frames.
+Signal names are relative to EBMC’s elaborated root, e.g. <code class="docutils literal notranslate"><span class="pre">counter.value</span></code>.</p>
+<p>Hidden <code class="docutils literal notranslate"><span class="pre">$choice.*</span></code> fields hold choices such as out-of-range bit selects.
+Each frame has its own choices, and evaluations within that frame share
+them. Full frame equality compares these fields along with the signals.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>Frame</strong> (<em>DatatypeSortRef</em>)</p></li>
+<li><p><strong>signals</strong> (<em>dict</em><em>[</em><em>str</em><em>, </em><em>FuncDeclRef</em><em>]</em>)</p></li>
+<li><p><strong>init</strong> (<em>FuncDeclRef</em>)</p></li>
+<li><p><strong>invar</strong> (<em>FuncDeclRef</em>)</p></li>
+<li><p><strong>step</strong> (<em>FuncDeclRef</em>)</p></li>
+</ul>
+</dd>
+</dl>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.ebmc.Model.Frame">
+<span class="sig-name descname"><span class="pre">Frame</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">DatatypeSortRef</span></span><a class="headerlink" href="#kdrag.contrib.cbmc.ebmc.Model.Frame" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.ebmc.Model.init">
+<span class="sig-name descname"><span class="pre">init</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">FuncDeclRef</span></span><a class="headerlink" href="#kdrag.contrib.cbmc.ebmc.Model.init" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.ebmc.Model.invar">
+<span class="sig-name descname"><span class="pre">invar</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">FuncDeclRef</span></span><a class="headerlink" href="#kdrag.contrib.cbmc.ebmc.Model.invar" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.ebmc.Model.signals">
+<span class="sig-name descname"><span class="pre">signals</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">FuncDeclRef</span><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#kdrag.contrib.cbmc.ebmc.Model.signals" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.ebmc.Model.step">
+<span class="sig-name descname"><span class="pre">step</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">FuncDeclRef</span></span><a class="headerlink" href="#kdrag.contrib.cbmc.ebmc.Model.step" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.ebmc.reflect">
+<span class="sig-prename descclassname"><span class="pre">kdrag.contrib.cbmc.ebmc.</span></span><span class="sig-name descname"><span class="pre">reflect</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">system</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">cp.transition_systemt</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">namespace</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'ebmc'</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#kdrag.contrib.cbmc.ebmc.Model" title="kdrag.contrib.cbmc.ebmc.Model"><span class="pre">Model</span></a></span></span><a class="headerlink" href="#kdrag.contrib.cbmc.ebmc.reflect" title="Link to this definition"></a></dt>
+<dd><p>Reflect the Boolean and bitvector part of an elaborated design.</p>
+<p>Pass the result of <code class="docutils literal notranslate"><span class="pre">cbmcpy.get_transition_system</span></code>. Clock discipline,
+in-RTL <code class="docutils literal notranslate"><span class="pre">assert</span></code>/<code class="docutils literal notranslate"><span class="pre">assume</span></code> statements, testbench properties, and
+environmental constraints are not enforced by <code class="docutils literal notranslate"><span class="pre">trans_expr</span></code> and must be
+supplied separately in the proof.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>system</strong> (<em>cp.transition_systemt</em>)</p></li>
+<li><p><strong>namespace</strong> (<em>str</em>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#kdrag.contrib.cbmc.ebmc.Model" title="kdrag.contrib.cbmc.ebmc.Model">Model</a></p>
+</dd>
+</dl>
+</dd></dl>
+
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="kdrag.contrib.cbmc.html" class="btn btn-neutral float-left" title="kdrag.contrib.cbmc" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="kdrag.contrib.cbmc.memory.html" class="btn btn-neutral float-right" title="kdrag.contrib.cbmc.memory" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2024, Philip Zucker.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

@@ -1,0 +1,24 @@
+kdrag.contrib.analysis.darboux\_split
+=====================================
+
+.. automodule:: kdrag.contrib.analysis.darboux_split
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+

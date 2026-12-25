@@ -1,0 +1,47 @@
+kdrag.contrib.junk\_drawer.property
+===================================
+
+.. automodule:: kdrag.contrib.junk_drawer.property
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      AbelSemiGroup
+      Antisymm
+      Assoc
+      Comm
+      CommMonoid
+      CommSemiRing
+      Idem
+      LeftIdentity
+      Monoid
+      PartialOrder
+      PreOrder
+      Refl
+      RightIdentity
+      SemiGroup
+      SemiLattice
+      SemiRing
+      StarSemiring
+      Trans
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+

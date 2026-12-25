@@ -1,0 +1,361 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>kdrag.contrib.cbmc.proof &mdash; knuckledragger 0.1 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/theorems.css?v=9d40d0b4" />
+      <link rel="stylesheet" type="text/css" href="../_static/kdrag.css?v=b3c87a1c" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=2709fde1"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script defer="defer" src="../_static/theorem-search.js?v=d6edcd84"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="kdrag.contrib.cert" href="kdrag.contrib.cert.html" />
+    <link rel="prev" title="kdrag.contrib.cbmc.memory" href="kdrag.contrib.cbmc.memory.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            knuckledragger
+          </a>
+<form action="../theorems.html" method="get" role="search" aria-label="Theorem search">
+  <input type="text" name="theorem" placeholder="Find theorem names or symbols" aria-label="Theorem name or symbol" />
+</form>
+
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+
+
+              <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="kdrag.int.html">kdrag.int</a></li>
+<li class="toctree-l1"><a class="reference internal" href="kdrag.real.html">kdrag.real</a></li>
+<li class="toctree-l1"><a class="reference internal" href="kdrag.zf.html">kdrag.zf</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="kdrag.html">kdrag</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Fun"><code class="docutils literal notranslate"><span class="pre">Fun()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Inductive"><code class="docutils literal notranslate"><span class="pre">Inductive()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Lemma"><code class="docutils literal notranslate"><span class="pre">Lemma()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.NewType"><code class="docutils literal notranslate"><span class="pre">NewType()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.PTheorem"><code class="docutils literal notranslate"><span class="pre">PTheorem()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Proof"><code class="docutils literal notranslate"><span class="pre">Proof</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.QImplies"><code class="docutils literal notranslate"><span class="pre">QImplies()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Struct"><code class="docutils literal notranslate"><span class="pre">Struct()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.Theorem"><code class="docutils literal notranslate"><span class="pre">Theorem()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.axiom"><code class="docutils literal notranslate"><span class="pre">axiom()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.cond"><code class="docutils literal notranslate"><span class="pre">cond()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.define"><code class="docutils literal notranslate"><span class="pre">define()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.exact"><code class="docutils literal notranslate"><span class="pre">exact()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.pretty_expr"><code class="docutils literal notranslate"><span class="pre">pretty_expr()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.prove"><code class="docutils literal notranslate"><span class="pre">prove()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.register_infix"><code class="docutils literal notranslate"><span class="pre">register_infix()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.search"><code class="docutils literal notranslate"><span class="pre">search()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.simp"><code class="docutils literal notranslate"><span class="pre">simp()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.suggest"><code class="docutils literal notranslate"><span class="pre">suggest()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.html#kdrag.symdef"><code class="docutils literal notranslate"><span class="pre">symdef()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.all.html">kdrag.all</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.cast.html">kdrag.cast</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.config.html">kdrag.config</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="kdrag.contrib.html">kdrag.contrib</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.absint.html">kdrag.contrib.absint</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.analysis.html">kdrag.contrib.analysis</a></li>
+<li class="toctree-l3 current"><a class="reference internal" href="kdrag.contrib.cbmc.html">kdrag.contrib.cbmc</a><ul class="current">
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.Block"><code class="docutils literal notranslate"><span class="pre">Block</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.DEFAULT_CHECKS"><code class="docutils literal notranslate"><span class="pre">DEFAULT_CHECKS</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.FrameRef"><code class="docutils literal notranslate"><span class="pre">FrameRef</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.Function"><code class="docutils literal notranslate"><span class="pre">Function</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.Instruction"><code class="docutils literal notranslate"><span class="pre">Instruction</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.OK_EVENT"><code class="docutils literal notranslate"><span class="pre">OK_EVENT</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.Program"><code class="docutils literal notranslate"><span class="pre">Program</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.RETURNED_PC"><code class="docutils literal notranslate"><span class="pre">RETURNED_PC</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.STANDARD_CHECKS"><code class="docutils literal notranslate"><span class="pre">STANDARD_CHECKS</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.STOPPED_EVENT"><code class="docutils literal notranslate"><span class="pre">STOPPED_EVENT</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.STOPPED_PC"><code class="docutils literal notranslate"><span class="pre">STOPPED_PC</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.StateRef"><code class="docutils literal notranslate"><span class="pre">StateRef</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.UnsupportedGoto"><code class="docutils literal notranslate"><span class="pre">UnsupportedGoto</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.WorldRef"><code class="docutils literal notranslate"><span class="pre">WorldRef</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.cbmc_properties"><code class="docutils literal notranslate"><span class="pre">cbmc_properties()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.failed"><code class="docutils literal notranslate"><span class="pre">failed()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.goto_model"><code class="docutils literal notranslate"><span class="pre">goto_model()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.reflect"><code class="docutils literal notranslate"><span class="pre">reflect()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.cbmc.ebmc.html">kdrag.contrib.cbmc.ebmc</a></li>
+<li class="toctree-l4"><a class="reference internal" href="kdrag.contrib.cbmc.memory.html">kdrag.contrib.cbmc.memory</a></li>
+<li class="toctree-l4 current"><a class="current reference internal" href="#">kdrag.contrib.cbmc.proof</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.cert.html">kdrag.contrib.cert</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.cpp.html">kdrag.contrib.cpp</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.data_modulo.html">kdrag.contrib.data_modulo</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.expr.html">kdrag.contrib.expr</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.fast.html">kdrag.contrib.fast</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.hoare.html">kdrag.contrib.hoare</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.ir.html">kdrag.contrib.ir</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.junk_drawer.html">kdrag.contrib.junk_drawer</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.modal.html">kdrag.contrib.modal</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.nand2tetris.html">kdrag.contrib.nand2tetris</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.nitpick.html">kdrag.contrib.nitpick</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.pcode.html">kdrag.contrib.pcode</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.pcode2.html">kdrag.contrib.pcode2</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.refine.html">kdrag.contrib.refine</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.reflect2.html">kdrag.contrib.reflect2</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.seq.html">kdrag.contrib.seq</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.term.html">kdrag.contrib.term</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.wasm.html">kdrag.contrib.wasm</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.yosys.html">kdrag.contrib.yosys</a></li>
+<li class="toctree-l3"><a class="reference internal" href="kdrag.contrib.zf.html">kdrag.contrib.zf</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.datatype.html">kdrag.datatype</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.definitions.html">kdrag.definitions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.diagnose.html">kdrag.diagnose</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.int.html">kdrag.int</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.kernel.html">kdrag.kernel</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.notation.html">kdrag.notation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.parsers.html">kdrag.parsers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.printers.html">kdrag.printers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.real.html">kdrag.real</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.reflect.html">kdrag.reflect</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.rewrite.html">kdrag.rewrite</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.smt.html">kdrag.smt</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.solvers.html">kdrag.solvers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.tactics.html">kdrag.tactics</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.utils.html">kdrag.utils</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.zf.html">kdrag.zf</a></li>
+</ul>
+</li>
+</ul>
+
+
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">knuckledragger</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="kdrag.html">kdrag</a></li>
+          <li class="breadcrumb-item"><a href="kdrag.contrib.html">kdrag.contrib</a></li>
+          <li class="breadcrumb-item"><a href="kdrag.contrib.cbmc.html">kdrag.contrib.cbmc</a></li>
+      <li class="breadcrumb-item active">kdrag.contrib.cbmc.proof</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/_autosummary/kdrag.contrib.cbmc.proof.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="module-kdrag.contrib.cbmc.proof">
+<span id="kdrag-contrib-cbmc-proof"></span><h1>kdrag.contrib.cbmc.proof<a class="headerlink" href="#module-kdrag.contrib.cbmc.proof" title="Link to this heading"></a></h1>
+<p>Proof lemmas for the reflected block and finite-trace definitions.</p>
+<p class="rubric">Functions</p>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#kdrag.contrib.cbmc.proof.finish_meets_spec" title="kdrag.contrib.cbmc.proof.finish_meets_spec"><code class="xref py py-obj docutils literal notranslate"><span class="pre">finish_meets_spec</span></code></a>(program, goal, invariant, ...)</p></td>
+<td><p>Close a <code class="docutils literal notranslate"><span class="pre">meets_spec(function,</span> <span class="pre">...)</span></code> goal from <code class="docutils literal notranslate"><span class="pre">invariant</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#kdrag.contrib.cbmc.proof.prove_invariant" title="kdrag.contrib.cbmc.proof.prove_invariant"><code class="xref py py-obj docutils literal notranslate"><span class="pre">prove_invariant</span></code></a>(program, start, requires, *, ...)</p></td>
+<td><p>Prove that every state reachable from <code class="docutils literal notranslate"><span class="pre">start</span></code> satisfies per-PC invariants.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#kdrag.contrib.cbmc.proof.saved_caller" title="kdrag.contrib.cbmc.proof.saved_caller"><code class="xref py py-obj docutils literal notranslate"><span class="pre">saved_caller</span></code></a>(program, caller, call, state)</p></td>
+<td><p>Return the top saved frame and the guard that it is suspended at <code class="docutils literal notranslate"><span class="pre">call</span></code>.</p></td>
+</tr>
+</tbody>
+</table>
+<p class="rubric">Classes</p>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#kdrag.contrib.cbmc.proof.PCInvariant" title="kdrag.contrib.cbmc.proof.PCInvariant"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PCInvariant</span></code></a>(reachable, step, at_pc)</p></td>
+<td><p>A proved per-PC invariant, from <a class="reference internal" href="#kdrag.contrib.cbmc.proof.prove_invariant" title="kdrag.contrib.cbmc.proof.prove_invariant"><code class="xref py py-func docutils literal notranslate"><span class="pre">prove_invariant()</span></code></a>.</p></td>
+</tr>
+</tbody>
+</table>
+<dl class="py type">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.proof.FrameRef">
+<span class="property"><span class="k"><span class="pre">type</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">proof.</span></span><span class="sig-name descname"><span class="pre">FrameRef</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">ExprRef</span></span><a class="headerlink" href="#kdrag.contrib.cbmc.proof.FrameRef" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py type">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.proof.Hints">
+<span class="property"><span class="k"><span class="pre">type</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">kdrag.contrib.cbmc.proof.</span></span><span class="sig-name descname"><span class="pre">Hints</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">Callable</span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.Function" title="kdrag.contrib.cbmc.Function"><span class="pre">Function</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.Block" title="kdrag.contrib.cbmc.Block"><span class="pre">Block</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.StateRef" title="kdrag.contrib.cbmc.StateRef"><span class="pre">StateRef</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">ExprRef</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.StateRef" title="kdrag.contrib.cbmc.StateRef"><span class="pre">StateRef</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="kdrag.kernel.html#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><span class="pre">Proof</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#kdrag.contrib.cbmc.proof.Hints" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.proof.PCInvariant">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">kdrag.contrib.cbmc.proof.</span></span><span class="sig-name descname"><span class="pre">PCInvariant</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">reachable</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="kdrag.kernel.html#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><span class="pre">Proof</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">step</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="kdrag.kernel.html#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><span class="pre">Proof</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">at_pc</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">FuncDeclRef</span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#kdrag.contrib.cbmc.proof.PCInvariant" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>A proved per-PC invariant, from <a class="reference internal" href="#kdrag.contrib.cbmc.proof.prove_invariant" title="kdrag.contrib.cbmc.proof.prove_invariant"><code class="xref py py-func docutils literal notranslate"><span class="pre">prove_invariant()</span></code></a>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">reachable</span></code> proves <code class="docutils literal notranslate"><span class="pre">forall</span> <span class="pre">s,</span> <span class="pre">reach(start,</span> <span class="pre">s)</span> <span class="pre">-&gt;</span> <span class="pre">invariant(s)</span></code>;
+<code class="docutils literal notranslate"><span class="pre">step</span></code> proves <code class="docutils literal notranslate"><span class="pre">forall</span> <span class="pre">s</span> <span class="pre">e</span> <span class="pre">t,</span> <span class="pre">invariant(s)</span> <span class="pre">/\</span> <span class="pre">step(s,</span> <span class="pre">e,</span> <span class="pre">t)</span> <span class="pre">-&gt;</span>
+<span class="pre">(requires</span> <span class="pre">-&gt;</span> <span class="pre">not</span> <span class="pre">e</span> <span class="pre">&gt;</span> <span class="pre">0)</span> <span class="pre">/\</span> <span class="pre">invariant(t)</span></code>; <a class="reference internal" href="#kdrag.contrib.cbmc.proof.finish_meets_spec" title="kdrag.contrib.cbmc.proof.finish_meets_spec"><code class="xref py py-func docutils literal notranslate"><span class="pre">finish_meets_spec()</span></code></a>
+uses both. <code class="docutils literal notranslate"><span class="pre">at_pc[name,</span> <span class="pre">pc]</span></code> is the opaque definition of the
+invariant at that PC.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>reachable</strong> (<a class="reference internal" href="kdrag.kernel.html#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><em>Proof</em></a>)</p></li>
+<li><p><strong>step</strong> (<a class="reference internal" href="kdrag.kernel.html#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><em>Proof</em></a>)</p></li>
+<li><p><strong>at_pc</strong> (<em>dict</em><em>[</em><em>tuple</em><em>[</em><em>str</em><em>, </em><em>int</em><em>]</em><em>, </em><em>FuncDeclRef</em><em>]</em>)</p></li>
+</ul>
+</dd>
+</dl>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.proof.PCInvariant.at_pc">
+<span class="sig-name descname"><span class="pre">at_pc</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">FuncDeclRef</span><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#kdrag.contrib.cbmc.proof.PCInvariant.at_pc" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.proof.PCInvariant.reachable">
+<span class="sig-name descname"><span class="pre">reachable</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="kdrag.kernel.html#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><span class="pre">Proof</span></a></span><a class="headerlink" href="#kdrag.contrib.cbmc.proof.PCInvariant.reachable" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.proof.PCInvariant.step">
+<span class="sig-name descname"><span class="pre">step</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="kdrag.kernel.html#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><span class="pre">Proof</span></a></span><a class="headerlink" href="#kdrag.contrib.cbmc.proof.PCInvariant.step" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py type">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.proof.StateRef">
+<span class="property"><span class="k"><span class="pre">type</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">proof.</span></span><span class="sig-name descname"><span class="pre">StateRef</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">ExprRef</span></span><a class="headerlink" href="#kdrag.contrib.cbmc.proof.StateRef" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.proof.finish_meets_spec">
+<span class="sig-prename descclassname"><span class="pre">kdrag.contrib.cbmc.proof.</span></span><span class="sig-name descname"><span class="pre">finish_meets_spec</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">program</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.Program" title="kdrag.contrib.cbmc.Program"><span class="pre">Program</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">goal</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="kdrag.tactics.html#kdrag.tactics.ProofState" title="kdrag.tactics.ProofState"><span class="pre">ProofState</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">invariant</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#kdrag.contrib.cbmc.proof.PCInvariant" title="kdrag.contrib.cbmc.proof.PCInvariant"><span class="pre">PCInvariant</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">function</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">by</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Sequence</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="kdrag.kernel.html#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><span class="pre">Proof</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">timeout</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1000</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#kdrag.contrib.cbmc.proof.finish_meets_spec" title="Link to this definition"></a></dt>
+<dd><p>Close a <code class="docutils literal notranslate"><span class="pre">meets_spec(function,</span> <span class="pre">...)</span></code> goal from <code class="docutils literal notranslate"><span class="pre">invariant</span></code>.</p>
+<p>Open the input quantifiers and introduce the precondition first. No
+step fails, since every reachable state satisfies the invariant and
+its steps have no failing event. A returned state has the invariant at
+<code class="docutils literal notranslate"><span class="pre">RETURNED_PC</span></code>, which, with <code class="docutils literal notranslate"><span class="pre">by</span></code>, must give <code class="docutils literal notranslate"><span class="pre">ensures</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>program</strong> (<a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.Program" title="kdrag.contrib.cbmc.Program"><em>Program</em></a>)</p></li>
+<li><p><strong>goal</strong> (<a class="reference internal" href="kdrag.tactics.html#kdrag.tactics.ProofState" title="kdrag.tactics.ProofState"><em>ProofState</em></a>)</p></li>
+<li><p><strong>invariant</strong> (<a class="reference internal" href="#kdrag.contrib.cbmc.proof.PCInvariant" title="kdrag.contrib.cbmc.proof.PCInvariant"><em>PCInvariant</em></a>)</p></li>
+<li><p><strong>function</strong> (<em>str</em>)</p></li>
+<li><p><strong>by</strong> (<em>Sequence</em><em>[</em><a class="reference internal" href="kdrag.kernel.html#kdrag.kernel.Proof" title="kdrag.kernel.Proof"><em>Proof</em></a><em>]</em>)</p></li>
+<li><p><strong>timeout</strong> (<em>int</em>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>None</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.proof.prove_invariant">
+<span class="sig-prename descclassname"><span class="pre">kdrag.contrib.cbmc.proof.</span></span><span class="sig-name descname"><span class="pre">prove_invariant</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="pre">program:</span> <span class="pre">~kdrag.contrib.cbmc.Program,</span> <span class="pre">start:</span> <span class="pre">~kdrag.contrib.cbmc.StateRef,</span> <span class="pre">requires:</span> <span class="pre">~z3.z3.BoolRef,</span> <span class="pre">*,</span> <span class="pre">invariants:</span> <span class="pre">dict[str,</span> <span class="pre">~collections.abc.Callable[[~kdrag.contrib.cbmc.StateRef],</span> <span class="pre">dict[int,</span> <span class="pre">~z3.z3.BoolRef]]],</span> <span class="pre">call_stacks:</span> <span class="pre">dict[str,</span> <span class="pre">~collections.abc.Callable[[~z3.z3.SeqRef],</span> <span class="pre">~z3.z3.BoolRef]],</span> <span class="pre">hints:</span> <span class="pre">~kdrag.contrib.cbmc.proof.Hints</span> <span class="pre">=</span> <span class="pre">&lt;function</span> <span class="pre">&lt;lambda&gt;&gt;,</span> <span class="pre">timeout:</span> <span class="pre">int</span> <span class="pre">=</span> <span class="pre">5000,</span> <span class="pre">safety_hints:</span> <span class="pre">~kdrag.contrib.cbmc.proof.Hints</span> <span class="pre">|</span> <span class="pre">None</span> <span class="pre">=</span> <span class="pre">None</span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#kdrag.contrib.cbmc.proof.PCInvariant" title="kdrag.contrib.cbmc.proof.PCInvariant"><span class="pre">PCInvariant</span></a></span></span><a class="headerlink" href="#kdrag.contrib.cbmc.proof.prove_invariant" title="Link to this definition"></a></dt>
+<dd><p>Prove that every state reachable from <code class="docutils literal notranslate"><span class="pre">start</span></code> satisfies per-PC invariants.</p>
+<p><code class="docutils literal notranslate"><span class="pre">invariants[name](state)</span></code> gives the invariant at each PC of that
+function; a PC it leaves out cannot be reached, except <code class="docutils literal notranslate"><span class="pre">RETURNED_PC</span></code>
+and <code class="docutils literal notranslate"><span class="pre">STOPPED_PC</span></code>, which default to <code class="docutils literal notranslate"><span class="pre">True</span></code>.
+<code class="docutils literal notranslate"><span class="pre">call_stacks[name](call_stack)</span></code> describes the call stack while that
+function is active. Under <code class="docutils literal notranslate"><span class="pre">requires</span></code>, every block is proved not to
+fail and to keep the invariant, each in its own small z3 call that
+assumes only the invariant at its PC. The invariants and call stacks
+are opaque definitions, unfolded only at their block and its targets: successors, a callee’s entry, or the
+caller’s return site. <code class="docutils literal notranslate"><span class="pre">hints(function,</span> <span class="pre">block,</span> <span class="pre">before,</span> <span class="pre">event,</span> <span class="pre">after)</span></code>
+adds lemma instances for a block’s cases; <code class="docutils literal notranslate"><span class="pre">safety_hints</span></code>, if given,
+replaces it for the safety cases, which often need much less.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>program</strong> (<a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.Program" title="kdrag.contrib.cbmc.Program"><em>Program</em></a>)</p></li>
+<li><p><strong>start</strong> (<a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.StateRef" title="kdrag.contrib.cbmc.StateRef"><em>StateRef</em></a>)</p></li>
+<li><p><strong>requires</strong> (<em>BoolRef</em>)</p></li>
+<li><p><strong>invariants</strong> (<em>dict</em><em>[</em><em>str</em><em>, </em><em>Callable</em><em>[</em><em>[</em><a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.StateRef" title="kdrag.contrib.cbmc.StateRef"><em>StateRef</em></a><em>]</em><em>, </em><em>dict</em><em>[</em><em>int</em><em>, </em><em>BoolRef</em><em>]</em><em>]</em><em>]</em>)</p></li>
+<li><p><strong>call_stacks</strong> (<em>dict</em><em>[</em><em>str</em><em>, </em><em>Callable</em><em>[</em><em>[</em><em>SeqRef</em><em>]</em><em>, </em><em>BoolRef</em><em>]</em><em>]</em>)</p></li>
+<li><p><strong>hints</strong> (<a class="reference internal" href="#kdrag.contrib.cbmc.proof.Hints" title="kdrag.contrib.cbmc.proof.Hints"><em>Hints</em></a>)</p></li>
+<li><p><strong>timeout</strong> (<em>int</em>)</p></li>
+<li><p><strong>safety_hints</strong> (<a class="reference internal" href="#kdrag.contrib.cbmc.proof.Hints" title="kdrag.contrib.cbmc.proof.Hints"><em>Hints</em></a><em> | </em><em>None</em>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#kdrag.contrib.cbmc.proof.PCInvariant" title="kdrag.contrib.cbmc.proof.PCInvariant"><em>PCInvariant</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.contrib.cbmc.proof.saved_caller">
+<span class="sig-prename descclassname"><span class="pre">kdrag.contrib.cbmc.proof.</span></span><span class="sig-name descname"><span class="pre">saved_caller</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">program</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.Program" title="kdrag.contrib.cbmc.Program"><span class="pre">Program</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">caller</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.Function" title="kdrag.contrib.cbmc.Function"><span class="pre">Function</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">call</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.Block" title="kdrag.contrib.cbmc.Block"><span class="pre">Block</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">state</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.StateRef" title="kdrag.contrib.cbmc.StateRef"><span class="pre">StateRef</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.FrameRef" title="kdrag.contrib.cbmc.FrameRef"><span class="pre">FrameRef</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">BoolRef</span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#kdrag.contrib.cbmc.proof.saved_caller" title="Link to this definition"></a></dt>
+<dd><p>Return the top saved frame and the guard that it is suspended at <code class="docutils literal notranslate"><span class="pre">call</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>program</strong> (<a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.Program" title="kdrag.contrib.cbmc.Program"><em>Program</em></a>)</p></li>
+<li><p><strong>caller</strong> (<a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.Function" title="kdrag.contrib.cbmc.Function"><em>Function</em></a>)</p></li>
+<li><p><strong>call</strong> (<a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.Block" title="kdrag.contrib.cbmc.Block"><em>Block</em></a>)</p></li>
+<li><p><strong>state</strong> (<a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.StateRef" title="kdrag.contrib.cbmc.StateRef"><em>StateRef</em></a>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>tuple[<a class="reference internal" href="kdrag.contrib.cbmc.html#kdrag.contrib.cbmc.FrameRef" title="kdrag.contrib.cbmc.FrameRef"><em>FrameRef</em></a>, <em>BoolRef</em>]</p>
+</dd>
+</dl>
+</dd></dl>
+
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="kdrag.contrib.cbmc.memory.html" class="btn btn-neutral float-left" title="kdrag.contrib.cbmc.memory" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="kdrag.contrib.cert.html" class="btn btn-neutral float-right" title="kdrag.contrib.cert" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2024, Philip Zucker.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>
