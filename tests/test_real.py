@@ -84,7 +84,7 @@ def test_flint():
         == "232.000000000000"
     )
     kd.kernel.prove(
-        kd.QForAll([x], -5 <= x, x <= 5, sin(x) <= 1),
+        smt.ForAll([x], -5 <= x, x <= 5, sin(x) <= 1),
         by=[arb.flint_bnd(real.sin(x), {x: flint.arb(0, 10)})],
     )
     assert (

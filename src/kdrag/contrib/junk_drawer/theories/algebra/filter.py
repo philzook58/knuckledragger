@@ -2,7 +2,7 @@ import functools
 import kdrag.smt as smt
 from kdrag.smt import And, Const, Consts, ForAll, FullSet, RealSort, SetSort  # noqa: F401
 import kdrag as kd
-from kdrag import QForAll, Struct, prove
+from kdrag import Struct, define, prove
 import kdrag.contrib.junk_drawer.theories.set as set_
 
 
@@ -15,10 +15,23 @@ def Filter(T: smt.SortRef):
     Filter_Real
     """
     dt = Struct(f"Filter_{T}", ("sets", SetSort(SetSort(T))))
+    kd.notation.call.register(dt, lambda F, A: dt.sets(F)[A])
+    return dt
+
+
+@functools.cache
+def is_filter(T: smt.SortRef) -> smt.FuncDeclRef:
+    """
+    Is a value of `Filter(T)` closed under supersets and intersections?
+
+    >>> is_filter(RealSort())
+    Filter_Real.wf
+    """
+    dt = Filter(T)
     A, B = Consts("A B", SetSort(T))
     F = Const("F", dt)
-    kd.notation.call.register(dt, lambda F, A: dt.sets(F)[A])
-    kd.notation.wf.define(
+    return define(
+        dt.sexpr() + ".wf",
         [F],
         And(
             F(FullSet(T)),
@@ -26,7 +39,6 @@ def Filter(T: smt.SortRef):
             ForAll([A, B], F(A), F(B), F(A & B)),
         ),
     )
-    return dt
 
 
 class FilterMod:
@@ -42,13 +54,14 @@ class FilterMod:
         self.S = Filter(T)
         F = Const("F", self.S)
         set_.Set(T)
+        wf = is_filter(T)
         A, B = Consts("A B", SetSort(T))
-        self.filter_full = prove(QForAll([F], F(FullSet(T))), unfold=1)
+        self.filter_full = prove(ForAll([F], wf(F), F(FullSet(T))), unfold=1)
         self.filter_mono = prove(
-            QForAll([F], ForAll([A, B], F(A), A <= B, F(B))), unfold=1
+            ForAll([F], wf(F), ForAll([A, B], F(A), A <= B, F(B))), unfold=1
         )
         self.filter_inter = prove(
-            QForAll([F], ForAll([A, B], F(A), F(B), F(A & B))), unfold=1
+            ForAll([F], wf(F), ForAll([A, B], F(A), F(B), F(A & B))), unfold=1
         )
 
     # @functools,cached_property

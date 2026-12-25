@@ -12,7 +12,7 @@ True
 
 import kdrag as kd
 from kdrag import Theorem, smt
-from kdrag.contrib.reflect2 import reflect, sort_of
+from kdrag.contrib.reflect2 import reflect
 from kdrag.smt import And, ForAll, Not
 
 type State = tuple[int, int, int, int, bool]
@@ -54,7 +54,7 @@ def run(program: list[int], state: State, switches: int, n: int) -> State:
     return state
 
 
-StateSort = sort_of(State)
+StateSort = smt.sort_of(State)
 s = smt.Const("s", StateSort)
 insn, switches = smt.Ints("insn switches")
 

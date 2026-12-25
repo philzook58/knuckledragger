@@ -7,6 +7,7 @@ import dataclasses
 import functools
 import itertools
 import linecache
+import math
 import runpy
 import types
 import typing
@@ -21,7 +22,7 @@ import pytest
 import kdrag as kd
 from kdrag import smt
 from kdrag.contrib import seq
-from kdrag.contrib.reflect2 import reflect, sort_of, store
+from kdrag.contrib.reflect2 import reflect, store
 from kdrag.contrib.wasm import WasmFunction, WasmTrap
 
 Int, Bool = smt.IntSort(), smt.BoolSort()
@@ -547,7 +548,7 @@ def test_datatypes_and_calls():
         return tree_map(t, lambda x: x + n)
 
     assert add.agrees(R2Branch(R2Nil(), 1, R2Nil()), 2)
-    T, x = sort_of(R2Bin), smt.Int("x")
+    T, x = smt.sort_of(R2Bin), smt.Int("x")
     one = T.R2Branch(T.R2Nil, x, T.R2Nil)
     kd.prove(T.R2Branch_val(add(one, 2)) == x + 2, by=[add.defn, tree_map.defn])
 
@@ -600,7 +601,7 @@ def test_updates():
     def step(s: R2CPU) -> R2CPU:
         return replace(R2CPU(s.pc + 1, 0), acc=~s.acc)
 
-    s = smt.Const("s", sort_of(R2CPU))
+    s = smt.Const("s", smt.sort_of(R2CPU))
     kd.prove(step(step(s)).acc == s.acc, by=[step.defn])
 
 
@@ -684,7 +685,7 @@ def test_comprehension_proof():
     def all_larger(xs: list[int], k: int) -> bool:
         return all([x > k for x in xs])
 
-    xs = smt.Const("xs", sort_of(list[int]))
+    xs = smt.Const("xs", smt.sort_of(list[int]))
     k, i = smt.Ints("k i")
 
     @kd.Theorem(smt.ForAll([xs, k], all_larger(larger(xs, k), k)))
@@ -708,7 +709,7 @@ def test_dict_proof():
     def insert(d: dict[int, int], k: int, v: int) -> dict[int, int]:
         return d | {k: v}
 
-    d = smt.Const("d", sort_of(dict[int, int]))
+    d = smt.Const("d", smt.sort_of(dict[int, int]))
     j, k, v, w = smt.Ints("j k v w")
     swapped = insert(insert(d, k, w), j, v)
     kd.prove(
@@ -875,9 +876,41 @@ def missing_case(x: int) -> int:
             return y
 
 
-def float_local(x: int) -> int:
-    ys: list[float] = []
-    return len(ys)
+@dataclass(frozen=True)
+class R2Sample:
+    value: float
+
+
+def equal_float_lists(x: float) -> bool:
+    return [x] == [x]
+
+
+def float_in_list(x: float) -> bool:
+    return x in [0.0, 1.0]
+
+
+def float_case(x: float) -> bool:
+    match x:
+        case 0.0:
+            return True
+        case _:
+            return False
+
+
+def float_key(d: dict[float, int]) -> bool:
+    return 0.0 in d
+
+
+def stores_at_float(f: Callable[[float], int], x: float) -> int:
+    return store(f, 0.0, 1)(x)
+
+
+def equal_structs_of_floats(x: R2Sample, y: R2Sample) -> bool:
+    return x == y
+
+
+def adds_int_to_float(x: float) -> float:
+    return x + 1
 
 
 def undefined_local(x: int) -> int:
@@ -1150,7 +1183,7 @@ def return_in_loop(x: int) -> int:
         (no_annotation, "annotate `x` with its type"),
         (no_result, "annotate the result"),
         (sort_parameter, "not a Python type; use `Annotated`"),
-        (float_result, "could be Real or Float64"),
+        (float_result, "has sort Int, expected FPSort"),
         (set_parameter, "not supported; use `Annotated`"),
         (no_return, "may reach its end"),
         (float_div, "use `//`"),
@@ -1162,7 +1195,13 @@ def return_in_loop(x: int) -> int:
         (guarded, "guards are not supported"),
         (missing_case, "may reach its end"),
         (returned_empty, "annotate"),
-        (float_local, "could be Real or Float64"),
+        (equal_float_lists, "floats can only be compared directly"),
+        (float_in_list, "floats can only be compared directly"),
+        (float_case, "floats can only be compared directly"),
+        (float_key, "floats cannot be keys"),
+        (stores_at_float, "floats can only be compared directly"),
+        (equal_structs_of_floats, "floats can only be compared directly"),
+        (adds_int_to_float, "has sort Int, expected FPSort"),
         (undefined_local, "define it at module level"),
         (sort_local, "not a Python type; use `Annotated`"),
         (set_local, "not supported; use `Annotated`"),
@@ -1182,7 +1221,7 @@ def return_in_loop(x: int) -> int:
         (unions, "unsupported operator on Array"),
         (get_or_none, "`get` needs a default"),
         (equal_dicts, "functions and dicts cannot be compared"),
-        (function_key, "functions cannot be keys"),
+        (function_key, "functions and floats cannot be keys"),
         (adds_entry_to_int, "cannot add entries to Int"),
         (sets_nested_item, "this changes a value"),
         (sets_slice, "this changes a value"),
@@ -1275,8 +1314,8 @@ def fill(t: R2Term, new: R2Term) -> R2Term:
 
 
 def test_dataclasses():
-    T = sort_of(R2Term)
-    assert sort_of(R2Term) is T
+    T = smt.sort_of(R2Term)
+    assert smt.sort_of(R2Term) is T
     names = [T.constructor(i).name() for i in range(T.num_constructors())]
     assert names == ["R2Var", "R2App", "R2Hole"]
 
@@ -1303,7 +1342,7 @@ def test_substitution():
 
 
 def test_structs():
-    P = sort_of(R2Point)
+    P = smt.sort_of(R2Point)
     kd.prove(P(1, 2).x == 1)
 
     @reflect
@@ -1351,7 +1390,7 @@ def test_fields_named_like_z3_methods():
         return d.arg - d.sort if d.is_ready else 0
 
     assert r2_reading.agrees(R2Device(True, 5, 3))
-    D = sort_of(R2Device)
+    D = smt.sort_of(R2Device)
     d = smt.Const("d", D)
     kd.prove(
         smt.ForAll(
@@ -1369,12 +1408,12 @@ def test_fields_named_like_z3_methods():
 
 def test_type_aliases():
     # A list of a dataclass is not a union of it
-    assert sort_of(R2Points).eq(smt.SeqSort(sort_of(R2Point)))
+    assert smt.sort_of(R2Points).eq(smt.SeqSort(smt.sort_of(R2Point)))
     type Corner = R2Point
-    assert sort_of(Corner).eq(sort_of(R2Point))
+    assert smt.sort_of(Corner).eq(smt.sort_of(R2Point))
     type Byte = Annotated[int, smt.BitVecSort(8)]
     Bytes = smt.ArraySort(Int, kd.OptionSort(smt.BitVecSort(8)))
-    assert sort_of(dict[int, Byte]).eq(Bytes)
+    assert smt.sort_of(dict[int, Byte]).eq(Bytes)
 
 
 @dataclass(frozen=True)
@@ -1427,10 +1466,10 @@ type R2Wrapped = R2Leaf | R2Wrap  # `R2Wrap.leaf` makes `R2Leaf` a struct
     ],
 )
 def test_unsupported_types(t, error, msg):
-    sort_of(R2Term), sort_of(R2Point)
+    smt.sort_of(R2Term), smt.sort_of(R2Point)
     for _ in range(2):  # the first failure leaves nothing behind
         with pytest.raises(error, match=msg):
-            sort_of(t)
+            smt.sort_of(t)
 
 
 @dataclass(frozen=True)
@@ -1439,7 +1478,7 @@ class HintPoint:
     py: int
 
 
-sort_of(HintPoint)  # now functions can construct it
+smt.sort_of(HintPoint)  # now functions can construct it
 
 HINTED = itertools.count()
 MUTATIONS = {
@@ -1549,3 +1588,59 @@ def test_qualified_range():
         return t
 
     assert total.agrees(5)
+
+
+def test_smt_takes_types():
+    T, P = smt.sort_of(R2Term), smt.sort_of(R2Point)
+    assert smt.Const("t", R2Term).sort().eq(T)
+    assert [x.sort() for x in smt.Consts("x y", int)] == [smt.IntSort()] * 2
+    f = smt.Function("f", R2Term, R2Point, bool)
+    assert f.domain(0).eq(T) and f.domain(1).eq(P) and f.range() == smt.BoolSort()
+    assert smt.ArraySort(int, R2Point).eq(smt.IntSort() >> P)
+    assert smt.K(int, 3).sort().eq(smt.IntSort() >> int)
+    assert smt.Const("x", sort=int).eq(smt.Int("x"))
+    # A set still works as a sort
+    assert smt.Const("n", smt.FullSet(int)).assumes is not None
+    assert smt.Const("x", float).sort() == smt.Float64()
+
+
+@reflect
+def r2_arith(x: float, y: float) -> float:
+    return -x * 0.1 + x / 3.0 - abs(y)
+
+
+@reflect
+def r2_min(x: float, y: float) -> float:
+    return min(x, y)
+
+
+@reflect
+def r2_max(x: float, y: float) -> float:
+    return max(x, y)
+
+
+@reflect
+def r2_compare(x: float, y: float) -> tuple[bool, bool, bool, bool]:
+    return x == y, x != y, x < y, x >= y
+
+
+@reflect
+def r2_total(xs: list[float]) -> float:
+    total = 0.0
+    for x in xs:
+        total += x
+    return total
+
+
+def test_floats():
+    xs = [0.0, -0.0, 0.1, -2.5, 5e-324, 1.7e308, math.inf, -math.inf, math.nan]
+    for f in [r2_arith, r2_min, r2_max, r2_compare]:
+        for x in xs:
+            for y in xs:
+                assert f.agrees(x, y), (f, x, y)
+    assert r2_total.agrees([0.1, 0.2, 0.3])
+    x = smt.Const("x", float)
+    kd.prove(
+        smt.ForAll([x], r2_compare(x, x)._0 == smt.Not(smt.fpIsNaN(x))),
+        by=[r2_compare.defn],
+    )

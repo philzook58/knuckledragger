@@ -188,10 +188,6 @@ choose = Function("choose", ArraySort(Z, BoolSort()), Z)
 P = Const("P", ArraySort(Z, BoolSort()))
 choose_ax = axiom(ForAll([P], P[choose(P)] == Exists([n], P[n])))
 
-NatI = Struct("NatI", ("val", Z))
-n, m, k = Consts("n m k", NatI)
-kd.notation.wf.register(NatI, lambda x: x.val >= 0)
-
 
 n, m, p, q = Ints("n m p q")
 prime = define(
