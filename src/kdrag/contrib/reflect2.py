@@ -163,6 +163,15 @@ Pixel(x=4, y=2)
 >>> flatten(Pixel(1, 2))
 Pixel(x=1, y=0)
 
+A `complex` is a pair of floats, see `kdrag.contrib.pycomplex`. A float next to one in `+`, `==` and so on is one too.
+Like other structs, it cannot be passed to or returned from `wasm`. `agrees` works.
+
+>>> @reflect
+... def mandelbrot(z: complex, c: complex) -> complex:
+...     return z * z + c
+>>> mandelbrot(1 + 2j, 0.5j), mandelbrot.agrees(1 + 2j, 0.5j)
+((-3+4.5j), True)
+
 A dict is an array to options, so `k in d` is known. `d | {k: v}` is `d` with an entry added or changed.
 Where Python raises a `KeyError`, `d[k]` is unspecified, and WebAssembly traps if it evaluates it.
 
@@ -247,7 +256,7 @@ from typing import NamedTuple, TypeGuard
 import kdrag as kd
 import kdrag.smt as smt
 from kdrag.cast import cast
-from kdrag.contrib import seq
+from kdrag.contrib import pycomplex, seq
 from kdrag.datatype import accessor_num
 from kdrag.smt import _constructors, sort_of
 
@@ -493,11 +502,15 @@ def _fields(t: smt.ExprRef) -> list[smt.ExprRef]:
 
 
 def _accessors(sort: smt.SortRef) -> dict[str, smt.FuncDeclRef] | None:
-    """How to read each field of a struct. None if the sort is not one."""
+    """
+    How to read each field of a struct. None if the sort is not one. A complex is not, since `replace` does
+    not take one in Python.
+    """
     if (
         not isinstance(sort, smt.DatatypeSortRef)
         or sort.num_constructors() != 1
         or kd.is_tuple_sort(sort)
+        or sort.eq(pycomplex.C)
     ):
         return None
     accessors = [sort.accessor(0, i) for i in range(sort.constructor(0).arity())]
@@ -763,15 +776,34 @@ class _Reflector:
         name = name or ast.unparse(node)
         raise self.error(node, f"`{name}` has sort {t.sort()}, expected {sort}")
 
-    def both(self, left: ast.expr, right: ast.expr, env: Env):
-        """Two operands at a common sort."""
+    def to_complex(self, node, t: smt.ExprRef) -> smt.ExprRef:
+        """Floats next to a complex are one too, and int literals, so that `1 + 2j` works."""
+        n = _numeral(t)
+        if n is not None and abs(n) <= 2**53:  # these are exact
+            t = smt.FPVal(n, smt.Float64())
+        if t.sort().eq(smt.Float64()):
+            return pycomplex.of_float(t)
+        return self.coerce(node, t, pycomplex.C)
+
+    def both(self, left: ast.expr, right: ast.expr, env: Env, mixed=False):
+        """
+        Two operands at a common sort. If `mixed`, a float next to a complex becomes one. It does not in
+        `z if p else 1.0`, which can be a float in Python.
+        """
         if isinstance(left, ast.List) and not isinstance(right, ast.List):
-            y, x = self.both(right, left, env)
+            y, x = self.both(right, left, env, mixed)
             return x, y
         x = self.infer(left, env)
+        if mixed and (smt.is_fp(x) or x.sort().eq(pycomplex.C)):
+            y = self.infer(right, env)
+            if any(t.sort().eq(pycomplex.C) for t in (x, y)):
+                return self.to_complex(left, x), self.to_complex(right, y)
+            return x, self.coerce(right, y, x.sort())
         if not smt.is_int(x):
             return x, self.check(right, x.sort(), env)
         y = self.infer(right, env)
+        if mixed and y.sort().eq(pycomplex.C):
+            return self.to_complex(left, x), y
         return self.coerce(left, x, y.sort()), y
 
     def infer(self, e: ast.expr, env: Env) -> smt.ExprRef:
@@ -885,6 +917,8 @@ class _Reflector:
             return smt.IntVal(v)
         if isinstance(v, float):
             return smt.FPVal(v, smt.Float64())
+        if isinstance(v, complex):
+            return pycomplex.literal(v)
         raise self.error(e, f"`{ast.unparse(e)}` is not a term")
 
     def binop(self, e, left, op, right, env: Env) -> smt.ExprRef:
@@ -895,13 +929,13 @@ class _Reflector:
             return self.infer(left, env) ** n
         if isinstance(op, ast.BitOr) and isinstance(right, ast.Dict):
             return self.updated(self.infer(left, env), right, env)
-        x, y = self.both(left, right, env)
+        x, y = self.both(left, right, env, mixed=True)
         if smt.is_int(x) and isinstance(op, ast.FloorDiv):
             return _floordiv(x, y)
         if smt.is_int(x) and isinstance(op, ast.Mod):
             return _mod(x, y)
         if isinstance(op, ast.Div):
-            if smt.is_fp(x):
+            if smt.is_fp(x) or x.sort().eq(pycomplex.C):
                 return x / y
             raise self.error(e, "`/` is a float in Python; use `//`")
         if (
@@ -991,10 +1025,13 @@ class _Reflector:
             case ast.NotIn():
                 return smt.Not(self.compare(e, left, ast.In(), right, env))
             case _ if type(op) in _OPS:
-                x, y = self.both(left, right, env)
-                if smt.is_fp(x) and isinstance(op, (ast.Eq, ast.NotEq)):
-                    same = smt.fpEQ(x, y)
+                x, y = self.both(left, right, env, mixed=True)
+                is_complex = x.sort().eq(pycomplex.C)
+                if isinstance(op, (ast.Eq, ast.NotEq)) and (smt.is_fp(x) or is_complex):
+                    same = pycomplex.eq(x, y) if is_complex else smt.fpEQ(x, y)
                     return same if isinstance(op, ast.Eq) else smt.Not(same)
+                if is_complex:
+                    raise self.error(e, "complex numbers have no order")
                 if not smt.is_fp(x):
                     self.comparable(e, x.sort())
                 return _OPS[type(op)](x, y)
@@ -1027,13 +1064,18 @@ class _Reflector:
             self.comparable(e, a.sort().domain())
             i = self.check(args[1], a.sort().domain(), env)
             return smt.Store(a, i, self.check(args[2], a.sort().range(), env))
+        elif f is complex and len(args) == 2:
+            F64 = smt.Float64()
+            return pycomplex.C(*[self.check(x, F64, env) for x in args])
         elif f is len and len(args) == 1:
             return smt.Length(self.infer(args[0], env))
         elif f is abs and len(args) == 1:
             x = self.infer(args[0], env)
+            if x.sort().eq(pycomplex.C):
+                raise self.error(e, "`abs` of a complex is not supported")
             return smt.fpAbs(x) if smt.is_fp(x) else smt.If(x >= 0, x, -x)
         elif (f is min or f is max) and len(args) == 2:
-            x, y = self.both(*args, env)
+            x, y = self.both(args[0], args[1], env)
             if smt.is_fp(x):  # `x` if either is NaN, as in Python
                 return smt.If(y < x if f is min else y > x, y, x)
             return smt.If(x <= y if f is min else x >= y, x, y)
@@ -1043,7 +1085,7 @@ class _Reflector:
             return seq.any(bs) if f is any else seq.all(bs)
         else:
             name = ast.unparse(e.func)
-            known = store, dataclasses.replace, len, abs, min, max, any, all
+            known = store, dataclasses.replace, complex, len, abs, min, max, any, all
             if any(f is g for g in known):
                 raise self.error(e, f"unsupported arguments of `{name}`")
             raise self.error(e, f"`{name}` is not a reflected or defined function")

@@ -654,6 +654,11 @@ def sort_of(
     >>> sort_of(Callable[[int, typing.Annotated[int, BitVecSort(8)]], bool])
     Array(Int, BitVec(8), Bool)
 
+    A `complex` is a pair of floats, see `kdrag.contrib.pycomplex`.
+
+    >>> sort_of(complex).constructor(0)
+    complex
+
     A dataclass is a struct, and a named union of dataclasses is a datatype with them as its constructors.
 
     >>> @dataclasses.dataclass(frozen=True)
@@ -685,6 +690,10 @@ def sort_of(
     if t is float:
         assert sys.float_info.mant_dig == 53
         return Float64()
+    if t is complex:
+        from kdrag.contrib.pycomplex import C
+
+        return C
     if t is str:
         return StringSort()
     if t is fractions.Fraction:
