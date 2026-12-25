@@ -164,6 +164,7 @@ Pixel(x=4, y=2)
 Pixel(x=1, y=0)
 
 A `complex` is a pair of floats, see `kdrag.contrib.pycomplex`. A float next to one in `+`, `==` and so on is one too.
+Like other structs, it cannot be passed to or returned from `wasm`. `agrees` works.
 
 >>> @reflect
 ... def mandelbrot(z: complex, c: complex) -> complex:
@@ -501,11 +502,15 @@ def _fields(t: smt.ExprRef) -> list[smt.ExprRef]:
 
 
 def _accessors(sort: smt.SortRef) -> dict[str, smt.FuncDeclRef] | None:
-    """How to read each field of a struct. None if the sort is not one."""
+    """
+    How to read each field of a struct. None if the sort is not one. A complex is not, since `replace` does
+    not take one in Python.
+    """
     if (
         not isinstance(sort, smt.DatatypeSortRef)
         or sort.num_constructors() != 1
         or kd.is_tuple_sort(sort)
+        or sort.eq(pycomplex.C)
     ):
         return None
     accessors = [sort.accessor(0, i) for i in range(sort.constructor(0).arity())]

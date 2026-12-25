@@ -1,6 +1,7 @@
 """Compare `kdrag.contrib.pycomplex` with Python's `complex`."""
 
 import itertools
+from dataclasses import replace
 
 import pytest
 
@@ -88,6 +89,10 @@ def cx_in(z: complex) -> bool:
     return z in (0j, 1j)
 
 
+def cx_replace(z: complex) -> complex:
+    return replace(z, real=1.0)
+
+
 @pytest.mark.parametrize(
     "f, msg",
     [
@@ -95,6 +100,7 @@ def cx_in(z: complex) -> bool:
         (cx_branch, "`1.0` has sort .*, expected complex"),
         (cx_int, "`n` has sort Int, expected complex"),
         (cx_abs, "`abs` of a complex is not supported"),
+        (cx_replace, "`replace` needs a struct, not complex"),
         (cx_in, "floats can only be compared directly"),
     ],
 )
