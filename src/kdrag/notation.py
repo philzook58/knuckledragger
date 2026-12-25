@@ -4,10 +4,6 @@ SortDispatch system for z3 sort based dispatch akin to `functools.singledispatch
 The `SortDispatch` system enables z3 sort based dispatch akin to ` functools.singledispatch`.
 This is the mechanism for operator overloading in knuckledragger.
 
-A special overloadable operation is the "well-formed" predicate `wf`.
-Using the QForAll and QExists quantifiers will automatically insert `wf` calls for the appropriate sorts.
-In this way, we can achieve an effect similar to refinement types.
-
 Importing this module will add some syntactic sugar to smt.
 
 - Expr overload by single dispatch
@@ -427,10 +423,6 @@ lt.register(smt.CharSort(), lambda x, y: smt.Not(_char(y) <= x))
 ge.register(smt.CharSort(), lambda x, y: _char(y) <= x)
 gt.register(smt.CharSort(), lambda x, y: smt.Not(x <= _char(y)))
 
-wf = SortDispatch(name="wf")
-"""`wf` is a special predicate for well-formedness. It is auto inserted by QForAll and QExists."""
-smt.ExprRef.wf = lambda x: wf(x)
-
 measure = SortDispatch(name="measure")
 """`measure is an Int value associated with an ExprRef for use in defining well-founded recursion."""
 # smt.ExprRef.measure = lambda x: measure(x)
@@ -499,7 +491,7 @@ def induct_seq(a: smt.SeqRef, P) -> kd.kernel.Proof:
         smt.Implies(
             smt.And(
                 P(smt.Empty(sort)),
-                # Raw, because a hypothesis added about `z`, like `wf`, may not hold in `a`
+                # Raw, because a hypothesis added about `z` may not hold in `a`
                 smt.RawForAll([z], P(smt.Unit(z))),
                 smt.RawForAll(
                     [x, y],
@@ -530,7 +522,7 @@ def induct_seq_list(x: smt.SeqRef, P) -> kd.kernel.Proof:
         smt.Implies(
             smt.And(
                 P(smt.Empty(x.sort())),
-                # Raw, because a hypothesis added about `hd`, like `wf`, may not hold in `x`
+                # Raw, because a hypothesis added about `hd` may not hold in `x`
                 smt.RawForAll([hd, tl], smt.Implies(P(tl), P(smt.Unit(hd) + tl))),
             ),
             P(x),
@@ -606,34 +598,22 @@ def QForAll(vs: list[smt.ExprRef], *hyp_conc) -> smt.BoolRef:
     Shorthand for `ForAll(vars, Implies(hyp[0], Implies(hyp[1], ..., conc)))`.
     Use an explicit `And` to group premises.
 
-    If variables have a property `wf` attached, this is added as a hypothesis.
-
-    There is no downside to always using this compared to `smt.ForAll` and it can avoid some errors.
+    The same as `smt.ForAll`.
 
     >>> x,y = smt.Ints("x y")
     >>> QForAll([x,y], x > 0, y > 0, x + y > 0)
     ForAll([x, y], Implies(x > 0, Implies(y > 0, x + y > 0)))
 
     """
-    assert hyp_conc
-    hyps = [v.wf() for v in vs if v.sort() in wf.methods]
-    return smt.ForAll(vs, *hyps, *hyp_conc)
+    return smt.ForAll(vs, *hyp_conc)
 
 
-def QExists(vs: list[smt.ExprRef], *concs0) -> smt.BoolRef:
+def QExists(vs: list[smt.ExprRef], *concs) -> smt.BoolRef:
     """Quantified Exists
 
-    Shorthand for `ForAll(vars, And(conc[0], conc[1], ...))`
-
-    If variables have a property `wf` attached, this is anded into the properties.
+    Shorthand for `Exists(vars, And(conc[0], conc[1], ...))`. The same as `smt.Exists`.
     """
-    concs = [v.assumes for v in vs if v.assumes is not None]
-    concs.extend([v.wf() for v in vs if v.sort() in wf.methods])
-    concs.extend(concs0)
-    if len(concs) == 1:
-        return smt.RawExists(vs, concs[0])
-    else:
-        return smt.RawExists(vs, smt.And(concs))
+    return smt.Exists(vs, *concs)
 
 
 def QLambda(xs: list[smt.ExprRef], *args):
