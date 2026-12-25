@@ -699,7 +699,7 @@ def sort_of(
     Circle(1)
 
     An `Enum` is a datatype with its members as the constructors. Not an `IntEnum`, `StrEnum` or `Flag`, whose
-    members are more than that: some equal ints or strings, or can be combined.
+    members are more than that: some equal ints or strings, or can be combined. Nor one with its own `==`.
 
     >>> class Suit(enum.Enum):
     ...     HEARTS = 1
@@ -736,6 +736,10 @@ def sort_of(
         if t not in _sorts:
             names = [member.name for member in t]  # without aliases
             _check_names(t, "member", names)
+            for x in names:
+                if f"is_{x}" in names:
+                    msg = f"the member `is_{x}` of `{t.__name__}` has the name of the recognizer of `{x}`"
+                    raise TypeError(msg)
             _sorts[t] = kd.Enum(t.__name__, names)
         return _sorts[t]
     if isinstance(t, typing.TypeAliasType) or dataclasses.is_dataclass(t):
@@ -777,6 +781,8 @@ def _is_enum(t: object) -> TypeGuard[type[enum.Enum]]:
         and issubclass(t, enum.Enum)
         and not issubclass(t, enum.Flag)
         and t._member_type_ is object
+        and t.__eq__ is object.__eq__
+        and t.__ne__ is object.__ne__
     )
 
 

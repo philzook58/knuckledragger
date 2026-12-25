@@ -258,6 +258,7 @@ import ast
 import builtins
 import collections
 import dataclasses
+import enum
 import functools
 import inspect
 import operator
@@ -391,8 +392,8 @@ def _lower(v: object, sort: smt.SortRef) -> smt.ExprRef:
         mk = _constructors[type(v)]
         fields = [getattr(v, f.name) for f in dataclasses.fields(v)]  # type: ignore[ty:invalid-argument-type]
         return mk(*[_lower(x, mk.domain(i)) for i, x in enumerate(fields)])
-    if _is_enum(type(v)):
-        return getattr(sort_of(type(v)), v.name)  # type: ignore[ty:missing-attribute]
+    if isinstance(v, enum.Enum) and _is_enum(type(v)):
+        return _member(v)
     if isinstance(v, tuple) and _is_tuple(sort, len(v)):
         mk = sort.constructor(0)
         return mk(*[_lower(x, mk.domain(i)) for i, x in enumerate(v)])
@@ -416,6 +417,16 @@ def _lower(v: object, sort: smt.SortRef) -> smt.ExprRef:
         if not 0 <= v < 1 << sort.size():
             raise OverflowError(f"{v} does not fit in {sort}")
     return cast(sort, v)
+
+
+def _member(v: enum.Enum) -> smt.ExprRef:
+    """The constructor of a member of an enum."""
+    cls = type(v)
+    return sort_of(cls).constructor(list(cls).index(v))()  # type: ignore[ty:missing-attribute]
+
+
+def _disjuncts(p: smt.ExprRef) -> list[smt.ExprRef]:
+    return [q for c in p.children() for q in _disjuncts(c)] if smt.is_or(p) else [p]
 
 
 def _seq(elts: list[smt.ExprRef], sort: smt.SeqSortRef) -> smt.ExprRef:
@@ -910,8 +921,8 @@ class _Reflector:
             return smt.IntVal(v)
         if isinstance(v, float):
             return smt.FPVal(v, smt.Float64())
-        if _is_enum(type(v)):
-            return getattr(sort_of(type(v)), v.name)  # type: ignore[ty:missing-attribute]
+        if isinstance(v, enum.Enum) and _is_enum(type(v)):
+            return _member(v)
         raise self.error(e, f"`{ast.unparse(e)}` is not a term")
 
     def binop(self, e, left, op, right, env: Env) -> smt.ExprRef:
@@ -1313,15 +1324,17 @@ class _Reflector:
             conds, binds = self.pattern(case.pattern, x, env)
             arms.append((smt.And(*conds), case.body, env | binds))
             tests.append(conds)
-        # The tests that together always hold
+        # The tests that together always hold, each in the forms that patterns give it
         sort, every = x.sort(), []
         if isinstance(sort, smt.DatatypeSortRef):
-            every = [sort.recognizer(i)(x) for i in range(sort.num_constructors())]
+            for i in range(sort.num_constructors()):
+                mk = sort.constructor(i)
+                equal = [smt.Eq(x, mk())] if mk.arity() == 0 else []
+                every.append([sort.recognizer(i)(x), *equal])
         elif _is_seq(sort):
-            every = [smt.Length(x) == 0, smt.Length(x) >= 1]
-        alone = [conds[0] for conds in tests if len(conds) == 1]
-        alone = [d for c in alone for d in (c.children() if smt.is_or(c) else [c])]
-        covered = every and all(any(c.eq(d) for d in alone) for c in every)
+            every = [[smt.Length(x) == 0], [smt.Length(x) >= 1]]
+        alone = [d for conds in tests if len(conds) == 1 for d in _disjuncts(conds[0])]
+        covered = every and all(any(c.eq(d) for c in cs for d in alone) for cs in every)
         if [] not in tests and not covered:
             arms.append((smt.BoolVal(True), [], env))  # go on after the match
         return arms
@@ -1340,12 +1353,6 @@ class _Reflector:
                 value = self.check(v, sort, env)
                 self.comparable(p, sort)
                 conds = [smt.Eq(x, value)]
-                if isinstance(sort, smt.DatatypeSortRef):
-                    # `arms` looks for the recognizers
-                    for i in range(sort.num_constructors()):
-                        mk = sort.constructor(i)
-                        if mk.arity() == 0 and value.eq(mk()):
-                            conds = [sort.recognizer(i)(x)]
             case ast.MatchSingleton(bool(v)) if sort.eq(BOOL):
                 conds = [x if v else smt.Not(x)]
             case ast.MatchOr(ps) if not _stored(p):

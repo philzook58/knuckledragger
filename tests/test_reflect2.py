@@ -1436,6 +1436,30 @@ class R2KindEnum(enum.Enum):
     kind = 1
 
 
+class R2EqEnum(enum.Enum):
+    A = 1
+
+    def __eq__(self, other):
+        return True
+
+
+class R2NeEnum(enum.Enum):
+    A = 1
+
+    def __ne__(self, other):
+        return False
+
+
+class R2IsEnum(enum.Enum):
+    is_A = 1
+    A = 2
+
+
+class R2EnumIs(enum.Enum):
+    A = 1
+    is_A = 2
+
+
 @dataclass(frozen=True)
 class R2Insn:
     op: R2Op
@@ -1468,6 +1492,21 @@ def test_enums():
                 return False
 
     @reflect
+    def r2_nested(op: R2Op) -> int:
+        match op:
+            case (R2Op.ADD | R2Op.SUB) | R2Op.NEG:
+                return 1
+
+    @reflect
+    def r2_shapes(t: R2Term) -> int:
+        """Constructor patterns use recognizers instead."""
+        match t:
+            case (R2Var(_) | R2App(_, _)) | R2Hole():
+                return 1
+
+    assert r2_shapes.agrees(R2Hole())
+
+    @reflect
     def r2_commutes(op: R2Op, j: R2Jump) -> bool:
         return op == R2Op.ADD and op not in (R2Op.SUB, R2Op.NEG) and R2Jump.ADD == j
 
@@ -1479,6 +1518,7 @@ def test_enums():
     for op in R2Op:
         assert r2_step.agrees(R2Insn(op, 3), 10)
         assert r2_binary.agrees(op)
+        assert r2_nested.agrees(op)
         assert r2_commutes.agrees(op, R2Jump.ADD)
         assert r2_flip.agrees(op)
 
@@ -1570,6 +1610,10 @@ type R2Wrapped = R2Leaf | R2Wrap  # `R2Wrap.leaf` makes `R2Leaf` a struct
         (R2IntEnum, NotImplementedError, "not supported"),
         (R2StrEnum, NotImplementedError, "not supported"),
         (R2Flag, NotImplementedError, "not supported"),
+        (R2EqEnum, NotImplementedError, "not supported"),
+        (R2NeEnum, NotImplementedError, "not supported"),
+        (R2IsEnum, TypeError, "`is_A` of `R2IsEnum` has the name of the recognizer"),
+        (R2EnumIs, TypeError, "`is_A` of `R2EnumIs` has the name of the recognizer"),
         (R2KindEnum, TypeError, "member `kind` of `R2KindEnum`"),
     ],
 )
