@@ -25,9 +25,15 @@ from kdrag.kernel import Inductive
 
 def _lookup_constructor_recog(
     self: smt.DatatypeRef, k: str
-) -> typing.Optional[smt.ExprRef]:
+) -> smt.ExprRef:
     """
     Enable "dot" syntax for fields of smt datatypes
+
+    >>> import kdrag.contrib.junk_drawer.theories.nat as nat
+    >>> nat.one.perd
+    Traceback (most recent call last):
+        ...
+    AttributeError: Nat has no field perd, only is_Z, is_S, pred
     """
     sort = self.sort()
     recog = "is_" == k[:3] if len(k) > 3 else False
@@ -42,6 +48,10 @@ def _lookup_constructor_recog(
                 acc = sort.accessor(i, j)
                 if acc.name() == k:
                     return acc(self)
+    cons = [sort.constructor(i) for i in range(sort.num_constructors())]
+    fields = [f"is_{c.name()}" for c in cons]
+    fields += [sort.accessor(i, j).name() for i, c in enumerate(cons) for j in range(c.arity())]
+    raise AttributeError(f"{sort} has no field {k}, only {', '.join(fields)}")
 
 
 smt.DatatypeRef.__getattr__ = _lookup_constructor_recog  # type: ignore
