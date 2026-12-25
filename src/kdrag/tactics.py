@@ -7,7 +7,7 @@ import kdrag.smt as smt
 import kdrag.config
 import kdrag.rewrite
 import kdrag.solvers as solvers
-from typing import TYPE_CHECKING, NamedTuple, Optional, Sequence, Callable, Any, cast
+from typing import NamedTuple, Optional, Sequence, Callable, Any, cast
 from collections.abc import Iterable
 import pprint
 from functools import cache, partial
@@ -20,9 +20,6 @@ import kdrag.parsers.microlean as microlean
 import kdrag.solvers.egraph as egraph
 from kdrag.printers.pretty import pretty_goal
 import kdrag.diagnose as diagnose
-
-if TYPE_CHECKING:
-    import sympy  # imported lazily: it is slow to import
 
 
 def Fun(thm: smt.BoolRef, cb: Callable[..., kd.kernel.Proof]) -> kd.kernel.Proof:
@@ -1105,92 +1102,6 @@ class ProofState:
                 self.pop_goal()
                 self.add_lemma(kd.kernel.prove(self.top_goal().to_expr(), admit=True))
             return self
-
-    def symp(self) -> "sympy.Expr":
-        """
-        Use sympy to simplify the current goal.
-        Does not mutate the goal. Returns the sympy expression.
-
-        >>> x,y,z = smt.Reals("x y z")
-        >>> l = Lemma(smt.ForAll([x,y], x**2 + 2*x*y + y**2 == (x + y)**2))
-        >>> _ = l.fixes()
-        >>> l.symp()
-        True
-        """
-        import sympy
-
-        import kdrag.solvers.sympy as kdsympy
-
-        goalctx = self.top_goal()
-        return sympy.simplify(
-            kdsympy.sympify(
-                goalctx.goal,
-                locals={v.decl().name(): kdsympy.sympy_const(v) for v in goalctx.sig},
-            )
-        )
-
-    def esolve(self) -> "dict[sympy.Expr, sympy.Expr]":
-        """
-        Solve an exists goal using sympy.
-        Returns a dictionary mapping from variables to solutions.
-
-        >>> x,y = smt.Reals("x y")
-        >>> l = Lemma(smt.Exists([x], x + y**2 == 1))
-        >>> l.esolve()
-        {X!...: 1 - y**2}
-        """
-        import sympy
-
-        import kdrag.solvers.sympy as kdsympy
-
-        goalctx = self.top_goal()
-        ctx, goal = goalctx.ctx, goalctx.goal
-        if not (isinstance(goal, smt.QuantifierRef) and goal.is_exists()):
-            raise ValueError("solve tactic only works on exists goals", goal)
-        vs, body = kd.utils.open_binder(goal)
-        return sympy.solve(
-            [
-                kdsympy.sympify(
-                    expr,
-                    locals={
-                        v.decl().name(): kdsympy.sympy_const(v)
-                        for v in goalctx.sig + vs
-                    },
-                )
-                for expr in ctx + [body]
-            ],
-            *[kdsympy.sympy_const(v) for v in vs],
-        )
-
-    def solve(self, *vs) -> "dict[sympy.Expr, sympy.Expr]":
-        """
-        Solve for variables using the context
-
-        >>> x,y,z = smt.Reals("x y z")
-        >>> l = Lemma(smt.Implies(smt.And(x + y == 10, y + z == 4), True))
-        >>> _ = l.intro()
-        >>> _ = l.split(at=0)
-        >>> l.solve(x,z)
-        {x: 10 - y, z: 4 - y}
-        """
-        import sympy
-
-        import kdrag.solvers.sympy as kdsympy
-
-        goalctx = self.top_goal()
-        locals = {
-            v.decl().name(): kdsympy.sympy_const(v) for v in goalctx.sig + list(vs)
-        }
-        return sympy.solve(
-            [
-                kdsympy.sympify(
-                    expr,
-                    locals=locals,
-                )
-                for expr in goalctx.ctx
-            ],
-            *[kdsympy.sympy_const(v) for v in vs],
-        )
 
     def obtain(
         self, n: int | smt.BoolRef, **kwargs

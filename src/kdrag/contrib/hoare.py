@@ -14,7 +14,7 @@ from dataclasses import dataclass
 import ast
 import kdrag.smt as smt
 import kdrag as kd
-import kdrag.reflect
+from kdrag.contrib.junk_drawer import reflect
 
 
 @dataclass(frozen=True)
@@ -62,7 +62,7 @@ class Hoare:
         assert isinstance(P, smt.BoolRef), "P must be a BoolRef"
         match cmd:
             case ast.Assign(targets=[ast.Name(id=x, ctx=ast.Store())], value=e):
-                e = kdrag.reflect.expr(
+                e = reflect.expr(
                     ast.unparse(e), locals={k: smt.Int(k) for k in "x y z".split()}
                 )  # TODO: We need to thread locals.
                 x = smt.Const(x, e.sort())
@@ -79,7 +79,7 @@ class Hoare:
             case ast.If(test=test, body=body, orelse=orelse):
                 assert body == hoare_body.cmds, "Body must match hoare_body"
                 assert orelse == hoare_orelse.cmds, "Else must match hoare"
-                test = kdrag.reflect.expr(
+                test = reflect.expr(
                     ast.unparse(test), locals={k: smt.Int(k) for k in "x y z".split()}
                 )
                 p1 = kd.prove(smt.Implies(hoare_body.pre, test))

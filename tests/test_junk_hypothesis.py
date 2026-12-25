@@ -8,7 +8,6 @@ import pytest
 import kdrag.contrib.junk_drawer.theories.nat as nat
 import kdrag.contrib.junk_drawer.theories.list as list_
 
-import kdrag.reflect as reflect
 
 @pytest.mark.slow
 @given(hyp.smt_sorts)

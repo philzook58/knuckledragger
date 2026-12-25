@@ -1,7 +1,7 @@
 
 import kdrag as kd
 import kdrag.smt as smt
-import kdrag.reflect
+from kdrag.contrib.junk_drawer.reflect import reflect
 from kdrag.contrib.pcode.asmspec import assemble_and_check_str, AsmSpec, run_all_paths, kd_macro, Debug
 import kdrag.contrib.pcode as pcode
 import kdrag.contrib.pcode.asmspec as asmspec
@@ -15,7 +15,7 @@ PC = kd.Enum("PC1234", ["mycpy", "loop", "done"])
 State = kd.Struct("State3049", ("pc", PC), ("ram", smt.ArraySort(BV32, smt.BitVecSort(8))), ("len", BV32), ("src", BV32), ("dst", BV32))
 
 
-@kd.reflect.reflect
+@reflect
 def step123(st : State) -> State:
     if st.pc == PC.mycpy:
         if st.len == smt.BitVecVal(0, 32):
