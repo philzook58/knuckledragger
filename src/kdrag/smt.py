@@ -666,6 +666,23 @@ def sort_of(
     >>> sort_of(Shape).Circle(1)
     Circle(1)
 
+    Only the name of the union is a sort, also in the fields of its own dataclasses.
+
+    >>> sort_of(Circle | Square)
+    Traceback (most recent call last):
+        ...
+    TypeError: write `Shape`, the name of the union `Circle | Square`
+    >>> @dataclasses.dataclass(frozen=True)
+    ... class End: ...
+    >>> @dataclasses.dataclass(frozen=True)
+    ... class Step:
+    ...     rest: End
+    >>> type Path = End | Step
+    >>> sort_of(Path)
+    Traceback (most recent call last):
+        ...
+    TypeError: `End` is a constructor of Path, not a sort
+
     The functions of this module that take sorts also take types.
 
     >>> f = Function("f", Shape, list[bool], bool)
@@ -715,12 +732,25 @@ def sort_of(
         return ArraySort(sort_of(args[0]), kd.OptionSort(sort_of(args[1])))
     if origin is collections.abc.Callable and args[0] and args[0] is not ...:
         return ArraySort(*map(sort_of, [*args[0], args[1]]))
+    if variants := _variants(t):
+        union = " | ".join(c.__name__ for c in variants)
+        for a in _sorts:
+            if isinstance(a, typing.TypeAliasType) and a.__value__ == t:
+                raise TypeError(f"write `{a}`, the name of the union `{union}`")
+        raise TypeError(f"name the union `{union}`, as in `type T = {union}`")
     raise NotImplementedError(f"Type {t} is not supported")
 
 
 _sorts: dict[typing.Any, Optional[SortRef]] = {}
 _constructors: dict[type, FuncDeclRef] = {}
 """The constructor that each dataclass stands for."""
+
+
+def _variants(t: typing.Any) -> tuple[type, ...]:
+    """The dataclasses of a union of only dataclasses. Empty for any other type."""
+    args = typing.get_args(t)
+    is_union = typing.get_origin(t) in (typing.Union, types.UnionType)
+    return args if is_union and all(map(dataclasses.is_dataclass, args)) else ()
 
 
 def _struct(cls: type) -> SortRef:
@@ -730,6 +760,14 @@ def _struct(cls: type) -> SortRef:
     if cls in _constructors:
         sort = _constructors[cls].range()
         raise TypeError(f"`{cls.__name__}` is a constructor of {sort}, not a sort")
+    for t, sort in _sorts.items():
+        # `cls` is in a field of a union that is being made
+        if (
+            sort is None
+            and isinstance(t, typing.TypeAliasType)
+            and cls in _variants(t.__value__)
+        ):
+            raise TypeError(f"`{cls.__name__}` is a constructor of {t}, not a sort")
     hints = typing.get_type_hints(cls, include_extras=True)
     fields = [(f.name, sort_of(hints[f.name])) for f in dataclasses.fields(cls)]
     for x, _ in fields:
@@ -747,9 +785,8 @@ def _alias(t: typing.TypeAliasType) -> SortRef:
     import kdrag as kd
 
     v = t.__value__
-    classes = typing.get_args(v)
-    is_union = typing.get_origin(v) in (typing.Union, types.UnionType)
-    if not is_union or not all(map(dataclasses.is_dataclass, classes)):
+    classes = _variants(v)
+    if not classes:
         return sort_of(v)
     T = kd.Inductive(t.__name__)
     for c in classes:
@@ -761,7 +798,7 @@ def _alias(t: typing.TypeAliasType) -> SortRef:
             c.__name__,
             *[(f"{c.__name__}_{x}", T if h is t else sort_of(h)) for x, h in fields],
         )
-    # After making the sorts of the fields, which may be structs of these classes
+    # After making the sorts of the fields, which may be unions with these classes
     if used := [c.__name__ for c in classes if c in _constructors]:
         raise TypeError(f"{used} of `{t}` are already structs, or in another union")
     sort = T.create()
