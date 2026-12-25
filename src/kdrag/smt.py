@@ -11,6 +11,7 @@ import copy
 import dataclasses
 import fractions
 import functools
+import inspect
 import os
 import sys
 import types
@@ -743,11 +744,16 @@ def CreateDatatypes(*ds) -> tuple[DatatypeSortRef, ...]:
 def _checks_name(f):
     """`f`, with a check that no datatype has the name yet."""
 
+    signature = inspect.signature(f)
+
     @functools.wraps(f)
-    def wrapped(name, args, ctx=None):
+    def wrapped(*args, **kwargs):
+        call = signature.bind(*args, **kwargs)
+        ctx = call.arguments.get("ctx")
         ctx = main_ctx() if ctx is None else ctx
-        new = _new_names(ctx, [name])
-        res = f(new[0], args, ctx)
+        new = _new_names(ctx, [call.arguments["name"]])
+        call.arguments["name"] = new[0]
+        res = f(*call.args, **call.kwargs)
         _datatype_names.setdefault(ctx, set()).update(new)
         return res
 

@@ -107,6 +107,26 @@ def test_no_way_of_making_a_datatype_replaces_another(first, second, monkeypatch
     assert [T.constructor(i).sexpr() for i in range(T.num_constructors())] == before
 
 
+def test_named_sorts_take_the_arguments_of_z3(monkeypatch):
+    monkeypatch.setattr(kd.config, "strict_define", True)
+    ctx = smt.Context()
+    Int = smt.IntSort(ctx)
+    for make, key, values in [
+        (smt.EnumSort, "values", ["a", "b"]),
+        (smt.TupleSort, "sorts", [Int]),
+        (smt.DisjointSum, "sorts", [Int, Int]),
+    ]:
+        name = "Args" + make.__name__
+        assert make(**{"name": name, key: values, "ctx": ctx})[0].ctx is ctx
+        with pytest.raises(ValueError, match="Duplicate datatype name"):
+            make(name, values, ctx)
+        make(name + "2", values, ctx=ctx)
+        with pytest.raises(ValueError, match="Duplicate datatype name"):
+            make(name + "2", **{key: values}, ctx=ctx)
+        with pytest.raises(TypeError):
+            make(name + "3")
+
+
 def test_names_have_no_nul():
     for T in (_enum("Nul\0x", "a"), _enum("Nul", "a\0x")):
         with pytest.raises(ValueError, match="NUL"):
