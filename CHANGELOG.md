@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `kdrag.contrib.reflect2` supports list comprehensions with one `for` over a list, and `any` and `all` of a list. They become the functions of `kdrag.contrib.seq`.
+- Add `kdrag.contrib.seq`: `map`, `filter`, `foldl`, `any`, `all` and `range` on sequences, and lemmas about them for each element sort, like `filter_append(T)`. Some of them time out at z3's `RoundingMode` (#353).
+- Add `kdrag.definitions.register_code_equation`, which makes `kdrag.contrib.wasm` compile a function from a proved equation instead of its definition, like Isabelle's `[code]`. `kdrag.contrib.seq` registers one that makes a `range` by its two halves, so long ones no longer trap.
+- `kdrag.contrib.wasm` compiles `SeqMap`, `SeqMapI`, `SeqFoldLeft` and `Contains`.
+- `kdrag.contrib.wasm` compiles `Char` and string literals. `Char` terms compare with one-character Python strings (`"0" <= s[i]`).
+- `kdrag.contrib.reflect2.reflect` takes the sorts from the annotations of the function: `@reflect` on `def f(n: int) -> int`, not `@reflect(Int, Int)`. A named union of dataclasses, like `type Expr = Num | Add`, is a datatype. Any other dataclass is a struct. `sort_of` gives the sort of a type.
 - Add `kdrag.contrib.nitpick.nitpick(thm)`, which looks for a counterexample and proves it.
 - Add `kd.Fun(thm, lambda x, y, goal: ...)`, a term-style ∀-introduction like Lean's `fun`: each parameter but the last opens one binder, the last receives the remaining goal, and the lambda returns its proof. It replaces the unexported `tactics.forallI`.
 - Add term-style methods on statements: `thm.by(l1, l2)` for `prove(thm, by=[l1, l2])`, `thm.exact(pf)` for `exact(thm, pf)`, and `thm.fun(cb)` for `Fun(thm, cb)`, also usable as a decorator.
@@ -18,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `kd.define` checks recursive definitions: the first argument must decrease in recursive calls, or the new `decreases=` must, unless every call is a tail call. `admit=True` skips the check. A symbol can no longer be defined after another definition used it, and a definition can no longer use a `RecFunction`.
 - Certificates (`kdrag.contrib.cert`) load definitions in dependency order, and proofs with a single `by`. Admitted proofs and definitions with `decreases=` cannot be serialized.
 - `kd.define` refuses names that contain `!`, which are reserved for fresh symbols. Defining a constant that `herb` or `obtain` had returned could prove `False`.
+- `kernel.make_unfolding` requires the arguments of `f` to be exactly the binders. It accepted `ForAll([n], f(n, n) == 1)`, and unfolding `f(5, 3)` with it could prove `False`.
 - `kernel.ext` no longer uses an overloaded `==`, which could make it prove `False`.
 - Prove continuity for the power-series sine and cosine in `kdrag.contrib.analysis`. Move the legacy real arithmetic wrappers and arithmetic abstraction to `kdrag.contrib.junk_drawer.theories.real.arithmetic`. Core real proofs use pointwise arithmetic.
 - Keep the least-upper-bound axiom in `kdrag.real.rset` and share it with `kdrag.real.completeness`. Move the other explicit real axioms and their dependent proofs to `kdrag.contrib.junk_drawer.theories.real.axioms`. The symbol declarations and definitions are available from `kdrag.real`.
@@ -26,8 +33,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add `kd.tactics.choose_fun(vs, ex)` for definitions by choice, proved from kernel rules without a solver call. `rseq.lim`, `zf.pick`, `contrib.analysis.integral`, and the choice helpers in `contrib.analysis` use it.
 - `herb` and `obtain` name their constants `x!herb{hash}` / `x!obtain{hash}` from z3's structural hash of the formula, instead of a global counter. The hash ignores binder names and AST ids, so the same goal opens to the same names regardless of what ran before. Alpha equivalent formulas share constants; a reused name for a formula that is not alpha equivalent raises. `utils.alpha_eq` now compares binder sorts.
 
+### Fixed
+
+- Induction over a datatype or sequence that contains a sort with a `wf` predicate could prove `False`. The cases assumed `wf` and the conclusion did not.
+
 ### Removed
 
+- Remove `kd.QForAll` and `kd.QExists`. Use `smt.ForAll` and `smt.Exists`, which take the same arguments.
+- Remove `kd.notation.wf`, `ExprRef.wf`, the `pred=` argument of `kd.Struct` and `kd.NewType`, `smt.well_formed` and `kdrag.int.NatI`. Write the hypothesis out, or use a predicate as the sort: `smt.Const("n", kd.NatP)`.
 - Remove the duplicate `theories.real.analysis` module. The real-number library already defines open balls and open sets.
 
 ## [0.5.0] - 2026-12-06

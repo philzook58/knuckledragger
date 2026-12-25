@@ -1,9 +1,13 @@
 """
 The Hack CPU of nand2tetris as an interpreter written in Python.
 
-The registers are bitvectors in a struct and the RAM is an array, so the interpreter builds terms and
-runs in WebAssembly, but does not run as Python.
+A word is a 16-bit bitvector, while a Python int neither wraps nor has a sign bit there. So the interpreter
+builds terms and runs in WebAssembly, but gives other answers as Python.
 """
+
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+from typing import Annotated
 
 import kdrag as kd
 from kdrag import Theorem, prove, smt
@@ -11,13 +15,20 @@ from kdrag.contrib.reflect2 import reflect, store
 from kdrag.contrib.wasm import WasmFunction
 from kdrag.smt import ForAll, If
 
-Word = smt.BitVecSort(16)
-Memory = smt.ArraySort(Word, Word)
-CPU = kd.Struct("HackCPU", ("a", Word), ("d", Word), ("pc", Word), ("ram", Memory))
+type Word = Annotated[int, smt.BitVecSort(16)]
+type Memory = Callable[[Word], Word]
 
 
-@reflect(Word, Word, Word, Word)
-def alu(control, x, y):
+@dataclass(frozen=True)
+class HackCPU:
+    a: Word
+    d: Word
+    pc: Word
+    ram: Memory
+
+
+@reflect
+def alu(control: Word, x: Word, y: Word) -> Word:
     """The six control bits are zx, nx, zy, ny, f and no."""
     if control & 0b100000 != 0:
         x = 0
@@ -33,8 +44,8 @@ def alu(control, x, y):
     return out
 
 
-@reflect(Word, Word, smt.BoolSort())
-def jumps(jump, out):
+@reflect
+def jumps(jump: Word, out: Word) -> bool:
     """The three jump bits ask for a negative, a zero and a positive output."""
     return (
         (jump & 0b100 != 0 and out < 0)
@@ -43,15 +54,15 @@ def jumps(jump, out):
     )
 
 
-@reflect(Memory, CPU, CPU)
-def step(rom, s):
-    insn = rom[s.pc]
+@reflect
+def step(rom: Memory, s: HackCPU) -> HackCPU:
+    insn = rom(s.pc)
     if insn >= 0:  # the top bit is clear: @value
-        return s._replace(a=insn, pc=s.pc + 1)
+        return replace(s, a=insn, pc=s.pc + 1)
     # 111accccccdddjjj. Every part reads the registers as they were before the instruction.
-    y = s.ram[s.a] if insn & 0x1000 != 0 else s.a
+    y = s.ram(s.a) if insn & 0x1000 != 0 else s.a
     out = alu((insn >> 6) & 0b111111, s.d, y)
-    return CPU(
+    return HackCPU(
         out if insn & 0b100000 != 0 else s.a,
         out if insn & 0b010000 != 0 else s.d,
         s.a if jumps(insn & 0b111, out) else s.pc + 1,
@@ -59,12 +70,14 @@ def step(rom, s):
     )
 
 
-@reflect(Memory, CPU, smt.IntSort(), CPU)
-def run(rom, s, n):
+@reflect
+def run(rom: Memory, s: HackCPU, n: int) -> HackCPU:
     for _ in range(n, 0, -1):
         s = step(rom, s)
     return s
 
+
+CPU = smt.sort_of(HackCPU)
 
 # The ALU computes the functions in the book's table.
 x, y = smt.BitVecs("x y", 16)
@@ -95,7 +108,7 @@ alu_correct = {
 
 
 def assemble(name: str, *insns: int) -> smt.ExprRef:
-    rom = smt.K(Word, smt.BitVecVal(0, 16))
+    rom = smt.K(smt.sort_of(Word), smt.BitVecVal(0, 16))
     for i, insn in enumerate(insns):
         rom = store(rom, i, insn)
     return kd.define_const(name, rom)
@@ -123,7 +136,7 @@ MAX = assemble(
 )
 
 a, d = smt.BitVecs("a d", 16)
-ram = smt.Const("ram", Memory)
+ram = smt.Const("ram", smt.sort_of(Memory))
 
 
 def at(pc: int, ram) -> smt.DatatypeRef:
@@ -191,6 +204,6 @@ def run_max(r0: int, r1: int) -> int:
     35536
     """
     zero = smt.BitVecVal(0, 16)
-    memory = store(store(smt.K(Word, zero), 0, x), 1, y)
+    memory = store(store(smt.K(smt.sort_of(Word), zero), 0, x), 1, y)
     result = run.decl(MAX, CPU(zero, zero, zero, memory), 14).ram[2]
     return WasmFunction([x, y], result)(r0, r1)

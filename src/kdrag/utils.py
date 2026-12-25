@@ -675,8 +675,6 @@ def generate(sort: smt.SortRef, pred=None) -> Generator[smt.ExprRef, None, None]
     s.add(x == y)  # trick to actually have x in model
     if pred is not None:
         s.add(pred(x))
-    if sort in kd.notation.wf.methods:
-        s.add(kd.notation.wf(x))
     while s.check() == smt.sat:
         m = s.model()
         yield m.eval(x)
@@ -753,28 +751,20 @@ def propagate_eqs(terms: list[smt.ExprRef], known: smt.BoolRef) -> list[smt.Bool
 
 def free_vars(t: smt.ExprRef) -> set[smt.ExprRef]:
     """
-    Return free variables in an expression. Looks at definitions.defns to determine if contacts are free.
-    If you have meaningful constants no registered there, this may not work.
+    Return the free variables in an expression, excluding registered constants.
 
     >>> x,y = smt.Ints("x y")
     >>> free_vars(smt.Lambda([x], x + y + 1))
     {y}
-    >>> free_vars(smt.Unit(y))
-    {y}
     """
     fvs = set()
     todo = [t]
-    seen = set()  # terms share subterms, which would otherwise be visited once per path
     while todo:
         t = todo.pop()
-        if t.get_id() in seen:
+        if smt.is_var(t) or is_value(t) or smt.is_constructor(t):
             continue
-        seen.add(t.get_id())
-        if smt.is_var(t):
-            continue
-        if smt.is_const(t):
-            if smt.is_uninterp(t.decl()) and t.decl() not in kd.definitions.defns:
-                fvs.add(t)
+        if smt.is_const(t) and not kd.definitions.is_defined(t):
+            fvs.add(t)
         elif isinstance(t, smt.QuantifierRef):
             todo.append(t.body())
         elif smt.is_app(t):
@@ -1456,9 +1446,8 @@ def search_expr(
             rule = kd.rewrite.rewrite_of_expr(pf.thm)
             t_subst = kd.utils.pmatch_rec(rule.vs, rule.lhs, e, into_binder=True)
             if t_subst is None:
-                if (
-                    smt.is_const(rule.rhs) and rule.rhs not in kd.definitions.defns
-                ):  # Lots of trivial rules that match `== x`
+                if smt.is_const(rule.rhs) and not kd.definitions.is_defined(rule.rhs):
+                    # Lots of trivial rules match `== x`.
                     continue
                 t_subst = kd.utils.pmatch_rec(rule.vs, rule.rhs, e, into_binder=True)
             if t_subst is not None:

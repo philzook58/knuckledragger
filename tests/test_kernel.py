@@ -3,7 +3,6 @@ import kdrag.smt as smt
 
 import kdrag as kd
 import kdrag.contrib.junk_drawer.theories.nat
-import kdrag.int as int_
 import kdrag.real as R
 import kdrag.contrib.junk_drawer.theories.bitvec as bitvec
 import kdrag.contrib.junk_drawer.theories.real.complex as complex
@@ -35,9 +34,14 @@ def test_define_single_argument():
 
 
 def test_define_nullary():
-    f = kd.define("nullary_definition", [], smt.IntVal(42))
+    body = smt.IntVal(42)
+    unfolding = kd.kernel.define("nullary_definition", [], body)
+    f = unfolding.decl
     assert isinstance(f, smt.FuncDeclRef)
     assert f.arity() == 0
+    assert not kd.definitions.is_defined(f())
+    assert kd.define(f.name(), [], body).eq(f)
+    assert f.defn is unfolding.ax
     kd.prove(f() == 42, by=[f.defn])
 
 
@@ -155,22 +159,6 @@ def test_datatype():
     assert smt.simplify(x.baz).eq(smt.BoolVal(True))
 
 
-def test_qforall():
-    x, y = smt.Reals("x y")
-    assert kd.QForAll([x], x > 0).eq(smt.ForAll([x], x > 0))
-    assert kd.QForAll([x], x == 10, x == 14, x > 0).eq(
-        smt.ForAll([x], smt.Implies(x == 10, smt.Implies(x == 14, x > 0)))
-    )
-    assert kd.QForAll([x, y], x > 0, y > 0).eq(
-        smt.ForAll([x, y], smt.Implies(x > 0, y > 0))
-    )
-    NatI = int_.NatI
-    x = smt.Const("x", NatI)
-    assert kd.QForAll([x], x == NatI.mk(14)).eq(
-        smt.ForAll([x], smt.Implies(x.wf(), x == NatI.mk(14)))
-    )
-
-
 def test_record():
     foo = kd.Struct("foo42890", ("bar", smt.IntSort()), ("baz", smt.BoolSort()))
     assert smt.simplify(foo.mk(1, True).bar).eq(smt.IntVal(1))
@@ -234,7 +222,7 @@ def test_Lemma():
     l = kd.tactics.Lemma(smt.Implies(p, p))
     l.qed()
 
-    l = kd.tactics.Lemma(kd.QForAll([p, q], p, q, p))
+    l = kd.tactics.Lemma(smt.ForAll([p, q], p, q, p))
     p1, q1 = l.fixes()
     l.intro()
     l.cases(p1)
@@ -251,7 +239,7 @@ def test_Lemma():
     x, y, z = smt.Ints("x y z")
     P = smt.Function("P", smt.IntSort(), smt.BoolSort())
     myax = kd.axiom(smt.ForAll([z], P(z)))
-    l = kd.tactics.Lemma(kd.QForAll([x], P(x)))
+    l = kd.tactics.Lemma(smt.ForAll([x], P(x)))
     x1 = l.fix()
     l.apply(myax)
     l.qed()
@@ -296,7 +284,7 @@ def test_Lemma():
     evdef2 = kd.kernel.prove(
         smt.ForAll([x], even(x) == smt.Exists([y], x == 2 * y)), by=[even.defn]
     )
-    l = kd.Lemma(kd.QForAll([x], even(x), even(x + 2)))
+    l = kd.Lemma(smt.ForAll([x], even(x), even(x + 2)))
     x1 = l.fix()
     l.intro()
     l.rw(even.defn)
@@ -305,11 +293,11 @@ def test_Lemma():
     l.exists(y1 + 1)
     l.auto()
     l.qed()
-    # kd.kernel.prove(kd.QForAll([x], even(x), even(x+2)), by=[even.defn])
+    # kd.kernel.prove(smt.ForAll([x], even(x), even(x+2)), by=[even.defn])
     # l.exists(y1 + 1)
     # evdef2.thm.body()
 
-    l = kd.Lemma(kd.QForAll([x], even(x), even(x + 2)))
+    l = kd.Lemma(smt.ForAll([x], even(x), even(x + 2)))
     [
         x1 := l.fix(),
         l.intro(),
@@ -353,16 +341,6 @@ def test_eq():
     assert smt.Eq(smt.IntVal(2) + smt.IntVal(3), smt.IntVal(5)).arg(1).eq(smt.IntVal(5))
     assert smt.Eq((x >= 14), smt.Exists([y], x == 2 * y)).arg(0).eq(x >= 14)
     assert smt.Eq((x >= 14), x >= 13).arg(0).eq(x >= 14)
-
-
-def test_pred():
-    Even = kd.Struct(
-        "Even4899",
-        ("val", kd.Z),
-        ("div2", kd.Z),
-        pred=lambda x: 2 * x.div2 == x.val,
-    )
-    kd.prove(Even(0, 0).wf())
 
 
 def test_induct():
@@ -459,7 +437,9 @@ def test_smart_prove():
 def test_assumes():
     x = smt.Int("x")
     x.assumes = x >= 0
-    kd.QForAll([x], x > 1).eq(smt.ForAll([x], smt.Implies(x >= 0, x > 1)))
+    assert smt.ForAll([x], x > 1).eq(
+        smt.RawForAll([x], smt.Implies(x >= 0, x > 1))
+    )
 
 
 
@@ -554,3 +534,66 @@ def test_define_fresh_name():
     for name in [c.decl().name(), d.decl().name(), f.name()]:
         with pytest.raises(ValueError, match="reserved"):
             kd.define(name, [], smt.IntVal(0))
+
+
+def test_proofstate_by_context_boolref():
+    """ProofState.auto accepts in-context BoolRef hypotheses in by= and rejects out-of-context ones."""
+    x = smt.Int("by_ctx_x")
+    # Single and list BoolRef in context work in auto() and have()
+    l = kd.Lemma(smt.Implies(x > 0, x > -2))
+    h = l.intro()
+    h2 = l.have(x > -1, by=[h])
+    l.auto(by=h2)
+    pf = l.qed()
+    assert isinstance(pf, kd.Proof)
+
+    # Out-of-context BoolRef is rejected soundly
+    l2 = kd.Lemma(x > -1)
+    with pytest.raises(kd.kernel.LemmaError, match="not in the current proof context"):
+        l2.auto(by=[x > 0])
+
+
+def test_proof_call_implication_boolref_error():
+    """Applying an implication Proof to a BoolRef gives an actionable error message."""
+    x = smt.Int("call_imp_x")
+    pf = kd.prove(smt.Implies(x > 0, x > -1))
+    with pytest.raises(AssertionError, match=r"pass this theorem in by=\[\.\.\.\]"):
+        pf(x > 0)
+
+
+def test_proof_direct_construction_error():
+    """Calling Proof(...) directly raises a clear TypeError guiding users to prove/@Theorem."""
+    p = smt.Bool("direct_proof_p")
+    for args in [(), (p,), (p, ["reason"])]:
+        with pytest.raises(TypeError, match="Never construct Proof"):
+            kd.Proof(*args)
+
+
+def test_make_unfolding_arity():
+    """The arguments must be exactly the binders, not only start with them."""
+    n, m = smt.Ints("n m")
+    f = kd.define("unfolding_arity_f", [n, m], n - m + 1)
+    g = kd.define("unfolding_arity_g", [n], n + 1)
+    # Unfolding with the first one gave f(5, 3) == 1, and with the second a term with a loose Var
+    for thm in [
+        smt.ForAll([n], f(n, n) == 1),
+        smt.ForAll([n, m], g(n) == n + 1 + 0 * m),
+    ]:
+        pf = kd.prove(thm, by=[f.defn, g.defn])
+        with pytest.raises(AssertionError):
+            kd.kernel.make_unfolding(pf)
+
+
+def test_unfolding_direct_construction_error():
+    """`unfold_defns` trusts the body, so it must come from the proof."""
+    n = smt.Int("n")
+    f = kd.define("unfolding_direct_f", [n], n + 1)
+    with pytest.raises(TypeError, match="Never construct Unfolding"):
+        kd.kernel.Unfolding(
+            name="unfolding_direct_f",
+            decl=f,
+            args=[n],
+            body=n,
+            ax=f.defn,
+            _subst_fun_body=smt.Var(0, smt.IntSort()),
+        )

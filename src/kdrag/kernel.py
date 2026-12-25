@@ -26,22 +26,34 @@ class Judgement:
     """
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, init=False)
 class Proof(Judgement):
     """
-    It is unlikely that users should be accessing the `Proof` constructor directly.
-    This is not ironclad. If you really want the Proof constructor, I can't stop you.
+    A proven theorem. Never construct ``Proof`` directly — use ``kd.prove`` or
+    ``@kd.Theorem`` instead.
     """
 
     thm: smt.BoolRef
     reason: list[Any]
     admit: bool = False
 
-    def __post_init__(self):
-        if self.admit and not config.admit_enabled:
+    def __init__(self, *args: Any, **kwargs: Any):
+        raise TypeError(
+            "Never construct Proof(...) directly. "
+            "Use kd.prove(thm, by=[...]) or @kd.Theorem(thm) to produce a Proof."
+        )
+
+    @classmethod
+    def _create(cls, thm: smt.BoolRef, reason: list[Any], admit: bool = False) -> "Proof":
+        if admit and not config.admit_enabled:
             raise ValueError(
-                self.thm, "was called with admit=True but config.admit_enabled=False"
+                thm, "was called with admit=True but config.admit_enabled=False"
             )
+        obj = object.__new__(cls)
+        object.__setattr__(obj, "thm", thm)
+        object.__setattr__(obj, "reason", reason)
+        object.__setattr__(obj, "admit", admit)
+        return obj
 
     def __hash__(self) -> int:
         return hash(self.thm)
@@ -113,7 +125,14 @@ class Proof(Judgement):
             elif smt.is_implies(acc.thm):
                 x = args[n]
                 n += 1
-                assert isinstance(x, kd.Proof), "Can only apply implication to kd.Proof"
+                if not isinstance(x, kd.Proof):
+                    if isinstance(x, smt.BoolRef):
+                        raise AssertionError(
+                            f"Can only apply implication to kd.Proof, got BoolRef {x!r}. "
+                            "Context hypotheses from l.intro()/l.have() are already in context — "
+                            "pass this theorem in by=[...] instead of applying it to a BoolRef."
+                        )
+                    raise AssertionError("Can only apply implication to kd.Proof")
                 acc = modus(acc, x)
             else:
                 raise TypeError(
@@ -177,7 +196,7 @@ def prove(
         by = [by]
     if admit:
         print("Admitting lemma {}".format(thm))
-        return Proof(thm, list(by), admit=True)
+        return Proof._create(thm, list(by), admit=True)
     else:
         if isinstance(solver, str):
             # Vampire and E prover translations are less reliable than the direct Z3 path.
@@ -222,7 +241,7 @@ def prove(
         else:
             reason: list[object] = ["prove"]
             reason.extend(by)
-            return Proof(thm, reason)
+            return Proof._create(thm, reason)
 
 
 def axiom(thm: smt.BoolRef, by=["axiom"]) -> Proof:
@@ -236,7 +255,7 @@ def axiom(thm: smt.BoolRef, by=["axiom"]) -> Proof:
     """
     if not isinstance(thm, smt.BoolRef):
         raise TypeError(f"axiom: {thm} is not a Bool")
-    return Proof(thm, by)
+    return Proof._create(thm, by)
 
 
 # __predefined_decls # TODO: Actually put list of predefined stuff here.
@@ -285,11 +304,11 @@ def is_declared(e: smt.ExprRef | smt.FuncDeclRef) -> bool:
     return __reserved_decls.get(decl.name()) == decl
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, init=False)
 class Unfolding(Judgement):
     """
     A record storing definition. It is useful to record definitions as special axioms because we often must unfold them.
-    It's more a recognition of a fact in unfoldable form
+    It's more a recognition of a fact in unfoldable form. `make_unfolding` makes one from a proof.
     """
 
     name: str
@@ -300,6 +319,18 @@ class Unfolding(Judgement):
     _subst_fun_body: (
         smt.ExprRef
     )  # Body with Vars for args. Used for unfolding by z3.substitute_funs
+
+    def __init__(self, *args: Any, **kwargs: Any):
+        raise TypeError(
+            "Never construct Unfolding(...) directly. Use make_unfolding(pf)."
+        )
+
+    @classmethod
+    def _create(cls, **fields: Any) -> "Unfolding":
+        obj = object.__new__(cls)
+        for name, value in fields.items():
+            object.__setattr__(obj, name, value)
+        return obj
 
     # def __call__(self, *args) -> smt.ExprRef:
     #    return self.decl(*args)
@@ -419,9 +450,10 @@ def make_unfolding(pf: Proof) -> Unfolding:
     assert smt.is_eq(body)
     lhs, rhs = body.children()
     f = lhs.decl()
+    assert lhs.num_args() == len(vs)
     assert all(a.eq(v) for a, v in zip(lhs.children(), vs))
 
-    return Unfolding(
+    return Unfolding._create(
         name=f.name(),
         decl=f,
         args=vs,
@@ -530,8 +562,11 @@ def guard(
     js: list[smt.ExprRef] = []
     lam = body
     if isinstance(lam, smt.QuantifierRef) and lam.is_lambda():
-        # These are bound in the result, so name them by the body: the same body is guarded the same way
+        # Bound in the result, so named by the body: the same body is guarded the same way
         ks, js = hashed_const(lam, "guard"), hashed_const(lam, "call")
+        taken = set().union(*(_symbols(t) for t in [f(*args), lam, junk, *measures]))
+        if any(k.decl() in taken for k in ks + js):
+            raise ValueError("Body or measure uses constants reserved for guards", lam)
         body = smt.substitute_body(lam, *ks)
     # The arguments of a call `f(*ys)[*js]` in the body
     ys = fresh(itertools.repeat("c"), [a.sort() for a in args])
@@ -561,11 +596,7 @@ _used: dict[smt.FuncDeclRef, str] = {}
 """The symbols in the bodies of definitions, and the name of a definition that uses each."""
 
 _defined: dict[smt.FuncDeclRef, Proof] = {}
-"""
-The definitional axiom of each symbol `define` has defined.
-It is the first definition: a later different one is admitted, and not recorded here. The one exception is
-an admitted definition, which the same definition without `admit` replaces.
-"""
+"""The first definitional axiom for each symbol, upgraded if the same equation is checked later."""
 
 
 def define(
@@ -607,44 +638,52 @@ def define(
     # TODO: enable this. Currently it causes to many libraries to break
     # f = declare(name, *sorts)
     # TODO: Check body only contain fresh_vars in args
-    if f in _used and not admit and (f not in _defined or _defined[f].admit):
+    previous = _defined.get(f)
+    if not admit and (previous is None or previous.admit) and f in _used:
         raise ValueError(
             f"`{f}` is already used by `{_used[f]}`. Define it before that"
         )
-    symbols = _symbols(body)
+    lhs = f(*args)
+
+    def equation(body: smt.ExprRef) -> smt.BoolRef:
+        thm = smt.Eq(lhs, body)
+        return smt.RawForAll(args, thm, patterns=[lhs]) if args else thm
+
+    unguarded = equation(body)
     reason: list[Any] = ["definition"]
-    if f in symbols and not admit:
+    if not admit and f in _symbols(body):
         if decreases is None and _is_tail_recursive(f, body):
             # Some function satisfies the equation, even if the calls never end
             reason.append("tail recursive")
         else:
-            # Each call returns `undef` unless it decreases, so the equation has a solution
             sort = body.sort()
             if isinstance(body, smt.QuantifierRef) and body.is_lambda():
                 sort = sort.range()
-            # Named after `f`, so that defining `f` again the same way is the same definition
             undef = smt.Const(f"{name}!undef", sort)
             body = guard(f, args, body, decreases, undef)
-            reason += ["guarded", undef, decreases]
-    thm = smt.Eq(f(*args), body)
-    if args:
-        thm = smt.RawForAll(args, thm, patterns=[f(*args)])
-    old = _defined.get(f)
-    if old is not None and old.thm.eq(thm) and (admit or not old.admit):
-        return make_unfolding(old)
-    if old is not None and not old.thm.eq(thm):
-        if config.strict_define:
-            raise ValueError("Redefining function", f, "from", old, "to", thm)
-        # Both definitions stay true, so the new one is only as good as an axiom.
-        print("WARNING: Redefining function", f, "from", old, "to", thm)
-        admit = True
-    def_ax = Proof(thm, reason, admit=admit)
-    if old is None or (old.admit and not admit):
+            reason += ["guarded", decreases]
+    # Also those in the guards: what decreases cannot be defined with `f` later
+    symbols = _symbols(body)
+    thm = equation(body)
+    if previous is not None:
+        # An admitted definition has no guards
+        if previous.thm.eq(thm) or previous.thm.eq(unguarded):
+            if admit or not previous.admit:
+                return make_unfolding(previous)
+        else:
+            if config.strict_define:
+                raise ValueError("Redefining function", f, "from", previous, "to", thm)
+            # The previous axiom still holds, so admitting the new equation is required.
+            print("WARNING: Redefining function", f, "from", previous, "to", thm)
+            admit = True
+    def_ax = Proof._create(thm, reason, admit=admit)
+    defn = make_unfolding(def_ax)
+    if previous is None or not admit:
         _defined[f] = def_ax
-    for decl in symbols - {f, *[a.decl() for a in args]}:
+    for decl in symbols - {f, *(a.decl() for a in args)}:
         if smt.is_uninterp(decl):
             _used.setdefault(decl, name)
-    return make_unfolding(def_ax)
+    return defn
 
 
 def unfold_defns(
@@ -914,11 +953,11 @@ def induct_inductive(x: smt.DatatypeRef, P: smt.QuantifierRef) -> Proof:
             [DT.accessor(i, j).name() for j in n], [constructor.domain(j) for j in n], P
         )
         head = P(constructor(*args))
-        body = [P(arg) for arg in args if arg.sort() == DT]
-        if len(args) == 0:
-            hyps.append(head)
-        else:
-            hyps.append(kd.QForAll(args, *body, head))
+        for arg in reversed(args):
+            if arg.sort() == DT:
+                head = smt.Implies(P(arg), head)
+        # Raw, because a hypothesis added about `args` may not hold in `x`
+        hyps.append(smt.RawForAll(args, head) if args else head)
     conc = P(x)
     return axiom(smt.Implies(smt.And(hyps), conc), by="induction_axiom_schema")
 

@@ -37,24 +37,7 @@ def sort_of_type(t: type | types.GenericAlias) -> smt.SortRef:
     origin = typing.get_origin(t)
 
     if origin is None:
-        if t is int:
-            return smt.IntSort()
-        elif t is fractions.Fraction:
-            return smt.RealSort()
-        elif t is bool:
-            return smt.BoolSort()
-        elif t is float:
-            return smt.RealSort()  # Floats correspond to reals in SMT
-        elif t is str:
-            return smt.StringSort()
-        elif t is tuple:
-            return kd.Unit
-        # elif is_subclassof(t, NamedTuple):
-        #    # Handle NamedTuple fields as a tuple sort
-        #    fields = t._field_types  # Get fields and types from the NamedTuple
-        #    return smt.TupleSort(*[sort_of_type(typ) for typ in fields.values()])
-        else:
-            raise NotImplementedError(f"Type {t} is not supported")
+        return smt.sort_of(t)
     else:
         # Handle generic types
         args = typing.get_args(t)
@@ -252,8 +235,8 @@ def eval_(e: smt.ExprRef, globals={}, locals={}, default=__default_error):
             # eval all children
             children = list(map(lambda x: worker(x, locals), e.children()))
             decl = e.decl()
-            if decl in kd.definitions.defns:
-                defn = kd.definitions.defns[e.decl()]
+            defn = kd.definitions.defns.get(decl)
+            if defn is not None:
                 # Fresh vars and add to context?
                 # e1 = z3.substitute(defn.body, *zip(defn.args, e.children()))
                 f = worker(smt.Lambda(defn.args, defn.body), locals)

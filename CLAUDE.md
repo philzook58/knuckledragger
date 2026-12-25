@@ -133,7 +133,7 @@ Tactics are methods on `ProofState` (returned by `kd.Lemma` or passed to `@Theor
 
 - `kd.define(name, vars, body)` - Define a function. Returns function with `.defn` attribute
   - A recursive body is checked (`definitions.check_recursion`, outside the kernel): the first argument must decrease in every call, unless all calls are tail calls. Otherwise pass `decreases=term`, or a list to be compared lexicographically. Tail calls are accepted because the equation has a solution, not because they end. If the body is a `Lambda`, so is the term. `n == 0` is the wrong base case for an Int that counts down; use `n <= 0`.
-- `kernel.define` asserts the definitional axiom and returns it as an `Unfolding`. It checks no recursion: an all-tail body is asserted as is, and otherwise each call is guarded by `kernel.guard` to return the constant `f!undef` unless it decreases. `kd.define` proves the guards true and registers `f(*args) == body`; `kd.define(..., partial=True)` registers the guarded equation, whose `f!undef` `contrib.wasm` compiles to a trap. `kernel.define` `kd.define` also records it in `kd.definitions.defns`, the lookup table `unfold`, `.defn` and other tactics use. That table is not trusted: any proved equation of the right shape may be registered.
+- `kernel.define` returns an `Unfolding` derived from the definitional axiom. It checks no recursion: unless every call is a tail call, it guards each call to return the constant `f!undef` if it does not decrease. `kd.define` proves that the guards are true, derives `f(*args) == body` and registers it for `unfold` and `.defn`. Use `kd.definitions.register_definition` to select a different proved equation for unfolding.
 - `kd.define_const(name, body)` - Define a constant expression with `.defn`; `define(name, [], body)` returns a nullary function declaration.
 - `kd.axiom(thm)` - Assert axiom (use sparingly!)
 
@@ -153,8 +153,8 @@ List = List.create()
 
 ### Quantifier Helpers
 
-- `ForAll([x], h1, h2, body)` and `kd.QForAll([x], h1, h2, body)` curry premises as `∀ x, h1 → h2 → body`. Use an explicit `And(h1, h2)` for a grouped premise.
-- `kd.QExists([x], hyp, body)` → `Exists([x], And(hyp, body))`
+- `ForAll([x], h1, h2, body)` curries premises as `∀ x, h1 → h2 → body`. Use an explicit `And(h1, h2)` for a grouped premise.
+- `Exists([x], hyp, body)` → `Exists([x], And(hyp, body))`
 - `kd.QImplies(hyp, conc)` → sugar for conditional implications
 
 ### Equational Chains

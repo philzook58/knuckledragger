@@ -8,6 +8,7 @@ import kdrag.config
 import kdrag.rewrite
 import kdrag.solvers as solvers
 from typing import TYPE_CHECKING, NamedTuple, Optional, Sequence, Callable, Any, cast
+from collections.abc import Iterable
 import pprint
 from functools import cache, partial
 import traceback
@@ -359,7 +360,7 @@ class Goal(NamedTuple):
                 return repr(self.sig) + " ; " + goalctx
 
     # def formula(self) -> smt.BoolRef:
-    #   return kd.QForAll(self.sig, *self.ctx, self.goal)
+    #   return smt.ForAll(self.sig, *self.ctx, self.goal)
 
     @classmethod
     def empty(cls) -> "Goal":
@@ -602,7 +603,7 @@ class ProofState:
         """fixes opens a forall quantifier. ?|= forall x, p(x) becomes x ?|= p(x)
 
         >>> x,y = smt.Ints("x y")
-        >>> l = Lemma(kd.QForAll([x,y], y >= 0, x + y >= x))
+        >>> l = Lemma(smt.ForAll([x,y], y >= 0, x + y >= x))
         >>> _x, _y = l.fixes()
         >>> l
         [x!..., y!...] ?|= Implies(y!... >= 0, x!... + y!... >= x!...)
@@ -610,7 +611,7 @@ class ProofState:
         (x!..., y!...)
         >>> _x.eq(x)
         False
-        >>> Lemma(kd.QForAll([x,y], x >= 0)).fixes("z w")
+        >>> Lemma(smt.ForAll([x,y], x >= 0)).fixes("z w")
         [z!..., w!...]
         """
         goalctx = self.top_goal()
@@ -1008,12 +1009,37 @@ class ProofState:
             # We are kind of if lifting
             return self
 
-    def auto(self, **kwargs) -> "ProofState":
+    def auto(
+        self,
+        *,
+        by: kd.kernel.Proof
+        | smt.BoolRef
+        | Iterable[kd.kernel.Proof | smt.BoolRef]
+        | None = None,
+        **kwargs,
+    ) -> "ProofState":
         """
-        `auto` discharges a goal using z3. It forwards all parameters to `kd.prove`
+        Discharge the current goal using `kd.prove`.
+
+        `by` accepts proofs and hypotheses already present in the goal's context.
         """
         goalctx = self.top_goal()
-        pf = kd.prove(goalctx.to_expr(), _goal=goalctx, **kwargs)
+        if by is not None and not isinstance(by, kd.Proof):
+            if isinstance(by, smt.BoolRef):
+                by = (by,)
+            elif not isinstance(by, (list, tuple)):
+                by = tuple(by)
+            if not all(type(p) is kd.Proof for p in by):
+                for hyp in (p for p in by if isinstance(p, smt.BoolRef)):
+                    if not any(hyp.eq(c) for c in goalctx.ctx):
+                        raise kd.kernel.LemmaError(
+                            "In by reasons:",
+                            hyp,
+                            "is a BoolRef not in the current proof context",
+                        )
+                by = [p for p in by if not isinstance(p, smt.BoolRef)]
+        proofs = cast("kd.Proof | Sequence[kd.Proof] | None", by)
+        pf = kd.prove(goalctx.to_expr(), by=proofs, _goal=goalctx, **kwargs)
         self.add_lemma(pf)
         self.pop_goal()
         self.top_goal()  # TODO: This is clearing lemmacallbacks but why do I need to?
@@ -1804,7 +1830,7 @@ class ProofState:
         >>> l.apply(0)
         [Implies(x == 7, y == 3)] ?|= x == 7
 
-        >>> mylemma = kd.prove(kd.QForAll([x], x > 1, x > 0))
+        >>> mylemma = kd.prove(smt.ForAll([x], x > 1, x > 0))
         >>> kd.Lemma(x > 0).apply(mylemma)
         [] ?|= x > 1
 

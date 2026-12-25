@@ -240,52 +240,40 @@ def test_rejected_definition_uses_nothing(monkeypatch):
 
 
 def test_redefinition_is_admitted(monkeypatch):
-    # With strict_define off, both definitions stay true, so the second is an axiom
     monkeypatch.setattr(kd.config, "strict_define", False)
     first = kd.define("rec_twice", [n], n).defn
-    f = kd.define("rec_twice", [n], n + 1)
-    assert f.defn.admit
-    # The first definition stays the kernel's
-    assert kd.kernel._defined[f] is first
+    assert kd.define("rec_twice", [n], n + 1).defn.admit
+    monkeypatch.setattr(kd.config, "admit_enabled", False)
+    with pytest.raises(ValueError, match="admit_enabled"):
+        kd.define("rec_twice", [n], n + 1)
+    assert kd.define("rec_twice", [n], n).defn is first
 
 
 def test_identical_redefinition_after_registering(monkeypatch):
-    # Defining it the same way again keeps the kernel's definition and registers it again
     monkeypatch.setattr(kd.config, "strict_define", True)
     f = kd.define("rec_same", [n], n + 1)
     first = f.defn
     other = kd.prove(smt.ForAll([n], f(n) == 1 + n), by=[first])
     kd.definitions.register_definition(kd.kernel.make_unfolding(other))
+    assert f.defn is other
     assert kd.define("rec_same", [n], n + 1).defn is first
-    assert kd.kernel._defined[f] is first
 
 
 def test_rejected_redefinition_changes_nothing(monkeypatch):
     monkeypatch.setattr(kd.config, "strict_define", True)
     f = kd.define("rec_rejected", [n], n + 1)
-    defined, registered = kd.kernel._defined[f], kd.definitions.defns[f]
+    first = f.defn
     with pytest.raises(ValueError, match="Redefining"):
         kd.define("rec_rejected", [n], n + 2)
-    assert kd.kernel._defined[f] is defined and kd.definitions.defns[f] is registered
+    assert f.defn is first
 
 
 def test_registered_unfolding_is_not_a_definition(monkeypatch):
-    # register_definition does not tell define that a symbol is already defined
     monkeypatch.setattr(kd.config, "strict_define", True)
     f = smt.Function("rec_registered", Z, Z)
-    kd.definitions.register_definition(kd.kernel.make_unfolding(kd.axiom(smt.ForAll([n], f(n) == n))))
-    assert f not in kd.kernel._defined
+    registered = kd.axiom(smt.ForAll([n], f(n) == n))
+    kd.definitions.register_definition(kd.kernel.make_unfolding(registered))
     assert not kd.define("rec_registered", [n], n + 1).defn.admit
-
-
-def test_registering_keeps_the_kernel_definition():
-    # Registering a proved equation in place of the definition changes only the lookup table
-    f = kd.define("rec_replaced", [n], n + 1)
-    first = kd.kernel._defined[f]
-    other = kd.kernel.make_unfolding(kd.prove(smt.ForAll([n], f(n) == 1 + n), by=[f.defn]))
-    kd.definitions.register_definition(other)
-    assert kd.definitions.defns[f] is other
-    assert kd.kernel._defined[f] is first
 
 
 def test_recfunction():
@@ -334,12 +322,26 @@ def test_certificate_capture():
         deserialize_proof(st)
 
 
+def test_certificate_keeps_unfolding():
+    f = kd.define("rec_cert_unfolding", [n], n + 1)
+    first = f.defn
+    st = serialize_proof(kd.prove(f(0) == 1, by=[first]))
+    other = kd.prove(smt.ForAll([n], f(n) == 1 + n), by=[first])
+    kd.definitions.register_definition(kd.kernel.make_unfolding(other))
+    deserialize_proof(st)
+    assert f.defn is other
+
+
 def test_certificate_order():
     """In a new process nothing is defined yet, and g is listed before the f that it uses"""
     f = kd.define("rec_cert_f", [n], n + 1)
     g = kd.define("rec_cert_g", [n], f(n) + 1)
     st = serialize_proof(kd.prove(g(0) == 2, by=[g.defn, f.defn]))
-    code = "import sys; from kdrag.contrib.cert import deserialize_proof; deserialize_proof(sys.argv[1])"
+    # The new symbols can be unfolded afterwards
+    code = (
+        "import sys; from kdrag.contrib.cert import deserialize_proof; "
+        "pf = deserialize_proof(sys.argv[1]); pf.thm.arg(0).defn"
+    )
     subprocess.run([sys.executable, "-c", code, st], check=True)
 
 
@@ -379,11 +381,33 @@ def test_failed_check_defines_nothing():
     assert kd.prove(f(3) == 6, by=[f.defn])
 
 
-def test_partial_keeps_guards():
-    f = smt.Function("rec_partial", Z, Z)
-    f = kd.define("rec_partial", [n], smt.If(n == 0, 1, n * f(n - 1)), partial=True)
-    assert f.defn is kd.kernel._defined[f]
-    kd.prove(f(3) == 6, by=[f.defn])
+def test_measure_cannot_be_defined_later():
+    """The guards mention what decreases. This proved False if it could depend on f."""
+    f, size = smt.Function("rec_measured", Z, Z), smt.Function("rec_size", Z, Z)
+    kd.kernel.define("rec_measured", [n], 1 + f(n + 1), decreases=size(n))
+    undef = smt.Int("rec_measured!undef")
+    with pytest.raises(ValueError, match="already used"):
+        kd.define("rec_size", [n], smt.If(n == 0, smt.If(f(0) == undef + 1, 1, 0), 0))
+
+
+def test_checking_an_admitted_recursion(monkeypatch):
+    monkeypatch.setattr(kd.config, "strict_define", True)
+    f = smt.Function("rec_admitted_first", Z, Z)
+    body = smt.If(n <= 0, 0, 1 + f(n - 1))
+    assert kd.define("rec_admitted_first", [n], body, admit=True).defn.admit
+    checked = kd.define("rec_admitted_first", [n], body).defn
+    assert not checked.admit
+    # And admitting it again changes nothing
+    assert kd.define("rec_admitted_first", [n], body, admit=True).defn is checked
+
+
+def test_same_definition_with_another_measure(monkeypatch):
+    """The guards differ, but not the definition"""
+    monkeypatch.setattr(kd.config, "strict_define", True)
+    f = smt.Function("rec_other_measure", Z, Z)
+    body = smt.If(n <= 0, 0, 1 + f(n - 1))
+    first = kd.define("rec_other_measure", [n], body).defn
+    assert kd.define("rec_other_measure", [n], body, decreases=2 * n).defn is first
 
 
 def test_redefinition_is_refused_before_the_check(monkeypatch):

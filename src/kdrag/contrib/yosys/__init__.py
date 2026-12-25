@@ -35,7 +35,7 @@ constraints on the constant ``mod10_counter-initial``.
 ...     unfold=[functional.trans_fun],
 ... )
 >>> preserve = kd.prove(
-...     kd.QForAll([inputs, state], smt.ULE(count_at(state), 9),
+...     smt.ForAll([inputs, state], smt.ULE(count_at(state), 9),
 ...                smt.ULE(count_at(next_state), 9)),
 ...     unfold=[functional.trans_fun],
 ... )
@@ -46,11 +46,11 @@ In the relational model the wire accessor reads the count from a frame and
 >>> before, after = smt.Consts("before after", relational.state_sort)
 >>> count = relational.wires["count"]
 >>> base = kd.prove(
-...     kd.QForAll([before], relational.initial(before), smt.ULE(count(before), 9)),
+...     smt.ForAll([before], relational.initial(before), smt.ULE(count(before), 9)),
 ...     unfold=[relational.initial, count],
 ... )
 >>> preserve = kd.prove(
-...     kd.QForAll([before, after], relational.step(before, after),
+...     smt.ForAll([before, after], relational.step(before, after),
 ...                smt.ULE(count(before), 9), smt.ULE(count(after), 9)),
 ...     unfold=[relational.step, count],
 ... )

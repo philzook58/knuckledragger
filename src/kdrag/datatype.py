@@ -208,7 +208,7 @@ def pattern_match(
         ):  # or smt.is_real_value(pat) or smt.is_true(pat) or smt.is_false(pat):
             constraints.append(smt.Eq(x, pat))
         elif smt.is_const(pat):  # possible variable
-            if pat.decl() in kd.definitions.defns:  # actually a defined constant
+            if kd.definitions.is_defined(pat):  # actually a defined constant
                 constraints.append(smt.Eq(x, pat))
             elif pat in subst:
                 constraints.append(smt.Eq(x, subst[pat]))  # non-linear patterns
@@ -374,62 +374,33 @@ def datatype_match_(x, *cases, default=None):
 smt.DatatypeRef.match_ = datatype_match_  # type: ignore
 
 
-def Struct(
-    name: str, *fields: tuple[str, smt.SortRef], pred=None
-) -> smt.DatatypeSortRef:
+def Struct(name: str, *fields: tuple[str, smt.SortRef]) -> smt.DatatypeSortRef:
     """
     Define a record datatype.
     This is the analog in many respects of python's NamedTuple.
-    The optional argument `pred` will add a well-formedness condition to the record
-    giving something akin to a refinement type.
 
     >>> Point = Struct("Point", ("x", smt.RealSort()), ("y", smt.RealSort()))
     >>> Point(1,2)
     Point(ToReal(1), ToReal(2))
     >>> Point(1,2).x
     x(Point(ToReal(1), ToReal(2)))
-    >>> PosPoint = Struct("PosPoint", ("x", smt.RealSort()), ("y", smt.RealSort()), pred = lambda p: smt.And(p.x > 0, p.y > 0))
-    >>> p = smt.Const("p", PosPoint)
-    >>> kd.QForAll([p], p.x > -42)
-    ForAll(p, Implies(And(x(p) > 0, y(p) > 0), x(p) > -42))
-
-    Fields with a well-formedness condition add it to the record's.
-
-    >>> NatW = NewType("NatW", smt.IntSort(), pred=lambda n: n.val >= 0)
-    >>> Tagged = Struct("Tagged", ("n", NatW), ("tag", smt.BoolSort()))
-    >>> smt.Const("t", Tagged).wf()
-    val(n(t)) >= 0
     """
     rec0 = Inductive(name)
     rec0.declare(name, *fields)
     rec = rec0.create()
     assert isinstance(rec, smt.DatatypeSortRef)
     rec.mk = rec.constructor(0)
-    wf_fields = [
-        rec.accessor(0, n)
-        for n, (_, sort) in enumerate(fields)
-        if sort in kd.notation.wf.methods
-    ]
-
-    def wf(x: smt.DatatypeRef) -> smt.BoolRef:
-        conds = [pred(x)] if pred is not None else []
-        conds += [acc(x).wf() for acc in wf_fields]
-        return conds[0] if len(conds) == 1 else smt.And(conds)
-
-    if pred is not None or wf_fields:
-        kd.notation.wf.register(rec, wf)
     return rec
 
 
-def NewType(name: str, sort: smt.SortRef, pred=None) -> smt.DatatypeSortRef:
+def NewType(name: str, sort: smt.SortRef) -> smt.DatatypeSortRef:
     """Minimal wrapper around a sort for sort based overloading
 
-    >>> NatI = NewType("NatI654", smt.IntSort(), pred = lambda x: x.val >= 0)
-    >>> x = smt.Const("x", NatI)
-    >>> kd.QForAll([x], x.val >= -7)
-    ForAll(x, Implies(val(x) >= 0, val(x) >= -7))
+    >>> Meters = NewType("Meters", smt.RealSort())
+    >>> Meters(3).val
+    val(Meters(ToReal(3)))
     """
-    return Struct(name, ("val", sort), pred=pred)
+    return Struct(name, ("val", sort))
 
 
 def Enum(name: str, args: str | list[str]) -> smt.DatatypeSortRef:
@@ -527,9 +498,6 @@ def InductiveRel(name: str, *params: smt.ExprRef) -> smt.Datatype:
             dt.rel = dtrel
             # ev = smt.FreshConst(dt, prefix=name.lower())
             call_dict[dt] = dtrel  # lambda *args: smt.Lambda([ev], ev.rel(*args))
-
-            if len(params) == 0:
-                kd.notation.wf.register(dt, lambda x: x.rel())
         return dt
 
     dt.create = create

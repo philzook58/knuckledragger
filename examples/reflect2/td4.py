@@ -15,16 +15,14 @@ from kdrag import Theorem, smt
 from kdrag.contrib.reflect2 import reflect
 from kdrag.smt import And, ForAll, Not
 
-Int, Bool = smt.IntSort(), smt.BoolSort()
-Program = smt.SeqSort(Int)
-State = kd.TupleSort(Int, Int, Int, Int, Bool)
+type State = tuple[int, int, int, int, bool]
 """The registers A and B, the program counter, the output port and the carry flag."""
 
 RESET = (0, 0, 0, 0, False)
 
 
-@reflect(State, Int, Int, State)
-def step(state, insn, switches):
+@reflect
+def step(state: State, insn: int, switches: int) -> State:
     """The high nibble of an instruction is the opcode. The low nibble is added even by a move, IN or OUT."""
     a, b, pc, out, carry = state
     op, imm = insn // 16, insn % 16
@@ -48,15 +46,16 @@ def step(state, insn, switches):
     return a, b, next_pc, out, carry
 
 
-@reflect(Program, State, Int, Int, State)
-def run(program, state, switches, n):
+@reflect
+def run(program: list[int], state: State, switches: int, n: int) -> State:
     """`n` steps with the switches held."""
     for _ in range(n):
         state = step(state, program[state[2]], switches)
     return state
 
 
-s = smt.Const("s", State)
+StateSort = smt.sort_of(State)
+s = smt.Const("s", StateSort)
 insn, switches = smt.Ints("insn switches")
 
 
@@ -93,7 +92,7 @@ ECHO = [0x60, 0x90, 0xF0]  # IN B; OUT B; JMP 0
         [a, b, out, carry, switches],
         is_nibble(switches),
         run.term(ECHO, (a, b, 0, out, carry), switches, 3)
-        == State(a, switches, smt.IntVal(0), switches, smt.BoolVal(False)),
+        == StateSort(a, switches, smt.IntVal(0), switches, smt.BoolVal(False)),
     )
 )
 def echo_correct(l):

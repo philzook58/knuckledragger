@@ -48,16 +48,12 @@ def serialize_proof(proof: kernel.Proof) -> str:
                 # TODO: should probably wrap this
                 case ["definition"] | ["definition", "tail recursive"]:
                     pf = define(p.thm)
-                case ["definition", "guarded", *_]:
-                    raise ValueError(
-                        "Certificates cannot record partial definitions", p
-                    )
-                case _ if (ax := _checked_definition(p)) is not None:
-                    # Replaying it runs `kd.define`, which checks the recursion again
-                    if ax.reason[-1] is not None:
+                case ["modus", *_] if _is_definition(p):
+                    # Replaying it checks the recursion again
+                    decreases = kernel._defined[_open_definition(p.thm)[0]].reason[-1]
+                    if decreases is not None:
                         raise ValueError(
-                            f"Certificates cannot record what decreases: {ax.reason[-1]}",
-                            p,
+                            f"Certificates cannot record what decreases: {decreases}", p
                         )
                     pf = define(p.thm)
                 case _:
@@ -71,23 +67,9 @@ def serialize_proof(proof: kernel.Proof) -> str:
     # return worker(proof).serialize()
 
 
-def _checked_definition(p: kernel.Proof) -> kernel.Proof | None:
-    """
-    If `p` is the equation `kd.define` proved from a guarded definition, the guarded definition.
-    """
-    try:
-        f, _, _ = _open_definition(p.thm)
-    except AssertionError:
-        return None
-    d, ax = kd.definitions.defns.get(f), kernel._defined.get(f)
-    if (
-        d is None
-        or d.ax is not p
-        or ax is None
-        or ax.reason[:2] != ["definition", "guarded"]
-    ):
-        return None
-    return ax
+def _is_definition(p: kernel.Proof) -> bool:
+    """Is `p` the equation that `kd.define` derived from a guarded definition?"""
+    return any(p is d.ax for d in kd.definitions._defined.values())
 
 
 def _open_definition(
@@ -157,7 +139,11 @@ def deserialize_proof(st: str) -> kernel.Proof:
                     if used in definitions:
                         worker(definitions[used])
                 thm = pf.arg(0)
+                active = kd.definitions.defns.get(f)
                 pf = kd.define(f.name(), vs, body).defn
+                # Keep an unfolding that was registered in place of the definition
+                if active is not None:
+                    kd.definitions.register_definition(active)
                 # A free symbol can have the name of an argument
                 if not kd.utils.alpha_eq(pf.thm, thm):
                     raise ValueError("Replayed a different definition", thm, pf.thm)

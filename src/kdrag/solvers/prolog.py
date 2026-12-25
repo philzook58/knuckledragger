@@ -97,7 +97,7 @@ def interp(
             if len(vs) == 0:
                 clauses.append(smt.Implies(smt.And(*body), head))
             else:
-                clauses.append(kd.QForAll(vs, smt.And(*body), head))
+                clauses.append(smt.ForAll(vs, smt.And(*body), head))
         elif stmt.data == "query":
             goals = [interp_pred(p) for p in stmt.children[0].children]
             vs = list(set().union(*(get_vars(g) for g in goals)))
@@ -122,8 +122,8 @@ def prolog(
     >>> x,y,z = smt.Consts("x y z", nat.Nat)
     >>> plus = smt.Function("plus", nat.Nat, nat.Nat, nat.Nat, smt.BoolSort())
     >>> rules = [\
-        kd.QForAll([y], plus(nat.Z, y, y)),\
-        kd.QForAll([x,y,z], smt.Implies(\
+        smt.ForAll([y], plus(nat.Z, y, y)),\
+        smt.ForAll([x,y,z], smt.Implies(\
             plus(x, y, z),\
             plus(nat.S(x), y, nat.S(z))\
         ))]
