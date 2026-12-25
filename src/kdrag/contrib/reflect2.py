@@ -458,7 +458,13 @@ def _has_function(s: smt.SortRef) -> bool:
 
 
 def _has_float(s: smt.SortRef, seen: tuple[smt.SortRef, ...] = ()) -> bool:
-    """Is a value of this sort a float, or something with one in it?"""
+    """
+    Is a value of this sort a float, or something with one in it?
+
+    Two floats are compared with `fpEQ`, as in Python. But z3 compares what contains them with its own `==`,
+    for which `0.0` is not `-0.0` and NaN equals itself. So `[0.0] == [-0.0]` would be false, and in Python
+    it is true. This finds such comparisons, and keys of dicts, so that they are errors.
+    """
     if isinstance(s, smt.SeqSortRef):
         parts = [s.basis()]
     elif isinstance(s, smt.ArraySortRef):
