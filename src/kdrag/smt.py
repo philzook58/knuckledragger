@@ -8,6 +8,7 @@ This is controlled by setting the environment variable KNUCKLE_SOLVER to "cvc5" 
 
 import collections.abc
 import dataclasses
+import enum
 import fractions
 import functools
 import os
@@ -697,6 +698,15 @@ def sort_of(
     >>> sort_of(Shape).Circle(1)
     Circle(1)
 
+    An `Enum` is a datatype with its members as the constructors. Not an `IntEnum`, `StrEnum` or `Flag`, whose
+    members are more than that: some equal ints or strings, or can be combined.
+
+    >>> class Suit(enum.Enum):
+    ...     HEARTS = 1
+    ...     SPADES = 2
+    >>> sort_of(Suit).HEARTS
+    HEARTS
+
     The functions of this module that take sorts also take types.
 
     >>> f = Function("f", Shape, list[bool], bool)
@@ -722,6 +732,12 @@ def sort_of(
         return RealSort()
     if t is tuple:
         return kd.Unit
+    if _is_enum(t):
+        if t not in _sorts:
+            names = [member.name for member in t]  # without aliases
+            _check_names(t, "member", names)
+            _sorts[t] = kd.Enum(t.__name__, names)
+        return _sorts[t]
     if isinstance(t, typing.TypeAliasType) or dataclasses.is_dataclass(t):
         if t not in _sorts:
             _sorts[t] = None  # while it is being made
@@ -754,6 +770,25 @@ _constructors: dict[type, FuncDeclRef] = {}
 """The constructor that each dataclass stands for."""
 
 
+def _is_enum(t: object) -> TypeGuard[type[enum.Enum]]:
+    """Is `t` an enum whose members are equal only to themselves?"""
+    return (
+        isinstance(t, type)
+        and issubclass(t, enum.Enum)
+        and not issubclass(t, enum.Flag)
+        and t._member_type_ is object
+    )
+
+
+def _check_names(cls: type, kind: str, names: list[str]) -> None:
+    """z3py makes these attributes of the sort, where a field `name` would hide `sort.name()`."""
+    for x in names:
+        if x in ("ast", "ctx") or hasattr(DatatypeSortRef, x):
+            raise TypeError(
+                f"z3 already uses the name of the {kind} `{x}` of `{cls.__name__}`"
+            )
+
+
 def _struct(cls: type) -> SortRef:
     """The struct of a dataclass that is not in a union."""
     import kdrag as kd
@@ -763,11 +798,7 @@ def _struct(cls: type) -> SortRef:
         raise TypeError(f"`{cls.__name__}` is a constructor of {sort}, not a sort")
     hints = typing.get_type_hints(cls, include_extras=True)
     fields = [(f.name, sort_of(hints[f.name])) for f in dataclasses.fields(cls)]
-    for x, _ in fields:
-        if x in ("ast", "ctx") or hasattr(DatatypeSortRef, x):
-            raise TypeError(
-                f"z3 already uses the name of the field `{x}` of `{cls.__name__}`"
-            )
+    _check_names(cls, "field", [x for x, _ in fields])
     sort = kd.Struct(cls.__name__, *fields)
     _constructors[cls] = sort.constructor(0)
     return sort
