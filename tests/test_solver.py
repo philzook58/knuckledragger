@@ -168,7 +168,7 @@ def test_vampirethf():
     """
     """
     kd.kernel.prove(
-        kd.QForAll(
+        smt.ForAll(
             [p, q],
             smt.And(p, q)
             == (
@@ -180,7 +180,7 @@ def test_vampirethf():
     )
     
     kd.kernel.prove(
-        kd.QForAll(
+        smt.ForAll(
             [p, q],
             smt.And(p, q),
             smt.Lambda([f], f(p)(q))

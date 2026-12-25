@@ -126,7 +126,7 @@ def test_sheffer():
 
     simp += [bound1, bound2, absorb1, absorb2, idemp2]
 
-    l = kd.Lemma(kd.QForAll([a, b], sup(a, b) == top, inf(a, b) == bot, b == ~a))
+    l = kd.Lemma(smt.ForAll([a, b], sup(a, b) == top, inf(a, b) == bot, b == ~a))
     _a, _b = l.fixes()
     l.intros()
     l.eq(inf(_b, top), by=[ident2])
@@ -142,14 +142,14 @@ def test_sheffer():
     l.auto()
     inv = l.qed()
 
-    l = kd.Lemma(kd.QForAll([a], ~~a == a))
+    l = kd.Lemma(smt.ForAll([a], ~~a == a))
     _a = l.fix()
     l.symm()
     l.apply(inv)
     l.auto(by=[inf_comm, sup_comm, compl1, compl2])
     dne = l.qed()
 
-    l = kd.Lemma(kd.QForAll([a, b], ~a == ~b, a == b))
+    l = kd.Lemma(smt.ForAll([a, b], ~a == ~b, a == b))
     _a, _b = l.fixes()
     l.intro()
     l.have(~~_a == ~~_b, by=[])
@@ -157,7 +157,7 @@ def test_sheffer():
     l.auto(by=dne(_a))
     inv_elim = l.qed()
 
-    l = kd.Lemma(kd.QForAll([a, b], sup(a, ~b) == top, inf(a, ~b) == bot, a == b))
+    l = kd.Lemma(smt.ForAll([a, b], sup(a, ~b) == top, inf(a, ~b) == bot, a == b))
     _a, _b = l.fixes()
     l.intros()
     l.have(~_b == ~_a, by=[inv])
@@ -326,11 +326,11 @@ def test_sheffer():
     kd.notation.le.register(Stroke, le)
 
     le_trans = kd.prove(
-        kd.QForAll([a, b, c], a <= b, b <= c, a <= c), by=[assoc2, le.defn]
+        smt.ForAll([a, b, c], a <= b, b <= c, a <= c), by=[assoc2, le.defn]
     )
 
     le_antisym = kd.prove(
-        kd.QForAll([a, b], a <= b, b <= a, a == b), by=[le.defn, inf_comm]
+        smt.ForAll([a, b], a <= b, b <= a, a == b), by=[le.defn, inf_comm]
     )
 
 

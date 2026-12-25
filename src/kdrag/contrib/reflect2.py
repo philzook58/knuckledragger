@@ -89,7 +89,7 @@ It has one `for`, over a list.
        seq.map(Lambda(x, x*x), seq.filter(Lambda(x, x > 0), xs)))
 >>> squares.agrees([3, -1, 2])
 True
->>> xs, ys = smt.Consts("xs ys", sort_of(list[int]))
+>>> xs, ys = smt.Consts("xs ys", smt.sort_of(list[int]))
 >>> thm = squares(xs + ys) == squares(xs) + squares(ys)
 >>> kd.prove(thm, by=[squares.defn, seq.filter_append(smt.IntSort())])
 |= squares(Concat(xs, ys)) == Concat(squares(xs), squares(ys))
@@ -112,7 +112,7 @@ see later changes to the others.
 There are no guards in a `match`. It may do nothing, unless it ends in `case _` or has a case for each
 constructor. The constructors of a list are `[]` and `[x, *rest]`.
 
-A named union of dataclasses is a datatype with them as its constructors. `sort_of` gives the sort of a type.
+A named union of dataclasses is a datatype with them as its constructors. `smt.sort_of` gives the sort of a type.
 
 >>> from dataclasses import dataclass
 >>> @dataclass(frozen=True)
@@ -133,7 +133,7 @@ A named union of dataclasses is a datatype with them as its constructors. `sort_
 >>> e = Add(Num(1), Num(2))
 >>> evaluate(e), evaluate.agrees(e)
 (3, True)
->>> E = sort_of(Expr)
+>>> E = smt.sort_of(Expr)
 >>> kd.prove(evaluate(E.Num(5)) == 5, by=[evaluate.defn])
 |= evaluate(Num(5)) == 5
 
@@ -212,6 +212,16 @@ round down and negative indices count from the end. Where the Python raises, the
 some value. This holds for Int, Bool, lists (Seq), tuples, datatypes and functions (arrays). Other sorts
 use their Knuckledragger operators: `<` on BitVec is signed, and `+` wraps.
 
+A `float` is a Float64, with literals, `+`, `-`, `*`, `/`, comparisons, `abs`, `min` and `max` as in
+Python. There `==` is `fpEQ`, not z3's `==`, for which NaN equals itself and `0.0` is not `-0.0`. What
+contains floats can't be compared. Ints are not converted, so write `x + 1.0`.
+
+>>> @reflect
+... def relu(x: float) -> float:
+...     return x if x > 0.0 else 0.0
+>>> relu(-0.5), relu.wasm(0.1), relu.agrees(float("nan"))
+(0.0, 0.1, True)
+
 A recursive function is checked by `kd.define`: its first argument must decrease in recursive calls,
 unless they are all tail calls. Loops become tail calls, so whether they terminate is not checked.
 
@@ -239,9 +249,9 @@ import kdrag.smt as smt
 from kdrag.cast import cast
 from kdrag.contrib import seq
 from kdrag.datatype import accessor_num
-from kdrag.reflect import sort_of_type
+from kdrag.smt import _constructors, sort_of
 
-__all__ = ["Reflected", "reflect", "sort_of", "store"]
+__all__ = ["Reflected", "reflect", "store"]
 
 Env = dict[str, smt.ExprRef]
 
@@ -430,96 +440,11 @@ def _dict_sorts(s: smt.SortRef) -> tuple[smt.SortRef, smt.DatatypeSortRef] | Non
         if isinstance(V, smt.DatatypeSortRef) and V.num_constructors() == 2:
             some = V.constructor(1)
             if some.name() == "Some" and V.eq(kd.OptionSort(some.domain(0))):
-                if _has_function(s.domain()):
-                    raise TypeError("functions cannot be keys of a dict")
+                if _has_function(s.domain()) or _has_float(s.domain()):
+                    raise TypeError("functions and floats cannot be keys of a dict")
                 # `V` itself lacks attributes like `Some`
                 return s.domain(), kd.OptionSort(some.domain(0))
     return None
-
-
-def sort_of(t: object) -> smt.SortRef:
-    """
-    The sort of a type.
-
-    >>> sort_of(Callable[[int, typing.Annotated[int, smt.BitVecSort(8)]], list[bool]])
-    Array(Int, BitVec(8), Seq(Bool))
-    """
-    if isinstance(t, smt.SortRef):
-        raise TypeError("a sort is not a Python type; use `Annotated`")
-    if t is float:
-        raise TypeError("`float` could be Real or Float64; use `Annotated`")
-    if isinstance(t, typing.TypeAliasType) or dataclasses.is_dataclass(t):
-        if t not in _sorts:
-            _sorts[t] = None  # while it is being made
-            try:
-                make = _alias if isinstance(t, typing.TypeAliasType) else _struct
-                _sorts[t] = make(t)  # type: ignore[ty:invalid-argument-type]
-            finally:
-                if _sorts[t] is None:
-                    del _sorts[t]
-        elif _sorts[t] is None:
-            raise NotImplementedError(f"`{t}` contains itself other than as a field")
-        return _sorts[t]
-    origin, args = typing.get_origin(t), typing.get_args(t)
-    if origin is typing.Annotated:
-        sorts = [arg for arg in args[1:] if isinstance(arg, smt.SortRef)]
-        return sorts[0] if sorts else sort_of(args[0])
-    if origin is list:
-        return smt.SeqSort(sort_of(args[0]))
-    if origin is tuple:
-        return kd.TupleSort(*map(sort_of, args))
-    if origin is dict:
-        return smt.ArraySort(sort_of(args[0]), kd.OptionSort(sort_of(args[1])))
-    if origin is Callable and args[0] and args[0] is not ...:
-        return smt.ArraySort(*map(sort_of, [*args[0], args[1]]))
-    return sort_of_type(t)  # type: ignore[ty:invalid-argument-type]
-
-
-_sorts: dict[typing.Any, typing.Any] = {}
-_constructors: dict[type, smt.FuncDeclRef] = {}
-"""The constructor that each dataclass stands for."""
-
-
-def _struct(cls: type) -> smt.SortRef:
-    """The struct of a dataclass that is not in a union."""
-    if cls in _constructors:
-        sort = _constructors[cls].range()
-        raise TypeError(f"`{cls.__name__}` is a constructor of {sort}, not a sort")
-    hints = typing.get_type_hints(cls, include_extras=True)
-    fields = [(f.name, sort_of(hints[f.name])) for f in dataclasses.fields(cls)]  # type: ignore[ty:invalid-argument-type]
-    for x, _ in fields:
-        if x in ("ast", "ctx") or hasattr(smt.DatatypeSortRef, x):
-            raise TypeError(
-                f"z3 already uses the name of the field `{x}` of `{cls.__name__}`"
-            )
-    sort = kd.Struct(cls.__name__, *fields)
-    _constructors[cls] = sort.constructor(0)
-    return sort
-
-
-def _alias(t: typing.TypeAliasType) -> smt.SortRef:
-    """The datatype of a named union of dataclasses, or the sort of any other named type."""
-    v = t.__value__
-    classes = typing.get_args(v)
-    is_union = typing.get_origin(v) in (typing.Union, types.UnionType)
-    if not is_union or not all(map(dataclasses.is_dataclass, classes)):
-        return sort_of(v)
-    T = kd.Inductive(t.__name__)
-    for c in classes:
-        # Quoted types are looked up in the globals, where `t` may not be
-        hints = typing.get_type_hints(c, localns={t.__name__: t}, include_extras=True)
-        fields = [(f.name, hints[f.name]) for f in dataclasses.fields(c)]
-        # z3py sets these on the sort, where a field `name` would hide `sort.name()`
-        T.declare(
-            c.__name__,
-            *[(f"{c.__name__}_{x}", T if h is t else sort_of(h)) for x, h in fields],
-        )
-    # After making the sorts of the fields, which may be structs of these classes
-    if used := [c.__name__ for c in classes if c in _constructors]:
-        raise TypeError(f"{used} of `{t}` are already structs, or in another union")
-    sort = T.create()
-    _constructors.update((c, sort.constructor(i)) for i, c in enumerate(classes))
-    return sort
 
 
 def _has_function(s: smt.SortRef) -> bool:
@@ -530,6 +455,27 @@ def _has_function(s: smt.SortRef) -> bool:
         mk = s.constructor(0)
         return any(_has_function(mk.domain(i)) for i in range(mk.arity()))
     return isinstance(s, smt.ArraySortRef)
+
+
+def _has_float(s: smt.SortRef, seen: tuple[smt.SortRef, ...] = ()) -> bool:
+    """
+    Is a value of this sort a float, or something with one in it?
+
+    Two floats are compared with `fpEQ`, as in Python. But z3 compares what contains them with its own `==`,
+    for which `0.0` is not `-0.0` and NaN equals itself. So `[0.0] == [-0.0]` would be false, and in Python
+    it is true. This finds such comparisons, and keys of dicts, so that they are errors.
+    """
+    if isinstance(s, smt.SeqSortRef):
+        parts = [s.basis()]
+    elif isinstance(s, smt.ArraySortRef):
+        parts = [*smt.domains(s), s.range()]
+    elif isinstance(s, smt.DatatypeSortRef) and s not in seen:
+        seen = (*seen, s)
+        mks = [s.constructor(i) for i in range(s.num_constructors())]
+        parts = [mk.domain(i) for mk in mks for i in range(mk.arity())]
+    else:
+        return isinstance(s, smt.FPSortRef)
+    return any(_has_float(part, seen) for part in parts)
 
 
 def _drop(s, n: int):
@@ -756,7 +702,7 @@ class _Reflector:
             raise self.error(ann, f"{err}; define it at module level") from err
         return self.sort_of(ann, t)
 
-    def sort_of(self, node, t: object) -> smt.SortRef:
+    def sort_of(self, node, t: typing.Any) -> smt.SortRef:
         """The sort of the type `t` that is written at `node`."""
         try:
             return sort_of(t)
@@ -937,6 +883,8 @@ class _Reflector:
             return smt.BoolVal(v)
         if isinstance(v, int):
             return smt.IntVal(v)
+        if isinstance(v, float):
+            return smt.FPVal(v, smt.Float64())
         raise self.error(e, f"`{ast.unparse(e)}` is not a term")
 
     def binop(self, e, left, op, right, env: Env) -> smt.ExprRef:
@@ -953,6 +901,8 @@ class _Reflector:
         if smt.is_int(x) and isinstance(op, ast.Mod):
             return _mod(x, y)
         if isinstance(op, ast.Div):
+            if smt.is_fp(x):
+                return x / y
             raise self.error(e, "`/` is a float in Python; use `//`")
         if (
             type(op) not in _OPS
@@ -1012,6 +962,9 @@ class _Reflector:
         """In Python two functions are equal only if they are the same object."""
         if _has_function(sort):
             raise self.error(e, "functions and dicts cannot be compared")
+        if _has_float(sort):
+            # z3 has one NaN, equal to itself, and tells 0.0 from -0.0
+            raise self.error(e, "floats can only be compared directly, like `x == y`")
 
     def compare(self, e, left, op, right, env: Env) -> smt.BoolRef:
         match op:
@@ -1039,7 +992,11 @@ class _Reflector:
                 return smt.Not(self.compare(e, left, ast.In(), right, env))
             case _ if type(op) in _OPS:
                 x, y = self.both(left, right, env)
-                self.comparable(e, x.sort())
+                if smt.is_fp(x) and isinstance(op, (ast.Eq, ast.NotEq)):
+                    same = smt.fpEQ(x, y)
+                    return same if isinstance(op, ast.Eq) else smt.Not(same)
+                if not smt.is_fp(x):
+                    self.comparable(e, x.sort())
                 return _OPS[type(op)](x, y)
             case _:
                 raise self.error(e, "unsupported comparison")
@@ -1067,15 +1024,18 @@ class _Reflector:
             a = self.infer(args[0], env)
             if not isinstance(a.sort(), smt.ArraySortRef):
                 raise self.error(e, f"cannot store in {a.sort()}")
+            self.comparable(e, a.sort().domain())
             i = self.check(args[1], a.sort().domain(), env)
             return smt.Store(a, i, self.check(args[2], a.sort().range(), env))
         elif f is len and len(args) == 1:
             return smt.Length(self.infer(args[0], env))
         elif f is abs and len(args) == 1:
             x = self.infer(args[0], env)
-            return smt.If(x >= 0, x, -x)
+            return smt.fpAbs(x) if smt.is_fp(x) else smt.If(x >= 0, x, -x)
         elif (f is min or f is max) and len(args) == 2:
             x, y = self.both(*args, env)
+            if smt.is_fp(x):  # `x` if either is NaN, as in Python
+                return smt.If(y < x if f is min else y > x, y, x)
             return smt.If(x <= y if f is min else x >= y, x, y)
         elif (f is any or f is all) and len(args) == 1:
             bs = self.check(args[0], smt.SeqSort(BOOL), env)
