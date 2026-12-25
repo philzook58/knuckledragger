@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Recursive functions can call themselves on the elements of a list field, like the `args` of `App(f, args)`. `kd.define` takes `by=`, lemmas for the recursion check: a call inside `seq.map` needs `seq.map_congr`.
 - `kdrag.contrib.reflect2` supports list comprehensions with one `for` over a list, and `any` and `all` of a list. They become the functions of `kdrag.contrib.seq`.
 - Add `kdrag.contrib.seq`: `map`, `filter`, `foldl`, `any`, `all` and `range` on sequences, and lemmas about them for each element sort, like `filter_append(T)`. Some of them time out at z3's `RoundingMode` (#353).
 - Add `kdrag.definitions.register_code_equation`, which makes `kdrag.contrib.wasm` compile a function from a proved equation instead of its definition, like Isabelle's `[code]`. `kdrag.contrib.seq` registers one that makes a `range` by its two halves, so long ones no longer trap.

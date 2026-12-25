@@ -9,6 +9,7 @@ import z3
 import kdrag as kd
 import kdrag.int as int_
 import kdrag.smt as smt
+from kdrag.contrib import seq
 from kdrag.contrib.cert import deserialize_proof, serialize_proof
 from kdrag.kernel import LemmaError
 
@@ -416,3 +417,61 @@ def test_redefinition_is_refused_before_the_check(monkeypatch):
     # this body would fail the check, but the redefinition is found first
     with pytest.raises(ValueError, match="Redefining"):
         kd.define("rec_refused_first", [n], smt.If(n == 0, 1, f(n - 1) + 1))
+
+
+Rose = kd.Inductive("RecursionTestRose")
+Rose.declare("Var", ("n", Z))
+Rose.declare("App", ("f", Z), ("args", smt.SeqSort(smt.DatatypeSort("RecursionTestRose"))))
+Rose = Rose.create()
+r, x, u = smt.Consts("r x u", Rose)
+congr = [seq.map_congr(Rose, Rose), seq.map_congr(Rose, B)]
+
+
+def subst_body(f):
+    args = seq.map(smt.Lambda([x], f(x, n, u)), r.args)
+    return smt.If(r.is_App, Rose.App(r.f, args), smt.If(r.n == n, u, r))
+
+
+def occurs_body(f):
+    return smt.If(r.is_App, seq.any(seq.map(smt.Lambda([x], f(x, n)), r.args)), r.n == n)
+
+
+def test_recursion_on_list_elements():
+    subst = define("rec_rose_subst", [r, n, u], Rose, subst_body, by=congr)
+    # At (r, n, u), since z3 may unfold all of `subst.defn` forever, under the Lambda
+    kd.prove(subst(r, n, u) == subst_body(subst), by=[subst.defn(r, n, u)])
+    kd.prove(subst(Rose.Var(1), 1, u) == u, by=[subst.defn])
+    define("rec_rose_occurs", [r, n], B, occurs_body, by=congr)
+
+    # Without `map` no lemma is needed
+    def first(f):
+        return smt.If(smt.And(r.is_App, smt.Length(r.args) > 0), 1 + f(r.args[0]), 0)
+
+    define("rec_rose_first", [r], Z, first)
+
+    # Without the lemma z3 does not know where `map` applies the function
+    with pytest.raises(LemmaError, match="by="):
+        define("rec_rose_no_lemma", [r, n, u], Rose, subst_body)
+
+
+@pytest.mark.parametrize(
+    "arg",
+    [
+        r,  # not smaller
+        Rose.App(0, smt.Unit(x)),  # larger than the element
+        Rose.App(r.f, r.args),
+    ],
+)
+def test_list_elements_must_decrease(arg):
+    def body(f):
+        args = seq.map(smt.Lambda([x], f(arg)), r.args)
+        return smt.If(r.is_App, Rose.App(r.f, args), r)
+
+    with pytest.raises(LemmaError):
+        define("rec_rose_bad", [r], Rose, body, by=congr)
+
+
+def test_list_field_of_another_constructor():
+    """`args` of a Var is an unspecified list, whose elements are not below the Var."""
+    with pytest.raises(LemmaError):
+        define("rec_rose_var", [r], Z, lambda f: smt.If(r.is_Var, 1 + f(r.args[0]), 0))
