@@ -477,7 +477,7 @@ def test_lean():
 
     # Inductive Datatypes
     #from kdrag.contrib.junk_drawer.theories.nat import Nat
-    MyNat = smt.Datatype("MyNat")
+    MyNat = smt.Datatype("SolverNat")
     MyNat.declare("Z")
     MyNat.declare("S", ("pred", MyNat))
     MyNat = MyNat.create()

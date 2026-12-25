@@ -14,6 +14,7 @@ import os
 import sys
 import types
 import typing
+import weakref
 from . import config
 from typing import TypeAlias, Optional, Sequence, TypeGuard
 
@@ -638,6 +639,69 @@ BV32 = BitVecSort(32)
 BV64 = BitVecSort(64)
 
 
+_datatype_names: "weakref.WeakKeyDictionary[Context, set[str]]" = (
+    weakref.WeakKeyDictionary()
+)
+"""The names of the datatypes made in each context."""
+
+RawDatatype = Datatype
+RawCreateDatatypes = CreateDatatypes
+
+
+class Datatype(RawDatatype):
+    """
+    Declare a datatype. `kd.Inductive` is another name for it.
+
+    >>> Nat = Datatype("Nat909")
+    >>> Nat.declare("zero")
+    >>> Nat.declare("succ", ("pred", Nat))
+    >>> Nat = Nat.create()
+    >>> Nat.succ(Nat.zero)
+    succ(zero)
+
+    A name can be used once. z3 would let a second datatype replace the first,
+    and theorems about the constructors of the first would then prove `False`.
+    """
+
+    def declare(self, name: str, *args):
+        """Declare a constructor. Fields are `(name, sort)`, or sorts, which get numbered names."""
+        fields = [
+            arg if isinstance(arg, tuple) else (f"{name}{n}", arg)
+            for n, arg in enumerate(args)
+        ]
+        super().declare(name, *fields)
+
+    def create(self) -> DatatypeSortRef:
+        return CreateDatatypes(self)[0]
+
+
+def CreateDatatypes(*ds) -> tuple[DatatypeSortRef, ...]:
+    """Create datatypes that refer to each other."""
+    if len(ds) == 1 and isinstance(ds[0], (list, tuple)):
+        ds = ds[0]
+    used = set()
+    for d in ds:
+        taken = _datatype_names.setdefault(d.ctx, set())
+        name = d.name
+        if name in taken | used:
+            if config.strict_define:
+                raise ValueError(f"Duplicate datatype name {name}")
+            n = 1
+            while f"{name}!{n}" in taken | used:
+                n += 1
+            d.name = f"{name}!{n}"
+            print(f"WARNING: Duplicate datatype name {name}, using {d.name}")
+        used.add(d.name)
+        names = [c[0] for c in d.constructors]
+        names += [field for c in d.constructors for field, _ in c[2]]
+        if len(set(names)) != len(names):
+            raise ValueError(f"Duplicate constructor or field name in {name}", names)
+    sorts = tuple(RawCreateDatatypes(*ds))
+    for d in ds:
+        _datatype_names[d.ctx].add(d.name)
+    return sorts
+
+
 def sort_of(
     t: type | types.GenericAlias | types.UnionType | typing.TypeAliasType,
 ) -> SortRef:
@@ -744,14 +808,12 @@ def _struct(cls: type) -> SortRef:
 
 def _alias(t: typing.TypeAliasType) -> SortRef:
     """The datatype of a named union of dataclasses, or the sort of any other named type."""
-    import kdrag as kd
-
     v = t.__value__
     classes = typing.get_args(v)
     is_union = typing.get_origin(v) in (typing.Union, types.UnionType)
     if not is_union or not all(map(dataclasses.is_dataclass, classes)):
         return sort_of(v)
-    T = kd.Inductive(t.__name__)
+    T = Datatype(t.__name__)
     for c in classes:
         # Quoted types are looked up in the globals, where `t` may not be
         hints = typing.get_type_hints(c, localns={t.__name__: t}, include_extras=True)

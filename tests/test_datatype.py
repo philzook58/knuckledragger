@@ -1,0 +1,79 @@
+import pytest
+
+import kdrag as kd
+import kdrag.smt as smt
+
+# z3 replaces a datatype when another gets its name. A theorem that the first has two values
+# would then contradict that the second has three.
+
+
+def _enum(name, *constructors, ctx=None):
+    T = smt.Datatype(name, ctx=ctx)
+    for c in constructors:
+        T.declare(c)
+    return T
+
+
+@pytest.fixture(params=[True, False])
+def strict(request, monkeypatch):
+    monkeypatch.setattr(kd.config, "strict_define", request.param)
+    return request.param
+
+
+def test_name_cannot_be_reused(strict):
+    A = _enum("DupEnum" + str(strict), "a", "b").create()
+    x = smt.Const("x", A)
+    two = kd.prove(smt.ForAll([x], smt.Or(x == A.a, x == A.b)))
+    B = _enum("DupEnum" + str(strict), "c", "d", "e")
+    if strict:
+        with pytest.raises(ValueError, match="Duplicate datatype name"):
+            B.create()
+    else:
+        B = B.create()
+        assert B != A and A.num_constructors() == 2
+        s = smt.Solver()
+        s.add(two.thm, smt.Distinct(B.c, B.d, B.e))
+        assert s.check() == smt.sat
+
+
+def test_pending_and_mutual_datatypes_cannot_share_a_name(monkeypatch):
+    monkeypatch.setattr(kd.config, "strict_define", True)
+    first, second = _enum("DupPending", "a"), _enum("DupPending", "b")
+    first.create()
+    with pytest.raises(ValueError, match="Duplicate datatype name"):
+        second.create()
+    with pytest.raises(ValueError, match="Duplicate datatype name"):
+        smt.CreateDatatypes(_enum("DupMutual", "a"), _enum("DupMutual", "b"))
+    # Nothing was made, so the name is still free
+    _enum("DupMutual", "a").create()
+
+
+def test_contexts_have_their_own_names(monkeypatch):
+    monkeypatch.setattr(kd.config, "strict_define", True)
+    for ctx in (None, smt.Context(), smt.Context()):
+        assert _enum("DupContext", "a", ctx=ctx).create().num_constructors() == 1
+
+
+def test_constructor_and_field_names_are_distinct():
+    T = smt.Datatype("DupField")
+    T.declare("a", ("x", smt.IntSort()))
+    T.declare("b", ("x", smt.BoolSort()))
+    with pytest.raises(ValueError, match="Duplicate constructor or field name"):
+        T.create()
+
+
+def test_every_datatype_has_induction():
+    T = smt.Datatype("InductDatatype")
+    T.declare("leaf")
+    T.declare("node", T, smt.IntSort())
+    T = T.create()
+    size = smt.Function("induct_datatype_size", T, smt.IntSort())
+    t = smt.Const("t", T)
+    size = kd.define(
+        "induct_datatype_size", [t], smt.If(t.is_leaf, 0, 1 + size(t.node0))
+    )
+    l = kd.Lemma(smt.ForAll([t], size(t) >= 0))
+    l.induct(l.fix())
+    l.auto(by=[size.defn])
+    l.auto(by=[size.defn])
+    l.qed()

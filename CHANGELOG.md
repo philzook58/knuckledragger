@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `kd.Inductive` is now `smt.Datatype`, without the unused `auto_fresh=`. Every datatype refuses a name that is taken and has induction (`x.induct`, `l.induct(x)`), also those made with `smt.Datatype` and `smt.CreateDatatypes`. Reusing the name of an `smt.Datatype` could prove `False`, because z3 replaces the first datatype. `kdrag.kernel.Inductive` is gone.
 - `kd.define` checks recursive definitions: the first argument must decrease in recursive calls, or the new `decreases=` must, unless every call is a tail call. `admit=True` skips the check. A symbol can no longer be defined after another definition used it, and a definition can no longer use a `RecFunction`.
 - Certificates (`kdrag.contrib.cert`) load definitions in dependency order, and proofs with a single `by`. Admitted proofs and definitions with `decreases=` cannot be serialized.
 - `kd.define` refuses names that contain `!`, which are reserved for fresh symbols. Defining a constant that `herb` or `obtain` had returned could prove `False`.
