@@ -239,3 +239,42 @@ def test_expr_of_errors():
     with pytest.raises(TypeError, match="has no sort yet"):
         smt.expr_of(ExprOfUnseen())
     assert ExprOfUnseen not in smt._constructors
+
+
+def test_python_values_as_arguments():
+    T = smt.sort_of(ExprOfList)
+    v = ExprOfCons(1, ExprOfNil())
+    e = smt.expr_of(v)
+    l, c = smt.Const("l", T), smt.Bool("c")
+    f = smt.Function("f", T, int)
+    assert f(v).eq(f(e))
+    assert (l == v).eq(l == e) and (v == l).eq(l == e) and (l != v).eq(l != e)
+    assert T.ExprOfCons(0, v).eq(T.ExprOfCons(0, e))
+    assert f(ExprOfCons(1, l)).eq(f(T.ExprOfCons(1, l)))
+    assert smt.If(c, l, v).eq(smt.If(c, l, e))
+    assert smt.Lambda([l], f(l))[v].eq(smt.Lambda([l], f(l))[e])
+    d = smt.Const("d", dict[int, str])
+    assert (d == {1: "a"}).eq(d == smt.expr_of({1: "a"}))
+    g = smt.Function("g", str, int)
+    assert g("\\u0041").eq(g(smt.expr_of("\\u0041")))
+    for wrong in (lambda: f([1]), lambda: l == 3, lambda: g(0)):
+        with pytest.raises(smt.Z3Exception, match="is not a value of sort"):
+            wrong()
+
+
+def test_a_list_as_the_only_argument():
+    f = smt.Function("f", list[int], int)
+    xs = smt.Const("xs", list[int])
+    for v in ([], [1], [1, 2]):
+        assert f(v).eq(f(smt.expr_of(v, list[int])))
+        assert (xs == v).eq(xs == smt.expr_of(v, list[int]))
+    nested = smt.Function("nested", list[list[int]], int)
+    assert nested([xs]).eq(nested(smt.Unit(xs)))
+    pair = smt.Function("pair", tuple[int, int], int)
+    assert pair((1, 2)).eq(pair(smt.expr_of((1, 2))))
+    # As before, z3 also takes the arguments as a list
+    x = smt.Int("x")
+    g = smt.Function("g", int, int)
+    assert f([xs]).eq(f(xs)) and g([x]).eq(g(x)) and g([1]).eq(g(1))
+    h = smt.Function("h", int, int, int)
+    assert h([x, 1]).eq(h(x, 1))
