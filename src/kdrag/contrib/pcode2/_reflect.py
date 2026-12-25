@@ -70,7 +70,7 @@ def build(
         used |= flow.registers
         returns_here = flow.falls_through or flow.call
         succ = [*flow.targets, *([addr + length] if returns_here else [])]
-        succ = [a for a in succ if any(b <= a < b + len(d) for b, d in image.items())]
+        succ = [a for a in succ if lifter.code_chunk(a) is not None]
         for a in succ:
             reached_from.setdefault(a, addr)
         todo.extend(succ)
