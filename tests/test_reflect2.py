@@ -37,6 +37,9 @@ def lower(v, sort):
     if isinstance(v, tuple):
         mk = sort.constructor(0)
         return mk(*[lower(x, mk.domain(i)) for i, x in enumerate(v)])
+    if isinstance(v, str):
+        # Not StringVal, which reads escapes
+        return sum([smt.Unit(smt.CharVal(ord(c))) for c in v], smt.StringVal(""))
     return kd.cast.cast(sort, v)
 
 
@@ -1630,6 +1633,87 @@ def r2_total(xs: list[float]) -> float:
     for x in xs:
         total += x
     return total
+
+
+@dataclass(frozen=True)
+class Sym:
+    name: str
+
+
+@dataclass(frozen=True)
+class Ap:
+    fn: "SymTerm"
+    arg: "SymTerm"
+
+
+type SymTerm = Sym | Ap
+
+
+def test_strings():
+    # The third is six characters, which z3's StringVal would read as "A"
+    texts = ["", "A", "\\u0041", "\\u{41}", "\\", "AB", "é", "\n", "\U0001f600"]
+
+    def concat(s: str, t: str) -> tuple[str, int]:
+        return s + t + "\\u0041", len(s + "\\u{41}")
+
+    def compare(s: str, t: str) -> tuple[bool, bool, bool]:
+        return s == t, s < t, s >= t
+
+    def match(s: str, t: str) -> int:
+        match s:
+            case "A" | "\\":
+                return 1
+            case "\\u0041":
+                return 2
+            case _:
+                return 3 if t in ("AB", "é") else 4
+
+    pairs = list(itertools.product(texts, repeat=2))
+    for f in (concat, compare, match):
+        agree(f, pairs)
+    for f in (concat, match):
+        fun = reflect(f)
+        assert all(fun.agrees(*args) for args in pairs)
+
+    @reflect
+    def rename(t: SymTerm, names: dict[str, str]) -> SymTerm:
+        match t:
+            case Sym(name):
+                return Sym(names.get(name, name))
+            case Ap(f, x):
+                return Ap(rename(f, names), rename(x, names))
+
+    t = Ap(Ap(Sym("f"), Sym("x")), Sym("y"))
+    assert rename.agrees(t, {"x": "z"})
+    assert rename(t, {"x": "z"}) == Ap(Ap(Sym("f"), Sym("z")), Sym("y"))
+
+
+def test_string_errors():
+    def big() -> str:
+        return "\U00030000"
+
+    with pytest.raises(SyntaxError, match="no characters above"):
+        reflect(big)
+
+    @reflect
+    def same(s: str) -> str:
+        return s
+
+    with pytest.raises(TypeError, match="no characters above"):
+        same.term("\U00030000")
+
+    def index(s: str) -> str:
+        return s[0]
+
+    def loop(s: str) -> int:
+        n = 0
+        for _ in s:
+            n += 1
+        return n
+
+    for f in (index, loop):
+        with pytest.raises(SyntaxError):
+            reflect(f)
 
 
 def test_floats():
