@@ -586,3 +586,18 @@ def test_make_unfolding_arity():
         pf = kd.prove(thm, by=[f.defn, g.defn])
         with pytest.raises(AssertionError):
             kd.kernel.make_unfolding(pf)
+
+
+def test_unfolding_direct_construction_error():
+    """`unfold_defns` trusts the body, so it must come from the proof."""
+    n = smt.Int("n")
+    f = kd.define("unfolding_direct_f", [n], n + 1)
+    with pytest.raises(TypeError, match="Never construct Unfolding"):
+        kd.kernel.Unfolding(
+            name="unfolding_direct_f",
+            decl=f,
+            args=[n],
+            body=n,
+            ax=f.defn,
+            _subst_fun_body=smt.Var(0, smt.IntSort()),
+        )
