@@ -163,6 +163,17 @@ Pixel(x=4, y=2)
 >>> flatten(Pixel(1, 2))
 Pixel(x=1, y=0)
 
+A `Fraction` is a pair of ints in lowest terms, see `kdrag.contrib.fraction`. An int next to one in `+`, `<` and
+so on is one too. Like other structs, it cannot be passed to or returned from `wasm`: `middle.wasm(x, y)` is an
+error. `agrees` works, since it compiles the comparison of the result.
+
+>>> from fractions import Fraction
+>>> @reflect
+... def middle(x: Fraction, y: Fraction) -> Fraction:
+...     return (x + y) / 2
+>>> middle(Fraction(1, 3), Fraction(1, 2)), middle.agrees(Fraction(1, 3), Fraction(1, 2))
+(Fraction(5, 12), True)
+
 A dict is an array to options, so `k in d` is known. `d | {k: v}` is `d` with an entry added or changed.
 Where Python raises a `KeyError`, `d[k]` is unspecified, and WebAssembly traps if it evaluates it.
 
@@ -235,6 +246,7 @@ import ast
 import builtins
 import collections
 import dataclasses
+import fractions
 import functools
 import inspect
 import operator
@@ -247,7 +259,7 @@ from typing import NamedTuple, TypeGuard
 import kdrag as kd
 import kdrag.smt as smt
 from kdrag.cast import cast
-from kdrag.contrib import seq
+from kdrag.contrib import fraction, seq
 from kdrag.datatype import accessor_num
 from kdrag.smt import _constructors, sort_of
 
@@ -493,11 +505,15 @@ def _fields(t: smt.ExprRef) -> list[smt.ExprRef]:
 
 
 def _accessors(sort: smt.SortRef) -> dict[str, smt.FuncDeclRef] | None:
-    """How to read each field of a struct. None if the sort is not one."""
+    """
+    How to read each field of a struct. None if the sort is not one. A `Fraction` is not: Python cannot
+    replace its fields, and the result might not be in lowest terms.
+    """
     if (
         not isinstance(sort, smt.DatatypeSortRef)
         or sort.num_constructors() != 1
         or kd.is_tuple_sort(sort)
+        or sort.eq(fraction.Q)
     ):
         return None
     accessors = [sort.accessor(0, i) for i in range(sort.constructor(0).arity())]
@@ -763,15 +779,24 @@ class _Reflector:
         name = name or ast.unparse(node)
         raise self.error(node, f"`{name}` has sort {t.sort()}, expected {sort}")
 
-    def both(self, left: ast.expr, right: ast.expr, env: Env):
-        """Two operands at a common sort."""
+    def both(self, left: ast.expr, right: ast.expr, env: Env, mixed=False):
+        """
+        Two operands at a common sort. If `mixed`, an int next to a `Fraction` becomes one. It does not in
+        `x if p else 1`, which can be an int in Python.
+        """
         if isinstance(left, ast.List) and not isinstance(right, ast.List):
-            y, x = self.both(right, left, env)
+            y, x = self.both(right, left, env, mixed)
             return x, y
         x = self.infer(left, env)
+        if mixed and x.sort().eq(fraction.Q):
+            y = self.infer(right, env)
+            y = fraction.of_int(y) if smt.is_int(y) else y
+            return x, self.coerce(right, y, fraction.Q)
         if not smt.is_int(x):
             return x, self.check(right, x.sort(), env)
         y = self.infer(right, env)
+        if mixed and y.sort().eq(fraction.Q):
+            return fraction.of_int(x), y
         return self.coerce(left, x, y.sort()), y
 
     def infer(self, e: ast.expr, env: Env) -> smt.ExprRef:
@@ -885,6 +910,8 @@ class _Reflector:
             return smt.IntVal(v)
         if isinstance(v, float):
             return smt.FPVal(v, smt.Float64())
+        if type(v) is fractions.Fraction:
+            return fraction.literal(v)
         raise self.error(e, f"`{ast.unparse(e)}` is not a term")
 
     def binop(self, e, left, op, right, env: Env) -> smt.ExprRef:
@@ -895,13 +922,13 @@ class _Reflector:
             return self.infer(left, env) ** n
         if isinstance(op, ast.BitOr) and isinstance(right, ast.Dict):
             return self.updated(self.infer(left, env), right, env)
-        x, y = self.both(left, right, env)
+        x, y = self.both(left, right, env, mixed=True)
         if smt.is_int(x) and isinstance(op, ast.FloorDiv):
             return _floordiv(x, y)
         if smt.is_int(x) and isinstance(op, ast.Mod):
             return _mod(x, y)
         if isinstance(op, ast.Div):
-            if smt.is_fp(x):
+            if smt.is_fp(x) or x.sort().eq(fraction.Q):
                 return x / y
             raise self.error(e, "`/` is a float in Python; use `//`")
         if (
@@ -991,7 +1018,7 @@ class _Reflector:
             case ast.NotIn():
                 return smt.Not(self.compare(e, left, ast.In(), right, env))
             case _ if type(op) in _OPS:
-                x, y = self.both(left, right, env)
+                x, y = self.both(left, right, env, mixed=True)
                 if smt.is_fp(x) and isinstance(op, (ast.Eq, ast.NotEq)):
                     same = smt.fpEQ(x, y)
                     return same if isinstance(op, ast.Eq) else smt.Not(same)
@@ -1027,13 +1054,17 @@ class _Reflector:
             self.comparable(e, a.sort().domain())
             i = self.check(args[1], a.sort().domain(), env)
             return smt.Store(a, i, self.check(args[2], a.sort().range(), env))
+        elif f is fractions.Fraction and len(args) == 2:
+            return fraction.frac(*[self.check(x, INT, env) for x in args])
+        elif f is fractions.Fraction and len(args) == 1:
+            return fraction.of_int(self.check(args[0], INT, env))
         elif f is len and len(args) == 1:
             return smt.Length(self.infer(args[0], env))
         elif f is abs and len(args) == 1:
             x = self.infer(args[0], env)
             return smt.fpAbs(x) if smt.is_fp(x) else smt.If(x >= 0, x, -x)
         elif (f is min or f is max) and len(args) == 2:
-            x, y = self.both(*args, env)
+            x, y = self.both(args[0], args[1], env)
             if smt.is_fp(x):  # `x` if either is NaN, as in Python
                 return smt.If(y < x if f is min else y > x, y, x)
             return smt.If(x <= y if f is min else x >= y, x, y)
@@ -1043,7 +1074,8 @@ class _Reflector:
             return seq.any(bs) if f is any else seq.all(bs)
         else:
             name = ast.unparse(e.func)
-            known = store, dataclasses.replace, len, abs, min, max, any, all
+            known = store, dataclasses.replace, fractions.Fraction
+            known += len, abs, min, max, any, all
             if any(f is g for g in known):
                 raise self.error(e, f"unsupported arguments of `{name}`")
             raise self.error(e, f"`{name}` is not a reflected or defined function")
