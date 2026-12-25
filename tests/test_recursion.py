@@ -308,6 +308,27 @@ def test_certificates():
         serialize_proof(f.defn)
 
 
+def test_lemmas():
+    """`by` helps to prove that a call decreases, but cannot make a wrong one pass"""
+    half = kd.define("rec_half", [n], n / 2)
+    smaller = kd.prove(smt.ForAll([n], n > 0, half(n) < n), by=[half.defn])
+
+    def body(base):
+        return lambda f: smt.If(n <= base, 0, 1 + f(half(n)))
+
+    with pytest.raises(LemmaError, match="by="):
+        define("rec_log2", [n], Z, body(1))
+    f = define("rec_log2", [n], Z, body(1), by=smaller)
+    assert kd.prove(f(4) == 2, by=[f.defn(4), f.defn(2), f.defn(1), half.defn])
+    define("rec_log2_measure", [m, n], Z, lambda f: smt.If(n <= 1, 0, 1 + f(m, half(n))), decreases=n, by=[smaller])
+    # half(-1) is -1
+    with pytest.raises(LemmaError, match="must decrease"):
+        define("rec_log2_bad", [n], Z, body(-2), by=[smaller, half.defn])
+    # A certificate would have to record the lemma
+    with pytest.raises(ValueError, match="lemmas"):
+        serialize_proof(f.defn)
+
+
 def test_certificate_capture():
     """The free n is not the argument n"""
     st = """

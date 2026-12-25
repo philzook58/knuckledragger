@@ -46,6 +46,10 @@ def serialize_proof(proof: kernel.Proof) -> str:
                 case ["axiom", *_data]:
                     pf = axiom(p.thm)
                 # TODO: should probably wrap this
+                case ["definition", kernel.Proof(reason=["prove", _, *_])]:
+                    raise ValueError(
+                        "Certificates cannot record lemmas for the recursion check", p
+                    )
                 case ["definition"] | ["definition", _]:
                     pf = define(p.thm)
                 case ["definition", _, decreases]:
