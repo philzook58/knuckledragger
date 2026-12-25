@@ -1041,12 +1041,11 @@ def induct_inductive(x: smt.DatatypeRef, P: smt.QuantifierRef) -> Proof:
             [DT.accessor(i, j).name() for j in n], [constructor.domain(j) for j in n], P
         )
         head = P(constructor(*args))
-        body = [P(arg) for arg in args if arg.sort() == DT]
-        if len(args) == 0:
-            hyps.append(head)
-        else:
-            # Not QForAll. It would assume that `args` are `wf`, but `x` may not be
-            hyps.append(smt.ForAll(args, *body, head))
+        for arg in reversed(args):
+            if arg.sort() == DT:
+                head = smt.Implies(P(arg), head)
+        # Raw, because a hypothesis added about `args`, like `wf`, may not hold in `x`
+        hyps.append(smt.RawForAll(args, head) if args else head)
     conc = P(x)
     return axiom(smt.Implies(smt.And(hyps), conc), by="induction_axiom_schema")
 
