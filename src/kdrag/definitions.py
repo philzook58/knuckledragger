@@ -1,6 +1,6 @@
 """Equations used by tactics to unfold function symbols."""
 
-from typing import Sequence
+from typing import Iterable, Sequence
 
 import kdrag.kernel as kernel
 import kdrag.smt as smt
@@ -77,6 +77,7 @@ def check_recursion(
     args: list[smt.ExprRef],
     body: smt.ExprRef,
     decreases: smt.ExprRef | Sequence[smt.ExprRef] | None = None,
+    by: kernel.Proof | Iterable[kernel.Proof] = [],
 ) -> kernel.Proof | str:
     """
     Check that the guards `kernel.define` puts on the recursive calls in `body` are true, so that
@@ -91,7 +92,7 @@ def check_recursion(
     Traceback (most recent call last):
         ...
     LemmaError: Recursive calls of `fact` must decrease n, but those in fact(-1) may not.
-    Fix the base case, or pass what decreases as `decreases=`.
+    Fix the base case, or pass what decreases as `decreases=`, or lemmas as `by=`.
 
     `decreases` is a term that decreases instead.
 
@@ -133,7 +134,7 @@ def check_recursion(
     # Prove it for fresh constants, so that a counterexample says where a call does not decrease
     cs, herb = kernel.herb(thm)
     try:
-        return kernel.modus(herb, kernel.prove(herb.thm.arg(0)))
+        return kernel.modus(herb, kernel.prove(herb.thm.arg(0), by=by))
     except kernel.SolverFailure as e:
         model = e.args[-1]
         why = "z3 could not decide"
@@ -144,7 +145,7 @@ def check_recursion(
         what = ", ".join(map(str, [what] if isinstance(what, smt.ExprRef) else what))
         raise kernel.LemmaError(
             f"Recursive calls of `{f}` must decrease {what}, but {why}.\n"
-            "Fix the base case, or pass what decreases as `decreases=`."
+            "Fix the base case, or pass what decreases as `decreases=`, or lemmas as `by=`."
         ) from e
 
 
@@ -173,6 +174,7 @@ def define(
     body: smt.ExprRef,
     decreases: smt.ExprRef | Sequence[smt.ExprRef] | None = None,
     admit=False,
+    by: kernel.Proof | Iterable[kernel.Proof] = [],
 ) -> smt.FuncDeclRef:
     """
     Define a function and register its unfolding.
@@ -180,12 +182,26 @@ def define(
     If the body calls the function, `kernel.define` guards the calls, and `check_recursion` proves
     that the guards are true. By default the first argument must decrease in them, and `decreases`
     supplies another termination measure. The registered definition is without the guards.
+    `by` are lemmas for that proof. A call inside `kdrag.contrib.seq.map` needs `map_congr`, which
+    says that `map` only applies its function to elements of the list, like Isabelle's `fundef_cong`.
     Passing `admit=True` skips the recursion check when admissions are enabled.
 
     >>> n = smt.Int("n")
     >>> fact = smt.Function("define_fact", smt.IntSort(), smt.IntSort())
     >>> define("define_fact", [n], smt.If(n <= 0, 1, n * fact(n - 1))).defn
     |= ForAll(n, define_fact(n) == If(n <= 0, 1, n*define_fact(n - 1)))
+
+    >>> import kdrag as kd
+    >>> from kdrag.contrib import seq
+    >>> Rose = kd.Inductive("DefineRose")
+    >>> Rose.declare("Leaf")
+    >>> Rose.declare("Node", ("kids", smt.SeqSort(smt.DatatypeSort("DefineRose"))))
+    >>> Rose = Rose.create()
+    >>> t, x = smt.Consts("t x", Rose)
+    >>> copy = smt.Function("define_copy", Rose, Rose)
+    >>> body = smt.If(t.is_Leaf, t, Rose.Node(seq.map(smt.Lambda([x], copy(x)), t.kids)))
+    >>> define("define_copy", [t], body, by=seq.map_congr(Rose, Rose))
+    define_copy
 
     Returns:
         smt.FuncDeclRef: The function declaration, including for zero arguments.
@@ -204,7 +220,7 @@ def define(
         admit = defn.ax.admit
     check = None
     if not admit and f in kernel._symbols(body):
-        check = check_recursion(f, args, body, decreases)
+        check = check_recursion(f, args, body, decreases, by)
     if previous is None:
         # After the check, so that a failure leaves nothing defined
         defn = kernel.define(name, args, body, decreases=decreases, admit=admit)
