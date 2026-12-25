@@ -23,14 +23,15 @@ Representation:
 - ``Float32`` and ``Float64`` are ``f32`` and ``f64``. Wasm float arithmetic is
   IEEE 754 with subnormals and one rounding mode, to nearest with ties to even,
   so an operation that rounds compiles to one instruction when its rounding
-  mode is ``RNE`` (z3py's default) and is refused otherwise.
-  ``fp.min``/``fp.max`` use helpers because wasm's ``min``/``max`` propagate
-  NaN. ``=`` compares values: every NaN is the
+  mode is ``RNE`` (z3py's default) and is refused otherwise. The exception is
+  ``fp.roundToIntegral``: ``nearest``, ``trunc``, ``ceil`` and ``floor`` cover
+  four modes, and a helper ties away. ``fp.min``/``fp.max`` are helpers, since
+  wasm's ``min``/``max`` propagate NaN. ``=`` compares values: every NaN is the
   one z3 NaN, and ``+0`` differs from ``-0``. What z3 leaves unspecified traps:
-  ``fp.min``/``fp.max`` of ``+0`` and ``-0``, and ``fp.to_ieee_bv`` of NaN,
-  whose bits wasm leaves nondeterministic too. ``fp.rem``, ``fp.fma``,
-  ``fp.to_real``, ``fp.roundToIntegral`` and numeric float-to-bitvector
-  conversions are not compiled.
+  ``fp.min``/``fp.max`` of ``+0`` and ``-0``, ``fp.to_sbv``/``fp.to_ubv`` of NaN
+  or out of range, and ``fp.to_ieee_bv`` of NaN, whose bits wasm leaves
+  nondeterministic too. ``fp.rem`` and ``fp.fma`` (no wasm instruction) and
+  ``fp.to_real`` are not compiled.
 - An algebraic datatype is a Wasm GC struct type with a final subtype per
   constructor: constructors are ``struct.new``, recognizers ``ref.test``,
   accessors ``struct.get`` after a ``ref.cast`` that traps on the wrong
@@ -999,6 +1000,17 @@ class _Function:
             return self.expr(args[0])
         if kind == z3.Z3_OP_INT2BV:
             return self.mask(self.convert(self.expr(args[0]), "i64", typ), width, typ)
+        if kind in (z3.Z3_OP_FPA_TO_SBV, z3.Z3_OP_FPA_TO_UBV):
+            # Round to an integral float, then check the range in floats, where
+            # its bounds are exact powers of two.
+            source = wasm_type(args[1].sort())
+            rounded = self.round_integral(args[0], args[1])
+            if kind == z3.Z3_OP_FPA_TO_SBV:
+                op, low, high = "sbv", f"-0x1p{width - 1}", f"0x1p{width - 1}"
+            else:
+                op, low, high = "ubv", "0", f"0x1p{width}"
+            code = f"(call $fp.to_{op}.{source} {rounded} ({source}.const {low}) ({source}.const {high}))"
+            return self.mask(self.convert(code, "i64", typ), width, typ)
         if kind == z3.Z3_OP_FPA_TO_IEEE_BV:
             return f"(call $fp.bits.{wasm_type(args[0].sort())} {self.expr(args[0])})"
         raise NotImplementedError(f"cannot compile {term}")
@@ -1020,6 +1032,8 @@ class _Function:
         if kind in (z3.Z3_OP_FPA_MIN, z3.Z3_OP_FPA_MAX):
             op = "min" if kind == z3.Z3_OP_FPA_MIN else "max"
             return f"(call $fp.{op}.{typ} {self.expr(args[0])} {self.expr(args[1])})"
+        if kind == z3.Z3_OP_FPA_ROUND_TO_INTEGRAL:
+            return self.round_integral(args[0], args[1])
         if kind == z3.Z3_OP_FPA_TO_FP and len(args) == 1:  # the float with these bits
             return f"({typ}.reinterpret_{bits} {self.expr(args[0])})"
         if kind == z3.Z3_OP_FPA_TO_FP and len(args) == 2:
@@ -1055,6 +1069,13 @@ class _Function:
                 f"cannot compile {term}: wasm has no {term.decl().name()} instruction"
             )
         raise NotImplementedError(f"cannot compile {term}")
+
+    def round_integral(self, rm: smt.ExprRef, x: smt.ExprRef) -> str:
+        """``x`` rounded to an integral float in rounding mode ``rm``."""
+        typ, mode = wasm_type(x.sort()), _rounding(rm)
+        if mode == "RNA":
+            return f"(call $fp.round_away.{typ} {self.expr(x)})"
+        return f"({typ}.{_ROUND_TO_INTEGRAL[mode]} {self.expr(x)})"
 
     def integer(self, term: smt.ExprRef, kind: int, args: list[smt.ExprRef]) -> str:
         """Compile an ``Int`` term."""
@@ -1333,6 +1354,21 @@ def _float_runtime(typ: str) -> str:
             for name, code in classify.items()
         )
         + f"""
+  (func $fp.round_away.{typ} (param $x {typ}) (result {typ}) (local $t {typ})
+    ;; roundToIntegral(RNA): x - trunc(x) is exact, so compare it with 1/2.
+    (local.set $t ({typ}.trunc {x}))
+    (if (result {typ}) ({typ}.ge ({typ}.abs ({typ}.sub {x} (local.get $t))) ({typ}.const 0.5))
+      (then ({typ}.add (local.get $t) ({typ}.copysign ({typ}.const 1) {x})))
+      (else (local.get $t))))
+  (func $fp.to_sbv.{typ} (param $x {typ}) (param $low {typ}) (param $high {typ}) (result i64)
+    ;; x is integral; NaN or outside [low, high) z3 leaves unspecified.
+    (if (i32.eqz (i32.and ({typ}.ge {x} (local.get $low)) ({typ}.lt {x} (local.get $high))))
+      (then unreachable))
+    (i64.trunc_{typ}_s {x}))
+  (func $fp.to_ubv.{typ} (param $x {typ}) (param $low {typ}) (param $high {typ}) (result i64)
+    (if (i32.eqz (i32.and ({typ}.ge {x} (local.get $low)) ({typ}.lt {x} (local.get $high))))
+      (then unreachable))
+    (i64.trunc_{typ}_u {x}))
   (func $fp.bits.{typ} (param $x {typ}) (result {bits})
     ;; z3 leaves the bits of NaN unspecified.
     (if {nan(x)} (then unreachable))
@@ -1378,6 +1414,7 @@ def _nearest_even(term: smt.ExprRef, rm: smt.ExprRef) -> None:
         )
 
 
+_ROUND_TO_INTEGRAL = {"RNE": "nearest", "RTZ": "trunc", "RTP": "ceil", "RTN": "floor"}
 _FP_ROUNDED = {
     z3.Z3_OP_FPA_ADD: "add",
     z3.Z3_OP_FPA_SUB: "sub",
