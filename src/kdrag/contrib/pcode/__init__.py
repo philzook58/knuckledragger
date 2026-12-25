@@ -1134,7 +1134,7 @@ class BinaryContext:
         >>> smt.simplify(ctx.unfold(bv.select_concat(ram, x, 2)))
         Concat(ram[1 + x], ram[x])
         """
-        return kd.kernel.unfold(expr, self.definitions)[0]
+        return kd.definitions.unfold(expr, self.definitions)[0]
 
     def simplify(self, expr: smt.ExprRef) -> smt.ExprRef:
         """

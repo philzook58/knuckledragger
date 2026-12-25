@@ -600,7 +600,7 @@ def bmc(
             decls = kd.utils.defined_decls(expr)
             ours = [decl for decl in decls if _reflected(program, decl)]
             axioms.update(
-                (decl, kd.kernel.defns[decl].ax.thm)
+                (decl, kd.definitions.defns[decl].ax.thm)
                 for decl in decls
                 if decl not in ours
             )

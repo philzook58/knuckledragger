@@ -546,7 +546,7 @@ class _Module:
         while self.pending or self.pending_lambdas:
             if self.pending:
                 decl = self.pending.pop()
-                definition = kd.kernel.defns[decl]
+                definition = kd.definitions.defns[decl]
                 self.definitions.append(definition)
                 self.add_function(self.names[decl], definition.args, definition.body)
             else:
@@ -677,7 +677,7 @@ class _Function:
             raise NotImplementedError(f"cannot compile {term}")
         decl, kind, args = term.decl(), term.decl().kind(), term.children()
         if kind == z3.Z3_OP_UNINTERPRETED:
-            if decl not in kd.kernel.defns:
+            if decl not in kd.definitions.defns:
                 raise NotImplementedError(
                     f"{term} is neither a parameter nor a defined function"
                 )

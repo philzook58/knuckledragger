@@ -130,10 +130,14 @@ def deserialize_proof(st: str) -> kernel.Proof:
                     if used in definitions:
                         worker(definitions[used])
                 thm = pf.arg(0)
-                pf = kernel.define(f.name(), vs, body).defn
+                defn = kernel.define(f.name(), vs, body)
+                pf = defn.ax
                 # A free symbol can have the name of an argument
                 if not kd.utils.alpha_eq(pf.thm, thm):
                     raise ValueError("Replayed a different definition", thm, pf.thm)
+                # Keep an unfolding that was registered in place of the definition
+                if f not in kd.definitions.defns:
+                    kd.definitions.register_definition(defn)
             else:
                 raise ValueError(f"Unknown proof object decl: {decl}")
         mapping[id] = pf
