@@ -24,7 +24,7 @@ one, convert an Int always, and a Python number for `-` and `/`:
 There is no `**`. For a variable that is a real number, with z3's arithmetic, use `smt.Real("x")`.
 
 A variable of sort `Q` may also be something that is not a `Fraction`, like `2/4` or `1/0`. `reduced(x)` says that
-it is one, and most statements need it as a hypothesis.
+it is one, and most statements need it as a hypothesis. See `kdrag.contrib.fraction_lemmas` for proofs.
 """
 
 import fractions
