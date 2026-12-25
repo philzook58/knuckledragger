@@ -1,3 +1,5 @@
+import copy
+
 import pytest
 
 import kdrag as kd
@@ -77,3 +79,62 @@ def test_every_datatype_has_induction():
     l.auto(by=[size.defn])
     l.auto(by=[size.defn])
     l.qed()
+
+
+MAKERS = {
+    "Datatype": lambda name: _enum(name, "a", "b").create(),
+    "deepcopy": lambda name: copy.deepcopy(_enum(name, "a", "b")).create(),
+    "EnumSort": lambda name: smt.EnumSort(name, ["a", "b"])[0],
+    "TupleSort": lambda name: smt.TupleSort(name, [smt.IntSort()])[0],
+    "DisjointSum": lambda name: smt.DisjointSum(name, [smt.IntSort()] * 2)[0],
+    "CreatePolymorphicDatatype": lambda name: smt.CreatePolymorphicDatatype(
+        _enum(name, "a", "b"), [smt.DeclareTypeVar("A")]
+    ),
+}
+
+
+@pytest.mark.parametrize("second", MAKERS)
+@pytest.mark.parametrize("first", MAKERS)
+def test_no_way_of_making_a_datatype_replaces_another(first, second, monkeypatch):
+    name = f"Dup_{first}_{second}"
+    T = MAKERS[first](name)
+    before = [T.constructor(i).sexpr() for i in range(T.num_constructors())]
+    monkeypatch.setattr(kd.config, "strict_define", True)
+    with pytest.raises(ValueError, match="Duplicate datatype name"):
+        MAKERS[second](name)
+    monkeypatch.setattr(kd.config, "strict_define", False)
+    assert MAKERS[second](name).name() == name + "!1"
+    assert [T.constructor(i).sexpr() for i in range(T.num_constructors())] == before
+
+
+def test_names_have_no_nul():
+    for T in (_enum("Nul\0x", "a"), _enum("Nul", "a\0x")):
+        with pytest.raises(ValueError, match="NUL"):
+            T.create()
+    with pytest.raises(ValueError, match="NUL"):
+        smt.EnumSort("Nul\0x", ["a"])
+
+
+def test_builders_keep_their_names(monkeypatch):
+    monkeypatch.setattr(kd.config, "strict_define", False)
+    _enum("DupBuilder", "a").create()
+    d = _enum("DupBuilder", "b")
+    with pytest.raises(ValueError, match="given twice"):
+        smt.CreateDatatypes(d, d)
+    bad = _enum("DupBuilderBad", "a", "a")
+    with pytest.raises(ValueError, match="Duplicate constructor"):
+        smt.CreateDatatypes(d, bad)
+    # z3 refuses this one, because it has no constructors
+    with pytest.raises(smt.Z3Exception):
+        smt.CreateDatatypes(d, smt.Datatype("DupBuilderEmpty"))
+    assert d.name == "DupBuilder"
+    assert d.create().name() == "DupBuilder!1"
+    assert d.create().name() == "DupBuilder!2"
+
+
+def test_deepcopy_of_a_recursive_builder():
+    T = smt.Datatype("CopiedList")
+    T.declare("nil")
+    T.declare("cons", ("tail", T))
+    U = copy.deepcopy(T).create()
+    assert U.cons(U.nil).sort() == U
