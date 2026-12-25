@@ -1305,3 +1305,27 @@ def test_code_equation():
     finally:
         kd.definitions.code_equations.pop(f, None)
     assert native_decide(f(5) == 5).reason[3:] == [f.defn]
+
+
+def test_unfolding_does_not_change_execution():
+    """What tactics unfold with can be impossible to compile."""
+    n, m = smt.Ints("n m")
+    even = kd.define("code_even", [n], n % 2 == 0)
+    pf = kd.prove(
+        smt.ForAll([n], even(n) == smt.Not(smt.ForAll([m], n != 2 * m))),
+        by=[even.defn],
+    )
+    definition = even.defn
+    kd.definitions.register_definition(kd.kernel.make_unfolding(pf))
+    assert even.defn is pf
+    assert native_decide(even(4)).reason[3:] == [definition]
+
+
+def test_code_equation_without_definition():
+    n, y = smt.Ints("n y")
+    (double,), chosen = kd.tactics.choose_fun([n], smt.Exists([y], y == 2 * n))
+    with pytest.raises(NotImplementedError, match="nor a defined function"):
+        WasmFunction([n], double(n))
+    pf = kd.prove(smt.ForAll([n], double(n) == n + n), by=[chosen])
+    kd.definitions.register_code_equation(kd.kernel.make_unfolding(pf))
+    assert WasmFunction([n], double(n))(21) == 42

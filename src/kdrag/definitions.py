@@ -13,8 +13,7 @@ smt.ExprRef.defn = property(lambda self: defns[self.decl()].ax)
 
 code_equations: dict[smt.FuncDeclRef, kernel.Unfolding] = {}
 """
-What to compute a symbol with, if not its definition, which can then be the one that is good for
-proofs. This is like Isabelle's `[code]` equations and ACL2's `mbe`. `kdrag.contrib.wasm` uses it.
+What to compute a symbol with, if not its definition. See `register_code_equation`.
 """
 
 
@@ -25,7 +24,12 @@ def register_definition(defn: kernel.Unfolding) -> None:
 
 def register_code_equation(defn: kernel.Unfolding) -> None:
     """
-    Compute the left-hand symbol with a proved equation. `unfold` and `.defn` do not change.
+    Compute the left-hand symbol with a proved equation, like Isabelle's `[code]` equations and
+    ACL2's `mbe`. The definition can then be the one that is good for proofs. `unfold` and `.defn`
+    do not change.
+
+    A symbol that `define` did not make, like one from `kd.tactics.choose_fun`, needs a code
+    equation to be computed at all.
 
     >>> n = smt.Int("n")
     >>> double = define("code_double", [n], n + n)
@@ -35,8 +39,32 @@ def register_code_equation(defn: kernel.Unfolding) -> None:
     2*n!...
     >>> double.defn
     |= ForAll(n, code_double(n) == n + n)
+
+    Built-in symbols have their own meaning when they are computed.
+
+    >>> m = smt.Int("m")
+    >>> comm = kernel.prove(smt.ForAll([n, m], n + m == m + n))
+    >>> register_code_equation(kernel.make_unfolding(comm))
+    Traceback (most recent call last):
+        ...
+    ValueError: ('Only an uninterpreted symbol can have a code equation', +)
     """
+    if not smt.is_uninterp(defn.decl):
+        raise ValueError(
+            "Only an uninterpreted symbol can have a code equation", defn.decl
+        )
     code_equations[defn.decl] = defn
+
+
+def code_equation(decl: smt.FuncDeclRef) -> kernel.Unfolding | None:
+    """
+    What to compute `decl` with: its code equation, or else its definition in the kernel. This
+    does not depend on `register_definition`, which is about proofs.
+    """
+    if decl in code_equations:
+        return code_equations[decl]
+    ax = kernel._defined.get(decl)
+    return None if ax is None else kernel.make_unfolding(ax)
 
 
 def is_defined(x: smt.ExprRef) -> bool:
