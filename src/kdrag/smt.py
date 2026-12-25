@@ -6,8 +6,14 @@ This is a shim file to enable the use of cvc5 and vampire as default solvers.
 This is controlled by setting the environment variable KNUCKLE_SOLVER to "cvc5" or "vampire" before importing knuckledragger.
 """
 
+import collections.abc
+import dataclasses
+import fractions
+import functools
 import os
 import sys
+import types
+import typing
 from . import config
 from typing import TypeAlias, Optional, Sequence, TypeGuard
 
@@ -661,3 +667,167 @@ BV8 = BitVecSort(8)
 BV16 = BitVecSort(16)
 BV32 = BitVecSort(32)
 BV64 = BitVecSort(64)
+
+
+def sort_of(
+    t: type | types.GenericAlias | types.UnionType | typing.TypeAliasType,
+) -> SortRef:
+    """
+    The sort of a Python type.
+
+    >>> sort_of(list[int])
+    Seq(Int)
+    >>> sort_of(tuple[float, bool]).constructor(0).domain(0) == Float64()
+    True
+    >>> sort_of(dict[int, str])
+    Array(Int, Option_String)
+    >>> from collections.abc import Callable
+    >>> sort_of(Callable[[int, typing.Annotated[int, BitVecSort(8)]], bool])
+    Array(Int, BitVec(8), Bool)
+
+    A dataclass is a struct, and a named union of dataclasses is a datatype with them as its constructors.
+
+    >>> @dataclasses.dataclass(frozen=True)
+    ... class Circle:
+    ...     radius: int
+    >>> @dataclasses.dataclass(frozen=True)
+    ... class Square:
+    ...     side: int
+    >>> type Shape = Circle | Square
+    >>> sort_of(Shape).Circle(1)
+    Circle(1)
+
+    The functions of this module that take sorts also take types.
+
+    >>> f = Function("f", Shape, list[bool], bool)
+    >>> f.domain(1), f.range()
+    (Seq(Bool), Bool)
+    >>> Const("x", int) + 1
+    x + 1
+    """
+    import kdrag as kd  # it is built on this module
+
+    if isinstance(t, SortRef):
+        raise TypeError("a sort is not a Python type; use `Annotated`")
+    if t is int:
+        return IntSort()
+    if t is bool:
+        return BoolSort()
+    if t is float:
+        assert sys.float_info.mant_dig == 53
+        return Float64()
+    if t is str:
+        return StringSort()
+    if t is fractions.Fraction:
+        return RealSort()
+    if t is tuple:
+        return kd.Unit
+    if isinstance(t, typing.TypeAliasType) or dataclasses.is_dataclass(t):
+        if t not in _sorts:
+            _sorts[t] = None  # while it is being made
+            try:
+                make = _alias if isinstance(t, typing.TypeAliasType) else _struct
+                _sorts[t] = make(t)
+            finally:
+                if _sorts[t] is None:
+                    del _sorts[t]
+        elif _sorts[t] is None:
+            raise NotImplementedError(f"`{t}` contains itself other than as a field")
+        return _sorts[t]
+    origin, args = typing.get_origin(t), typing.get_args(t)
+    if origin is typing.Annotated:
+        sorts = [arg for arg in args[1:] if isinstance(arg, SortRef)]
+        return sorts[0] if sorts else sort_of(args[0])
+    if origin is list:
+        return SeqSort(sort_of(args[0]))
+    if origin is tuple:
+        return kd.TupleSort(*map(sort_of, args))
+    if origin is dict:
+        return ArraySort(sort_of(args[0]), kd.OptionSort(sort_of(args[1])))
+    if origin is collections.abc.Callable and args[0] and args[0] is not ...:
+        return ArraySort(*map(sort_of, [*args[0], args[1]]))
+    raise NotImplementedError(f"Type {t} is not supported")
+
+
+_sorts: dict[typing.Any, Optional[SortRef]] = {}
+_constructors: dict[type, FuncDeclRef] = {}
+"""The constructor that each dataclass stands for."""
+
+
+def _struct(cls: type) -> SortRef:
+    """The struct of a dataclass that is not in a union."""
+    import kdrag as kd
+
+    if cls in _constructors:
+        sort = _constructors[cls].range()
+        raise TypeError(f"`{cls.__name__}` is a constructor of {sort}, not a sort")
+    hints = typing.get_type_hints(cls, include_extras=True)
+    fields = [(f.name, sort_of(hints[f.name])) for f in dataclasses.fields(cls)]
+    for x, _ in fields:
+        if x in ("ast", "ctx") or hasattr(DatatypeSortRef, x):
+            raise TypeError(
+                f"z3 already uses the name of the field `{x}` of `{cls.__name__}`"
+            )
+    sort = kd.Struct(cls.__name__, *fields)
+    _constructors[cls] = sort.constructor(0)
+    return sort
+
+
+def _alias(t: typing.TypeAliasType) -> SortRef:
+    """The datatype of a named union of dataclasses, or the sort of any other named type."""
+    import kdrag as kd
+
+    v = t.__value__
+    classes = typing.get_args(v)
+    is_union = typing.get_origin(v) in (typing.Union, types.UnionType)
+    if not is_union or not all(map(dataclasses.is_dataclass, classes)):
+        return sort_of(v)
+    T = kd.Inductive(t.__name__)
+    for c in classes:
+        # Quoted types are looked up in the globals, where `t` may not be
+        hints = typing.get_type_hints(c, localns={t.__name__: t}, include_extras=True)
+        fields = [(f.name, hints[f.name]) for f in dataclasses.fields(c)]
+        # z3py sets these on the sort, where a field `name` would hide `sort.name()`
+        T.declare(
+            c.__name__,
+            *[(f"{c.__name__}_{x}", T if h is t else sort_of(h)) for x, h in fields],
+        )
+    # After making the sorts of the fields, which may be structs of these classes
+    if used := [c.__name__ for c in classes if c in _constructors]:
+        raise TypeError(f"{used} of `{t}` are already structs, or in another union")
+    sort = T.create()
+    _constructors.update((c, sort.constructor(i)) for i, c in enumerate(classes))
+    return sort
+
+
+def _as_sort(t: object) -> object:
+    """The sort of a type. Anything else is returned unchanged."""
+    if isinstance(t, (type, typing.TypeAliasType)) or typing.get_origin(t) is not None:
+        return sort_of(t)
+    return t
+
+
+def _takes_types(f):
+    """Call `_as_sort` on each argument. None of these functions has another use for a type."""
+
+    @functools.wraps(f)
+    def wrapper(*args, **kwargs):
+        return f(*map(_as_sort, args), **{k: _as_sort(v) for k, v in kwargs.items()})
+
+    return wrapper
+
+
+Const = _takes_types(Const)
+Consts = _takes_types(Consts)
+FreshConst = _takes_types(FreshConst)
+Var = _takes_types(Var)
+Function = _takes_types(Function)
+FreshFunction = _takes_types(FreshFunction)
+Array = _takes_types(Array)
+ArraySort = _takes_types(ArraySort)
+K = _takes_types(K)
+SetSort = _takes_types(SetSort)
+EmptySet = _takes_types(EmptySet)
+FullSet = _takes_types(FullSet)
+SeqSort = _takes_types(SeqSort)
+Empty = _takes_types(Empty)
