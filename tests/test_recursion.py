@@ -322,12 +322,26 @@ def test_certificate_capture():
         deserialize_proof(st)
 
 
+def test_certificate_keeps_unfolding():
+    f = kd.define("rec_cert_unfolding", [n], n + 1)
+    first = f.defn
+    st = serialize_proof(kd.prove(f(0) == 1, by=[first]))
+    other = kd.prove(smt.ForAll([n], f(n) == 1 + n), by=[first])
+    kd.definitions.register_definition(kd.kernel.make_unfolding(other))
+    deserialize_proof(st)
+    assert f.defn is other
+
+
 def test_certificate_order():
     """In a new process nothing is defined yet, and g is listed before the f that it uses"""
     f = kd.define("rec_cert_f", [n], n + 1)
     g = kd.define("rec_cert_g", [n], f(n) + 1)
     st = serialize_proof(kd.prove(g(0) == 2, by=[g.defn, f.defn]))
-    code = "import sys; from kdrag.contrib.cert import deserialize_proof; deserialize_proof(sys.argv[1])"
+    # The new symbols can be unfolded afterwards
+    code = (
+        "import sys; from kdrag.contrib.cert import deserialize_proof; "
+        "pf = deserialize_proof(sys.argv[1]); pf.thm.arg(0).defn"
+    )
     subprocess.run([sys.executable, "-c", code, st], check=True)
 
 
