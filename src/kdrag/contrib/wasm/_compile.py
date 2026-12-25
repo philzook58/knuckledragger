@@ -24,7 +24,8 @@ Opt-in modules:
   beyond ``equations=`` (#337). ``specialize`` takes a 6-field record loop from
   35 to 6 ns per step.
 - ``flat``: arrays written in place that keep old versions readable, and bitsets
-  (#294). Trusts about 100 lines of helpers.
+  (#294). Trusts about 100 lines of helpers. This branch (``wasm-undo-log``) has the
+  undo-log version; ``wasm-optimizations`` has the Baker one and compares them.
 - ``stepper``: transition systems with arrays in linear memory (#321). About 34M
   6502 instructions per second on nestest. No floats, chars or multi-index arrays.
 - ``simd``: 128-bit vectors, with instructions defined in Knuckledragger (#245).
@@ -93,7 +94,7 @@ Representation:
   type per way of building one (``K``, ``Store``, and each lambda in the
   program, holding the variables it captures), and ``Select`` is a generated
   ``$apply`` that dispatches on it. A lambda's body is a wasm function.
-- A ``flat.flat_array`` is a persistent array by rerooting: see ``_flat``. Calls to
+- A ``flat.flat_array`` is a versioned handle to linear memory: see ``_flat``. Calls to
   its ``const``, ``get`` and ``set`` become operations on it instead of calls to
   their definitions, and nothing else may build one or look inside.
 - ``==`` on a datatype or sequence is structural equality; on a function value
@@ -150,6 +151,8 @@ def wasm_type(sort: smt.SortRef) -> str:
                 f"no wasm representation for {sort}: only Float32 and Float64"
             )
         return _FLOATS[sort.ebits(), sort.sbits()]
+    if sort in FLAT_SORTS:
+        return "i64"
     if _is_heap(sort):
         return f"(ref {_type_name(sort)})"
     if isinstance(sort, smt.BitVecSortRef) and sort.size() == 128:
@@ -485,79 +488,102 @@ def _function_equality(sort: smt.ArraySortRef) -> str:
     )
 
 
+ID_BITS, LOG = 20, 256  # arrays per module; how many writes back can be read
+
+
 def _flat(sort: smt.SortRef) -> tuple[list[str], list[str]]:
-    """Types and helpers for a flat array: a persistent array by rerooting (Baker).
+    """Helpers for a flat array: a handle ``version << 20 | id`` to a region of
+    linear memory: the current handle, a log of the last ``LOG`` writes, the data.
 
-    A value is a node. The newest version holds the data array; an older one is
-    a diff ``(i, old, next)``: the same as ``next`` except that index ``i`` holds
-    ``old``. ``set`` on the newest version writes in place, makes the new node,
-    and turns the old node into a diff, so every version keeps its contents and
-    writing in place is never observable. ``set`` on an old version copies.
+    ``set`` on the current version writes in place, after logging the index and
+    the old value under the version it replaces. ``get`` on an older version
+    looks for its index in the log from that version on: the first match is what
+    the version held, and with none the element has not changed since. ``set`` on
+    an older version first copies it. A version older than the log traps.
+
+    After Kumar, Blelloch and Harper, "Parallel Functional Arrays" (POPL 2017).
+    They log per element and copy the array when the log fills, so nothing traps,
+    but that needs a garbage collector to free the old copies.
     """
-    name, typ, key = _type_name(sort), wasm_type(sort), _sort_key(sort)
+    key = _sort_key(sort)
     domain, range_ = FLAT_SORTS[sort]
-    data, size = f"{name}.data", 1 << bit_width(domain)
-    idx, val, bits = wasm_type(domain), wasm_type(range_), bit_width(range_)
-    storage = "i8" if bits <= 8 else "i16" if bits <= 16 else val
-    get = "array.get_u" if storage in ("i8", "i16") else "array.get"
+    val, bits = wasm_type(range_), bit_width(range_)
+    width = 1 if bits <= 8 else 2 if bits <= 16 else 4 if val == "i32" else 8
+    size = width << bit_width(domain)
+    data = 16 + 16 * LOG
+    stride = -(-(data + size) // 4096) * 4096
+    count = min((1 << 38) // stride, 1 << ID_BITS)
+    M, small = f"$mem.{key}", {1: "8", 2: "16"}.get(width, "")
+    load = f"{val}.load{small}{'_u' if small else ''} {M} offset={data}"
+    store = f"{val}.store{small} {M} offset={data}"
+    i = f"(i64.mul (i64.extend_i32_u (local.get $i)) (i64.const {width}))"
 
-    def newest(array: str) -> str:
-        return f"(struct.new {name} {array} ({idx}.const 0) ({val}.const 0) (ref.null {name}))"
+    def base(h: str) -> str:
+        id_ = f"(i64.and {h} (i64.const {(1 << ID_BITS) - 1}))"
+        return f"(i64.mul {id_} (i64.const {stride}))"
 
-    types = [
-        f"(type {data} (array (mut {storage})))",
-        # data (null for a diff), diff index, diff value, next version
-        f"(type {name} (struct (field (mut (ref null {data}))) (field (mut {idx}))"
-        f" (field (mut {val})) (field (mut (ref null {name})))))",
-    ]
-    functions = [
-        f"""  (func $const.{key} (param $x {val}) (result {typ})
-    {newest(f"(array.new {data} (local.get $x) (i32.const {size}))")})""",
-        f"""  (func $get.{key} (param $v {typ}) (param $i {idx}) (result {val}) (local $n (ref null {name}))
-    (local.set $n (local.get $v))
-    (loop $walk (result {val})
-      (if (result {val}) (ref.is_null (struct.get {name} 0 (local.get $n)))
-        (then (if (result {val}) ({idx}.eq (struct.get {name} 1 (local.get $n)) (local.get $i))
-          (then (struct.get {name} 2 (local.get $n)))
-          (else (local.set $n (struct.get {name} 3 (local.get $n))) (br $walk))))
-        (else ({get} {data} (struct.get {name} 0 (local.get $n)) (local.get $i))))))""",
-        # The contents of v in a new data array.
-        f"""  (func $copy.{key} (param $v {typ}) (result (ref {data})) (local $d (ref null {data})) (local $src (ref null {data}))
-    (local.set $src (struct.get {name} 0 (local.get $v)))
-    (if (ref.is_null (local.get $src))
-      (then
-        (local.set $d (call $copy.{key} (ref.as_non_null (struct.get {name} 3 (local.get $v)))))
-        (array.set {data} (local.get $d) (struct.get {name} 1 (local.get $v)) (struct.get {name} 2 (local.get $v))))
-      (else
-        (local.set $d (array.new_default {data} (i32.const {size})))
-        (array.copy {data} {data} (local.get $d) (i32.const 0) (local.get $src) (i32.const 0) (i32.const {size}))))
-    (ref.as_non_null (local.get $d)))""",
-        f"""  (func $set.{key} (param $v {typ}) (param $i {idx}) (param $x {val}) (result {typ}) (local $d (ref null {data})) (local $new (ref null {name}))
-    (local.set $d (struct.get {name} 0 (local.get $v)))
-    (if (ref.is_null (local.get $d))
-      (then
-        (local.set $new {newest(f"(call $copy.{key} (local.get $v))")})
-        (local.set $d (struct.get {name} 0 (local.get $new))))
-      (else
-        (local.set $new {newest("(local.get $d)")})
-        (struct.set {name} 1 (local.get $v) (local.get $i))
-        (struct.set {name} 2 (local.get $v) ({get} {data} (local.get $d) (local.get $i)))
-        (struct.set {name} 3 (local.get $v) (local.get $new))
-        (struct.set {name} 0 (local.get $v) (ref.null {data}))))
-    (array.set {data} (local.get $d) (local.get $i) (local.get $x))
-    (ref.as_non_null (local.get $new)))""",
-        f"""  (func {_eq_name(sort)} (param $a {typ}) (param $b {typ}) (result i32) (local $x (ref null {data})) (local $y (ref null {data})) (local $k i32)
-    (if (ref.eq (local.get $a) (local.get $b)) (then (return (i32.const 1))))
-    (local.set $x (call $copy.{key} (local.get $a)))
-    (local.set $y (call $copy.{key} (local.get $b)))
+    slot = f"(i64.add (local.get $b) (i64.shl (i64.and (i64.shr_u (local.get $h) (i64.const {ID_BITS})) (i64.const {LOG - 1})) (i64.const 4)))"
+    current = f"(i64.load {M} (local.tee $b {base('(local.get $h)')}))"
+    next_ = f"(i64.add (local.get $h) (i64.const {1 << ID_BITS}))"
+    return [], [
+        f"  (memory {M} i64 {count * stride + 65535 >> 16})",
+        f"  (global $next.{key} (mut i64) (i64.const 0))",
+        f"""  (func $new.{key} (result i64) (local $h i64)
+    (local.set $h (global.get $next.{key}))
+    (if (i64.ge_u (local.get $h) (i64.const {count})) (then unreachable))
+    (global.set $next.{key} (i64.add (local.get $h) (i64.const 1)))
+    (i64.store {M} {base("(local.get $h)")} (local.get $h))
+    (local.get $h))""",
+        f"""  (func $const.{key} (param $x {val}) (result i64) (local $h i64) (local $b i64) (local $e i64)
+    (local.set $h (call $new.{key}))
+    (if ({val}.eqz (local.get $x)) (then (return (local.get $h))))
+    (local.set $e (i64.add (local.tee $b {base("(local.get $h)")}) (i64.const {size})))
     (loop $next
-      (if ({val}.ne ({get} {data} (local.get $x) (local.get $k)) ({get} {data} (local.get $y) (local.get $k)))
+      ({store} (local.get $b) (local.get $x))
+      (br_if $next (i64.lt_u (local.tee $b (i64.add (local.get $b) (i64.const {width}))) (local.get $e))))
+    (local.get $h))""",
+        f"""  (func $get.{key} (param $h i64) (param $i i32) (result {val}) (local $b i64)
+    (if (i64.ne {current} (local.get $h)) (then (return_call $old.{key} (local.get $h) (local.get $i))))
+    ({load} (i64.add (local.get $b) {i})))""",
+        f"""  (func $old.{key} (param $h i64) (param $i i32) (result {val}) (local $b i64) (local $now i64)
+    (local.set $now {current})
+    (if (i64.gt_u (i64.sub (local.get $now) (local.get $h)) (i64.const {LOG << ID_BITS})) (then unreachable))
+    (loop $next
+      (if (i32.eq (i32.load {M} offset=16 {slot}) (local.get $i))
+        (then (return ({val}.load {M} offset=24 {slot}))))
+      (br_if $next (i64.ne (local.tee $h {next_}) (local.get $now))))
+    ({load} (i64.add (local.get $b) {i})))""",
+        f"""  (func $set.{key} (param $h i64) (param $i i32) (param $x {val}) (result i64) (local $b i64)
+    (if (i64.ne {current} (local.get $h))
+      (then (local.set $b {base(f"(local.tee $h (call $copy.{key} (local.get $h)))")})))
+    (i32.store {M} offset=16 {slot} (local.get $i))
+    ({val}.store {M} offset=24 {slot} ({load} (i64.add (local.get $b) {i})))
+    ({store} (i64.add (local.get $b) {i}) (local.get $x))
+    (local.set $h {next_})
+    (i64.store {M} (local.get $b) (local.get $h))
+    (local.get $h))""",
+        f"""  (func $copy.{key} (param $old i64) (result i64) (local $h i64) (local $b i64) (local $c i64) (local $new i64)
+    (local.set $new (call $new.{key}))
+    (local.set $c {base("(local.get $new)")})
+    (local.set $h (i64.load {M} (local.tee $b {base("(local.get $old)")})))
+    (if (i64.gt_u (i64.sub (local.get $h) (local.get $old)) (i64.const {LOG << ID_BITS})) (then unreachable))
+    (memory.copy {M} {M} (i64.add (local.get $c) (i64.const {data})) (i64.add (local.get $b) (i64.const {data})) (i64.const {size}))
+    ;; undo the writes since, newest first
+    (block $done (loop $next
+      (br_if $done (i64.eq (local.get $h) (local.get $old)))
+      (local.set $h (i64.sub (local.get $h) (i64.const {1 << ID_BITS})))
+      ({store} (i64.add (local.get $c) (i64.mul (i64.extend_i32_u (i32.load {M} offset=16 {slot})) (i64.const {width})))
+        ({val}.load {M} offset=24 {slot}))
+      (br $next)))
+    (local.get $new))""",
+        f"""  (func {_eq_name(sort)} (param $x i64) (param $y i64) (result i32) (local $i i32)
+    (if (i64.eq (local.get $x) (local.get $y)) (then (return (i32.const 1))))
+    (loop $next
+      (if ({val}.ne (call $get.{key} (local.get $x) (local.get $i)) (call $get.{key} (local.get $y) (local.get $i)))
         (then (return (i32.const 0))))
-      (local.set $k (i32.add (local.get $k) (i32.const 1)))
-      (br_if $next (i32.lt_u (local.get $k) (i32.const {size}))))
+      (br_if $next (i32.lt_u (local.tee $i (i32.add (local.get $i) (i32.const 1))) (i32.const {1 << bit_width(domain)}))))
     (i32.const 1))""",
     ]
-    return types, functions
 
 
 def _datatype_types(sort: smt.DatatypeSortRef) -> list[str]:

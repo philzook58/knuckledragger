@@ -17,9 +17,10 @@ is tested, not proved.
 >>> kd.prove(F.get(a, 3) == 20, by=[F.get.defn, F.set.defn])
 |= FlatArray(BitVec(16),Int).get(FlatArray(BitVec(16),Int).set(FlatArray(BitVec(16),Int).set(FlatArray(BitVec(16),Int).const(7), 3, 10), 3, 20), 3) == 20
 
-The newest version of an array is read and written in constant time. Older versions
-keep their contents, but reading one walks the writes made since, and writing one
-copies the array. ``const`` allocates every element.
+The newest version of an array is read and written in constant time. An older version
+keeps its contents for 256 more writes and traps after that: reading one walks the
+writes made since, and writing one copies the array. Memory is never freed, not even
+between calls, so a module that makes many arrays runs out and traps.
 """
 
 import functools
