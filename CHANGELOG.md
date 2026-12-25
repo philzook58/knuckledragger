@@ -32,6 +32,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add `kd.tactics.choose_fun(vs, ex)` for definitions by choice, proved from kernel rules without a solver call. `rseq.lim`, `zf.pick`, `contrib.analysis.integral`, and the choice helpers in `contrib.analysis` use it.
 - `herb` and `obtain` name their constants `x!herb{hash}` / `x!obtain{hash}` from z3's structural hash of the formula, instead of a global counter. The hash ignores binder names and AST ids, so the same goal opens to the same names regardless of what ran before. Alpha equivalent formulas share constants; a reused name for a formula that is not alpha equivalent raises. `utils.alpha_eq` now compares binder sorts.
 
+### Fixed
+
+- Induction over a datatype or sequence that contains a sort with a `wf` predicate could prove `False`. The cases assumed `wf` and the conclusion did not.
+
 ### Removed
 
 - Remove the duplicate `theories.real.analysis` module. The real-number library already defines open balls and open sets.

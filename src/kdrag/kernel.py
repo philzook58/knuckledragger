@@ -1045,7 +1045,8 @@ def induct_inductive(x: smt.DatatypeRef, P: smt.QuantifierRef) -> Proof:
         if len(args) == 0:
             hyps.append(head)
         else:
-            hyps.append(kd.QForAll(args, *body, head))
+            # Not QForAll. It would assume that `args` are `wf`, but `x` may not be
+            hyps.append(smt.ForAll(args, *body, head))
     conc = P(x)
     return axiom(smt.Implies(smt.And(hyps), conc), by="induction_axiom_schema")
 
