@@ -1452,7 +1452,26 @@ class R2Wrap:
     leaf: R2Leaf
 
 
-type R2Wrapped = R2Leaf | R2Wrap  # `R2Wrap.leaf` makes `R2Leaf` a struct
+type R2Wrapped = R2Leaf | R2Wrap
+
+
+@dataclass(frozen=True)
+class R2Stop:
+    pass
+
+
+@dataclass(frozen=True)
+class R2Link:
+    tail: "R2Link | R2Stop"
+
+
+@dataclass(frozen=True)
+class R2Snoc:
+    init: "R2Snoc"
+
+
+type R2Chain = R2Stop | R2Link
+type R2Snocs = R2Stop | R2Snoc
 
 
 @pytest.mark.parametrize(
@@ -1463,7 +1482,10 @@ type R2Wrapped = R2Leaf | R2Wrap  # `R2Wrap.leaf` makes `R2Leaf` a struct
         (R2Second, TypeError, r"\['R2Var'\] of `R2Second`"),
         (R2Mixed, NotImplementedError, "not supported"),
         (R2Both, TypeError, r"\['R2Point'\] of `R2Both`"),
-        (R2Wrapped, TypeError, r"\['R2Leaf'\] of `R2Wrapped`"),
+        (R2Wrapped, TypeError, "`R2Leaf` is a constructor of R2Wrapped"),
+        (R2Chain, TypeError, r"write `R2Chain` for `R2Link\.tail`"),
+        (R2Stop | R2Link, TypeError, r"name the union `R2Stop \| R2Link`"),
+        (R2Snocs, TypeError, "`R2Snoc` is a constructor of R2Snocs"),
         (R2Var, TypeError, "`R2Var` is a constructor of R2Term"),
         (R2Named, TypeError, "field `name` of `R2Named`"),
     ],
@@ -1473,6 +1495,19 @@ def test_unsupported_types(t, error, msg):
     for _ in range(2):  # the first failure leaves nothing behind
         with pytest.raises(error, match=msg):
             smt.sort_of(t)
+
+
+def test_type_of_an_earlier_run():
+    """A notebook cell that runs again, with its `type` line after the dataclasses."""
+    type Rerun = int  # from the first run
+
+    @dataclass(frozen=True)
+    class Direct:
+        tail: Rerun
+
+    type Rerun = R2Stop | Direct
+    with pytest.raises(TypeError, match="put `type Rerun = ...` above"):
+        smt.sort_of(Rerun)
 
 
 @dataclass(frozen=True)

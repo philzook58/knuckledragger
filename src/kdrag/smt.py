@@ -666,6 +666,23 @@ def sort_of(
     >>> sort_of(Shape).Circle(1)
     Circle(1)
 
+    Only the name of the union is a sort, also in the fields of its own dataclasses.
+
+    >>> sort_of(Circle | Square)
+    Traceback (most recent call last):
+        ...
+    TypeError: name the union `Circle | Square`, as in `type T = Circle | Square`
+    >>> @dataclasses.dataclass(frozen=True)
+    ... class End: ...
+    >>> @dataclasses.dataclass(frozen=True)
+    ... class Step:
+    ...     rest: End
+    >>> type Path = End | Step
+    >>> sort_of(Path)
+    Traceback (most recent call last):
+        ...
+    TypeError: `End` is a constructor of Path, not a sort
+
     The functions of this module that take sorts also take types.
 
     >>> f = Function("f", Shape, list[bool], bool)
@@ -715,12 +732,22 @@ def sort_of(
         return ArraySort(sort_of(args[0]), kd.OptionSort(sort_of(args[1])))
     if origin is collections.abc.Callable and args[0] and args[0] is not ...:
         return ArraySort(*map(sort_of, [*args[0], args[1]]))
+    if variants := _variants(t):
+        union = " | ".join(c.__name__ for c in variants)
+        raise TypeError(f"name the union `{union}`, as in `type T = {union}`")
     raise NotImplementedError(f"Type {t} is not supported")
 
 
 _sorts: dict[typing.Any, Optional[SortRef]] = {}
 _constructors: dict[type, FuncDeclRef] = {}
 """The constructor that each dataclass stands for."""
+
+
+def _variants(t: typing.Any) -> tuple[type, ...]:
+    """The dataclasses of a union of only dataclasses. Empty for any other type."""
+    args = typing.get_args(t)
+    is_union = typing.get_origin(t) in (typing.Union, types.UnionType)
+    return args if is_union and all(map(dataclasses.is_dataclass, args)) else ()
 
 
 def _struct(cls: type) -> SortRef:
@@ -747,21 +774,42 @@ def _alias(t: typing.TypeAliasType) -> SortRef:
     import kdrag as kd
 
     v = t.__value__
-    classes = typing.get_args(v)
-    is_union = typing.get_origin(v) in (typing.Union, types.UnionType)
-    if not is_union or not all(map(dataclasses.is_dataclass, classes)):
+    classes = _variants(v)
+    if not classes:
         return sort_of(v)
     T = kd.Inductive(t.__name__)
     for c in classes:
         # Quoted types are looked up in the globals, where `t` may not be
         hints = typing.get_type_hints(c, localns={t.__name__: t}, include_extras=True)
-        fields = [(f.name, hints[f.name]) for f in dataclasses.fields(c)]
+        fields = []
+        for f in dataclasses.fields(c):
+            h = hints[f.name]
+            field = f"{c.__name__}.{f.name}"
+            if h is t:
+                field_sort = T
+            elif h == v:
+                raise TypeError(
+                    f"write `{t}` for `{field}` to refer to the named union"
+                )
+            elif h in classes:
+                raise TypeError(
+                    f"`{h.__name__}` is a constructor of {t}, not a sort. "
+                    f"Use `{t}` for `{field}`."
+                )
+            elif isinstance(h, typing.TypeAliasType) and (h.__module__, h.__name__) == (
+                t.__module__,
+                t.__name__,
+            ):
+                # A rerun can bind a field to the alias from the previous run.
+                raise TypeError(
+                    f"`{field}` uses an earlier `{t}`; put `type {t} = ...` above its dataclasses"
+                )
+            else:
+                field_sort = sort_of(h)
+            fields.append((f"{c.__name__}_{f.name}", field_sort))
         # z3py sets these on the sort, where a field `name` would hide `sort.name()`
-        T.declare(
-            c.__name__,
-            *[(f"{c.__name__}_{x}", T if h is t else sort_of(h)) for x, h in fields],
-        )
-    # After making the sorts of the fields, which may be structs of these classes
+        T.declare(c.__name__, *fields)
+    # Sorts of fields can also claim constructors.
     if used := [c.__name__ for c in classes if c in _constructors]:
         raise TypeError(f"{used} of `{t}` are already structs, or in another union")
     sort = T.create()
