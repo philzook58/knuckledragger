@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>has_lim_at_id · Proof playback</title>
+    <style>
+      :root { color-scheme: dark; font: 16px system-ui, sans-serif; }
+      body { max-width: 960px; margin: 2rem auto; padding: 0 1rem; background: #111720; color: #eaf0fc; }
+      h1 { font: 1.25rem ui-monospace, monospace; }
+      video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #111720; }
+      nav { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-top: .8rem; }
+      button { font: inherit; color: inherit; padding: .55rem .7rem; border: 1px solid #5c6b82; border-radius: .35rem; background: #202b3c; }
+      button:disabled { opacity: .5; }
+      output { margin-inline-start: auto; font: .875rem ui-monospace, monospace; }
+    </style>
+  </head>
+  <body>
+    <h1>has_lim_at_id</h1>
+    <video controls preload="metadata" src="has-lim-at-id.mp4" aria-label="Animation of the proof state"></video>
+    <nav aria-label="Tactic playback">
+      <button type="button" id="previous" disabled>Previous step</button>
+      <button type="button" id="next" disabled>Next step</button>
+      <button type="button" id="replay" disabled>Replay transition</button>
+      <output id="step" aria-live="polite">Initial goal</output>
+    </nav>
+    <script id="chapters" type="application/json">__CHAPTERS__</script>
+    <script>
+      const chapters = JSON.parse(document.getElementById("chapters").textContent);
+      const video = document.querySelector("video");
+      const previous = document.getElementById("previous");
+      const next = document.getElementById("next");
+      const replay = document.getElementById("replay");
+      const label = document.getElementById("step");
+      let active = 0;
+      let replayStop = null;
+
+      function showStep(index) {
+        active = index;
+        const title = chapters[index].title;
+        if (label.textContent !== title) label.textContent = title;
+        previous.disabled = index === 0;
+        next.disabled = index === chapters.length - 1;
+        replay.disabled = index === 0;
+      }
+
+      function jump(index) {
+        if (index < 0 || index >= chapters.length) return;
+        replayStop = null;
+        video.pause();
+        showStep(index);
+        video.currentTime = chapters[index].settled + (index === 0 ? 0 : 0.06);
+      }
+
+      function sync(time) {
+        if (replayStop !== null && time >= replayStop) {
+          video.pause();
+          video.currentTime = replayStop;
+          replayStop = null;
+        }
+        const index = chapters.findLastIndex(chapter => chapter.start <= time + 0.005);
+        showStep(Math.max(0, index));
+      }
+
+      previous.addEventListener("click", () => jump(active - 1));
+      next.addEventListener("click", () => jump(active + 1));
+      replay.addEventListener("click", () => {
+        const chapter = chapters[active];
+        replayStop = chapter.settled + 0.45;
+        video.currentTime = chapter.start;
+        video.play().catch(() => { replayStop = null; });
+      });
+      video.addEventListener("loadedmetadata", () => sync(video.currentTime));
+      if (video.readyState >= HTMLMediaElement.HAVE_METADATA) sync(video.currentTime);
+      video.addEventListener("seeked", () => sync(video.currentTime));
+      video.addEventListener("timeupdate", () => sync(video.currentTime));
+    </script>
+  </body>
+</html>
