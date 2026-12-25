@@ -53,7 +53,13 @@ Representation:
   values cannot be passed to or from Python.
 - A function symbol with a ``kd.define`` definition becomes a wasm function.
   Recursive calls in tail position become ``return_call``, so tail recursion
-  runs as a loop.
+  runs as a loop. ``kd.definitions.register_code_definition`` gives another
+  equation to compile instead, or one for a symbol without a definition. What
+  ``unfold`` uses does not matter.
+  A code definition can call its own symbol: the code computes the least fixed
+  point of the equations, and the functions themselves are a total solution of
+  them, so an answer is always the right one. A useless equation like
+  ``f(x) == f(x)`` just runs forever.
 """
 
 import ctypes
@@ -454,7 +460,7 @@ class _Module:
 
     def __init__(self) -> None:
         self.names: dict[smt.FuncDeclRef, str] = {}
-        self.pending: list[smt.FuncDeclRef] = []
+        self.pending: list[kd.kernel.Unfolding] = []
         self.functions: list[str] = []
         self.used_names: set[str] = set()
         self.definitions: list[kd.kernel.Unfolding] = []
@@ -493,11 +499,15 @@ class _Module:
         self.used_names.add(candidate)
         return candidate
 
-    def function_name(self, decl: smt.FuncDeclRef) -> str:
-        """The wasm name of a defined function symbol, queuing it for compilation."""
+    def function_name(self, decl: smt.FuncDeclRef) -> str | None:
+        """The wasm name of a function symbol, queuing it for compilation. None if
+        there is no equation to compile it from."""
         if decl not in self.names:
+            equation = kd.definitions.code_definition(decl)
+            if equation is None:
+                return None
             self.names[decl] = self.fresh_name(decl.name())
-            self.pending.append(decl)
+            self.pending.append(equation)
         return self.names[decl]
 
     def use_sort(self, sort: smt.SortRef) -> None:
@@ -545,10 +555,10 @@ class _Module:
         """Compile every queued definition and lambda, and return the module text."""
         while self.pending or self.pending_lambdas:
             if self.pending:
-                decl = self.pending.pop()
-                definition = kd.definitions.defns[decl]
+                definition = self.pending.pop()
                 self.definitions.append(definition)
-                self.add_function(self.names[decl], definition.args, definition.body)
+                name = self.names[definition.decl]
+                self.add_function(name, definition.args, definition.body)
             else:
                 lam = self.pending_lambdas.pop()
                 variables, body = kd.utils.open_binder(lam.term)
@@ -677,12 +687,12 @@ class _Function:
             raise NotImplementedError(f"cannot compile {term}")
         decl, kind, args = term.decl(), term.decl().kind(), term.children()
         if kind == z3.Z3_OP_UNINTERPRETED:
-            if decl not in kd.definitions.defns:
+            name = self.module.function_name(decl)
+            if name is None:
                 raise NotImplementedError(
                     f"{term} is neither a parameter nor a defined function"
                 )
             op = "return_call" if tail else "call"
-            name = self.module.function_name(decl)
             return f"({op} {name} {' '.join(self.expr(arg) for arg in args)})"
         if kind == z3.Z3_OP_ITE:
             cond, then, else_ = args
@@ -1100,7 +1110,7 @@ def compile_module(
     entries: dict[str, tuple[list[smt.ExprRef], smt.ExprRef]],
 ) -> tuple[str, list[kd.kernel.Unfolding]]:
     """WAT for a module exporting ``name`` as ``params |-> body`` for each entry,
-    and the definitions whose bodies it compiled."""
+    and the definitions and code definitions whose bodies it compiled."""
     module = _Module()
     for export, (params, body) in entries.items():
         module.add_function(

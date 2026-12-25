@@ -611,3 +611,70 @@ def _nth_range(l):
 def nth_range(l):
     _, _, i = l.fixes()
     l.auto(by=[_nth_range(i)])
+
+
+@kd.Theorem(
+    smt.ForAll(
+        [_n],
+        _n >= 0,
+        smt.ForAll(
+            [_lo, _hi],
+            _lo + _n <= _hi,
+            smt.Eq(range(_lo, _hi), range(_lo, _lo + _n) + range(_lo + _n, _hi)),
+        ),
+    )
+)
+def _range_split(l):
+    n = l.fix()
+    l.intro()
+    l.induct(n, using=induct_nat)
+    lo, _ = l.fixes()
+    l.auto(by=[range.defn(lo, lo)])
+    n = l.fix()
+    l.intro()
+    ih = l.intro()
+    lo, hi = l.fixes()
+    l.specialize(ih, lo + 1, hi)
+    l.auto(by=[range.defn(lo, hi), range.defn(lo, lo + n + 1)])
+
+
+_m = smt.Int("m")
+
+
+@kd.Theorem(
+    smt.ForAll(
+        [_lo, _m, _hi],
+        _lo <= _m,
+        _m <= _hi,
+        smt.Eq(range(_lo, _hi), range(_lo, _m) + range(_m, _hi)),
+    )
+)
+def range_split(l):
+    lo, m, _ = l.fixes()
+    l.auto(by=[_range_split(m - lo)])
+
+
+_mid = _lo + (_hi - _lo) / 2
+
+
+@kd.Theorem(
+    smt.ForAll(
+        [_lo, _hi],
+        smt.Eq(
+            range(_lo, _hi),
+            kd.cond(
+                (_hi <= _lo, smt.Empty(smt.SeqSort(INT))),
+                (_hi == _lo + 1, smt.Unit(_lo)),
+                default=range(_lo, _mid) + range(_mid, _hi),
+            ),
+        ),
+    )
+)
+def range_halves(l):
+    """`range` by its two halves, to compute with. One number at a time overflows the stack."""
+    lo, hi = l.fixes()
+    mid = lo + (hi - lo) / 2
+    l.auto(by=[range_split(lo, mid, hi), range.defn(lo, hi), range.defn(lo + 1, hi)])
+
+
+kd.definitions.register_code_definition(kd.kernel.make_unfolding(range_halves))

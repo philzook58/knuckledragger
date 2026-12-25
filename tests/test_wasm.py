@@ -1281,3 +1281,61 @@ def test_floats_in_heap_values():
     for goal in goals:
         assert smt.is_true(smt.simplify(goal)), goal
         assert native_decide(goal)
+
+
+def test_code_definition():
+    n = smt.Int("n")
+    Int = smt.IntSort()
+    f = smt.Function("code_f", Int, Int)
+    f = kd.define("code_f", [n], smt.If(n <= 0, 0, f(n - 1) + 1))
+    g = kd.define("code_g", [n], f(n) + 1)
+    assert native_decide(f(5) == 5).reason[3:] == [f.defn]
+    fast = kd.prove(
+        smt.ForAll([n], f(n) == smt.If(n <= 0, 0, f(n - 1) + 1 + 0)), by=[f.defn]
+    )
+    try:
+        kd.definitions.register_code_definition(kd.kernel.make_unfolding(fast))
+        # Also for a call inside another definition. The proof says what was used.
+        assert native_decide(g(5) == 6).reason[3:] == [g.defn, fast]
+        # An equation that says nothing runs forever, but never answers wrongly.
+        loop = kd.prove(smt.ForAll([n], f(n) == f(n)))
+        kd.definitions.register_code_definition(kd.kernel.make_unfolding(loop))
+        with pytest.raises(WasmTrap):
+            WasmFunction([n], f(n))(3, timeout=0.2)
+    finally:
+        kd.definitions._code_definitions.pop(f, None)
+    assert native_decide(f(5) == 5).reason[3:] == [f.defn]
+
+
+def test_unfolding_does_not_change_execution():
+    """What tactics unfold with can be impossible to compile."""
+    n, m = smt.Ints("n m")
+    even = kd.define("code_even", [n], n % 2 == 0)
+    pf = kd.prove(
+        smt.ForAll([n], even(n) == smt.Not(smt.ForAll([m], n != 2 * m))),
+        by=[even.defn],
+    )
+    definition = even.defn
+    kd.definitions.register_definition(kd.kernel.make_unfolding(pf))
+    assert even.defn is pf
+    assert native_decide(even(4)).reason[3:] == [definition]
+
+
+def test_redefinition_does_not_change_execution(monkeypatch):
+    monkeypatch.setattr(kd.config, "strict_define", False)
+    n = smt.Int("n")
+    f = kd.define("code_twice", [n], n + 1, admit=True)
+    checked = kd.define("code_twice", [n], n + 1).defn
+    assert not checked.admit
+    assert kd.define("code_twice", [n], n + 2).defn.admit
+    assert native_decide(f(1) == 2).reason[3:] == [checked]
+
+
+def test_code_definition_without_definition():
+    n, y = smt.Ints("n y")
+    (double,), chosen = kd.tactics.choose_fun([n], smt.Exists([y], y == 2 * n))
+    with pytest.raises(NotImplementedError, match="nor a defined function"):
+        WasmFunction([n], double(n))
+    pf = kd.prove(smt.ForAll([n], double(n) == n + n), by=[chosen])
+    kd.definitions.register_code_definition(kd.kernel.make_unfolding(pf))
+    assert WasmFunction([n], double(n))(21) == 42
