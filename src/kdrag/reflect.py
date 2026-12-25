@@ -36,6 +36,8 @@ def sort_of_type(t: type | types.GenericAlias) -> smt.SortRef:
     """
     origin = typing.get_origin(t)
 
+    if t is fractions.Fraction:
+        return smt.RealSort()  # `smt.sort_of` makes it a pair of ints
     if origin is None:
         return smt.sort_of(t)
     else:

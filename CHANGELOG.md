@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `smt.sort_of(fractions.Fraction)` is a pair of integers in lowest terms, not a Real. `kdrag.contrib.reflect2` supports it, and it runs in WebAssembly. Add `kdrag.contrib.fraction` with its operators, and lemmas that relate them to the reals. The older `kdrag.reflect` still uses Real.
 - `kdrag.contrib.reflect2` supports list comprehensions with one `for` over a list, and `any` and `all` of a list. They become the functions of `kdrag.contrib.seq`.
 - Add `kdrag.contrib.seq`: `map`, `filter`, `foldl`, `any`, `all` and `range` on sequences, and lemmas about them for each element sort, like `filter_append(T)`. Some of them time out at z3's `RoundingMode` (#353).
 - `kdrag.contrib.wasm` compiles `SeqMap`, `SeqMapI`, `SeqFoldLeft` and `Contains`.

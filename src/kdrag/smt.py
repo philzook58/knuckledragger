@@ -685,6 +685,11 @@ def sort_of(
     >>> sort_of(Callable[[int, typing.Annotated[int, BitVecSort(8)]], bool])
     Array(Int, BitVec(8), Bool)
 
+    A `Fraction` is a pair of ints, see `kdrag.contrib.fraction`.
+
+    >>> sort_of(fractions.Fraction).constructor(0)
+    Fraction
+
     A dataclass is a struct, and a named union of dataclasses is a datatype with them as its constructors.
 
     >>> @dataclasses.dataclass(frozen=True)
@@ -719,7 +724,9 @@ def sort_of(
     if t is str:
         return StringSort()
     if t is fractions.Fraction:
-        return RealSort()
+        from kdrag.contrib.fraction import Q
+
+        return Q
     if t is tuple:
         return kd.Unit
     if isinstance(t, typing.TypeAliasType) or dataclasses.is_dataclass(t):
