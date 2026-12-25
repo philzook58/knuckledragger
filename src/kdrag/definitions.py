@@ -11,6 +11,9 @@ smt.FuncDeclRef.defn = property(lambda self: defns[self].ax)
 smt.ExprRef.defn = property(lambda self: defns[self.decl()].ax)
 
 
+_defined: dict[smt.FuncDeclRef, kernel.Unfolding] = {}
+"""What `define` made for each symbol. Unlike `defns`, `register_definition` does not change it."""
+
 code_equations: dict[smt.FuncDeclRef, kernel.Unfolding] = {}
 """
 What to compute a symbol with, if not its definition. See `register_code_equation`.
@@ -58,13 +61,10 @@ def register_code_equation(defn: kernel.Unfolding) -> None:
 
 def code_equation(decl: smt.FuncDeclRef) -> kernel.Unfolding | None:
     """
-    What to compute `decl` with: its code equation, or else its definition in the kernel. This
-    does not depend on `register_definition`, which is about proofs.
+    What to compute `decl` with: its code equation, or else what `define` made. This does not
+    depend on `register_definition`, which is about proofs.
     """
-    if decl in code_equations:
-        return code_equations[decl]
-    ax = kernel._defined.get(decl)
-    return None if ax is None else kernel.make_unfolding(ax)
+    return code_equations.get(decl) or _defined.get(decl)
 
 
 def is_defined(x: smt.ExprRef) -> bool:
@@ -92,6 +92,9 @@ def define(
     """
     defn = kernel.define(name, args, body, decreases=decreases, admit=admit)
     register_definition(defn)
+    # Like the kernel, keep the first definition, unless it was admitted and this one is checked
+    if defn.decl not in _defined or not defn.ax.admit:
+        _defined[defn.decl] = defn
     return defn.decl
 
 

@@ -1321,6 +1321,16 @@ def test_unfolding_does_not_change_execution():
     assert native_decide(even(4)).reason[3:] == [definition]
 
 
+def test_redefinition_does_not_change_execution(monkeypatch):
+    monkeypatch.setattr(kd.config, "strict_define", False)
+    n = smt.Int("n")
+    f = kd.define("code_twice", [n], n + 1, admit=True)
+    checked = kd.define("code_twice", [n], n + 1).defn
+    assert not checked.admit
+    assert kd.define("code_twice", [n], n + 2).defn.admit
+    assert native_decide(f(1) == 2).reason[3:] == [checked]
+
+
 def test_code_equation_without_definition():
     n, y = smt.Ints("n y")
     (double,), chosen = kd.tactics.choose_fun([n], smt.Exists([y], y == 2 * n))
