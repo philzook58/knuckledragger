@@ -659,3 +659,57 @@ def test_no_stop_and_preblock_stopped_frame(tmp_path):
     assert smt.simplify(y_slot(program.State.frame(trace[-1][1]))).as_long() != 9
     # Program exposes no_stop definition.
     assert program.no_stop.arity() == 1
+
+
+def test_finish_meets_spec_auto_intro_and_countermodel_note(tmp_path):
+    from kdrag.contrib.cbmc.proof import finish_meets_spec, prove_invariant
+
+    source = tmp_path / "id_u32.c"
+    source.write_text("unsigned int id_u32(unsigned int x) { return x; }\n")
+    program = reflect(goto_model(source, function="id_u32"), entries=("id_u32",))
+    fn = program.functions["id_u32"]
+    x = smt.BitVec("x", 32)
+    pcs = sorted(fn.blocks)
+
+    # 1. finish_meets_spec succeeds without a manual l.intro() when requires is omitted.
+    @kd.Theorem(
+        smt.ForAll([x], program.meets_spec("id_u32", x, ensures=lambda r, w: r == x))
+    )
+    def ok(l):
+        xv = l.fix()
+
+        def at_pc(state):
+            fr = program.State.frame(state)
+            arg = fn.locals["id_u32::x"](fr) == xv
+            done = smt.And(arg, fn.return_value(fr) == xv)
+            return {pcs[0]: arg, pcs[1]: arg, **{pc: done for pc in pcs[2:]}, RETURNED_PC: done}
+
+        inv = prove_invariant(
+            program,
+            program.entry("id_u32", xv),
+            smt.BoolVal(True),
+            invariants={"id_u32": at_pc},
+            call_stacks={"id_u32": lambda cs: smt.Length(cs) == 0},
+        )
+        finish_meets_spec(program, l, inv, "id_u32")
+
+    assert isinstance(ok, kd.Proof)
+
+    # 2. A failing block obligation attaches a structured Countermodel note.
+    with pytest.raises(kd.kernel.SolverFailure) as exc_info:
+        prove_invariant(
+            program,
+            program.entry("id_u32", x),
+            smt.BoolVal(True),
+            invariants={
+                "id_u32": lambda state: {
+                    **{pc: smt.BoolVal(True) for pc in pcs},
+                    RETURNED_PC: fn.return_value(program.State.frame(state)) == x + 1,
+                }
+            },
+            call_stacks={"id_u32": lambda cs: smt.Length(cs) == 0},
+        )
+    notes = "\n".join(getattr(exc_info.value, "__notes__", []))
+    assert "Countermodel: PC" in notes
+    assert "id_u32::x=" in notes
+    assert "return_value=" in notes
