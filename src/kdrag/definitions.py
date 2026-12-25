@@ -85,8 +85,9 @@ def define(
 
     For recursive definitions, `decreases` supplies a termination measure. By
     default the kernel checks whether the first argument decreases, and `by` are
-    lemmas for that proof. Passing `admit=True` skips the recursion check when
-    admissions are enabled.
+    lemmas for that proof. A call inside `kdrag.contrib.seq.map` needs `map_congr`,
+    which says that `map` only applies its function to elements of the list.
+    Passing `admit=True` skips the recursion check when admissions are enabled.
 
     >>> n = smt.Int("n")
     >>> half = define("define_half", [n], n / 2)
