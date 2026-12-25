@@ -1316,6 +1316,7 @@ class _Reflector:
         elif _is_seq(sort):
             every = [smt.Length(x) == 0, smt.Length(x) >= 1]
         alone = [conds[0] for conds in tests if len(conds) == 1]
+        alone += [c for test in alone if smt.is_or(test) for c in test.children()]  # `case A() | B(_)`
         covered = every and all(any(c.eq(d) for d in alone) for c in every)
         if [] not in tests and not covered:
             arms.append((smt.BoolVal(True), [], env))  # go on after the match

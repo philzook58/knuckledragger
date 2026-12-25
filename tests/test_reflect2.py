@@ -1728,3 +1728,39 @@ def test_floats():
         smt.ForAll([x], r2_compare(x, x)._0 == smt.Not(smt.fpIsNaN(x))),
         by=[r2_compare.defn],
     )
+
+
+def test_or_pattern_covers():
+    @dataclass(frozen=True)
+    class A:
+        pass
+
+    @dataclass(frozen=True)
+    class B:
+        n: int
+
+    @dataclass(frozen=True)
+    class C:
+        n: int
+
+    type OrPattern = A | B | C
+
+    @reflect
+    def f(t: OrPattern) -> int:
+        match t:
+            case A() | B(_):
+                return 0
+            case C(n):
+                return n
+
+    assert f.agrees(A()) and f.agrees(B(1)) and f.agrees(C(2))
+
+    with pytest.raises(SyntaxError, match="without a return"):
+
+        @reflect
+        def g(t: OrPattern) -> int:
+            match t:
+                case A() | B(0):
+                    return 0
+                case C(n):
+                    return n
