@@ -42,15 +42,16 @@ acc = Function("acc", World, World, BoolSort())
 acc_refl = axiom(ForAll([w], acc(w, w)))
 acc_trans = axiom(QForAll([w, u, v], acc(w, u), acc(u, v), acc(w, v)))
 
-Prop = NewType(
-    "Prop",
-    ArraySort(World, BoolSort()),
-    pred=lambda p: QForAll([w, u], acc(w, u), p.val[w], p.val[u]),
-)
+Prop = NewType("Prop", ArraySort(World, BoolSort()))
 """
 A proposition is a world valuation function. Propositions become monotonically more true as we move to more accessible worlds.
 Note that Prop ~ Sort(Unit)
 """
+
+
+def monotone(p: smt.DatatypeRef) -> smt.BoolRef:
+    """Does `p` stay true in the worlds that are accessible from one where it is true?"""
+    return ForAll([w, u], acc(w, u), p.val[w], p.val[u])
 
 
 def And(*ps: smt.DatatypeRef) -> smt.DatatypeRef:
@@ -93,11 +94,8 @@ def Valid(p: smt.DatatypeRef) -> smt.BoolRef:
 
 @functools.cache
 def Sort(sort: smt.SortRef):
-    return NewType(
-        f"I_{sort}",
-        ArraySort(World, set_.Set(sort)),
-        pred=lambda x: QForAll([w, u], acc(w, u), x.val[w] <= x.val[u]),
-    )
+    """The value at a world should be a subset of the value at the worlds accessible from it."""
+    return NewType(f"I_{sort}", ArraySort(World, set_.Set(sort)))
 
 
 def Const(name: str, sort: smt.SortRef) -> smt.DatatypeRef:
@@ -118,17 +116,23 @@ kd.notation.or_.register(Prop, or_)
 kd.notation.invert.register(Prop, not_)
 
 impl_aba = prove(
-    QForAll([a, b], valid(impl_(a, impl_(b, a)))),
+    ForAll([a, b], monotone(a), monotone(b), valid(impl_(a, impl_(b, a)))),
     # unfold=1,
     by=[impl_.defn, valid.defn],
 )
 
 
-impl_aba = prove(QForAll([a, b], Valid(Implies(a, Implies(b, a)))))
-and_elim1 = prove(QForAll([a, b], Valid(Implies(And(a, b), a))))
-and_elim2 = prove(QForAll([a, b], Valid(Implies(And(a, b), b))))
-or_intro1 = prove(QForAll([a, b], Valid(Implies(a, Or(a, b)))))
-or_intro2 = prove(QForAll([a, b], Valid(Implies(b, Or(a, b)))))
+impl_aba = prove(
+    ForAll([a, b], monotone(a), monotone(b), Valid(Implies(a, Implies(b, a))))
+)
+and_elim1 = prove(
+    ForAll([a, b], monotone(a), monotone(b), Valid(Implies(And(a, b), a)))
+)
+and_elim2 = prove(
+    ForAll([a, b], monotone(a), monotone(b), Valid(Implies(And(a, b), b)))
+)
+or_intro1 = prove(ForAll([a, b], monotone(a), monotone(b), Valid(Implies(a, Or(a, b)))))
+or_intro2 = prove(ForAll([a, b], monotone(a), monotone(b), Valid(Implies(b, Or(a, b)))))
 # fails dne = kd.prove(kd.QForAll([a], Valid(Implies(Not(Not(a)), a))))
 
 # Non theorems. Raise errors. See Tests

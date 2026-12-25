@@ -39,19 +39,6 @@ def test_variable_assumptions_precede_explicit_premises(forall):
     assert forall([x, y], x <= y, x + y >= 0).eq(expected)
 
 
-def test_well_formedness_is_a_separate_premise():
-    from kdrag.int import NatI
-
-    x = smt.Const("curried_wf_x", NatI)
-    x.assumes = x != NatI.mk(0)
-    premise, conclusion = x == NatI.mk(1), x == NatI.mk(2)
-    expected = smt.RawForAll(
-        [x],
-        smt.Implies(x.assumes, smt.Implies(x.wf(), smt.Implies(premise, conclusion))),
-    )
-    assert kd.QForAll([x], premise, conclusion).eq(expected)
-
-
 @pytest.mark.parametrize("exists", [smt.Exists, kd.QExists])
 def test_existential_premises_still_conjoin(exists):
     x = smt.Int("curried_exists_x")

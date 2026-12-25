@@ -3,7 +3,6 @@ import kdrag.smt as smt
 
 import kdrag as kd
 import kdrag.contrib.junk_drawer.theories.nat
-import kdrag.int as int_
 import kdrag.real as R
 import kdrag.contrib.junk_drawer.theories.bitvec as bitvec
 import kdrag.contrib.junk_drawer.theories.real.complex as complex
@@ -163,11 +162,6 @@ def test_qforall():
     )
     assert kd.QForAll([x, y], x > 0, y > 0).eq(
         smt.ForAll([x, y], smt.Implies(x > 0, y > 0))
-    )
-    NatI = int_.NatI
-    x = smt.Const("x", NatI)
-    assert kd.QForAll([x], x == NatI.mk(14)).eq(
-        smt.ForAll([x], smt.Implies(x.wf(), x == NatI.mk(14)))
     )
 
 
@@ -353,16 +347,6 @@ def test_eq():
     assert smt.Eq(smt.IntVal(2) + smt.IntVal(3), smt.IntVal(5)).arg(1).eq(smt.IntVal(5))
     assert smt.Eq((x >= 14), smt.Exists([y], x == 2 * y)).arg(0).eq(x >= 14)
     assert smt.Eq((x >= 14), x >= 13).arg(0).eq(x >= 14)
-
-
-def test_pred():
-    Even = kd.Struct(
-        "Even4899",
-        ("val", kd.Z),
-        ("div2", kd.Z),
-        pred=lambda x: 2 * x.div2 == x.val,
-    )
-    kd.prove(Even(0, 0).wf())
 
 
 def test_induct():

@@ -1044,7 +1044,7 @@ def induct_inductive(x: smt.DatatypeRef, P: smt.QuantifierRef) -> Proof:
         for arg in reversed(args):
             if arg.sort() == DT:
                 head = smt.Implies(P(arg), head)
-        # Raw, because a hypothesis added about `args`, like `wf`, may not hold in `x`
+        # Raw, because a hypothesis added about `args` may not hold in `x`
         hyps.append(smt.RawForAll(args, head) if args else head)
     conc = P(x)
     return axiom(smt.Implies(smt.And(hyps), conc), by="induction_axiom_schema")

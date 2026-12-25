@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- Remove `kd.notation.wf`, `ExprRef.wf`, the `pred=` argument of `kd.Struct` and `kd.NewType`, `smt.well_formed` and `kdrag.int.NatI`. `QForAll` and `QExists` no longer add hidden hypotheses, and are the same as `smt.ForAll` and `smt.Exists`. Write the hypothesis out, or use a predicate as the sort: `smt.Const("n", kd.NatP)`.
 - Remove the duplicate `theories.real.analysis` module. The real-number library already defines open balls and open sets.
 
 ## [0.5.0] - 2026-12-06
