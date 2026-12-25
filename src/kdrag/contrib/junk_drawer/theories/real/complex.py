@@ -1,5 +1,5 @@
 import kdrag as kd
-from kdrag import ComplexSort, Inductive, QForAll, Theorem, define, prove
+from kdrag import ComplexSort, Inductive, Theorem, define, prove
 from kdrag.smt import Consts, ForAll, Reals
 import kdrag.real as real
 from kdrag.contrib.junk_drawer.theories.real import axioms as real_axioms
@@ -78,7 +78,7 @@ def _2(l):
 
 
 _3 = prove(
-    QForAll(
+    ForAll(
         [t, s],
         C.C(
             real.cos(t) * real.cos(s) - real.sin(t) * real.sin(s),
@@ -89,7 +89,7 @@ _3 = prove(
     by=[real_axioms.cos_add, real_axioms.sin_add],
 )
 expi_mul = prove(
-    QForAll([t, s], expi(t) * expi(s) == expi(t + s)), by=[_1, _2, _3], admit=True
+    ForAll([t, s], expi(t) * expi(s) == expi(t + s)), by=[_1, _2, _3], admit=True
 )
 
 RSphere = Inductive("RSphere")

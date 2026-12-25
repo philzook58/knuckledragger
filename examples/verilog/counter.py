@@ -24,11 +24,11 @@ def prove_counter(frame_sort, initial, step, count, *, unfold):
         return smt.If(value == 9, smt.BitVecVal(0, 4), value + 1)
 
     base = kd.prove(
-        kd.QForAll([before], initial(before), count(before) == 0),
+        smt.ForAll([before], initial(before), count(before) == 0),
         unfold=unfold,
     )
     advance = kd.prove(
-        kd.QForAll(
+        smt.ForAll(
             [before, after],
             step(before, after),
             count(after) == increment(count(before)),
@@ -40,7 +40,7 @@ def prove_counter(frame_sort, initial, step, count, *, unfold):
     tick, i = smt.Ints("tick i")
     value = smt.BitVec("value", 4)
     modulo_step = kd.prove(
-        kd.QForAll(
+        smt.ForAll(
             [i, value],
             smt.BV2Int(value) == i % 10,
             smt.BV2Int(increment(value)) == (i + 1) % 10,
@@ -51,7 +51,7 @@ def prove_counter(frame_sort, initial, step, count, *, unfold):
         return smt.And(
             smt.Length(trace) > 0,
             initial(trace[0]),
-            kd.QForAll(
+            smt.ForAll(
                 [i], 0 <= i, i + 1 < smt.Length(trace), step(trace[i], trace[i + 1])
             ),
         )
@@ -63,11 +63,11 @@ def prove_counter(frame_sort, initial, step, count, *, unfold):
             smt.BV2Int(count(trace[tick])) == tick % 10,
         )
 
-    theorem = kd.Lemma(kd.QForAll([trace, tick], 0 <= tick, holds_at(trace, tick)))
+    theorem = kd.Lemma(smt.ForAll([trace, tick], 0 <= tick, holds_at(trace, tick)))
     trace, tick = theorem.fixes()
     at_zero = kd.prove(holds_at(trace, smt.IntVal(0)), by=[base(trace[0])])
     at_next = kd.Lemma(
-        kd.QForAll([i], 0 <= i, holds_at(trace, i), holds_at(trace, i + 1)),
+        smt.ForAll([i], 0 <= i, holds_at(trace, i), holds_at(trace, i + 1)),
     )
     i = at_next.fix()
     at_next.auto(by=[advance(trace[i], trace[i + 1]), modulo_step(i, count(trace[i]))])

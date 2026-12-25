@@ -592,30 +592,6 @@ def QImplies(*hyp_conc) -> smt.BoolRef:
         return smt.Implies(hyp, conc)
 
 
-def QForAll(vs: list[smt.ExprRef], *hyp_conc) -> smt.BoolRef:
-    """Quantified ForAll
-
-    Shorthand for `ForAll(vars, Implies(hyp[0], Implies(hyp[1], ..., conc)))`.
-    Use an explicit `And` to group premises.
-
-    The same as `smt.ForAll`.
-
-    >>> x,y = smt.Ints("x y")
-    >>> QForAll([x,y], x > 0, y > 0, x + y > 0)
-    ForAll([x, y], Implies(x > 0, Implies(y > 0, x + y > 0)))
-
-    """
-    return smt.ForAll(vs, *hyp_conc)
-
-
-def QExists(vs: list[smt.ExprRef], *concs) -> smt.BoolRef:
-    """Quantified Exists
-
-    Shorthand for `Exists(vars, And(conc[0], conc[1], ...))`. The same as `smt.Exists`.
-    """
-    return smt.Exists(vs, *concs)
-
-
 def QLambda(xs: list[smt.ExprRef], *args):
     """
     Conditional Lambda. If conjunction of conditions are not met, returns unconstrained value.
@@ -641,8 +617,8 @@ def ExistsUnique(v: smt.ExprRef, *concs) -> smt.BoolRef:
     y: smt.ExprRef = smt.FreshConst(v.sort(), prefix="y")
     concs_y = [smt.substitute(conc, (v, y)) for conc in concs]
     return smt.And(
-        QExists([v], *concs),
-        QForAll([v, y], *concs, *concs_y, v == y),
+        smt.Exists([v], *concs),
+        smt.ForAll([v, y], *concs, *concs_y, v == y),
     )
 
 
