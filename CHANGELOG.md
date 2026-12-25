@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Induction over a datatype or sequence that contains a sort with a `wf` predicate could prove `False`. The cases assumed `wf` and the conclusion did not.
+- `kd.full_simp` and `kd.simp` stopped after a pass that unfolded a definition if z3 had nothing to simplify in the result, so `full_simp` sometimes had to be called twice. `full_simp` also takes `max_iter`, since a recursive definition on a symbolic argument can unfold forever.
 
 ### Removed
 
