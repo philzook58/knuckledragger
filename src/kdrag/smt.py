@@ -7,13 +7,16 @@ This is controlled by setting the environment variable KNUCKLE_SOLVER to "cvc5" 
 """
 
 import collections.abc
+import copy
 import dataclasses
 import fractions
 import functools
+import inspect
 import os
 import sys
 import types
 import typing
+import weakref
 from . import config
 from typing import TypeAlias, Optional, Sequence, TypeGuard
 
@@ -638,6 +641,137 @@ BV32 = BitVecSort(32)
 BV64 = BitVecSort(64)
 
 
+_datatype_names: "weakref.WeakKeyDictionary[Context, set[str]]" = (
+    weakref.WeakKeyDictionary()
+)
+"""The names of the datatypes made in each context."""
+
+
+def _new_names(ctx: "Context", names: list[str]) -> list[str]:
+    """
+    The names to give new datatypes. z3 would let a datatype replace an older one with its name,
+    and theorems about the constructors of the older one would then prove `False`.
+    So a name that is taken is an error, or gets a number if `config.strict_define` is off.
+    """
+    taken = _datatype_names.get(ctx, ())
+    new: list[str] = []
+    for name in names:
+        _check_name(name)
+        n, fresh = 0, name
+        while fresh in taken or fresh in new:
+            if config.strict_define:
+                raise ValueError(f"Duplicate datatype name {name}")
+            n += 1
+            fresh = f"{name}!{n}"
+        new.append(fresh)
+    for name, fresh in zip(names, new):
+        if name != fresh:
+            print(f"WARNING: Duplicate datatype name {name}, using {fresh}")
+    return new
+
+
+def _check_name(name: str):
+    if not isinstance(name, str) or "\0" in name:
+        # z3 reads a name only up to the NUL
+        raise ValueError("Names must be strings without NUL characters", name)
+
+
+def _create(ds: Sequence["RawDatatype"], make: collections.abc.Callable):
+    """Call `make` once the names in the builders `ds` are checked. It leaves `ds` as they were."""
+    if len(set(map(id, ds))) != len(ds):
+        raise ValueError("The same datatype is given twice", ds)
+    for d in ds:
+        names = [c[0] for c in d.constructors]
+        names += [field for c in d.constructors for field, _ in c[2]]
+        for name in names:
+            _check_name(name)
+        if len(set(names)) != len(names):
+            raise ValueError(f"Duplicate constructor or field name in {d.name}", names)
+    old = [d.name for d in ds]
+    new = _new_names(ds[0].ctx, old) if ds else []
+    try:
+        for d, name in zip(ds, new):
+            d.name = name
+        res = make()
+    finally:
+        for d, name in zip(ds, old):
+            d.name = name
+    if ds:
+        _datatype_names.setdefault(ds[0].ctx, set()).update(new)
+    return res
+
+
+RawDatatype = Datatype
+RawCreateDatatypes = CreateDatatypes
+
+
+class Datatype(RawDatatype):
+    """
+    Declare a datatype. `kd.Inductive` is another name for it. A name can be used once.
+
+    >>> Nat = Datatype("Nat909")
+    >>> Nat.declare("zero")
+    >>> Nat.declare("succ", ("pred", Nat))
+    >>> Nat = Nat.create()
+    >>> Nat.succ(Nat.zero)
+    succ(zero)
+    """
+
+    def declare(self, name: str, *args):
+        """Declare a constructor. Fields are `(name, sort)`, or sorts, which get numbered names."""
+        fields = [
+            arg if isinstance(arg, tuple) else (f"{name}{n}", arg)
+            for n, arg in enumerate(args)
+        ]
+        super().declare(name, *fields)
+
+    def create(self) -> DatatypeSortRef:
+        return CreateDatatypes(self)[0]
+
+    def __deepcopy__(self, memo):
+        res = memo[id(self)] = type(self)(self.name, self.ctx)
+        res.constructors = copy.deepcopy(self.constructors, memo)
+        return res
+
+
+def CreateDatatypes(*ds) -> tuple[DatatypeSortRef, ...]:
+    """Create datatypes that refer to each other."""
+    if len(ds) == 1 and isinstance(ds[0], (list, tuple)):
+        ds = ds[0]
+    return _create(ds, lambda: tuple(RawCreateDatatypes(*ds)))
+
+
+def _checks_name(f):
+    """`f`, with a check that no datatype has the name yet."""
+
+    signature = inspect.signature(f)
+
+    @functools.wraps(f)
+    def wrapped(*args, **kwargs):
+        call = signature.bind(*args, **kwargs)
+        ctx = call.arguments.get("ctx")
+        ctx = main_ctx() if ctx is None else ctx
+        new = _new_names(ctx, [call.arguments["name"]])
+        call.arguments["name"] = new[0]
+        res = f(*call.args, **call.kwargs)
+        _datatype_names.setdefault(ctx, set()).update(new)
+        return res
+
+    return wrapped
+
+
+EnumSort = _checks_name(EnumSort)
+TupleSort = _checks_name(TupleSort)
+DisjointSum = _checks_name(DisjointSum)
+
+RawCreatePolymorphicDatatype = CreatePolymorphicDatatype
+
+
+def CreatePolymorphicDatatype(d, type_params) -> DatatypeSortRef:
+    """Create a datatype with type parameters, made by `DeclareTypeVar`."""
+    return _create([d], lambda: RawCreatePolymorphicDatatype(d, type_params))
+
+
 def sort_of(
     t: type | types.GenericAlias | types.UnionType | typing.TypeAliasType,
 ) -> SortRef:
@@ -744,14 +878,12 @@ def _struct(cls: type) -> SortRef:
 
 def _alias(t: typing.TypeAliasType) -> SortRef:
     """The datatype of a named union of dataclasses, or the sort of any other named type."""
-    import kdrag as kd
-
     v = t.__value__
     classes = typing.get_args(v)
     is_union = typing.get_origin(v) in (typing.Union, types.UnionType)
     if not is_union or not all(map(dataclasses.is_dataclass, classes)):
         return sort_of(v)
-    T = kd.Inductive(t.__name__)
+    T = Datatype(t.__name__)
     for c in classes:
         # Quoted types are looked up in the globals, where `t` may not be
         hints = typing.get_type_hints(c, localns={t.__name__: t}, include_extras=True)

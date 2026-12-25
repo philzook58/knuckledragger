@@ -75,12 +75,12 @@ def of_datatype(dt: smt.DatatypeSortRef) -> str:
     """
     Convert a datatype to a Lean inductive type definition.
 
-    >>> MyNat = smt.Datatype("MyNat")
-    >>> MyNat.declare("Zero")
-    >>> MyNat.declare("Succ", ("pred", MyNat))
-    >>> MyNat = MyNat.create()
-    >>> of_datatype(MyNat)
-    'inductive MyNat : Type where\\n| Zero : MyNat\\n| Succ : MyNat -> MyNat\\nderiving BEq, Inhabited, Repr, DecidableEq\\n'
+    >>> LeanNat = smt.Datatype("LeanNat")
+    >>> LeanNat.declare("Zero")
+    >>> LeanNat.declare("Succ", ("pred", LeanNat))
+    >>> LeanNat = LeanNat.create()
+    >>> of_datatype(LeanNat)
+    'inductive LeanNat : Type where\\n| Zero : LeanNat\\n| Succ : LeanNat -> LeanNat\\nderiving BEq, Inhabited, Repr, DecidableEq\\n'
     """
     name = dt.name()
     output = [f"inductive {name} : Type where"]

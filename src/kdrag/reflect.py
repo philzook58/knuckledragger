@@ -90,7 +90,7 @@ def type_of_sort(s: smt.SortRef) -> type:
 def namedtuple_of_constructor(sort: smt.DatatypeSortRef, idx: int):
     """
     Given a datatype sort and an index, return a named tuple with field names and the constructor.
-    >>> MyNat = smt.Datatype("MyNat")
+    >>> MyNat = smt.Datatype("NatTuple")
     >>> MyNat.declare("Z")
     >>> MyNat.declare("S", ("pred", MyNat))
     >>> MyNat = MyNat.create()

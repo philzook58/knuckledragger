@@ -60,7 +60,7 @@ QImplies = notation.QImplies
 cond = notation.cond
 
 
-Inductive = kernel.Inductive
+Inductive = smt.Datatype
 
 
 Struct = datatype.Struct

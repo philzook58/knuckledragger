@@ -151,7 +151,7 @@ def test_skolem():
 
 
 def test_datatype():
-    Foo = smt.Datatype("Foo")
+    Foo = smt.Datatype("FooRecord")
     Foo.declare("foo", ("bar", smt.IntSort()), ("baz", smt.BoolSort()))
     Foo = Foo.create()
     x = Foo.foo(1, True)
