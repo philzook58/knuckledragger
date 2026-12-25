@@ -533,6 +533,7 @@ def check_recursion(
     args: list[smt.ExprRef],
     body: smt.ExprRef,
     decreases: smt.ExprRef | Sequence[smt.ExprRef] | None = None,
+    by: Proof | Iterable[Proof] = [],
 ) -> Proof | str:
     """
     Check that some function satisfies `f(*args) == body`, where `body` calls `f`. Return the reason.
@@ -549,7 +550,7 @@ def check_recursion(
     Traceback (most recent call last):
         ...
     LemmaError: Recursive calls of `fact` must decrease n, but those in fact(-1) may not.
-    Fix the base case, or pass what decreases as `decreases=`.
+    Fix the base case, or pass what decreases as `decreases=`, or lemmas as `by=`.
 
     `decreases` is a term that decreases instead.
 
@@ -572,6 +573,8 @@ def check_recursion(
     >>> body = smt.Lambda([n], smt.If(n <= 0, 0, cumsum(a)[n - 1] + a[n]))
     >>> check_recursion(cumsum, [a], body, decreases=smt.Lambda([n], n))
     |= ...
+
+    `by` are lemmas for the proof, for example that `half(n)` is less than `n`.
 
     If every call is a tail call, some function satisfies the equation even if the calls never end.
     So this does not show that they do. Pass `decreases` to check it.
@@ -621,7 +624,7 @@ def check_recursion(
     if f in _symbols(replace_calls(junk)):
         raise ValueError(f"`{f}` is used other than by calling it", body)
     try:
-        return prove(smt.Eq(body, replace_calls(smt.If(decreasing, good, junk))))
+        return prove(smt.Eq(body, replace_calls(smt.If(decreasing, good, junk))), by=by)
     except SolverFailure as e:
         model = e.args[-1]
         why = "z3 could not decide"
@@ -630,7 +633,7 @@ def check_recursion(
             why = f"those in {call_f(*at)} may not"
         raise LemmaError(
             f"Recursive calls of `{f}` must decrease {', '.join(map(str, measures))}, but {why}.\n"
-            "Fix the base case, or pass what decreases as `decreases=`."
+            "Fix the base case, or pass what decreases as `decreases=`, or lemmas as `by=`."
         ) from e
 
 
@@ -647,6 +650,7 @@ def define(
     body: smt.ExprRef,
     decreases: smt.ExprRef | Sequence[smt.ExprRef] | None = None,
     admit=False,
+    by: Proof | Iterable[Proof] = [],
 ) -> Unfolding:
     """
     Define a function. The body may call the function, if `check_recursion` accepts it.
@@ -659,6 +663,7 @@ def define(
         decreases: What decreases in recursive calls. By default, the first argument.
         admit: If True, skip these checks. Then the definition is as risky as an axiom,
             and `config.admit_enabled` must be on.
+        by: Lemmas for the proof that the recursive calls decrease.
 
     Returns:
         Unfolding: The definitional axiom in unfoldable form.
@@ -695,7 +700,7 @@ def define(
     symbols = _symbols(body)
     reason: list[Any] = ["definition"]
     if f in symbols and not admit:
-        reason.append(check_recursion(f, args, body, decreases))
+        reason.append(check_recursion(f, args, body, decreases, by))
         if decreases is not None:
             reason.append(decreases)
     def_ax = Proof._create(thm, reason, admit=admit)

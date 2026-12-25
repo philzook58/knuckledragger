@@ -1,6 +1,6 @@
 """Equations used by tactics to unfold function symbols."""
 
-from typing import Sequence
+from typing import Iterable, Sequence
 
 import kdrag.kernel as kernel
 import kdrag.smt as smt
@@ -78,19 +78,28 @@ def define(
     body: smt.ExprRef,
     decreases: smt.ExprRef | Sequence[smt.ExprRef] | None = None,
     admit=False,
+    by: kernel.Proof | Iterable[kernel.Proof] = [],
 ) -> smt.FuncDeclRef:
     """
     Define a function and register its unfolding.
 
     For recursive definitions, `decreases` supplies a termination measure. By
-    default the kernel checks whether the first argument decreases. Passing
-    `admit=True` skips the recursion check when admissions are enabled.
+    default the kernel checks whether the first argument decreases, and `by` are
+    lemmas for that proof. Passing `admit=True` skips the recursion check when
+    admissions are enabled.
+
+    >>> n = smt.Int("n")
+    >>> half = define("define_half", [n], n / 2)
+    >>> smaller = kernel.prove(smt.ForAll([n], n > 0, half(n) < n), by=[half.defn])
+    >>> log2 = smt.Function("define_log2", smt.IntSort(), smt.IntSort())
+    >>> define("define_log2", [n], smt.If(n <= 1, 0, 1 + log2(half(n))), by=smaller).defn
+    |= ForAll(n, define_log2(n) == If(n <= 1, 0, 1 + define_log2(define_half(n))))
 
     Returns:
         smt.FuncDeclRef: The function declaration, including for zero arguments.
             Apply it with `()` to obtain a constant expression.
     """
-    defn = kernel.define(name, args, body, decreases=decreases, admit=admit)
+    defn = kernel.define(name, args, body, decreases=decreases, admit=admit, by=by)
     register_definition(defn)
     # Like the kernel, keep the first definition, unless it was admitted and this one is checked
     if defn.decl not in _defined or not defn.ax.admit:
