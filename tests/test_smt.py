@@ -91,3 +91,19 @@ def test_sorts_and_declarations_from_different_contexts_compare_unequal():
     right = smt.Function("same_name", right_sort, right_sort)
     assert len({left_sort, right_sort}) == 2
     assert len({left, right}) == 2
+
+
+def test_option_and_tuple_sorts():
+    import kdrag as kd
+
+    assert kd.OptionSort is smt.OptionSort and kd.TupleSort is smt.TupleSort
+    assert smt.OptionSort(int) == smt.OptionSort(smt.IntSort())
+    pair = smt.TupleSort(int, list[bool])
+    assert pair == smt.TupleSort(smt.IntSort(), smt.SeqSort(smt.BoolSort()))
+    assert pair == smt.sort_of(tuple[int, list[bool]])
+    assert smt.is_tuple_sort(pair) and smt.is_tuple_sort(smt.TupleSort())
+    # z3's own form, which names the sort
+    ctx = smt.Context()
+    sort, mk, (first,) = smt.TupleSort("named", [smt.IntSort(ctx)], ctx=ctx)
+    assert sort.name() == "named" and not smt.is_tuple_sort(sort)
+    assert smt.simplify(first(mk(1))).as_long() == 1

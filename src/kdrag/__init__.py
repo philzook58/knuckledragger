@@ -17,7 +17,6 @@ from . import rewrite
 from . import tactics
 from . import reflect
 import functools
-import re
 from .parsers import microlean
 from .printers.pretty import pretty_expr, register_infix
 import typing
@@ -230,25 +229,13 @@ def NatSort() -> smt.DatatypeSortRef:
     return Nat
 
 
-def _sort_name(s: smt.SortRef) -> str:
-    """
-    A name for `s` as a parameter of another sort. Unlike `s.name()` it tells `Seq(Int)` from `Seq(Bool)`.
-    A user's sort can still clash, like one named `Seq_Int`. Then `Inductive` complains of a duplicate name.
-
-    >>> _sort_name(smt.SeqSort(smt.BitVecSort(8)))
-    'Seq_BitVec_8'
-    """
-    # Indexed sorts look like `(_ BitVec 8)`
-    return re.sub(r"(\(_ |\W)+", "_", s.sexpr()).strip("_")
-
-
 @functools.cache
 def ListSort(Elt: smt.SortRef) -> smt.DatatypeSortRef:
     """
     >>> ListSort(smt.IntSort())
     List_Int...
     """
-    T = Inductive("List_" + _sort_name(Elt))
+    T = Inductive("List_" + smt._sort_name(Elt))
     T.declare("Nil")
     T.declare("Cons", ("head", Elt), ("tail", T))
     return T.create()
@@ -270,23 +257,7 @@ def list(*args: smt.ExprRef) -> smt.DatatypeRef:
     return acc
 
 
-@functools.cache
-def OptionSort(T: smt.SortRef) -> smt.DatatypeSortRef:
-    """
-    Define an Option type for a given type T
-
-    >>> OInt = OptionSort(smt.IntSort())
-    >>> OInt.Some(1)
-    Some(1)
-    >>> OInt.None_
-    None_
-    >>> OInt.Some(1).val
-    val(Some(1))
-    """
-    Option = Inductive("Option_" + _sort_name(T))
-    Option.declare("None_")
-    Option.declare("Some", ("val", T))
-    return Option.create()
+OptionSort = smt.OptionSort
 
 
 # I guess I could make this a SortDispatch for regularity. I just don't see why I'd need to overload in any way but the default
@@ -303,29 +274,7 @@ def Some(x: smt.ExprRef) -> smt.DatatypeRef:
     return OptionSort(x.sort()).Some(x)
 
 
-@functools.cache
-def TupleSort(*elts: smt.SortRef) -> smt.DatatypeSortRef:
-    """
-    Define a Tuple type for given element types
-
-    >>> T = TupleSort(smt.IntSort(), smt.BoolSort())
-    >>> t = T(42, True)
-    >>> t
-    Tuple2_Int_Bool(42, True)
-    >>> t._0
-    _0(Tuple2_Int_Bool(42, True))
-    >>> t._1
-    _1(Tuple2_Int_Bool(42, True))
-    >>> TupleSort(smt.SeqSort(smt.IntSort()), smt.BitVecSort(8))
-    Tuple2_Seq_Int_BitVec_8
-    >>> TupleSort(T, smt.IntSort())
-    Tuple2_Tuple2_Int_Bool_Int
-    """
-    # The length tells `((Int, Bool), Int)` from `((Int,), Bool, Int)`
-    name = "_".join([f"Tuple{len(elts)}", *map(_sort_name, elts)])
-    Tuple = Inductive(name)
-    Tuple.declare(name, *[(f"_{i}", elt) for i, elt in enumerate(elts)])
-    return Tuple.create()
+TupleSort = smt.TupleSort
 
 
 def tuple_(*args: smt.ExprRef) -> smt.DatatypeRef:
@@ -344,11 +293,7 @@ def tuple_(*args: smt.ExprRef) -> smt.DatatypeRef:
     return T(*args1)
 
 
-def is_tuple_sort(s: smt.SortRef) -> bool:
-    return (
-        isinstance(s, smt.DatatypeSortRef)
-        and re.match(r"Tuple\d+(_|$)", s.name()) is not None
-    )
+is_tuple_sort = smt.is_tuple_sort
 
 
 def is_tuple(e: smt.ExprRef) -> bool:
