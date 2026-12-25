@@ -46,12 +46,16 @@ def serialize_proof(proof: kernel.Proof) -> str:
                 case ["axiom", *_data]:
                     pf = axiom(p.thm)
                 # TODO: should probably wrap this
-                case ["definition"] | ["definition", _]:
+                case ["definition"] | ["definition", "tail recursive"]:
                     pf = define(p.thm)
-                case ["definition", _, decreases]:
-                    raise ValueError(
-                        f"Certificates cannot record what decreases: {decreases}", p
-                    )
+                case ["modus", *_] if _is_definition(p):
+                    # Replaying it checks the recursion again
+                    decreases = kernel._defined[_open_definition(p.thm)[0]].reason[-1]
+                    if decreases is not None:
+                        raise ValueError(
+                            f"Certificates cannot record what decreases: {decreases}", p
+                        )
+                    pf = define(p.thm)
                 case _:
                     raise ValueError(f"Unknown proof reason: {p.reason}")
             mapping[id] = pf
@@ -61,6 +65,11 @@ def serialize_proof(proof: kernel.Proof) -> str:
     s.add(export(worker(proof)))
     return s.sexpr()
     # return worker(proof).serialize()
+
+
+def _is_definition(p: kernel.Proof) -> bool:
+    """Is `p` the equation that `kd.define` derived from a guarded definition?"""
+    return any(p is d.ax for d in kd.definitions._defined.values())
 
 
 def _open_definition(

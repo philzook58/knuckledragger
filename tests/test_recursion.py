@@ -362,3 +362,57 @@ def test_ackermann():
         l.induct(_n, using=int_.induct_nat)
         l.auto(by=[ack.defn])
         l.auto(by=[ack.defn])
+
+
+def test_kernel_guards_calls_that_may_not_decrease():
+    # The kernel accepts any recursive body: a call that may not decrease returns f!undef
+    f = smt.Function("rec_kernel_guarded", Z, Z)
+    defn = kd.kernel.define("rec_kernel_guarded", [n], smt.If(n == 0, 1, n * f(n - 1)))
+    undef = smt.Int("rec_kernel_guarded!undef")
+    assert kd.prove(f(-1) == -undef, by=[defn.ax])
+
+
+def test_failed_check_defines_nothing():
+    f = smt.Function("rec_retry", Z, Z)
+    with pytest.raises(LemmaError):
+        kd.define("rec_retry", [n], smt.If(n == 0, 1, n * f(n - 1)))
+    assert f not in kd.kernel._defined
+    f = kd.define("rec_retry", [n], smt.If(n <= 0, 1, n * f(n - 1)))
+    assert kd.prove(f(3) == 6, by=[f.defn])
+
+
+def test_measure_cannot_be_defined_later():
+    """The guards mention what decreases. This proved False if it could depend on f."""
+    f, size = smt.Function("rec_measured", Z, Z), smt.Function("rec_size", Z, Z)
+    kd.kernel.define("rec_measured", [n], 1 + f(n + 1), decreases=size(n))
+    undef = smt.Int("rec_measured!undef")
+    with pytest.raises(ValueError, match="already used"):
+        kd.define("rec_size", [n], smt.If(n == 0, smt.If(f(0) == undef + 1, 1, 0), 0))
+
+
+def test_checking_an_admitted_recursion(monkeypatch):
+    monkeypatch.setattr(kd.config, "strict_define", True)
+    f = smt.Function("rec_admitted_first", Z, Z)
+    body = smt.If(n <= 0, 0, 1 + f(n - 1))
+    assert kd.define("rec_admitted_first", [n], body, admit=True).defn.admit
+    checked = kd.define("rec_admitted_first", [n], body).defn
+    assert not checked.admit
+    # And admitting it again changes nothing
+    assert kd.define("rec_admitted_first", [n], body, admit=True).defn is checked
+
+
+def test_same_definition_with_another_measure(monkeypatch):
+    """The guards differ, but not the definition"""
+    monkeypatch.setattr(kd.config, "strict_define", True)
+    f = smt.Function("rec_other_measure", Z, Z)
+    body = smt.If(n <= 0, 0, 1 + f(n - 1))
+    first = kd.define("rec_other_measure", [n], body).defn
+    assert kd.define("rec_other_measure", [n], body, decreases=2 * n).defn is first
+
+
+def test_redefinition_is_refused_before_the_check(monkeypatch):
+    monkeypatch.setattr(kd.config, "strict_define", True)
+    f = kd.define("rec_refused_first", [n], n)
+    # this body would fail the check, but the redefinition is found first
+    with pytest.raises(ValueError, match="Redefining"):
+        kd.define("rec_refused_first", [n], smt.If(n == 0, 1, f(n - 1) + 1))

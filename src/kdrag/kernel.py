@@ -528,60 +528,26 @@ def _is_tail_recursive(f: smt.FuncDeclRef, t: smt.ExprRef) -> bool:
     return not any(f in _symbols(t) for t in ts)
 
 
-def check_recursion(
+def guard(
     f: smt.FuncDeclRef,
     args: list[smt.ExprRef],
     body: smt.ExprRef,
-    decreases: smt.ExprRef | Sequence[smt.ExprRef] | None = None,
-) -> Proof | str:
+    decreases: smt.ExprRef | Sequence[smt.ExprRef] | None,
+    junk: smt.ExprRef,
+) -> smt.ExprRef:
     """
-    Check that some function satisfies `f(*args) == body`, where `body` calls `f`. Return the reason.
+    `body` with each call `f(*ys)[*js]` replaced by `If(decreasing, f(*ys)[*js], junk)`.
+    What decreases (see `_below`) is `decreases`, by default the first argument. A list is compared
+    lexicographically. If the body is a `Lambda`, its index may decrease, and `decreases` is a `Lambda` too.
 
-    The first argument must decrease in recursive calls (see `_below`). To check that, suppose that
-    every other call returns junk. If z3 proves that `body` is still the same, then it only depends
-    on the calls that decrease, so there is such an `f` by well-founded recursion.
+    `f(*args) == guard(...)` has a solution for any `junk`, by well-founded recursion.
 
-    >>> n, m = smt.Ints("n m")
+    >>> n = smt.Int("n")
     >>> fact = smt.Function("fact", smt.IntSort(), smt.IntSort())
-    >>> check_recursion(fact, [n], smt.If(n <= 0, 1, n * fact(n - 1)))
-    |= ...
-    >>> check_recursion(fact, [n], smt.If(n == 0, 1, n * fact(n - 1)))
-    Traceback (most recent call last):
-        ...
-    LemmaError: Recursive calls of `fact` must decrease n, but those in fact(-1) may not.
-    Fix the base case, or pass what decreases as `decreases=`.
-
-    `decreases` is a term that decreases instead.
-
-    >>> sum_to = smt.Function("sum_to", smt.IntSort(), smt.IntSort(), smt.IntSort())
-    >>> body = smt.If(m >= n, 0, m + sum_to(m + 1, n))
-    >>> check_recursion(sum_to, [m, n], body, decreases=n - m)
-    |= ...
-
-    A list is compared lexicographically: a term may grow if one before it decreases.
-
-    >>> ack = smt.Function("ack", smt.IntSort(), smt.IntSort(), smt.IntSort())
-    >>> body = smt.If(m <= 0, n + 1, smt.If(n <= 0, ack(m - 1, 1), ack(m - 1, ack(m, n - 1))))
-    >>> check_recursion(ack, [m, n], body, decreases=[m, n])
-    |= ...
-
-    If the body is a `Lambda`, the index can decrease. Then `decreases` is a `Lambda` too.
-
-    >>> a = smt.Array("a", smt.IntSort(), smt.IntSort())
-    >>> cumsum = smt.Function("cumsum", a.sort(), a.sort())
-    >>> body = smt.Lambda([n], smt.If(n <= 0, 0, cumsum(a)[n - 1] + a[n]))
-    >>> check_recursion(cumsum, [a], body, decreases=smt.Lambda([n], n))
-    |= ...
-
-    If every call is a tail call, some function satisfies the equation even if the calls never end.
-    So this does not show that they do. Pass `decreases` to check it.
-
-    >>> check_recursion(fact, [n], smt.If(n == 0, 1, fact(n - 1)))
-    'tail recursive'
+    >>> guard(fact, [n], smt.If(n <= 0, 1, n * fact(n - 1)), None, smt.Int("junk"))
+    If(n <= 0, 1, n* If(Or(And(n >= 0, n - 1 < n), And(n - 1 == n, False)), fact(n - 1), junk))
     """
     if decreases is None:
-        if _is_tail_recursive(f, body):
-            return "tail recursive"
         if not args:
             raise ValueError(f"Constant `{f}` appears in its own definition", body)
         decreases = args[0]
@@ -589,15 +555,21 @@ def check_recursion(
     if any(f in _symbols(t) for t in measures):
         raise ValueError(f"What decreases cannot depend on `{f}`", decreases)
 
-    def fresh(sorts) -> list[smt.ExprRef]:
-        return _fresh(itertools.repeat("c"), sorts, f(*args), body, *measures)
+    def fresh(names, sorts) -> list[smt.ExprRef]:
+        return _fresh(names, sorts, f(*args), body, junk, *measures)
 
     ks: list[smt.ExprRef] = []
-    if isinstance(body, smt.QuantifierRef) and body.is_lambda():
-        ks = fresh(body.var_sort(i) for i in range(body.num_vars()))
-        body = smt.substitute_body(body, *ks)
+    js: list[smt.ExprRef] = []
+    lam = body
+    if isinstance(lam, smt.QuantifierRef) and lam.is_lambda():
+        # Bound in the result, so named by the body: the same body is guarded the same way
+        ks, js = hashed_const(lam, "guard"), hashed_const(lam, "call")
+        taken = set().union(*(_symbols(t) for t in [f(*args), lam, junk, *measures]))
+        if any(k.decl() in taken for k in ks + js):
+            raise ValueError("Body or measure uses constants reserved for guards", lam)
+        body = smt.substitute_body(lam, *ks)
     # The arguments of a call `f(*ys)[*js]` in the body
-    ys, js = fresh(a.sort() for a in args), fresh(k.sort() for k in ks)
+    ys = fresh(itertools.repeat("c"), [a.sort() for a in args])
     decreasing = smt.BoolVal(False)
     for t in reversed(measures):
         if isinstance(t, smt.QuantifierRef) and t.is_lambda():
@@ -613,25 +585,11 @@ def check_recursion(
         call = smt.Lambda(ys[::-1], call).body() if ys else call
         return smt.substitute_funs(body, (f, call))
 
-    def call_f(ys, js) -> smt.ExprRef:
-        return smt.Select(f(*ys), *js) if js else f(*ys)
-
-    good = call_f(ys, js)
-    (junk,) = fresh([good.sort()])
+    good = smt.Select(f(*ys), *js) if js else f(*ys)
     if f in _symbols(replace_calls(junk)):
-        raise ValueError(f"`{f}` is used other than by calling it", body)
-    try:
-        return prove(smt.Eq(body, replace_calls(smt.If(decreasing, good, junk))))
-    except SolverFailure as e:
-        model = e.args[-1]
-        why = "z3 could not decide"
-        if isinstance(model, smt.ModelRef):
-            at = [[model.eval(x, model_completion=True) for x in xs] for xs in (args, ks)]
-            why = f"those in {call_f(*at)} may not"
-        raise LemmaError(
-            f"Recursive calls of `{f}` must decrease {', '.join(map(str, measures))}, but {why}.\n"
-            "Fix the base case, or pass what decreases as `decreases=`."
-        ) from e
+        raise ValueError(f"`{f}` is used other than by calling it", lam)
+    guarded = replace_calls(smt.If(decreasing, good, junk))
+    return smt.Lambda(ks, guarded) if ks else guarded
 
 
 _used: dict[smt.FuncDeclRef, str] = {}
@@ -649,16 +607,23 @@ def define(
     admit=False,
 ) -> Unfolding:
     """
-    Define a function. The body may call the function, if `check_recursion` accepts it.
+    Define a function. The body may call the function. If every call is a tail call, the equation is
+    `f(*args) == body`. Otherwise each call is guarded by `guard`: unless what decreases does, it returns
+    the constant `f!undef`. `kd.define` proves that the guards are true, so that `f(*args) == body`.
     A symbol cannot be defined after another definition used it, since that could hide a cycle.
 
     Args:
         name: The name of the term to define.
         args: A single argument or a list of arguments (empty for a constant).
         body: The definition of the term.
-        decreases: What decreases in recursive calls. By default, the first argument.
+        decreases: What decreases in recursive calls (see `guard`). By default, the first argument.
         admit: If True, skip these checks. Then the definition is as risky as an axiom,
             and `config.admit_enabled` must be on.
+
+    >>> n = smt.Int("n")
+    >>> f = smt.Function("guarded_fact", smt.IntSort(), smt.IntSort())
+    >>> define("guarded_fact", [n], smt.If(n == 0, 1, n * f(n - 1))).ax
+    |= ForAll(n, guarded_fact(n) == If(n == 0, 1, n* If(..., guarded_fact(n - 1), guarded_fact!undef)))
 
     Returns:
         Unfolding: The definitional axiom in unfoldable form.
@@ -679,11 +644,30 @@ def define(
             f"`{f}` is already used by `{_used[f]}`. Define it before that"
         )
     lhs = f(*args)
-    thm = smt.Eq(lhs, body)
-    if args:
-        thm = smt.RawForAll(args, thm, patterns=[lhs])
+
+    def equation(body: smt.ExprRef) -> smt.BoolRef:
+        thm = smt.Eq(lhs, body)
+        return smt.RawForAll(args, thm, patterns=[lhs]) if args else thm
+
+    unguarded = equation(body)
+    reason: list[Any] = ["definition"]
+    if not admit and f in _symbols(body):
+        if decreases is None and _is_tail_recursive(f, body):
+            # Some function satisfies the equation, even if the calls never end
+            reason.append("tail recursive")
+        else:
+            sort = body.sort()
+            if isinstance(body, smt.QuantifierRef) and body.is_lambda():
+                sort = sort.range()
+            undef = smt.Const(f"{name}!undef", sort)
+            body = guard(f, args, body, decreases, undef)
+            reason += ["guarded", decreases]
+    # Also those in the guards: what decreases cannot be defined with `f` later
+    symbols = _symbols(body)
+    thm = equation(body)
     if previous is not None:
-        if previous.thm.eq(thm):
+        # An admitted definition has no guards
+        if previous.thm.eq(thm) or previous.thm.eq(unguarded):
             if admit or not previous.admit:
                 return make_unfolding(previous)
         else:
@@ -692,12 +676,6 @@ def define(
             # The previous axiom still holds, so admitting the new equation is required.
             print("WARNING: Redefining function", f, "from", previous, "to", thm)
             admit = True
-    symbols = _symbols(body)
-    reason: list[Any] = ["definition"]
-    if f in symbols and not admit:
-        reason.append(check_recursion(f, args, body, decreases))
-        if decreases is not None:
-            reason.append(decreases)
     def_ax = Proof._create(thm, reason, admit=admit)
     defn = make_unfolding(def_ax)
     if previous is None or not admit:
