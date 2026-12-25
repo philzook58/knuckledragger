@@ -1497,6 +1497,24 @@ def test_unsupported_types(t, error, msg):
             smt.sort_of(t)
 
 
+def test_type_of_an_earlier_run():
+    """A notebook cell that runs again, with its `type` line after the dataclasses."""
+    type Rerun = int  # from the first run
+
+    @dataclass(frozen=True)
+    class Direct:
+        tail: Rerun
+
+    @dataclass(frozen=True)
+    class Nested:
+        tails: list[Rerun]
+
+    for cls in Direct, Nested:
+        type Rerun = R2Stop | cls
+        with pytest.raises(TypeError, match="put `type Rerun = ...` above"):
+            smt.sort_of(Rerun)
+
+
 @dataclass(frozen=True)
 class HintPoint:
     px: int

@@ -113,8 +113,10 @@ There are no guards in a `match`. It may do nothing, unless it ends in `case _` 
 constructor. The constructors of a list are `[]` and `[x, *rest]`.
 
 A named union of dataclasses is a datatype with them as its constructors. `smt.sort_of` gives the sort of a type.
+Put the `type` line first. Otherwise, in a notebook cell that runs again, the fields can get the earlier type.
 
 >>> from dataclasses import dataclass
+>>> type Expr = Num | Add
 >>> @dataclass(frozen=True)
 ... class Num:
 ...     n: int
@@ -122,7 +124,6 @@ A named union of dataclasses is a datatype with them as its constructors. `smt.s
 ... class Add:
 ...     left: "Expr"
 ...     right: "Expr"
->>> type Expr = Num | Add
 >>> @reflect
 ... def evaluate(e: Expr) -> int:
 ...     match e:
