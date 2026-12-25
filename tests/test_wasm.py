@@ -1303,7 +1303,7 @@ def test_code_equation():
         with pytest.raises(WasmTrap):
             WasmFunction([n], f(n))(3, timeout=0.2)
     finally:
-        kd.definitions.code_equations.pop(f, None)
+        kd.definitions._code_definitions.pop(f, None)
     assert native_decide(f(5) == 5).reason[3:] == [f.defn]
 
 

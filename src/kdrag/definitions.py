@@ -14,7 +14,7 @@ smt.ExprRef.defn = property(lambda self: defns[self.decl()].ax)
 _defined: dict[smt.FuncDeclRef, kernel.Unfolding] = {}
 """What `define` made for each symbol. Unlike `defns`, `register_definition` does not change it."""
 
-code_equations: dict[smt.FuncDeclRef, kernel.Unfolding] = {}
+_code_definitions: dict[smt.FuncDeclRef, kernel.Unfolding] = {}
 """
 What to compute a symbol with, if not its definition. See `register_code_equation`.
 """
@@ -38,7 +38,7 @@ def register_code_equation(defn: kernel.Unfolding) -> None:
     >>> double = define("code_double", [n], n + n)
     >>> pf = kernel.prove(smt.ForAll([n], double(n) == 2 * n), by=[double.defn])
     >>> register_code_equation(kernel.make_unfolding(pf))
-    >>> code_equations[double].body
+    >>> code_equation(double).body
     2*n!...
     >>> double.defn
     |= ForAll(n, code_double(n) == n + n)
@@ -56,7 +56,7 @@ def register_code_equation(defn: kernel.Unfolding) -> None:
         raise ValueError(
             "Only an uninterpreted symbol can have a code equation", defn.decl
         )
-    code_equations[defn.decl] = defn
+    _code_definitions[defn.decl] = defn
 
 
 def code_equation(decl: smt.FuncDeclRef) -> kernel.Unfolding | None:
@@ -64,7 +64,7 @@ def code_equation(decl: smt.FuncDeclRef) -> kernel.Unfolding | None:
     What to compute `decl` with: its code equation, or else what `define` made. This does not
     depend on `register_definition`, which is about proofs.
     """
-    return code_equations.get(decl) or _defined.get(decl)
+    return _code_definitions.get(decl) or _defined.get(decl)
 
 
 def is_defined(x: smt.ExprRef) -> bool:
