@@ -222,6 +222,18 @@ contains floats can't be compared. Ints are not converted, so write `x + 1.0`.
 >>> relu(-0.5), relu.wasm(0.1), relu.agrees(float("nan"))
 (0.0, 0.1, True)
 
+A `str` is a String, with literals, `+`, `len` and comparisons, but it can't be indexed or looped over.
+WebAssembly has no `<` for them.
+
+>>> @reflect
+... def arity(f: str) -> int:
+...     return 2 if f == "mul" else 1 if f == "inv" else 0
+>>> arity.defn
+|= ForAll(f,
+       arity(f) == If(f == "mul", 2, If(f == "inv", 1, 0)))
+>>> arity("mul"), arity.agrees("mul")
+(2, True)
+
 A recursive function is checked by `kd.define`: its first argument must decrease in recursive calls,
 unless they are all tail calls. Loops become tail calls, so whether they terminate is not checked.
 
@@ -390,7 +402,16 @@ def _lower(v: object, sort: smt.SortRef) -> smt.ExprRef:
         # cast would wrap, and Python does not
         if not 0 <= v < 1 << sort.size():
             raise OverflowError(f"{v} does not fit in {sort}")
+    if isinstance(v, str) and sort.eq(smt.StringSort()):
+        return _string(v)
     return cast(sort, v)
+
+
+def _string(v: str) -> smt.ExprRef:
+    """`StringVal` would read `\\u0041` in `v` as an escape, and mangle a character z3 does not have (#292)."""
+    if any(ord(c) > 0x2FFFF for c in v):
+        raise TypeError(f"z3 has no characters above U+2FFFF, as in {v!a}")
+    return smt.StringVal(v.replace("\\", "\\u{5c}"))
 
 
 def _seq(elts: list[smt.ExprRef], sort: smt.SeqSortRef) -> smt.ExprRef:
@@ -885,6 +906,8 @@ class _Reflector:
             return smt.IntVal(v)
         if isinstance(v, float):
             return smt.FPVal(v, smt.Float64())
+        if isinstance(v, str):
+            return _string(v)
         raise self.error(e, f"`{ast.unparse(e)}` is not a term")
 
     def binop(self, e, left, op, right, env: Env) -> smt.ExprRef:
