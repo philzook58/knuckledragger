@@ -24,22 +24,30 @@ Opt-in modules:
   beyond ``equations=`` (#337). ``specialize`` takes a 6-field record loop from
   35 to 6 ns per step.
 - ``flat``: arrays written in place that keep old versions readable, and bitsets
-  (#294). Trusts about 100 lines of helpers. There are two designs, and neither is
-  settled on (times are Baker, then undo log):
+  (#294). Trusts about 100 lines of helpers. There are two designs:
 
-  - Baker's rerooting, here: wasm GC nodes, where an old version is a diff to the
-    next one. Never traps on an old version, and memory is collected.
+  - Diffs, here: wasm GC nodes, where an old version is a diff to the next one, as
+    in Baker's shallow binding but without rerooting. Writing to an old version
+    copies the array. Never traps on an old version, and memory is collected.
   - An undo log, on branch ``wasm-undo-log``: linear memory written in place, an
-    ``i64`` handle holding a version, and a log of the last 256 writes for reading
-    older versions, which trap past that. Memory is never freed, and is not reset
-    between calls yet. Close to Kumar, Blelloch and Harper, "Parallel Functional
-    Arrays" (POPL 2017), who copy the array when the log fills instead of trapping.
-  - Bubble sort, per step: 105 and 14 ns. Read-modify-write: 46 and 7.6 ns. Create,
-    set and get: 55 and 4.9 us. Reading up to 64 writes back: 170-190 and 44-48 ns.
-  - Forking on every step: 0.5 and 4 us with 64 elements, 0.8 and 12 us with 4096.
+    ``i64`` handle holding a version, and a circular log of the last 256 writes for
+    reading older versions, which trap past that. Writing to an old version copies
+    the array. Memory is never freed, and is not reset between calls yet, which it
+    needs before real use. Close to Kumar, Blelloch and Harper, "Parallel
+    Functional Arrays" (POPL 2017), who copy when the log fills instead of trapping.
 
-  So the log suits interpreters and machine state, and Baker suits search that
-  keeps many versions.
+  Diffs, then undo log:
+
+  - nestest with its memory as a flat array: 14M and 35M instructions per second
+    (``stepper``: 33M). Model checking 1M states of 30 bits (#295): 0.71 and 0.32 s.
+  - Backtracking sudoku, 50,000 guesses: 83 and 107 ms.
+  - Bubble sort, per step: 105 and 14 ns. Forking on every step: 0.5 and 4 us with
+    64 elements, 0.8 and 12 us with 4096.
+
+  nestest and the model checker never use an old version: they also run with every
+  such use trapping, but sudoku does not. Tried and dropped: scheduling reads before
+  writes so that nothing old is used (never complete), and undoing writes in place
+  instead of copying (forks in 50 ns, but sudoku outruns the log and traps).
 - ``stepper``: transition systems with arrays in linear memory (#321). About 34M
   6502 instructions per second on nestest. No floats, chars or multi-index arrays.
 - ``simd``: 128-bit vectors, with instructions defined in Knuckledragger (#245).
@@ -108,7 +116,7 @@ Representation:
   type per way of building one (``K``, ``Store``, and each lambda in the
   program, holding the variables it captures), and ``Select`` is a generated
   ``$apply`` that dispatches on it. A lambda's body is a wasm function.
-- A ``flat.flat_array`` is a persistent array by rerooting: see ``_flat``. Calls to
+- A ``flat.flat_array`` is a persistent array kept as diffs: see ``_flat``. Calls to
   its ``const``, ``get`` and ``set`` become operations on it instead of calls to
   their definitions, and nothing else may build one or look inside.
 - ``==`` on a datatype or sequence is structural equality; on a function value
@@ -501,7 +509,7 @@ def _function_equality(sort: smt.ArraySortRef) -> str:
 
 
 def _flat(sort: smt.SortRef) -> tuple[list[str], list[str]]:
-    """Types and helpers for a flat array: a persistent array by rerooting (Baker).
+    """Types and helpers for a flat array: a persistent array as diffs (Baker).
 
     A value is a node. The newest version holds the data array; an older one is
     a diff ``(i, old, next)``: the same as ``next`` except that index ``i`` holds

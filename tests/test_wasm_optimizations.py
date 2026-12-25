@@ -126,7 +126,7 @@ def test_equation_for_undefined_function():
         WasmFunction([n], m91(n))
 
 
-# Flat arrays: persistent arrays by rerooting.
+# Flat arrays: persistent arrays as diffs.
 
 U8, U16 = smt.BitVecSort(8), smt.BitVecSort(16)
 
