@@ -1886,6 +1886,79 @@ def test_optional_dicts():
         assert opt_get_flat.agrees(d, k)
 
 
+@dataclass(frozen=True)
+class R2Only:
+    only: int
+
+
+def test_optional_either_order():
+    """A `str` meets a `str | None`, whichever comes first."""
+
+    @reflect
+    def opt_left(x: str | None) -> bool:
+        return "yes" == x and x == "yes"
+
+    @reflect
+    def opt_branches(x: str | None, b: bool) -> tuple[str | None, str | None]:
+        if b:
+            y = "yes"
+            z = x
+        else:
+            y = x
+            z = "yes"
+        return y, z
+
+    @reflect
+    def opt_ternary(x: str | None, b: bool) -> str | None:
+        y = "yes" if b else x
+        z = None if b else x
+        return y if b else z
+
+    for x in (None, "yes", "no"):
+        assert opt_left.agrees(x)
+        for b in (True, False):
+            assert opt_branches.agrees(x, b) and opt_ternary.agrees(x, b)
+
+
+def test_optional_get_none():
+    @reflect
+    def opt_get_none(d: dict[int, int], k: int) -> int | None:
+        return d.get(k, None)
+
+    assert all(opt_get_none.agrees(d, 1) for d in ({}, {1: 5}))
+
+
+@dataclass(frozen=True)
+class Empty:
+    pass
+
+
+@dataclass(frozen=True)
+class Some:
+    val: R2Only
+
+
+type Option_R2Only = Empty | Some
+
+
+def test_optional_lookalike():
+    """A datatype with a constructor `Some` is not an option, even with the name of one."""
+
+    @reflect
+    def opt_lookalike(x: Option_R2Only) -> int:
+        match x:
+            case Empty():
+                return 0
+            case Some(p):
+                return p.only
+
+    assert opt_lookalike.agrees(Empty()) and opt_lookalike.agrees(Some(R2Only(1)))
+
+
+def opt_concat(xs: list[int | None] | None) -> list[int | None]:
+    return [None] + xs
+
+
 def opt_unchecked(x: int | None) -> int:
     return 1 + x
 
@@ -1942,6 +2015,7 @@ def opt_none_last(x: int | None) -> int:
         (opt_negated, "use `match x:`"),
         (opt_length, "use `match xs:`"),
         (opt_item, "use `match xs[0]:`"),
+        (opt_concat, "use `match xs:`"),
         (opt_field, "use `match b.next:`"),
         (opt_truthy, "use `match x:`"),
         (opt_unannotated, "annotate the variable, like `x: int | None = None`"),

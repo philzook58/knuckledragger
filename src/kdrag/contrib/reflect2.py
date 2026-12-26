@@ -491,6 +491,15 @@ def _dict_sorts(s: smt.SortRef) -> tuple[smt.SortRef, smt.DatatypeSortRef] | Non
     return None
 
 
+_PUSHED = ast.IfExp, ast.Tuple, ast.Dict, ast.Lambda, ast.ListComp
+"""What `check` pushes a sort into, besides `_needs_sort`."""
+
+
+def _needs_sort(e: ast.expr) -> bool:
+    """Is this a list or None, which may not have a sort by itself?"""
+    return isinstance(e, ast.List) or (isinstance(e, ast.Constant) and e.value is None)
+
+
 def _has_function(s: smt.SortRef) -> bool:
     """Is a value of this sort a function, or a list, tuple or option with one in it?"""
     if _is_seq(s):
@@ -831,23 +840,22 @@ class _Reflector:
         msg = f"`{x}` may be None; use `match {x}:` with `case None:` first"
         return self.error(node, msg)
 
-    def both(self, left: ast.expr, right: ast.expr, env: Env):
-        """Two operands at a common sort."""
-        if isinstance(left, ast.List) and not isinstance(right, ast.List):
-            y, x = self.both(right, left, env)
+    def both(self, left: ast.expr, right: ast.expr, env: Env, present=False):
+        """Two operands at a common sort. With `present`, neither can be a `T | None`."""
+        if _needs_sort(left) and not _needs_sort(right):
+            y, x = self.both(right, left, env, present)
             return x, y
-        x = self.infer(left, env)
-        if not smt.is_int(x):
+        x = self.present(left, env) if present else self.infer(left, env)
+        if _needs_sort(right) or (isinstance(right, _PUSHED) and not smt.is_int(x)):
             return x, self.check(right, x.sort(), env)
-        y = self.infer(right, env)
-        return self.coerce(left, x, y.sort()), y
+        y = self.present(right, env) if present else self.infer(right, env)
+        return self.common(left, x, right, y)
 
-    def operands(self, left: ast.expr, right: ast.expr, env: Env):
-        """Two operands at a common sort, neither of them a `T | None`."""
-        x, y = self.both(left, right, env)
-        if _option(x.sort()) is not None:
-            self.present(left, env), self.present(right, env)
-        return x, y
+    def common(self, node, t: smt.ExprRef, node1, u: smt.ExprRef, name=None):
+        """`t` and `u` at a common sort, in either order."""
+        if smt.is_int(t) or _option(u.sort()) is not None:
+            t = self.coerce(node, t, u.sort(), name)
+        return t, self.coerce(node1, u, t.sort(), name)
 
     def infer(self, e: ast.expr, env: Env) -> smt.ExprRef:
         try:
@@ -909,10 +917,11 @@ class _Reflector:
                 K, V = sorts
                 T = V.val.range()
                 x = smt.Select(d, self.check(args[0], K, env))
-                if len(args) == 1 and _option(T) is None:
+                default = args[1] if len(args) == 2 else ast.Constant(None)
+                if ast.unparse(default) == "None" and _option(T) is None:
                     return x
                 # If the values can be None themselves, `get` gives None for those too
-                default = self.check([*args, ast.Constant(None)][1], T, env)
+                default = self.check(default, T, env)
                 return smt.If(V.is_Some(x), V.val(x), default)
             case ast.Call(func, args, keywords):
                 f = self.value(func, env)
@@ -981,7 +990,7 @@ class _Reflector:
             return self.present(left, env) ** n
         if isinstance(op, ast.BitOr) and isinstance(right, ast.Dict):
             return self.updated(self.present(left, env), right, env)
-        x, y = self.operands(left, right, env)
+        x, y = self.both(left, right, env, present=True)
         if smt.is_int(x) and isinstance(op, ast.FloorDiv):
             return _floordiv(x, y)
         if smt.is_int(x) and isinstance(op, ast.Mod):
@@ -1084,7 +1093,7 @@ class _Reflector:
                 return smt.Not(self.compare(e, left, ast.In(), right, env))
             case _ if type(op) in _OPS:
                 equality = isinstance(op, (ast.Eq, ast.NotEq))
-                x, y = (self.both if equality else self.operands)(left, right, env)
+                x, y = self.both(left, right, env, present=not equality)
                 if smt.is_fp(x) and equality:
                     same = smt.fpEQ(x, y)
                     return same if isinstance(op, ast.Eq) else smt.Not(same)
@@ -1126,7 +1135,7 @@ class _Reflector:
             x = self.present(args[0], env)
             return smt.fpAbs(x) if smt.is_fp(x) else smt.If(x >= 0, x, -x)
         elif (f is min or f is max) and len(args) == 2:
-            x, y = self.operands(*args, env)
+            x, y = self.both(args[0], args[1], env, present=True)
             if smt.is_fp(x):  # `x` if either is NaN, as in Python
                 return smt.If(y < x if f is min else y > x, y, x)
             return smt.If(x <= y if f is min else x >= y, x, y)
@@ -1362,9 +1371,7 @@ class _Reflector:
         for x in yes:
             if x in no:
                 t, u = yes[x], no[x]
-                if smt.is_int(t):
-                    t = self.coerce(node, t, u.sort(), name=x)
-                u = self.coerce(node, u, t.sort(), name=x)
+                t, u = self.common(node, t, node, u, name=x)
                 env[x] = t if t.eq(u) else smt.If(cond, t, u)
         return env
 

@@ -729,16 +729,13 @@ def sort_of(
     raise NotImplementedError(f"Type {t} is not supported")
 
 
-def _option(s: SortRef) -> Optional[DatatypeSortRef]:
-    """The `OptionSort` that `s` is, if any. `s` itself may lack attributes like `Some`."""
-    import kdrag as kd
+_options: dict[SortRef, DatatypeSortRef] = {}
+"""The sorts that `kd.OptionSort` made. Equal sorts may lack attributes like `Some`."""
 
-    if isinstance(s, DatatypeSortRef) and s.num_constructors() == 2:
-        some = s.constructor(1)
-        if some.name() == "Some" and some.arity() == 1:
-            O = kd.OptionSort(some.domain(0))
-            return O if s.eq(O) else None
-    return None
+
+def _option(s: SortRef) -> Optional[DatatypeSortRef]:
+    """The `OptionSort` that `s` is, if any."""
+    return _options.get(s)
 
 
 _sorts: dict[typing.Any, Optional[SortRef]] = {}
