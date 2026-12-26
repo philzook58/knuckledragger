@@ -14,6 +14,7 @@ import typing
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from fractions import Fraction
 from types import SimpleNamespace
 from typing import Annotated
 
@@ -1200,6 +1201,10 @@ def int_is_byte(x: int) -> bool:
     return isinstance(x, Byte)
 
 
+def float_is_fraction(x: Annotated[float, smt.RealSort()]) -> bool:
+    return isinstance(x, Fraction)
+
+
 def isinstance_of_one(x: int) -> bool:
     return isinstance(x)
 
@@ -1283,6 +1288,7 @@ def isinstance_of_one(x: int) -> bool:
         (list_is_tuple, r"has sort Seq\(Int\), which is not `tuple`"),
         (isinstance_of_several, "needs one class, not a tuple"),
         (int_is_byte, "which is not `Byte`"),
+        (float_is_fraction, "`x` has sort Real, which is not `Fraction`"),
         (isinstance_of_one, "unsupported arguments of `isinstance`"),
     ],
 )

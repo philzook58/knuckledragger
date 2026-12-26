@@ -249,7 +249,6 @@ import ast
 import builtins
 import collections
 import dataclasses
-import fractions
 import functools
 import inspect
 import operator
@@ -456,7 +455,11 @@ def _is_class(s: smt.SortRef, c: object) -> bool:
         return False
     if c is int:
         return s.eq(INT) or isinstance(s, smt.BitVecSortRef)
-    if c in (bool, float, str, fractions.Fraction):
+    if c in (
+        bool,
+        float,
+        str,
+    ):  # not Fraction, since a float can be annotated as a Real
         return s.eq(sort_of(c))
     if c is list:
         return _is_seq(s)
