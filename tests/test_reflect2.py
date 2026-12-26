@@ -619,18 +619,20 @@ def dict_ops(d: dict[int, bool], k: int) -> tuple[bool, bool, bool, bool, bool, 
 
 
 def digits(n: int, base: int) -> list[int]:
-    """Raises in a loop, a nested branch, a `match` and at the end."""
+    """Raises in nested branches, a `match` and at the end."""
     if base < 2:
         raise ValueError(f"bad base {base}")
     out: list[int] = []
-    while n != 0:
+    if n != 0:
         assert n > 0, "negative"
         if n % base == 3:
             if n > 3:
                 raise ValueError
-            break
-        out = [n % base] + out
+        else:
+            out = [n % base]
+    while n >= base:
         n = n // base
+        out = [n % base] + out
     match out:
         case [0, *_]:
             raise AssertionError
@@ -654,6 +656,20 @@ def test_raise():
             assert f.agrees(*args)
     assert 0 < raised < 22 * 4
     reflect(digits)  # the same definition, so not a redefinition
+
+
+def test_assert_false():
+    @reflect
+    def sign(n: int) -> int:
+        if n > 0:
+            return 1
+        if n < 0:
+            return -1
+        assert False, "zero"
+
+    assert sign.agrees(3) and sign.agrees(-3)
+    with pytest.raises(WasmTrap):
+        sign.wasm(0)
 
 
 def test_raise_is_fresh():
@@ -1000,6 +1016,16 @@ def only_asserts_in_loop(xs: list[int]) -> int:
     return 0
 
 
+def raises_in_nested_loop(xs: list[int]) -> int:
+    n = 0
+    for x in xs:
+        while n < x:
+            if n == 5:
+                raise ValueError
+            n += 1
+    return n
+
+
 def asserts_int(x: int) -> int:
     assert x
     return x
@@ -1303,7 +1329,8 @@ def return_in_loop(x: int) -> int:
         (function_in_list, "functions and dicts cannot be compared"),
         (truthy, "has sort Int, expected Bool"),
         (asserts_int, "has sort Int, expected Bool"),
-        (only_asserts_in_loop, "changes no variable"),
+        (only_asserts_in_loop, "assert inside a loop"),
+        (raises_in_nested_loop, "raise inside a loop"),
         (grows, r"use `xs = xs \+ \[1\]`"),
         (variable_step, "nonzero literal"),
         (step_by_branch, "nonzero literal"),

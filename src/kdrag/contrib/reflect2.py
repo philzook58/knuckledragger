@@ -184,8 +184,10 @@ Dicts can't be compared, iterated over or measured with `len`. So `agrees` needs
 Any array to options counts as a dict. If it is really a function, read it with `f(i)`.
 
 After `raise`, or an `assert` that fails, the result is a constant that nothing is known about, and
-WebAssembly traps if it evaluates it. The exception itself is ignored. The recursion check can use what
-was asserted: without the `assert` this is an error, since `n - 1` does not decrease for a negative `n`.
+WebAssembly traps if it evaluates it. The exception itself is ignored. Neither can be in a loop.
+
+The recursion check can use what was asserted. Without the `assert` this is an error, since `n - 1` does
+not decrease for a negative `n`.
 
 >>> @reflect
 ... def product(n: int) -> int:
@@ -660,11 +662,10 @@ def _undef(f: smt.FuncDeclRef) -> smt.ExprRef:
 
 
 class _Exits(NamedTuple):
-    """What the enclosing loop does with the variables at `continue` and `break`, and its value at `raise`."""
+    """What the enclosing loop does with the variables at `continue` and at `break`."""
 
     again: Callable[[Env], smt.ExprRef]
     leave: Callable[[Env], smt.ExprRef]
-    raised: smt.ExprRef
 
 
 class _Unbound(Exception):
@@ -1250,7 +1251,6 @@ class _Reflector:
         self, stmts: list[ast.stmt], env: Env, exits: _Exits | None
     ) -> smt.ExprRef:
         """The value of running `stmts`. Outside a loop (`exits` is None) they must return."""
-        raised = self.raised if exits is None else exits.raised
         for n, stmt in enumerate(stmts):
             rest = stmts[n + 1 :]
             match stmt:
@@ -1258,11 +1258,11 @@ class _Reflector:
                     if value is None:
                         raise self.error(stmt, "return needs a value")
                     return self.check(value, self.result, env)
-                case ast.Raise():
-                    return raised
+                case ast.Raise() | ast.Assert(ast.Constant(False)):
+                    return self.raised
                 case ast.Assert(test):
                     cond = self.check(test, BOOL, env)
-                    return smt.If(cond, self.block(rest, env, exits), raised)
+                    return smt.If(cond, self.block(rest, env, exits), self.raised)
                 case ast.Break() if exits is not None:
                     return exits.leave(env)
                 case ast.Continue() if exits is not None:
@@ -1427,6 +1427,13 @@ class _Reflector:
         for n in ast.walk(stmt):
             if isinstance(n, ast.Return):
                 raise self.error(n, "return inside a loop; set a variable and break")
+            if isinstance(n, (ast.Raise, ast.Assert)):
+                # It would be lost if nothing used the variables that the loop changes
+                what = "raise" if isinstance(n, ast.Raise) else "assert"
+                raise self.error(
+                    n,
+                    f"{what} inside a loop; set a variable and check it after the loop",
+                )
         # What each kind of loop adds to the variables, and its `test`,
         # the variables its body starts with, and what `again` changes.
         start: Env = {}
@@ -1475,8 +1482,9 @@ class _Reflector:
             if not state:
                 # The body may have a better error, like for `out.append(x)`
                 true = smt.BoolVal(True)
-                exits = _Exits(lambda _: true, lambda _: true, true)
-                self.block(body, head(params)[1], exits)
+                self.block(
+                    body, head(params)[1], _Exits(lambda _: true, lambda _: true)
+                )
                 raise self.error(stmt, "the loop changes no variable bound before it")
             sorts = [params[x].sort() for x in state]
             result = sorts[0] if len(sorts) == 1 else kd.TupleSort(*sorts)
@@ -1495,7 +1503,7 @@ class _Reflector:
             def again(env1: Env) -> smt.ExprRef:
                 return decl(*self.loop_args(stmt, params, params, env1 | step_))
 
-            body_ = self.block(body, inner, _Exits(again, leave, _undef(decl)))
+            body_ = self.block(body, inner, _Exits(again, leave))
             defn = smt.If(test_, body_, leave(params))
             vs, defn = _bind(params, defn)
             self.defns.append((decl.name(), vs, defn))
