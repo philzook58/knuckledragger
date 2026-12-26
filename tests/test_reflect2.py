@@ -1180,6 +1180,60 @@ def return_in_loop(x: int) -> int:
     return x
 
 
+def bare_list(xs: list) -> int:
+    return len(xs)
+
+
+def bare_tuple(x: tuple) -> int:
+    return 1
+
+
+def list_as_test(xs: list[int]) -> int:
+    return 1 if not xs else xs[0]
+
+
+def sum_as_test(x: int, y: int) -> int:
+    while x + y:
+        x -= 1
+    return x
+
+
+def float_as_test(x: float) -> bool:
+    return True if x else False
+
+
+def returns_int_literal(x: float) -> float:
+    return 0
+
+
+def compares_to_bool(x: bool, y: int) -> bool:
+    return x == y
+
+
+def masks(x: int) -> int:
+    return x & 1
+
+
+def joins(xs: list[str]) -> str:
+    return " ".join(xs)
+
+
+def swaps(x: int) -> list[int]:
+    xs = [x, 1]
+    xs[0], xs[1] = xs[1], xs[0]
+    return xs
+
+
+def raises(x: int) -> int:
+    if x < 0:
+        raise ValueError(x)
+    return x
+
+
+def recurses_on_second(b: int, n: int) -> int:
+    return 1 if n <= 0 else b * recurses_on_second(b, n - 1)
+
+
 @pytest.mark.parametrize(
     "f, msg",
     [
@@ -1187,7 +1241,7 @@ def return_in_loop(x: int) -> int:
         (no_result, "annotate the result"),
         (sort_parameter, "not a Python type; use `Annotated`"),
         (float_result, "has sort Int, expected FPSort"),
-        (set_parameter, "not supported; use `Annotated`"),
+        (set_parameter, r"not supported \("),
         (no_return, "may reach its end"),
         (float_div, "use `//`"),
         (unbound, "`i` may be unbound"),
@@ -1207,12 +1261,12 @@ def return_in_loop(x: int) -> int:
         (adds_int_to_float, "has sort Int, expected FPSort"),
         (undefined_local, "define it at module level"),
         (sort_local, "not a Python type; use `Annotated`"),
-        (set_local, "not supported; use `Annotated`"),
+        (set_local, r"not supported \("),
         (equal_functions, "functions and dicts cannot be compared"),
         (unequal_functions, "functions and dicts cannot be compared"),
         (function_in_literal, "functions and dicts cannot be compared"),
         (function_in_list, "functions and dicts cannot be compared"),
-        (truthy, "has sort Int, expected Bool"),
+        (truthy, "has sort Int, expected Bool; use `x != 0`"),
         (grows, r"use `xs = xs \+ \[1\]`"),
         (variable_step, "nonzero literal"),
         (step_by_branch, "nonzero literal"),
@@ -1238,7 +1292,7 @@ def return_in_loop(x: int) -> int:
         (unreachable_yield, "generators are not supported"),
         (unreachable_yield_value, "generators are not supported"),
         (loops_over_missing, "no attribute 'rang'"),
-        (loops_over_copy, "no attribute 'copy'"),
+        (loops_over_copy, r"`copy` is not supported on Seq\(Int\)"),
         (sums, "`sum` is not a reflected"),
         (generates, "not a list"),
         (two_fors, "only one `for`"),
@@ -1254,6 +1308,19 @@ def return_in_loop(x: int) -> int:
         (replaces_nothing, "unsupported arguments of `replace`"),
         (calls_by_keyword, "keyword arguments are not supported"),
         (return_in_loop, "return inside a loop"),
+        (bare_list, r"`list` needs the types in it, as in `list\[...\]`"),
+        (bare_tuple, r"`tuple` needs the types in it, as in `tuple\[...\]`"),
+        (list_as_test, r"use `len\(xs\) > 0`"),
+        (sum_as_test, r"use `x \+ y != 0`"),
+        (float_as_test, r"use `x != 0\.0`"),
+        (returns_int_literal, r"expected FPSort.*; write `0` as `0\.0`"),
+        # Not `y != 0`: `True == 2` is false
+        (compares_to_bool, r"`y` has sort Int, expected Bool \("),
+        (masks, "bit operations need a BitVec, not Int"),
+        (joins, "`join` is not supported on String"),
+        (swaps, "use variables on the left, and then change one at a time"),
+        (raises, "`raise` is not supported; return some value"),
+        (recurses_on_second, "the first parameter must decrease in recursive calls"),
     ],
 )
 def test_errors_point_at_the_source(f, msg):
@@ -1580,6 +1647,14 @@ def test_hints_use_names_in_scope():
     assert hint(set_entry_without_import).endswith(
         "use `f = store(f, 0, 1)` after `from kdrag.contrib.reflect2 import store`"
     )
+
+
+def test_power_of_literals():
+    @reflect
+    def low_word(n: int) -> int:
+        return n % 2**32
+
+    assert low_word.agrees(2**40 + 5)
 
 
 def test_qualified_range():
