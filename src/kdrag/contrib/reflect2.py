@@ -180,7 +180,20 @@ True
 >>> bump.defn
 |= ForAll([d, k], bump(d, k) == Store(d, k, Some(val(d[k]) + 1)))
 
-Dicts can't be compared, iterated over or measured with `len`. So `agrees` needs a result without one.
+`a | b` has the entries of both dicts, and those of `b` where they differ. A lemma about it needs a function
+to match on, so give the union a name if it is used in a proof.
+
+>>> @reflect
+... def union(a: dict[int, int], b: dict[int, int]) -> dict[int, int]:
+...     return a | b
+>>> union.defn
+|= ForAll([a, b],
+       union(a, b) ==
+       (Lambda(k, If(is(Some, b[k]), b[k], a[k]))))
+
+Dicts can be compared, so `a | b == b | a` says that they agree on the keys they share. But WebAssembly traps
+on that, unless they are the same object, so `agrees` needs a result without a dict. They can't be iterated
+over or measured with `len`.
 Any array to options counts as a dict. If it is really a function, read it with `f(i)`.
 
 `T | None` is `kd.OptionSort`. To use a variable as a `T`, test it with `x is None` or `x is not None`, also
@@ -524,6 +537,9 @@ def _has_function(s: smt.SortRef) -> bool:
         return any(_has_function(mk.domain(i)) for i in range(mk.arity()))
     if (O := _option(s)) is not None:
         return _has_function(O.val.range())
+    if sorts := _dict_sorts(s):
+        # Dicts with the same entries are equal arrays, since a key that is missing is always `None_`
+        return _has_function(sorts[1].val.range())
     return isinstance(s, smt.ArraySortRef)
 
 
@@ -1044,6 +1060,11 @@ class _Reflector:
             if smt.is_fp(x):
                 return x / y
             raise self.error(e, "`/` is a float in Python; use `//`")
+        if isinstance(op, ast.BitOr) and (sorts := _dict_sorts(x.sort())):
+            K, V = sorts
+            k = smt.FreshConst(K, "k")
+            entry = smt.If(V.is_Some(y[k]), y[k], x[k])
+            return smt.Lambda(*_bind({"k": k}, entry))
         if (
             type(op) not in _OPS
             or _dict_sorts(x.sort())
@@ -1101,7 +1122,7 @@ class _Reflector:
     def comparable(self, e, sort: smt.SortRef):
         """In Python two functions are equal only if they are the same object."""
         if _has_function(sort):
-            raise self.error(e, "functions and dicts cannot be compared")
+            raise self.error(e, "functions cannot be compared")
         if _has_float(sort):
             # z3 has one NaN, equal to itself, and tells 0.0 from -0.0
             raise self.error(e, "floats can only be compared directly, like `x == y`")
@@ -1288,7 +1309,7 @@ class _Reflector:
                     self.infer(e, env)
                 except SyntaxError:
                     hint = _fill(new, binds | {"v": ast.Constant(...)})
-                    what = "list" if sort_kind == "list" else "dict literal"
+                    what = "list" if sort_kind == "list" else "dict"
                     return f"`{hint}` with a {what}"
             note = ""
             if sort_kind == "array":
