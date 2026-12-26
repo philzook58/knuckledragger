@@ -15,7 +15,7 @@ from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from types import SimpleNamespace
-from typing import Annotated
+from typing import Annotated, Optional
 
 import pytest
 
@@ -1222,7 +1222,7 @@ def return_in_loop(x: int) -> int:
         (bare_empty_dict, "annotate"),
         (unpacks, r"`\*\*` is not supported"),
         (unions, "unsupported operator on Array"),
-        (get_or_none, "`get` needs a default"),
+        (get_or_none, "has sort Option_Int, expected Int"),
         (equal_dicts, "functions and dicts cannot be compared"),
         (function_key, "functions and floats cannot be keys"),
         (adds_entry_to_int, "cannot add entries to Int"),
@@ -1728,3 +1728,264 @@ def test_floats():
         smt.ForAll([x], r2_compare(x, x)._0 == smt.Not(smt.fpIsNaN(x))),
         by=[r2_compare.defn],
     )
+
+
+NONE_OR_INT = [None, *INTS]
+
+
+def test_optional_tests():
+    @reflect
+    def opt_add(x: int | None, y: Optional[int]) -> int:
+        if x is None:
+            return -1 if y is None else 0
+        z = 0 if y is None else x + y
+        return z
+
+    @reflect
+    def opt_above(x: int | None, n: int) -> bool:
+        return x > n if x is not None else False
+
+    @reflect
+    def opt_step(x: int | None, n: int) -> int | None:
+        z = n if x is None else x * n
+        if x is None:
+            x = z
+        elif x > n:
+            x = None if z > 3 else x - 1  # still an `int | None`
+        return x
+
+    @reflect
+    def opt_default(b: bool | None) -> bool:
+        if b is None:
+            return False
+        return not b
+
+    for x in NONE_OR_INT:
+        assert all(opt_add.agrees(x, y) for y in NONE_OR_INT)
+        assert all(opt_above.agrees(x, n) and opt_step.agrees(x, n) for n in INTS)
+    assert all(opt_default.agrees(b) for b in (None, True, False))
+
+
+def test_optional_loops():
+    @reflect
+    def opt_max(xs: list[int]) -> int | None:
+        best: int | None = None
+        for x in xs:
+            if best is None:
+                best = x
+            elif x > best:
+                best = x
+        return best
+
+    @reflect
+    def opt_sum(xs: list[int | None]) -> int:
+        total = 0
+        for x in xs:
+            if x is None:
+                continue
+            if x == 2:
+                break
+            total += x - 5
+        return total
+
+    @reflect
+    def opt_countdown(n: int | None) -> int:
+        steps = 0
+        while n is not None:
+            steps += 1
+            n = n - 1 if n > 0 else None
+        return steps
+
+    assert all(opt_max.agrees(xs) for xs in LISTS)
+    for xs in itertools.product((None, 0, 2), repeat=3):
+        assert opt_sum.agrees(list(xs))
+    assert all(opt_countdown.agrees(n) for n in NONE_OR_INT)
+
+
+def test_optional_match():
+    @reflect
+    def opt_index(t: R2Term | None) -> int | None:
+        match t:
+            case None:
+                return -1
+            case R2Var(i):
+                return i
+            case R2App(R2Var(i), _):
+                return i + 10
+            case _:
+                return None
+
+    @reflect
+    def opt_pair(p: tuple[int | None, list[int] | None]) -> int:
+        match p:
+            case (None, None):
+                return 0
+            case (None, xs):
+                return 1 if xs is None else len(xs)
+            case (3, _):
+                return 7
+        return 8
+
+    @reflect
+    def opt_list(n: int | None) -> list[int] | None:
+        match n:
+            case None:
+                return []
+            case 0:
+                return None
+            case n1:
+                return [n1, n1 + 1]
+
+    terms = [None, R2Var(4), R2Hole(), R2App(R2Var(1), R2Hole())]
+    assert all(opt_index.agrees(t) for t in terms)
+    for p in itertools.product((None, 3, 4), (None, [], [1, 2])):
+        assert opt_pair.agrees(p)
+    assert all(opt_list.agrees(n) for n in NONE_OR_INT)
+
+
+@dataclass(frozen=True)
+class R2Box:
+    val: int
+    next: R2Point | None
+
+
+def test_optional_fields():
+    @reflect
+    def opt_box(b: R2Box | None) -> int:
+        if b is None:
+            return 0
+        p = b.next
+        return b.val if p is None else p.x
+
+    boxes = [None, R2Box(1, None), R2Box(1, R2Point(5, 6))]
+    assert all(opt_box.agrees(b) for b in boxes)
+
+
+def test_optional_dicts():
+    @reflect
+    def opt_lookup(d: dict[int, int | None] | None, k: int) -> int:
+        if d is None:
+            return -2 if k == 0 else -1
+        if k not in d:
+            return -1
+        v = d[k]
+        return -2 if v is None else v
+
+    for d, k in itertools.product([None, {}, {1: None}, {1: 5}], range(2)):
+        assert opt_lookup.agrees(d, k)
+
+    @reflect
+    def opt_get(d: dict[int, int], k: int) -> int:
+        v = d.get(k)
+        return -1 if v is None else v + 1
+
+    for d, k in itertools.product([{}, {1: 5}], range(2)):
+        assert opt_get.agrees(d, k)
+
+    @reflect
+    def opt_get_flat(d: dict[int, int | None], k: int) -> int | None:
+        return d.get(k)
+
+    for d, k in itertools.product([{}, {1: None}, {1: 5}], range(2)):
+        assert opt_get_flat.agrees(d, k)
+
+
+def test_optional_definitions():
+    """A variable is itself after an `if` that does not assign it."""
+
+    @reflect
+    def opt_same(x: int | None) -> int | None:
+        y = 0
+        if x is not None:
+            y = x
+        return x if y > 0 else None
+
+    none = kd.OptionSort(Int).None_
+    kd.prove(opt_same.term(None) == none, by=[opt_same.defn])
+    assert "Some" not in str(opt_same.defn.thm)
+
+
+def opt_unchecked(x: int | None) -> int:
+    return x + 1
+
+
+def opt_compared(x: int | None) -> int:
+    return 1 if x < 1 else 0
+
+
+def opt_field(x: int | None) -> int:
+    return x.val
+
+
+def opt_wrong_branch(x: int | None) -> int:
+    if x is not None:
+        return 0
+    return x
+
+
+def opt_after_loop(x: int | None) -> int:
+    while x is not None:
+        x = None if x > 3 else x + 1
+        if x is None:
+            break
+    return x
+
+
+def opt_changed(x: int | None, y: int | None) -> int:
+    if x is not None:
+        x = y
+        return x + 1
+    return 0
+
+
+def opt_and(x: int | None) -> bool:
+    return x is not None and x > 0
+
+
+def opt_unannotated(x: int | None) -> int:
+    y = None
+    return 0
+
+
+def opt_truthy(x: int | None) -> int:
+    return 1 if x else 0
+
+
+def opt_none_last(x: int | None) -> int:
+    match x:
+        case int(n):
+            return n
+        case None:
+            return 0
+
+
+@pytest.mark.parametrize(
+    "f, msg",
+    [
+        (opt_unchecked, "unsupported operator on Option_Int; use `match`"),
+        (opt_changed, "unsupported operator on Option_Int"),
+        (opt_and, "unsupported comparison on Option_Int"),
+        (opt_compared, "unsupported comparison on Option_Int"),
+        (opt_field, "Option_Int has no field `val`"),
+        (opt_wrong_branch, "`x` has sort Option_Int, expected Int"),
+        (opt_after_loop, "`x` has sort Option_Int, expected Int"),
+        (opt_unannotated, "annotate the variable"),
+        (opt_truthy, "`x` has sort Option_Int, expected Bool"),
+        (opt_none_last, "not a constructor pattern of Option_Int"),
+    ],
+)
+def test_optional_errors(f, msg):
+    with pytest.raises(SyntaxError, match=msg):
+        reflect(f)
+
+
+def test_optional_sorts():
+    assert smt.sort_of(Optional[list[int]]).eq(
+        kd.OptionSort(smt.SeqSort(smt.IntSort()))
+    )
+    type MaybeInt = int | None
+    assert smt.sort_of(MaybeInt).eq(kd.OptionSort(Int))
+    with pytest.raises(TypeError, match="two ways to be None"):
+        smt.sort_of(MaybeInt | None)
+    with pytest.raises(NotImplementedError):
+        smt.sort_of(int | bool | None)
