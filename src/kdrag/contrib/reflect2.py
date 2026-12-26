@@ -285,6 +285,7 @@ _OPS = {
     ast.Gt: lambda x, y: x.__gt__(y),
     ast.GtE: lambda x, y: x.__ge__(y),
 }
+_BIT_OPS = (ast.BitAnd, ast.BitOr, ast.BitXor, ast.LShift, ast.RShift)
 
 # What to write instead of a statement that changes `x`, which is a list, dict or array.
 # The other names stand for any expression. The first match is used.
@@ -698,7 +699,11 @@ class _Reflector:
         # Only now, so that an error above leaves no definitions behind
         for name, vs, defn in self.defns:
             kd.define(name, vs, defn)
-        decl = kd.define(self.fun.name, *_bind(self.params, body))
+        try:
+            decl = kd.define(self.fun.name, *_bind(self.params, body))
+        except kd.kernel.LemmaError as err:
+            msg = "the first parameter must decrease in recursive calls; put the one that does first, or fix the base case"
+            raise self.error(self.fun, msg) from err
         loops = self.loops.values()
         return Reflected(
             self.f,
@@ -725,12 +730,15 @@ class _Reflector:
 
     def sort_of(self, node, t: typing.Any) -> smt.SortRef:
         """The sort of the type `t` that is written at `node`."""
+        if t is list or t is tuple or t is dict:
+            name = t.__name__
+            raise self.error(
+                node, f"`{name}` needs the types in it, as in `{name}[...]`"
+            )
         try:
             return sort_of(t)
-        except TypeError as err:
+        except (TypeError, NotImplementedError) as err:
             raise self.error(node, str(err)) from err
-        except NotImplementedError as err:
-            raise self.error(node, f"{err}; use `Annotated`") from err
 
     def error(self, node, msg: str) -> SyntaxError:
         """An error that Python prints with the offending source line."""
@@ -744,7 +752,7 @@ class _Reflector:
         match e:
             case ast.IfExp(test, yes, no):
                 return smt.If(
-                    self.check(test, BOOL, env),
+                    self.test(test, env),
                     self.check(yes, sort, env),
                     self.check(no, sort, env),
                 )
@@ -782,7 +790,24 @@ class _Reflector:
         if n is not None and isinstance(sort, smt.BitVecSortRef):
             return smt.BitVecVal(n, sort)
         name = name or ast.unparse(node)
-        raise self.error(node, f"`{name}` has sort {t.sort()}, expected {sort}")
+        hint = ""
+        if n is not None and isinstance(sort, smt.FPSortRef):
+            hint = f"; write `{n}` as `{n}.0`"
+        raise self.error(node, f"`{name}` has sort {t.sort()}, expected {sort}{hint}")
+
+    def test(self, e: ast.expr, env: Env) -> smt.ExprRef:
+        """A condition. Python also takes other values there, and for those the error has the comparison."""
+        t = self.infer(e, env)
+        if smt.is_fp(t):
+            use = "x != 0.0"
+        elif smt.is_int(t) or smt.is_bv(t):
+            use = "x != 0"
+        elif isinstance(t, smt.SeqRef):
+            use = "len(x) > 0"
+        else:
+            return self.coerce(e, t, BOOL)
+        msg = f"`{ast.unparse(e)}` has sort {t.sort()}, expected Bool"
+        raise self.error(e, f"{msg}; use `{_fill(use, {'x': e})}`")
 
     def both(self, left: ast.expr, right: ast.expr, env: Env):
         """Two operands at a common sort."""
@@ -817,9 +842,9 @@ class _Reflector:
                     raise self.error(e, "`~` on a bool is an int in Python; use `not`")
                 return -t - 1 if smt.is_int(t) else ~t
             case ast.UnaryOp(ast.Not(), x):
-                return smt.Not(self.check(x, BOOL, env))
+                return smt.Not(self.test(x, env))
             case ast.BoolOp(op, xs):
-                ts = [self.check(x, BOOL, env) for x in xs]
+                ts = [self.test(x, env) for x in xs]
                 return smt.And(*ts) if isinstance(op, ast.And) else smt.Or(*ts)
             case ast.BinOp(left, op, right):
                 return self.binop(e, left, op, right, env)
@@ -828,7 +853,7 @@ class _Reflector:
                 ts = [self.compare(e, x, op, y, env) for x, op, y in pairs]
                 return ts[0] if len(ts) == 1 else smt.And(*ts)
             case ast.IfExp(test, yes, no):
-                return smt.If(self.check(test, BOOL, env), *self.both(yes, no, env))
+                return smt.If(self.test(test, env), *self.both(yes, no, env))
             case ast.Tuple([]):
                 return kd.Unit.tt
             case ast.Tuple(elts):
@@ -893,7 +918,10 @@ class _Reflector:
                 try:
                     return getattr(v, attr)
                 except AttributeError as err:
-                    raise self.error(e, str(err)) from err
+                    msg = str(err)
+                    if isinstance(v, smt.ExprRef):
+                        msg = f"`{attr}` is not supported on {v.sort()}"
+                    raise self.error(e, msg) from err
             case _:
                 return self.infer(e, env)
 
@@ -915,7 +943,9 @@ class _Reflector:
             n = _numeral(self.infer(right, env)) or 0
             if n <= 0:
                 raise self.error(right, "the exponent must be a positive literal")
-            return self.infer(left, env) ** n
+            x = self.infer(left, env)
+            m = _numeral(x)
+            return x**n if m is None else smt.IntVal(m**n)
         if isinstance(op, ast.BitOr) and isinstance(right, ast.Dict):
             return self.updated(self.infer(left, env), right, env)
         x, y = self.both(left, right, env)
@@ -927,6 +957,8 @@ class _Reflector:
             if smt.is_fp(x):
                 return x / y
             raise self.error(e, "`/` is a float in Python; use `//`")
+        if smt.is_int(x) and isinstance(op, _BIT_OPS):
+            raise self.error(e, "bit operations need a BitVec, not Int")
         if (
             type(op) not in _OPS
             or _dict_sorts(x.sort())
@@ -969,7 +1001,7 @@ class _Reflector:
         # A lambda in it would see their last values
         changing, self.changing = self.changing, self.changing | own
         try:
-            tests = [self.check(test, BOOL, env) for test in gen.ifs]
+            tests = [self.test(test, env) for test in gen.ifs]
             if sort is None:
                 y = self.infer(e.elt, env)
             else:
@@ -1143,6 +1175,10 @@ class _Reflector:
             case ast.AugAssign(ast.Attribute() as target, op, value):
                 stmt = ast.Assign([target], ast.BinOp(target, op, value))
         match stmt:
+            case ast.Assign([ast.Tuple(xs)]) if any(
+                isinstance(x, (ast.Subscript, ast.Attribute)) for x in xs
+            ):
+                return "variables on the left, and then change one at a time"
             case ast.Assign([ast.Attribute(ast.Name(x), field)], value) if x in env:
                 if field not in (_accessors(env[x].sort()) or ()):
                     return None
@@ -1224,7 +1260,7 @@ class _Reflector:
                     return exits.again(env)
                 case ast.If(test, yes, no) if _may_exit(stmt):
                     return smt.If(
-                        self.check(test, BOOL, env),
+                        self.test(test, env),
                         self.block(yes + rest, env, exits),
                         self.block(no + rest, env, exits),
                     )
@@ -1272,7 +1308,7 @@ class _Reflector:
                 e = ast.copy_location(ast.BinOp(target, op, value), stmt)
                 return self.bind(target, self.infer(e, env), env)
             case ast.If(test, yes, no):
-                cond = self.check(test, BOOL, env)
+                cond = self.test(test, env)
                 return self.merge(stmt, cond, self.run(yes, env), self.run(no, env))
             case ast.Match(subject, cases):
                 arms = self.arms(self.infer(subject, env), cases, env)
@@ -1283,6 +1319,8 @@ class _Reflector:
                 return acc
             case ast.While(orelse=[]) | ast.For(orelse=[]):
                 return self.loop(stmt, env)
+            case ast.Raise():
+                raise self.error(stmt, "`raise` is not supported; return some value")
             case _:
                 raise self.error(stmt, "unsupported statement")
 
@@ -1391,7 +1429,7 @@ class _Reflector:
                 reads = [stmt]
 
                 def head(vs):
-                    return self.check(test, BOOL, vs), vs, {}
+                    return self.test(test, vs), vs, {}
 
             case ast.For(ast.Name(i), ast.Call(f, args, []), body) if (
                 self.value(f, env) is range
