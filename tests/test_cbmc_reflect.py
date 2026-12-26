@@ -592,6 +592,7 @@ def test_prove_invariant_allows_omitted_unreachable_pc(tmp_path):
     def at_pc(state):
         frame = program.State.frame(state)
         is_x = x_slot(frame) == x
+        assert fn.return_value is not None
         done = smt.And(is_x, fn.return_value(frame) == x)
         end_pc = max(fn.blocks)
         ret_goto = [pc for pc in keep_pcs if end_pc in fn.blocks[pc].successors]
@@ -649,7 +650,7 @@ def test_no_stop_and_preblock_stopped_frame(tmp_path):
     model = goto_model(source, function="f")
     program = reflect(model, entries=("f",), object_bits=2)
     # Start with next_object == 0 (exhausted) so allocation immediately stops.
-    World = program.World
+    assert isinstance(program.zero_world, smt.DatatypeRef)
     exhausted = datatype_replace(program.zero_world, next_object=smt.BitVecVal(0, 2))
     trace = concrete_trace(program, "f", world=exhausted)
     assert [event for event, _ in trace[1:] if event != 0] == [-1]
@@ -669,12 +670,17 @@ def test_labels_c_loop_invariants_and_prove_wp(tmp_path):
     abs_c.write_text("int abs_i32(int x) { if (x < 0) return -x; return x; }\n")
     p_abs = reflect(goto_model(abs_c, function="abs_i32"), entries=("abs_i32",))
     x = smt.BitVec("x", 32)
+
+    def abs_post(r, _world):
+        assert isinstance(r, smt.BitVecRef)
+        return smt.And(r >= 0, smt.Or(r == x, r == -x))
+
     pf_abs = prove_wp(
         p_abs,
         "abs_i32",
         [x],
         requires=x > smt.BitVecVal(-(2**31), 32),
-        ensures=lambda r, w: smt.And(r >= 0, smt.Or(r == x, r == -x)),
+        ensures=abs_post,
     )
     assert isinstance(pf_abs, kd.Proof)
 
@@ -718,10 +724,55 @@ def test_labels_c_loop_invariants_and_prove_wp(tmp_path):
         requires=smt.ULT(n, 100),
         ensures=lambda r, w: r == n,
         loop_invariants={
-            "loop_start": lambda s: smt.And(
-                fn.locals["count_up::n"](p_cnt.State.frame(s)) == n,
-                smt.ULE(fn.locals["count_up::1::i"](p_cnt.State.frame(s)), n),
+            "loop_start": lambda s: smt.ULE(
+                fn.locals["count_up::1::i"](p_cnt.State.frame(s)), n
             )
         },
     )
     assert isinstance(pf_lbl, kd.Proof)
+
+    with pytest.raises(ValueError, match="is not a loop head"):
+        prove_wp(
+            p_cnt,
+            "count_up",
+            [n],
+            loop_invariants={"done_lbl": lambda s: smt.BoolVal(True)},
+        )
+
+    with pytest.raises(ValueError, match="multiple invariants"):
+        prove_wp(
+            p_cnt,
+            "count_up",
+            [n],
+            loop_invariants={
+                "loop_start": lambda s: smt.BoolVal(True),
+                fn.labels["loop_start"]: lambda s: smt.BoolVal(True),
+            },
+        )
+
+
+def test_prove_wp_void_and_mid_block_label(tmp_path):
+    from kdrag.contrib.cbmc.proof import prove_wp
+
+    source = tmp_path / "label.c"
+    source.write_text(
+        "unsigned result;\n"
+        "void f(void) {\n"
+        "    unsigned x = 1;\n"
+        "    unsigned *p = &x;\n"
+        "again: result = *p + 2;\n"
+        "}\n"
+    )
+    model = goto_model(source, function="f")
+    program = reflect(model, entries=("f",))
+    fn = program.functions["f"]
+    assert fn.blocks[fn.labels["again"]].instructions[0].line == 5
+    assert isinstance(
+        prove_wp(
+            program,
+            "f",
+            [],
+            ensures=lambda r, w: r is None and program.globals["result"](w) == 3,
+        ),
+        kd.Proof,
+    )

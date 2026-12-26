@@ -123,6 +123,9 @@ class Block:
     step: smt.FuncDeclRef
     successors: tuple[int, ...]
     callee: str | None = None
+    _wp: (
+        Callable[[StateRef, Callable[[int, StateRef], smt.BoolRef]], smt.BoolRef] | None
+    ) = field(default=None, repr=False, compare=False)
 
 
 @dataclass(frozen=True, eq=False)
@@ -133,6 +136,8 @@ class Function:
     setting up first (a return value, or parameters whose address is
     taken): then it is an extra block's PC, ``-3`` or below.
     ``blocks`` and ``properties`` fill in as :func:`reflect` defines blocks.
+    ``labels`` maps C labels to their GOTO PCs. ``loop_invariants`` maps
+    annotated loop-head PCs to predicates on the reflected state.
     """
 
     name: str
@@ -151,6 +156,8 @@ class Function:
     loop_invariants: dict[int, Callable[[StateRef], smt.BoolRef]] = field(
         default_factory=dict, repr=False
     )
+
+    _unchanged_params: tuple[str, ...] = field(default=(), repr=False)
 
     def pretty(
         self,
