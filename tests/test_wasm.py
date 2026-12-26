@@ -1340,6 +1340,10 @@ def test_undef_traps():
             WasmFunction([n], f(n))(0)
         with pytest.raises(WasmTrap):
             native_decide(f(0) == f(0))
+    # What `kd.cond` and `match_` return if no case applies
+    default = kd.cond((n > 0, n), (n <= 0, -n)).arg(2).arg(2)
+    with pytest.raises(WasmTrap):
+        WasmFunction([n], default)(0)
     # Any other symbol without a definition is more likely a mistake
     g = smt.Function("wasm_no_definition", smt.IntSort(), smt.IntSort())
     calls = kd.define("wasm_calls_g", [n], g(n))

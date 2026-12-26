@@ -689,7 +689,7 @@ class _Function:
         if kind == z3.Z3_OP_UNINTERPRETED:
             name = self.module.function_name(decl)
             if name is None and decl.name().startswith("undef!"):
-                # From `kd.Undef` or `reflect2`. A trap claims no value, so it is sound for any.
+                # From `kd.Undef`. A trap claims no value, so it is sound for any.
                 return "(unreachable)"
             if name is None:
                 raise NotImplementedError(

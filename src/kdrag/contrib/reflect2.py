@@ -196,7 +196,7 @@ was asserted: without the `assert` this is an error, since `n - 1` does not decr
        product(n) ==
        If(n >= 0,
           If(n == 0, 1, n*product(n - 1)),
-          undef!product))
+          undef!...))
 >>> product.agrees(5)
 True
 
@@ -653,12 +653,10 @@ def _may_exit(stmt: ast.stmt) -> bool:
             return False
 
 
+@functools.cache
 def _undef(f: smt.FuncDeclRef) -> smt.ExprRef:
-    """
-    The value of `f` where the Python raises. Unlike `kd.Undef` it has the same name each time,
-    so that `f` can be defined again.
-    """
-    return smt.Const(f"undef!{f.name()}", f.range())
+    """The value of `f` where the Python raises. It is cached, so that reflecting `f` again gives the same definition."""
+    return kd.Undef(f.range())
 
 
 class _Exits(NamedTuple):

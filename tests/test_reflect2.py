@@ -656,6 +656,26 @@ def test_raise():
     reflect(digits)  # the same definition, so not a redefinition
 
 
+def test_raise_is_fresh():
+    """Each function has its own undefined value, even two with the same name."""
+
+    def of_int():
+        def r2_fails(x: int) -> int:
+            raise ValueError
+
+        return reflect(r2_fails)
+
+    def of_bool():
+        def r2_fails(x: bool) -> int:
+            raise ValueError
+
+        return reflect(r2_fails)
+
+    f, g = of_int(), of_bool()
+    assert of_int().defn.thm.eq(f.defn.thm)
+    assert not evaluate(f.term(0)).eq(evaluate(g.term(True)))
+
+
 def test_assert_proofs():
     def countdown(n: int) -> int:
         return 0 if n == 0 else 1 + countdown(n - 1)
@@ -672,7 +692,8 @@ def test_assert_proofs():
     thm = 2 * half(n) == n
     kd.prove(smt.ForAll([n], n % 2 == 0, thm), by=[half.defn])
     # Nothing is known about this constant
-    assert evaluate(half.term(3)).eq(smt.Int("undef!half"))
+    undef = evaluate(half.term(3))
+    assert smt.is_const(undef) and undef.decl().name().startswith("undef!")
 
 
 def test_dicts():

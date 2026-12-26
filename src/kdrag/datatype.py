@@ -351,7 +351,7 @@ def datatype_match_(x, *cases, default=None):
     >>> l.match_((IntList.Nil, 0), (IntList.Cons(x, l), 1 + x))
     If(is(Nil, l),
        0,
-       If(is(Cons, l), 1 + head(l), unreachable!...))
+       If(is(Cons, l), 1 + head(l), undef!...))
 
     """
     newcases = []

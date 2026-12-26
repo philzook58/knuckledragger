@@ -439,23 +439,7 @@ def Id(T: smt.SortRef) -> smt.QuantifierRef:
     return smt.Lambda([x], x)
 
 
-def Undef(sort: smt.SortRef, *args) -> smt.ExprRef:
-    """
-    Create an "undefined" value possibly dependent on other values.
-    You will not be able to prove anything about this value that is not true of any symbol.
-    `kdrag.contrib.wasm` traps if it evaluates one.
-
-    >>> Undef(smt.IntSort())
-    undef!...
-    >>> x = smt.Const("x", smt.IntSort())
-    >>> Undef(smt.IntSort(), x)
-    undef!...(x)
-    """
-    c = smt.FreshConst(sort, prefix="undef")
-    if len(args) == 0:
-        return c
-    # FreshFunction takes no prefix, and `contrib.wasm` traps on this one
-    return smt.Function(c.decl().name(), *[arg.sort() for arg in args], sort)(*args)
+Undef = notation.Undef
 
 
 @functools.cache
