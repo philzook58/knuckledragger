@@ -116,6 +116,38 @@ def test_no_order():
         define("rec_no_order", [A, n], Z, lambda f: smt.If(n <= 0, 0, 1 + f(A, n - 1)))
 
 
+@pytest.mark.parametrize(
+    "args, body, found",
+    [
+        ([A, n], lambda f: smt.If(n <= 0, 0, 1 + f(A, n - 1)), "n"),
+        ([k, n], lambda f: smt.If(k >= n, 0, k + f(k + 1, n)), "n - k"),
+        # The arguments are swapped, so neither decreases alone
+        ([m, n], lambda f: smt.If(smt.Or(m <= 0, n <= 0), 0, 1 + f(n, m - 1)), "m + n"),
+        # Two loops: k starts again when m steps
+        (
+            [m, k, n],
+            lambda f: smt.If(m >= n, 0, 1 + smt.If(k >= n, f(m + 1, 0, n), f(m, k + 1, n))),
+            "[n - m, n - k]",
+        ),
+        # Nothing to suggest: the base case is wrong
+        ([n], lambda f: smt.If(n == 0, 1, n * f(n - 1)), None),
+    ],
+)
+def test_suggest_decreases(args, body, found, monkeypatch):
+    """The error says what to pass, and passing it works"""
+    with pytest.raises(kd.kernel.DecreaseError) as e:
+        define("rec_suggest", args, Z, body)
+    notes = getattr(e.value, "__notes__", [])
+    assert notes == ([f"✅ passes with decreases={found}"] if found else [])
+    if found:
+        scope = {str(v): v for v in args}
+        define("rec_suggest" + found, args, Z, body, decreases=eval(found, scope))
+    monkeypatch.setattr(kd.config, "diagnose", False)
+    with pytest.raises(kd.kernel.DecreaseError) as e:
+        define("rec_suggest", args, Z, body)
+    assert not hasattr(e.value, "__notes__")
+
+
 def test_define_before_use():
     """A cycle through several definitions needs a symbol that is used before it is defined (#154)"""
     c = smt.Int("rec_c")

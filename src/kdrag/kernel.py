@@ -164,6 +164,10 @@ class SolverFailure(LemmaError):
         return super().__str__()
 
 
+class DecreaseError(LemmaError, ValueError):
+    """Recursive calls may not decrease. `kd.define` looks for a `decreases=` to suggest."""
+
+
 def prove(
     thm: smt.BoolRef,
     by: Proof | Iterable[Proof] = [],
@@ -513,7 +517,7 @@ def _below(y: smt.ExprRef, x: smt.ExprRef) -> smt.BoolRef:
         ]
         if fields:
             return smt.Or(fields)
-    raise ValueError(f"Cannot recurse on {x} of sort {x.sort()}. Pass `decreases=`")
+    raise DecreaseError(f"Cannot recurse on {x} of sort {x.sort()}. Pass `decreases=`")
 
 
 def _is_tail_recursive(f: smt.FuncDeclRef, t: smt.ExprRef) -> bool:
@@ -534,6 +538,7 @@ def check_recursion(
     body: smt.ExprRef,
     decreases: smt.ExprRef | Sequence[smt.ExprRef] | None = None,
     by: Proof | Iterable[Proof] = [],
+    timeout=1000,
 ) -> Proof | str:
     """
     Check that some function satisfies `f(*args) == body`, where `body` calls `f`. Return the reason.
@@ -549,7 +554,7 @@ def check_recursion(
     >>> check_recursion(fact, [n], smt.If(n == 0, 1, n * fact(n - 1)))
     Traceback (most recent call last):
         ...
-    LemmaError: Recursive calls of `fact` must decrease n, but those in fact(-1) may not.
+    kdrag.kernel.DecreaseError: Recursive calls of `fact` must decrease n, but those in fact(-1) may not.
     Fix the base case, or pass what decreases as `decreases=`, or lemmas as `by=`.
 
     `decreases` is a term that decreases instead.
@@ -624,14 +629,15 @@ def check_recursion(
     if f in _symbols(replace_calls(junk)):
         raise ValueError(f"`{f}` is used other than by calling it", body)
     try:
-        return prove(smt.Eq(body, replace_calls(smt.If(decreasing, good, junk))), by=by)
+        thm = smt.Eq(body, replace_calls(smt.If(decreasing, good, junk)))
+        return prove(thm, by=by, timeout=timeout)
     except SolverFailure as e:
         model = e.args[-1]
         why = "z3 could not decide"
         if isinstance(model, smt.ModelRef):
             at = [[model.eval(x, model_completion=True) for x in xs] for xs in (args, ks)]
             why = f"those in {call_f(*at)} may not"
-        raise LemmaError(
+        raise DecreaseError(
             f"Recursive calls of `{f}` must decrease {', '.join(map(str, measures))}, but {why}.\n"
             "Fix the base case, or pass what decreases as `decreases=`, or lemmas as `by=`."
         ) from e
