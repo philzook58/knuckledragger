@@ -490,6 +490,16 @@ def _symbols(t: smt.ExprRef) -> set[smt.FuncDeclRef]:
     return seen
 
 
+def _is_family(sort: smt.SortRef, DT: smt.SortRef) -> bool:
+    """
+    Is `sort` an array of `DT`? Then each element of such a field is a child, like a field of sort `DT`.
+    z3 refuses a datatype that also occurs in the domain, so children are built first.
+    TODO: it misses an occurrence inside a datatype that was created earlier from a forward
+    reference (`smt.DatatypeSort`). Such a datatype proves False even without recursion.
+    """
+    return isinstance(sort, smt.ArraySortRef) and sort.range() == DT
+
+
 def _below(y: smt.ExprRef, x: smt.ExprRef) -> smt.BoolRef:
     """
     `y` is below `x` in a well-founded order: nothing descends forever.
@@ -504,13 +514,19 @@ def _below(y: smt.ExprRef, x: smt.ExprRef) -> smt.BoolRef:
     elif isinstance(x, smt.DatatypeRef):
         # z3 has a subterm predicate, but only for datatypes declared in SMT-LIB with `:subterm`
         S = x.sort()
-        fields = [
-            # not `==`, which can be overloaded
-            smt.And(S.recognizer(i)(x), smt.Eq(y, S.accessor(i, j)(x)))
-            for i in range(S.num_constructors())
-            for j in range(S.constructor(i).arity())
-            if S.accessor(i, j).range() == S
-        ]
+        fields = []
+        for i in range(S.num_constructors()):
+            for j in range(S.constructor(i).arity()):
+                field = S.accessor(i, j)(x)
+                # not `==`, which can be overloaded
+                if field.sort() == S:
+                    child = smt.Eq(y, field)
+                elif _is_family(field.sort(), S):
+                    ks = _fresh(itertools.repeat("k"), smt.domains(field.sort()), x, y)
+                    child = smt.RawExists(ks, smt.Eq(y, smt.Select(field, *ks)))
+                else:
+                    continue
+                fields.append(smt.And(S.recognizer(i)(x), child))
         if fields:
             return smt.Or(fields)
     raise ValueError(f"Cannot recurse on {x} of sort {x.sort()}. Pass `decreases=`")
@@ -966,7 +982,22 @@ def compose(ab: Proof, bc: Proof) -> Proof:
 
 
 def induct_inductive(x: smt.DatatypeRef, P: smt.QuantifierRef) -> Proof:
-    """Build a basic induction principle for an algebraic datatype"""
+    """
+    Build a basic induction principle for an algebraic datatype.
+    A field that is an array of the datatype gives a hypothesis for all of its elements.
+
+    >>> T = smt.Datatype("InductTree")
+    >>> T.declare("leaf")
+    >>> T.declare("node", ("kids", smt.ArraySort(smt.IntSort(), smt.DatatypeSort("InductTree"))))
+    >>> T = T.create()
+    >>> t, P = smt.Const("t", T), smt.Function("P", T, smt.BoolSort())
+    >>> induct_inductive(t, smt.Lambda([t], P(t)))
+    |= Implies(And(P(leaf),
+                   ForAll(kids!...,
+                          Implies(ForAll(k!..., P(kids!...[k!...])),
+                                  P(node(kids!...))))),
+               P(t))
+    """
     DT = x.sort()
     assert isinstance(DT, smt.DatatypeSortRef)
     """assert (
@@ -983,6 +1014,10 @@ def induct_inductive(x: smt.DatatypeRef, P: smt.QuantifierRef) -> Proof:
         for arg in reversed(args):
             if arg.sort() == DT:
                 head = smt.Implies(P(arg), head)
+            elif _is_family(arg.sort(), DT):
+                ks = _fresh(itertools.repeat("k"), smt.domains(arg.sort()), head, P)
+                hyp = smt.RawForAll(ks, P(smt.Select(arg, *ks)))
+                head = smt.Implies(hyp, head)
         # Raw, because a hypothesis added about `args` may not hold in `x`
         hyps.append(smt.RawForAll(args, head) if args else head)
     conc = P(x)

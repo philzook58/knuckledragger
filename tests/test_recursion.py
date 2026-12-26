@@ -383,3 +383,66 @@ def test_ackermann():
         l.induct(_n, using=int_.induct_nat)
         l.auto(by=[ack.defn])
         l.auto(by=[ack.defn])
+
+
+# A tree with a child for each Int, and one with a child for each pair
+Wide = kd.Inductive("RecursionTestWide")
+Wide.declare("Leaf", ("val", Z))
+Wide.declare("Node", ("kids", smt.ArraySort(Z, smt.DatatypeSort("RecursionTestWide"))))
+Wide = Wide.create()
+Wide2 = kd.Inductive("RecursionTestWide2")
+Wide2.declare("Leaf2")
+Wide2.declare("Node2", ("kids2", smt.ArraySort(Z, B, smt.DatatypeSort("RecursionTestWide2"))))
+Wide2 = Wide2.create()
+
+
+def test_array_children():
+    w, i, p = smt.Const("w", Wide), smt.Int("i"), smt.Bool("p")
+    nonneg = define("wide_nonneg", [w], B, lambda f: smt.If(w.is_Leaf, w.val >= 0, smt.ForAll([i], f(w.kids[i]))))
+    pos = define("wide_pos", [w], B, lambda f: smt.If(w.is_Leaf, w.val > 0, smt.ForAll([i], f(w.kids[i]))))
+    # The hypothesis is about every child, so this needs induction
+    l = kd.Lemma(smt.ForAll([w], smt.Implies(pos(w), nonneg(w))))
+    l.induct(l.fix())
+    l.auto(by=[pos.defn, nonneg.defn])
+    l.auto(by=[pos.defn, nonneg.defn])
+    l.qed()
+    w2 = smt.Const("w2", Wide2)
+    define("wide2", [w2], B, lambda f: smt.Or(w2.is_Leaf2, smt.ForAll([i, p], f(w2.kids2[i, p]))))
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        lambda f, w: smt.Not(f(w)),
+        # wrapping a child again is not smaller
+        lambda f, w: smt.If(w.is_Leaf, True, smt.Not(f(Wide.Node(w.kids)))),
+        # `kids` of a Leaf is junk
+        lambda f, w: smt.Not(f(w.kids[0])),
+        # a grandchild that may be junk
+        lambda f, w: smt.If(w.is_Leaf, True, smt.Not(f(w.kids[0].kids[0]))),
+    ],
+    ids=["same", "rewrapped", "junk_child", "junk_grandchild"],
+)
+def test_array_children_rejected(body):
+    w = smt.Const("w", Wide)
+    with pytest.raises(LemmaError):
+        define("wide_bad", [w], B, lambda f: body(f, w))
+
+
+def test_array_induction_needs_every_child():
+    """The case for Node may not assume more than the property of its children"""
+    w = smt.Const("w", Wide)
+    ind = kd.kernel.induct_inductive(w, smt.Lambda([w], w.is_Leaf))
+    with pytest.raises(LemmaError):
+        kd.prove(w.is_Leaf, by=[ind])
+
+
+@pytest.mark.parametrize("domain", [lambda T: T, smt.SeqSort, lambda T: smt.ArraySort(T, B)])
+def test_no_negative_occurrence(domain):
+    """Induction over arrays of children relies on z3 for this"""
+    T = smt.DatatypeSort("RecursionTestNegative")
+    D = smt.Datatype("RecursionTestNegative")
+    D.declare("leaf")
+    D.declare("node", ("kids", smt.ArraySort(domain(T), T)))
+    with pytest.raises(z3.Z3Exception, match="co-variant"):
+        D.create()
