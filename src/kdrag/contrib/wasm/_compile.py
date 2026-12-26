@@ -32,7 +32,9 @@ Representation:
   ``fp.to_real``, ``fp.roundToIntegral`` and numeric float-to-bitvector
   conversions are not compiled.
 - An algebraic datatype is a Wasm GC struct type with a final subtype per
-  constructor: constructors are ``struct.new``, recognizers ``ref.test``,
+  constructor. A constructor without fields is its number as an ``i31ref``,
+  which is not allocated, and its recognizer is ``ref.eq``. Other constructors
+  are ``struct.new``, their recognizers ``ref.test``, and
   accessors ``struct.get`` after a ``ref.cast`` that traps on the wrong
   constructor (z3 leaves that case unspecified). A field update is a
   ``struct.new`` copying the other fields, or the value itself if another
@@ -87,6 +89,8 @@ def wasm_type(sort: smt.SortRef) -> str:
                 f"no wasm representation for {sort}: only Float32 and Float64"
             )
         return _FLOATS[sort.ebits(), sort.sbits()]
+    if isinstance(sort, smt.DatatypeSortRef) and _has_constant(sort):
+        return "(ref eq)"  # a struct or an i31, which only have eq in common
     if _is_heap(sort):
         return f"(ref {_type_name(sort)})"
     raise NotImplementedError(f"no wasm representation for sort {sort}")
@@ -103,6 +107,16 @@ def _bits_type(typ: str) -> str:
 def _is_heap(sort: smt.SortRef) -> bool:
     """Datatypes, sequences and functions live on the Wasm GC heap."""
     return isinstance(sort, (smt.DatatypeSortRef, smt.SeqSortRef, smt.ArraySortRef))
+
+
+def _has_constant(sort: smt.DatatypeSortRef) -> bool:
+    """Whether some constructor of ``sort`` has no fields, so is an ``i31``."""
+    return any(sort.constructor(i).arity() == 0 for i in range(sort.num_constructors()))
+
+
+def _constant(i: int) -> str:
+    """The ``i``-th constructor of a datatype, when it has no fields."""
+    return f"(ref.i31 (i32.const {i}))"
 
 
 def bit_width(sort: smt.SortRef) -> int:
@@ -221,9 +235,13 @@ def _equality(sort: smt.DatatypeSortRef) -> str:
     field is compared by a tail call, so equality of lists runs as a loop. Values
     are immutable, so one reference is equal to itself: shared parts are skipped.
     """
-    code = "unreachable"  # every value is built by one of the constructors
+    # Constants are equal only by ref.eq, below. Otherwise every value is built by
+    # one of the constructors with fields.
+    code = "(i32.const 0)" if _has_constant(sort) else "unreachable"
     for i in reversed(range(sort.num_constructors())):
         constructor = sort.constructor(i)
+        if constructor.arity() == 0:
+            continue
         struct = _struct(sort, constructor)
         fields = "(i32.const 1)"
         for j in reversed(range(constructor.arity())):
@@ -399,11 +417,13 @@ def _function_equality(sort: smt.ArraySortRef) -> str:
 
 
 def _datatype_types(sort: smt.DatatypeSortRef) -> list[str]:
-    """An abstract struct type for ``sort``, and a final subtype per constructor."""
+    """An abstract struct type for ``sort``, and a final subtype per constructor with fields."""
     name = _type_name(sort)
     lines = [f"(type {name} (sub (struct)))"]
     for i in range(sort.num_constructors()):
         constructor = sort.constructor(i)
+        if constructor.arity() == 0:
+            continue
         fields = "".join(
             f" (field {wasm_type(constructor.domain(j))})"
             for j in range(constructor.arity())
@@ -477,12 +497,13 @@ class _Module:
     def positions(
         self, sort: smt.DatatypeSortRef
     ) -> dict[smt.FuncDeclRef, tuple[int, int]]:
-        """Cache the positions of recognizers and accessors for this compilation."""
+        """Cache the positions of constructors, recognizers and accessors for this compilation."""
         # Z3 AST IDs used by sort equality are local to a context.
         key = (id(sort.ctx), sort)
         if key not in self.datatype_positions:
             positions = {}
             for i in range(sort.num_constructors()):
+                positions[sort.constructor(i)] = (i, -1)
                 positions[sort.recognizer(i)] = (i, -1)
                 for j in range(sort.constructor(i).arity()):
                     positions[sort.accessor(i, j)] = (i, j)
@@ -855,6 +876,8 @@ class _Function:
         """Compile a constructor, recognizer, accessor or field update. A wrong-constructor access traps."""
         decl = term.decl()
         if kind == z3.Z3_OP_DT_CONSTRUCTOR:
+            if not args:
+                return _constant(self.module.positions(term.sort())[decl][0])
             struct = _struct(term.sort(), decl)
             return f"(struct.new {struct} {' '.join(self.expr(arg) for arg in args)})"
         sort = args[0].sort()
@@ -879,6 +902,8 @@ class _Function:
             )
         i, j = self.module.positions(sort)[decl]
         struct = _struct(sort, sort.constructor(i))
+        if j < 0 and sort.constructor(i).arity() == 0:
+            return f"(ref.eq {self.expr(args[0])} {_constant(i)})"
         if j < 0:
             return f"(ref.test (ref {struct}) {self.expr(args[0])})"
         return (
