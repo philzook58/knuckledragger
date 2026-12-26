@@ -1201,8 +1201,20 @@ def int_is_byte(x: int) -> bool:
     return isinstance(x, Byte)
 
 
-def float_is_fraction(x: Annotated[float, smt.RealSort()]) -> bool:
-    return isinstance(x, Fraction)
+def float_as_real(x: Annotated[float, smt.RealSort()]) -> bool:
+    return x > x
+
+
+def int_as_real(x: Annotated[int, smt.RealSort()]) -> bool:
+    return x > x
+
+
+def bool_as_bitvec(x: Annotated[bool, smt.BitVecSort(1)]) -> bool:
+    return x == x
+
+
+def fraction_parameter(x: Fraction) -> bool:
+    return x == x
 
 
 def isinstance_of_one(x: int) -> bool:
@@ -1214,9 +1226,9 @@ def isinstance_of_one(x: int) -> bool:
     [
         (no_annotation, "annotate `x` with its type"),
         (no_result, "annotate the result"),
-        (sort_parameter, "not a Python type; use `Annotated`"),
+        (sort_parameter, "not a Python type; a BitVec is `Annotated"),
         (float_result, "has sort Int, expected FPSort"),
-        (set_parameter, "not supported; use `Annotated`"),
+        (set_parameter, "is not supported"),
         (no_return, "may reach its end"),
         (float_div, "use `//`"),
         (unbound, "`i` may be unbound"),
@@ -1235,8 +1247,8 @@ def isinstance_of_one(x: int) -> bool:
         (equal_structs_of_floats, "floats can only be compared directly"),
         (adds_int_to_float, "has sort Int, expected FPSort"),
         (undefined_local, "define it at module level"),
-        (sort_local, "not a Python type; use `Annotated`"),
-        (set_local, "not supported; use `Annotated`"),
+        (sort_local, "not a Python type; a BitVec is `Annotated"),
+        (set_local, "is not supported"),
         (equal_functions, "functions and dicts cannot be compared"),
         (unequal_functions, "functions and dicts cannot be compared"),
         (function_in_literal, "functions and dicts cannot be compared"),
@@ -1288,7 +1300,10 @@ def isinstance_of_one(x: int) -> bool:
         (list_is_tuple, r"has sort Seq\(Int\), which is not `tuple`"),
         (isinstance_of_several, "needs one class, not a tuple"),
         (int_is_byte, "which is not `Byte`"),
-        (float_is_fraction, "`x` has sort Real, which is not `Fraction`"),
+        (float_as_real, "only for an int with a BitVecSort"),
+        (int_as_real, "only for an int with a BitVecSort"),
+        (bool_as_bitvec, "only for an int with a BitVecSort"),
+        (fraction_parameter, "Fraction'> is not supported"),
         (isinstance_of_one, "unsupported arguments of `isinstance`"),
     ],
 )

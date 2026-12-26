@@ -8,7 +8,6 @@ This is controlled by setting the environment variable KNUCKLE_SOLVER to "cvc5" 
 
 import collections.abc
 import dataclasses
-import fractions
 import functools
 import os
 import sys
@@ -654,6 +653,8 @@ def sort_of(
     >>> sort_of(Callable[[int, typing.Annotated[int, BitVecSort(8)]], bool])
     Array(Int, BitVec(8), Bool)
 
+    No other sort can be given with `Annotated`. No type has the sort Real.
+
     A dataclass is a struct, and a named union of dataclasses is a datatype with them as its constructors.
 
     >>> @dataclasses.dataclass(frozen=True)
@@ -677,7 +678,9 @@ def sort_of(
     import kdrag as kd  # it is built on this module
 
     if isinstance(t, SortRef):
-        raise TypeError("a sort is not a Python type; use `Annotated`")
+        raise TypeError(
+            "a sort is not a Python type; a BitVec is `Annotated[int, BitVecSort(8)]`"
+        )
     if t is int:
         return IntSort()
     if t is bool:
@@ -687,8 +690,6 @@ def sort_of(
         return Float64()
     if t is str:
         return StringSort()
-    if t is fractions.Fraction:
-        return RealSort()
     if t is tuple:
         return kd.Unit
     if isinstance(t, typing.TypeAliasType) or dataclasses.is_dataclass(t):
@@ -706,7 +707,11 @@ def sort_of(
     origin, args = typing.get_origin(t), typing.get_args(t)
     if origin is typing.Annotated:
         sorts = [arg for arg in args[1:] if isinstance(arg, SortRef)]
-        return sorts[0] if sorts else sort_of(args[0])
+        if not sorts:
+            return sort_of(args[0])
+        if args[0] is not int or not isinstance(sorts[0], BitVecSortRef):
+            raise TypeError(f"`Annotated` is only for an int with a BitVecSort, not {t}")
+        return sorts[0]
     if origin is list:
         return SeqSort(sort_of(args[0]))
     if origin is tuple:

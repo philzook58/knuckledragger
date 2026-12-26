@@ -47,7 +47,7 @@ So does a list or tuple, even with terms in it: write `f.term([n], 1)`, since `f
 Each expression is checked against the sort it is used at, if that is known. A variable has the sort of
 its first value. That needs an annotation if it is `[]` or a lambda, or an int that should be a BitVec.
 Annotations are Python types, like `list[int]` and `Callable[[int], bool]`. A z3 sort is not one. `Annotated`
-adds the sort when the type does not settle it, as for an int that should be a BitVec.
+is only for an int that should be a BitVec.
 
 >>> from typing import Annotated
 >>> type Byte = Annotated[int, smt.BitVecSort(8)]
@@ -455,11 +455,7 @@ def _is_class(s: smt.SortRef, c: object) -> bool:
         return False
     if c is int:
         return s.eq(INT) or isinstance(s, smt.BitVecSortRef)
-    if c in (
-        bool,
-        float,
-        str,
-    ):  # not Fraction, since a float can be annotated as a Real
+    if c in (bool, float, str):
         return s.eq(sort_of(c))
     if c is list:
         return _is_seq(s)
@@ -752,10 +748,8 @@ class _Reflector:
         """The sort of the type `t` that is written at `node`."""
         try:
             return sort_of(t)
-        except TypeError as err:
+        except (TypeError, NotImplementedError) as err:
             raise self.error(node, str(err)) from err
-        except NotImplementedError as err:
-            raise self.error(node, f"{err}; use `Annotated`") from err
 
     def error(self, node, msg: str) -> SyntaxError:
         """An error that Python prints with the offending source line."""
