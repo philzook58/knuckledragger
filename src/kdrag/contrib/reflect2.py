@@ -28,6 +28,19 @@ The end of a `range` is a parameter too, since Python evaluates it once.
 >>> sum_to.loop_params[0]
 [acc, i!stop, i]
 
+A loop with a `return` in it also runs the code after it, so it returns what the function returns.
+
+>>> @reflect
+... def find(xs: list[int], x: int) -> int:
+...     i = 0
+...     for y in xs:
+...         if x == y:
+...             return i
+...         i += 1
+...     return -1
+>>> find.defn
+|= ForAll([xs, x], find(xs, x) == find_loop0(x, 0, xs))
+
 A reflected function runs the Python on Python values and builds a term from terms. It also runs in
 WebAssembly, if `kdrag.contrib.wasm` supports its sorts, so the three can be compared. Only Int, Bool
 and BitVec can be passed to `wasm`. `agrees` takes lists, tuples and reflected functions too.
@@ -618,8 +631,12 @@ def _may_exit(stmt: ast.stmt) -> bool:
             return any(map(_may_exit, yes + no))
         case ast.Match(_, cases):
             return any(_may_exit(s) for case in cases for s in case.body)
-        case _:  # a loop catches its own exits
-            return False
+        case _:  # a loop catches its own `break` and `continue`
+            return _returns(stmt)
+
+
+def _returns(stmt: ast.stmt) -> bool:
+    return any(isinstance(n, ast.Return) for n in ast.walk(stmt))
 
 
 class _Exits(NamedTuple):
@@ -1237,6 +1254,11 @@ class _Reflector:
                     for (cond, _, _), t in reversed(list(zip(arms, ts))):
                         acc = smt.If(cond, t, acc)
                     return acc
+                case ast.While(orelse=[]) | ast.For(orelse=[]) if _returns(stmt):
+                    if exits is not None:
+                        msg = "return inside nested loops; set a variable and break"
+                        raise self.error(stmt, msg)
+                    return self.loop(stmt, env, rest)
                 case _:
                     env = self.step(stmt, env)
         if exits is None:
@@ -1282,7 +1304,12 @@ class _Reflector:
                     acc = self.merge(stmt, cond, env1, acc)
                 return acc
             case ast.While(orelse=[]) | ast.For(orelse=[]):
-                return self.loop(stmt, env)
+                t = self.loop(stmt, env)
+                state = self.loops[stmt].state
+                after = dict(zip(state, [t] if len(state) == 1 else _fields(t)))
+                # Whatever else the loop binds may be unbound after it
+                gone = _stored(stmt) - after.keys()
+                return {x: v for x, v in env.items() if x not in gone} | after
             case _:
                 raise self.error(stmt, "unsupported statement")
 
@@ -1373,15 +1400,16 @@ class _Reflector:
             conds, binds = conds + more, binds | bound
         return conds, binds
 
-    def loop(self, stmt: ast.While | ast.For, env: Env) -> Env:
+    def loop(
+        self, stmt: ast.While | ast.For, env: Env, rest: list[ast.stmt] | None = None
+    ) -> smt.ExprRef:
         """
-        The variables after a loop. The loop is defined by
+        The value of a loop. The loop is defined by
 
             loop(vs) == If(test(vs), loop(body(vs)), the variables in vs that body changes)
+
+        If it may return, `rest` is the code after it. Then the loop ends with the value of that instead.
         """
-        for n in ast.walk(stmt):
-            if isinstance(n, ast.Return):
-                raise self.error(n, "return inside a loop; set a variable and break")
         # What each kind of loop adds to the variables, and its `test`,
         # the variables its body starts with, and what `again` changes.
         start: Env = {}
@@ -1419,7 +1447,7 @@ class _Reflector:
         changed = _stored(*body) - targets
         # An `if` that exits brings us here once per branch
         if stmt not in self.loops:
-            used = _names(*reads) | _stored(*body)
+            used = _names(*reads, *(rest or [])) | _stored(*body, *(rest or []))
             skip = targets | self.unbound[stmt]
             params = {
                 x: smt.FreshConst(t.sort(), x)
@@ -1427,7 +1455,7 @@ class _Reflector:
                 if x in start or (x in used and x not in skip)
             }
             state = [x for x in params if x in changed]
-            if not state:
+            if rest is None and not state:
                 # The body may have a better error, like for `out.append(x)`
                 true = smt.BoolVal(True)
                 self.block(
@@ -1435,7 +1463,10 @@ class _Reflector:
                 )
                 raise self.error(stmt, "the loop changes no variable bound before it")
             sorts = [params[x].sort() for x in state]
-            result = sorts[0] if len(sorts) == 1 else kd.TupleSort(*sorts)
+            if rest is not None:
+                result = self.result
+            else:
+                result = sorts[0] if len(sorts) == 1 else kd.TupleSort(*sorts)
             decl = smt.Function(
                 f"{self.fun.name}_loop{len(self.loops)}",
                 *[v.sort() for v in params.values()],
@@ -1445,25 +1476,26 @@ class _Reflector:
             test_, inner, step_ = head(params)
 
             def leave(env1: Env) -> smt.ExprRef:
+                if rest is not None:
+                    left = {x: t for x, t in env1.items() if x not in targets}
+                    return self.block(rest, left, None)
                 ts = self.loop_args(stmt, state, params, env1)
-                return ts[0] if len(ts) == 1 else result(*ts)
+                return ts[0] if len(ts) == 1 else kd.tuple_(*ts)
 
             def again(env1: Env) -> smt.ExprRef:
                 return decl(*self.loop_args(stmt, params, params, env1 | step_))
 
             body_ = self.block(body, inner, _Exits(again, leave))
-            defn = smt.If(test_, body_, leave(params))
+            forever = smt.is_true(test_)  # only `break` and `return` leave it
+            defn = body_ if forever else smt.If(test_, body_, leave(params))
+            if self.decl in kd.utils.decls(defn):
+                msg = "a function cannot call itself in a loop, or after one that may return"
+                raise self.error(stmt, msg)
             vs, defn = _bind(params, defn)
             self.defns.append((decl.name(), vs, defn))
             self.loops[stmt].binders.extend(vs)
-        decl, params, state, _ = self.loops[stmt]
-        t = decl(*self.loop_args(stmt, params, params, env | start))
-        after = dict(zip(state, [t] if len(state) == 1 else _fields(t)))
-        # Whatever else the loop binds may be unbound after it
-        gone = changed | targets
-        return {
-            x: after.get(x, v) for x, v in env.items() if x in after or x not in gone
-        }
+        decl, params, _, _ = self.loops[stmt]
+        return decl(*self.loop_args(stmt, params, params, env | start))
 
     def loop_args(self, stmt, names, params: Env, env: Env) -> list[smt.ExprRef]:
         for x in names:

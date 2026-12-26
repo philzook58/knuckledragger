@@ -66,6 +66,118 @@ def agree(f, on):
     return fun
 
 
+def test_return_in_loop():
+    def after(xs: list[int], n: int) -> int:
+        """What follows the loop uses and changes variables, and loops again."""
+        k, unused = 10, 7  # noqa: F841
+        for x in xs:
+            if x == n:
+                return k
+            if x < 0:
+                k += 1
+                continue
+            if x > n:
+                break
+            k += x
+        k *= 2
+        for x in xs:
+            k += x
+        return k + n
+
+    def twice(xs: list[int], n: int) -> int:
+        seen = 0
+        for x in xs:
+            if x == n:
+                return seen
+            seen += 1
+        for x in xs:
+            if x > n:
+                return -x
+        return seen + 100
+
+    def branches(xs: list[int], n: int) -> int:
+        """The loop is reached twice, with different values."""
+        k = 0
+        if n > 0:
+            k = n
+        elif n < -2:
+            return -1
+        for x in xs:
+            match x:
+                case 0:
+                    return k
+                case _:
+                    k += x
+        return -k
+
+    def in_branch(xs: list[int], n: int) -> int:
+        if n > 0:
+            for x in xs:
+                if x == n:
+                    return 1
+        else:
+            n = -n
+        return n
+
+    def inner_loop(xs: list[int], n: int) -> int:
+        for x in xs:
+            t = 0
+            for y in xs:
+                t += y
+            if t + x > n:
+                return t
+        return n
+
+    def unbound_before(xs: list[int], n: int) -> int:
+        if n > 0:
+            tmp = 1
+            if n == 5:
+                return tmp
+        for x in xs:
+            if x == n:
+                return x
+        return 0
+
+    for f in (after, twice, branches, in_branch, inner_loop, unbound_before):
+        agree(f, on=itertools.product(LISTS, INTS))
+
+    def is_prime(n: int) -> bool:
+        for i in range(2, n):
+            if n % i == 0:
+                return False
+        return n > 1
+
+    assert agree(is_prime, on=[(n,) for n in range(12)]).agrees(11)
+
+
+def test_while_true():
+    """Only `break` and `return` leave it, so nothing need follow it, and what is bound before a `break` stays."""
+
+    def multiple(n: int) -> int:
+        while True:
+            if n % 5 == 0:
+                return n
+            n += 1
+
+    def at_once() -> int:
+        while True:
+            return 3
+
+    def bound_inside(n: int) -> int:
+        while True:
+            y = n * 2
+            if y > 10:
+                break
+            if n < -3:
+                return 0
+            n += 1
+        return y + n
+
+    agree(multiple, on=[(n,) for n in INTS])
+    agree(at_once, on=[()])
+    agree(bound_inside, on=[(n,) for n in INTS])
+
+
 def test_div_mod():
     def divs(x: int, y: int) -> tuple[int, int]:
         return x // y, x % y
@@ -1174,10 +1286,38 @@ def with_default(x: int) -> int:
     return f(x, x)
 
 
-def return_in_loop(x: int) -> int:
+def return_in_nested_loop(x: int) -> int:
     for i in range(x):
-        return i
+        while x > i:
+            return i
     return x
+
+
+def no_return_after_loop(x: int) -> int:
+    for i in range(x):
+        if i > 2:
+            return i
+
+
+def target_after_loop(x: int) -> int:
+    for i in range(x):
+        if i > 2:
+            return x
+    return i
+
+
+def recurses_in_loop(x: int) -> int:
+    t = 0
+    for i in range(x):
+        t += recurses_in_loop(i)
+    return t
+
+
+def recurses_after_loop(x: int) -> int:
+    for i in range(x):
+        if i * i == x:
+            return i
+    return recurses_after_loop(x - 1) if x > 0 else 0
 
 
 @pytest.mark.parametrize(
@@ -1253,7 +1393,11 @@ def return_in_loop(x: int) -> int:
         (replaces_tuple, "`replace` needs a struct, not Tuple2"),
         (replaces_nothing, "unsupported arguments of `replace`"),
         (calls_by_keyword, "keyword arguments are not supported"),
-        (return_in_loop, "return inside a loop"),
+        (return_in_nested_loop, "return inside nested loops"),
+        (no_return_after_loop, "may reach its end"),
+        (target_after_loop, "`i` may be unbound"),
+        (recurses_in_loop, "cannot call itself in a loop"),
+        (recurses_after_loop, "cannot call itself in a loop, or after one"),
     ],
 )
 def test_errors_point_at_the_source(f, msg):
