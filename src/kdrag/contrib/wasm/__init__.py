@@ -177,7 +177,7 @@ class WasmFunction:
     def __call__(
         self, *args: int | bool | float | str, timeout: float = 60.0
     ) -> int | bool | float | str:
-        """Run on Python values. Bitvectors are unsigned ints.
+        """Run on Python values. Bitvectors are signed ints, and `% 2**w` gives the unsigned value.
 
         A Char is a one-character ``str``.
 
@@ -227,9 +227,12 @@ def _to_wasm(value: int | bool | float | str, sort: smt.SortRef) -> int | float:
         if not -(1 << 63) <= value < (1 << 63):
             raise WasmTrap(f"{value} does not fit in i64")
         return int(value)
-    bits = 32 if typ == "i32" else 64
-    value = int(value) % (1 << bit_width(sort))
-    return value - (1 << bits) if value >> (bits - 1) else value
+    size = bit_width(sort)
+    top = 1 << (size - 1)
+    if not -top <= value < top:
+        raise OverflowError(f"{value} does not fit in {sort}, from {-top} to {top - 1}")
+    # A narrower one is kept in the low bits, with zeros above
+    return int(value) if size in (32, 64) else int(value) % (2 * top)
 
 
 def _is_f32(value: float) -> bool:
@@ -250,7 +253,8 @@ def _of_wasm(result: int | float, sort: smt.SortRef) -> int | bool | float | str
         return result
     if isinstance(sort, smt.CharSortRef):
         return chr(result)
-    return result % (1 << bit_width(sort))
+    top = 1 << (bit_width(sort) - 1)
+    return (result + top) % (2 * top) - top
 
 
 def _native_axiom(thm: smt.BoolRef, function: WasmFunction) -> kd.Proof:

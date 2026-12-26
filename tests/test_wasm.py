@@ -155,6 +155,17 @@ def raw_matches_z3(raw: int, term: smt.ExprRef) -> bool:
 
 
 @pytest.mark.parametrize("width", WIDTHS)
+def test_bitvecs_are_signed_ints(width: int):
+    x, top = smt.BitVec("x", width), 1 << (width - 1)
+    same, negative = WasmFunction([x], x), WasmFunction([x], x < 0)
+    for v in (-top, -1, 0, top - 1):
+        assert same(v) == v and negative(v) == (v < 0)
+    for v in (-top - 1, top):
+        with pytest.raises(OverflowError, match="does not fit"):
+            same(v)
+
+
+@pytest.mark.parametrize("width", WIDTHS)
 def test_unary_ops_match_z3(width: int):
     x = smt.BitVec("x", width)
     terms = unary_ops(x)
@@ -718,9 +729,9 @@ def test_char_range():
     # z3 proves that no Char is above 0x2FFFF, yet accepts larger constants.
     x = smt.BitVec("x", 18)
     from_bv = WasmFunction([x], smt.CharFromBv(x))
-    assert from_bv(0x2FFFF) == "\U0002ffff"
+    assert from_bv(0x2FFFF - 2**18) == "\U0002ffff"
     with pytest.raises(WasmTrap):
-        from_bv(0x30000)
+        from_bv(0x30000 - 2**18)
     with pytest.raises(NotImplementedError):
         WasmFunction([], smt.CharVal(0x30000))
     c = smt.Const("c", smt.CharSort())
@@ -917,7 +928,7 @@ def test_multi_index_store_differs_in_second_index():
         (10, 1, 4),
         (10, 2, 2),
         (10, 2, 3),
-        (-4, 0, 255),
+        (-4, 0, -1),
     ]:
         values = [smt.IntVal(args[0]), smt.IntVal(args[1]), smt.BitVecVal(args[2], 8)]
         expected = smt.simplify(smt.substitute(function.body, *zip([m, i, b], values)))

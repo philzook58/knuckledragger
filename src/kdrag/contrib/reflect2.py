@@ -57,8 +57,14 @@ adds the sort when the type does not settle it, as for an int that should be a B
 ...     for _ in range(3):
 ...         total += x
 ...     return total
->>> triple.wasm(100)
-44
+>>> triple(-20), triple.wasm(-20), triple.agrees(-20)
+(-60, -60, True)
+
+A BitVec is a signed int, so a `Byte` is from -128 to 127, and any other int is an error. If a result does
+not fit, the definition wraps and the Python does not.
+
+>>> triple(100), triple.wasm(100)
+(300, 44)
 
 >>> from collections.abc import Callable
 >>> @reflect
@@ -209,8 +215,8 @@ later changes what the Python does and not the definition.
 
 Where the Python returns a value, the definition returns the same value. In particular `//` and `%`
 round down and negative indices count from the end. Where the Python raises, the definition still has
-some value. This holds for Int, Bool, lists (Seq), tuples, datatypes and functions (arrays). Other sorts
-use their Knuckledragger operators: `<` on BitVec is signed, and `+` wraps.
+some value. This holds for Int, Bool, lists (Seq), tuples, datatypes and functions (arrays), and for BitVec
+as long as nothing overflows.
 
 A `float` is a Float64, with literals, `+`, `-`, `*`, `/`, comparisons, `abs`, `min` and `max` as in
 Python. There `==` is `fpEQ`, not z3's `==`, for which NaN equals itself and `0.0` is not `-0.0`. What
@@ -399,12 +405,18 @@ def _lower(v: object, sort: smt.SortRef) -> smt.ExprRef:
         xs = [smt.FreshConst(s) for s in smt.domains(sort)]
         return smt.Lambda(xs, v.decl(*xs))
     if isinstance(v, int) and isinstance(sort, smt.BitVecSortRef):
-        # cast would wrap, and Python does not
-        if not 0 <= v < 1 << sort.size():
-            raise OverflowError(f"{v} does not fit in {sort}")
+        return _bitvec(v, sort)
     if isinstance(v, str) and sort.eq(smt.StringSort()):
         return _string(v)
     return cast(sort, v)
+
+
+def _bitvec(v: int, sort: smt.BitVecSortRef) -> smt.BitVecRef:
+    """`BitVecVal` would wrap. The range is signed, since `<`, `>>`, `abs`, `min` and `max` are."""
+    top = 1 << (sort.size() - 1)
+    if not -top <= v < top:
+        raise OverflowError(f"{v} does not fit in {sort}, from {-top} to {top - 1}")
+    return smt.BitVecVal(v, sort)
 
 
 def _string(v: str) -> smt.ExprRef:
@@ -780,7 +792,10 @@ class _Reflector:
             return t
         n = _numeral(t)
         if n is not None and isinstance(sort, smt.BitVecSortRef):
-            return smt.BitVecVal(n, sort)
+            try:
+                return _bitvec(n, sort)
+            except OverflowError as err:
+                raise self.error(node, str(err)) from err
         name = name or ast.unparse(node)
         raise self.error(node, f"`{name}` has sort {t.sort()}, expected {sort}")
 

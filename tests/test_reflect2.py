@@ -760,11 +760,34 @@ def test_python_term_and_wasm_calls():
     def inc(x: Byte) -> Byte:
         return x + 1
 
-    # BitVec is where the definition and the Python can differ
-    assert less.agrees(1, 2) and not less.agrees(1, 200)
-    assert inc.wasm(255) == 0
-    with pytest.raises(OverflowError):
-        inc.agrees(255)
+    assert less.agrees(1, 2) and less.agrees(1, -100)
+    # Overflow is where the definition and the Python differ
+    assert inc.wasm(127) == -128
+    with pytest.raises(OverflowError, match="128 does not fit"):
+        inc.agrees(127)
+    for run in (inc.wasm, inc.term, inc.agrees):
+        for x in (128, -129):
+            with pytest.raises(OverflowError, match="from -128 to 127"):
+                run(x)
+
+
+def test_bitvecs_are_signed():
+    """Where nothing overflows, a BitVec does what an int does."""
+
+    def bits(x: Byte, y: Byte) -> tuple[Byte, Byte, Byte, Byte, Byte]:
+        return ~x, x & y, x | y, x ^ y, x >> (y & 7)
+
+    def order(x: Byte, y: Byte) -> tuple[bool, bool, Byte, Byte, bool]:
+        return x < y, x >= y, min(x, y), max(x, y), x == -128
+
+    def magnitude(x: Byte) -> Byte:
+        return abs(x) if x != -128 else 0
+
+    edges = [-128, -127, -100, -1, 0, 1, 100, 127]
+    for f in (bits, order):
+        agree(f, on=list(itertools.product(edges, repeat=2)))
+    fun = agree(magnitude, on=[(x,) for x in edges])
+    assert [fun.wasm(x) for x in edges] == [magnitude(x) for x in edges]
 
 
 def test_loop_proof():
@@ -910,6 +933,18 @@ def stores_at_float(f: Callable[[float], int], x: float) -> int:
 
 def equal_structs_of_floats(x: R2Sample, y: R2Sample) -> bool:
     return x == y
+
+
+def mask_of_sign(x: Byte) -> bool:
+    return x & 0x80 != 0
+
+
+def case_above_byte(x: Byte) -> int:
+    match x:
+        case 200:
+            return 1
+        case _:
+            return 0
 
 
 def adds_int_to_float(x: float) -> float:
@@ -1204,6 +1239,8 @@ def return_in_loop(x: int) -> int:
         (float_key, "floats cannot be keys"),
         (stores_at_float, "floats can only be compared directly"),
         (equal_structs_of_floats, "floats can only be compared directly"),
+        (mask_of_sign, "128 does not fit in BitVec\\(8\\), from -128 to 127"),
+        (case_above_byte, "200 does not fit"),
         (adds_int_to_float, "has sort Int, expected FPSort"),
         (undefined_local, "define it at module level"),
         (sort_local, "not a Python type; use `Annotated`"),
