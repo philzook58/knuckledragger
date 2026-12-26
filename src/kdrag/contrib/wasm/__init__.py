@@ -50,10 +50,18 @@ NotImplementedError: cannot compile fpAdd(RTP(), a, b): wasm float arithmetic ro
 >>> native_decide(sum_to(100_000, 0) == 5000050000).reason[0]
 'native_decide'
 
-Function equality in Wasm returns true for the same closure reference and
-traps for distinct references. This also applies when a lookup compares its
-key against a stored function key. Here Z3 can determine that the keys differ
-and returns the default value, while Wasm traps during the comparison.
+Arrays are equal in Wasm if they are at the keys that were stored, and their
+default values are. So the order of the stores does not matter.
+
+>>> a = smt.K(smt.IntSort(), smt.IntVal(0))
+>>> b = smt.Store(smt.Store(a, 1, 10), 2, 20)
+>>> native_decide(b == smt.Store(smt.Store(smt.Store(a, 2, 20), 1, 5), 1, 10)).reason[0]
+'native_decide'
+
+A lambda has no default value, so equality of distinct lambdas traps. This also
+applies when a lookup compares its key against a stored function key. Here Z3
+can determine that the keys differ and returns the default value, while Wasm
+traps during the comparison.
 
 >>> x = smt.Int("x")
 >>> f = smt.Lambda(x, x + 1)
@@ -69,11 +77,10 @@ Traceback (most recent call last):
 kdrag.contrib.wasm.WasmTrap: ...
 
 ``Contains`` compares elements in the same way. If they are functions, or
-contain functions, it traps when it compares two distinct references, even if a
+contain functions, it traps when it compares two distinct lambdas, even if a
 later element would match.
 
->>> zero, one = smt.K(x.sort(), smt.IntVal(0)), smt.K(x.sort(), smt.IntVal(1))
->>> found = smt.Contains(smt.Unit(zero) + smt.Unit(one), smt.Unit(one))
+>>> found = smt.Contains(smt.Unit(f) + smt.Unit(g), smt.Unit(g))
 >>> smt.simplify(found)
 True
 >>> WasmFunction([], found)()
