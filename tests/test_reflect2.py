@@ -2037,3 +2037,123 @@ def test_optional_sorts():
         smt.sort_of(MaybeInt | None)
     with pytest.raises(NotImplementedError):
         smt.sort_of(int | bool | None)
+
+
+@dataclass(frozen=True)
+class PSym:
+    name: str
+
+
+@dataclass(frozen=True)
+class PVar:
+    index: int
+
+
+@dataclass(frozen=True)
+class PAp:
+    fn: "SymPat"
+    arg: "SymPat"
+
+
+type SymPat = PSym | PVar | PAp
+type SymSubst = dict[int, SymTerm]
+
+
+@reflect
+def psubst(p: SymPat, s: SymSubst) -> SymTerm:
+    match p:
+        case PSym(name):
+            return Sym(name)
+        case PVar(i):
+            return s[i]
+        case PAp(f, x):
+            return Ap(psubst(f, s), psubst(x, s))
+
+
+@reflect
+def pmatch(p: SymPat, t: SymTerm, s: SymSubst) -> SymSubst | None:
+    """`s` with what the variables of `p` stand for in `t` added. A variable may occur twice."""
+    match p, t:
+        case PSym(a), Sym(b):
+            return s if a == b else None
+        case PVar(i), _:
+            if i in s:
+                return s if s[i] == t else None
+            return s | {i: t}
+        case PAp(f, x), Ap(g, y):
+            match pmatch(f, g, s):
+                case None:
+                    return None
+                case s1:
+                    pass
+            return pmatch(x, y, s1)
+        case _:
+            return None
+
+
+@reflect
+def pbound(p: SymPat, s: SymSubst) -> bool:
+    match p:
+        case PSym(_):
+            return True
+        case PVar(i):
+            return i in s
+        case PAp(f, x):
+            return pbound(f, s) and pbound(x, s)
+
+
+@reflect
+def pmatches(p: SymPat, t: SymTerm) -> bool:
+    match pmatch(p, t, {}):
+        case None:
+            return False
+        case s:
+            return psubst(p, s) == t
+
+
+def test_pattern_matching():
+    a, b, x, y = Sym("a"), Sym("b"), PVar(0), PVar(1)
+    assert pmatch(PAp(x, y), Ap(a, b), {}) == {0: a, 1: b}
+    assert pmatch(PAp(x, x), Ap(a, b), {}) is None
+    terms = [a, b, Ap(a, a), Ap(a, b), Ap(Ap(a, b), Ap(a, b))]
+    pats = [x, PSym("a"), PAp(x, x), PAp(x, y), PAp(PAp(x, y), x)]
+    assert all(pmatches.agrees(p, t) for p in pats for t in terms)
+
+
+def test_pattern_matching_sound():
+    """If `p` matches `t`, substituting the result in `p` gives `t`."""
+    Subst = smt.sort_of(SymSubst)
+    p, t = smt.Const("p", SymPat), smt.Const("t", SymTerm)
+    s, s1 = smt.Consts("s s1", Subst)
+    i = smt.Int("i")
+    Entry, Result = kd.OptionSort(smt.sort_of(SymTerm)), kd.OptionSort(Subst)
+    matched, result = Result.is_Some(pmatch(p, t, s)), Result.val(pmatch(p, t, s))
+    entries_kept = smt.ForAll([i], smt.Implies(Entry.is_Some(s[i]), s1[i] == s[i]))
+    extends = kd.define("pmatch_extends", [s, s1], entries_kept)
+
+    def by_induction(vs, claim, by):
+        # The other variables stay quantified in the induction hypotheses
+        l = kd.Lemma(smt.ForAll([p], smt.ForAll(vs, claim)))
+        l.induct(l.fix())
+        for _ in range(p.sort().num_constructors()):
+            l.auto(by=by)
+        return l.qed()
+
+    grows = by_induction(
+        [t, s],
+        smt.Implies(matched, extends(s, result)),
+        [pmatch.defn, extends.defn],
+    )
+    stable = by_induction(
+        [s, s1],
+        smt.Implies(
+            smt.And(extends(s, s1), pbound(p, s)),
+            smt.And(pbound(p, s1), psubst(p, s1) == psubst(p, s)),
+        ),
+        [psubst.defn, pbound.defn, extends.defn],
+    )
+    by_induction(
+        [t, s],
+        smt.Implies(matched, smt.And(pbound(p, result), psubst(p, result) == t)),
+        [pmatch.defn, psubst.defn, pbound.defn, grows, stable],
+    )
