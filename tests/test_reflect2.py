@@ -1060,10 +1060,6 @@ def get_or_none(x: int) -> int:
     return {x: 1}.get(x)
 
 
-def equal_dicts(x: int) -> int:
-    return 1 if {x: 1} == {x: 2} else 0
-
-
 def function_key(x: int) -> int:
     f: Fun = lambda y: x + y
     return 1 if f in {f: 1} else 0
@@ -1214,10 +1210,10 @@ def return_in_loop(x: int) -> int:
         (undefined_local, "define it at module level"),
         (sort_local, "not a Python type; use `Annotated`"),
         (set_local, "not supported; use `Annotated`"),
-        (equal_functions, "functions and dicts cannot be compared"),
-        (unequal_functions, "functions and dicts cannot be compared"),
-        (function_in_literal, "functions and dicts cannot be compared"),
-        (function_in_list, "functions and dicts cannot be compared"),
+        (equal_functions, "functions cannot be compared"),
+        (unequal_functions, "functions cannot be compared"),
+        (function_in_literal, "functions cannot be compared"),
+        (function_in_list, "functions cannot be compared"),
         (truthy, "has sort Int, expected Bool"),
         (grows, r"use `xs = xs \+ \[1\]`"),
         (variable_step, "nonzero literal"),
@@ -1228,7 +1224,6 @@ def return_in_loop(x: int) -> int:
         (bare_empty_dict, "annotate"),
         (unpacks, r"`\*\*` is not supported"),
         (get_or_none, "may be None; use `match"),
-        (equal_dicts, "functions and dicts cannot be compared"),
         (function_key, "functions and floats cannot be keys"),
         (adds_entry_to_int, "cannot add entries to Int"),
         (sets_nested_item, "this changes a value"),
@@ -2222,4 +2217,99 @@ def test_pattern_matching_sound():
         [t, s],
         smt.Implies(matched, smt.And(pbound(p, result), psubst(p, result) == t)),
         [pmatch.defn, psubst.defn, pbound.defn, grows, stable],
+    )
+
+
+@reflect
+def consistent(a: SymSubst, b: SymSubst) -> bool:
+    """Do `a` and `b` agree on the keys they share?"""
+    return a | b == b | a
+
+
+@reflect
+def merge(a: SymSubst, b: SymSubst) -> SymSubst | None:
+    return a | b if consistent(a, b) else None
+
+
+@reflect
+def pmatch_merge(p: SymPat, t: SymTerm) -> SymSubst | None:
+    """Like `pmatch`, but match the parts separately and merge the results."""
+    match p, t:
+        case PSym(a), Sym(b):
+            return {} if a == b else None
+        case PVar(i), _:
+            return {i: t}
+        case PAp(f, x), Ap(g, y):
+            s1, s2 = pmatch_merge(f, g), pmatch_merge(x, y)
+            if s1 is None or s2 is None:
+                return None
+            return merge(s1, s2)
+        case _:
+            return None
+
+
+@reflect
+def same_dict(a: SymSubst, b: SymSubst) -> bool:
+    return a == b
+
+
+def test_consistent():
+    a, b = smt.Consts("a b", smt.sort_of(SymSubst))
+    i = smt.Int("i")
+    Entry = kd.OptionSort(smt.sort_of(SymTerm))
+    shared = smt.And(Entry.is_Some(a[i]), Entry.is_Some(b[i]))
+    pointwise = smt.ForAll([i], smt.Implies(shared, a[i] == b[i]))
+    kd.prove(smt.ForAll([a, b], consistent(a, b) == pointwise), by=[consistent.defn])
+
+    dicts: list[dict] = [{}, {0: Sym("a")}, {0: Sym("b")}, {1: Sym("a")}]
+    dicts.append({1: Sym("a"), 0: Sym("a")})
+    for d, e in itertools.product(dicts, repeat=2):
+        assert consistent(d, e) == all(d[k] == e[k] for k in d if k in e)
+        same = same_dict.term(d, e)
+        kd.prove(same if d == e else smt.Not(same), by=[same_dict.defn])
+
+
+def test_pattern_matching_merge():
+    a, b, x, y = Sym("a"), Sym("b"), PVar(0), PVar(1)
+    terms = [a, b, Ap(a, a), Ap(a, b), Ap(Ap(a, b), Ap(a, b)), Ap(Ap(a, b), a)]
+    pats = [x, PSym("a"), PAp(x, x), PAp(x, y), PAp(PAp(x, y), x)]
+    assert all(pmatch_merge(p, t) == pmatch(p, t, {}) for p in pats for t in terms)
+
+    Subst = smt.sort_of(SymSubst)
+    p, t = smt.Const("p", SymPat), smt.Const("t", SymTerm)
+    s, s1 = smt.Consts("s s1", Subst)
+    i = smt.Int("i")
+    Entry, Result = kd.OptionSort(smt.sort_of(SymTerm)), kd.OptionSort(Subst)
+    entries_kept = smt.ForAll([i], smt.Implies(Entry.is_Some(s[i]), s1[i] == s[i]))
+    extends = kd.define("merge_extends", [s, s1], entries_kept)
+
+    def by_induction(vs, claim, by):
+        l = kd.Lemma(smt.ForAll([p], smt.ForAll(vs, claim)))
+        l.induct(l.fix())
+        for _ in range(p.sort().num_constructors()):
+            l.auto(by=by)
+        return l.qed()
+
+    merged = merge(s, s1)
+    both = smt.And(extends(s, Result.val(merged)), extends(s1, Result.val(merged)))
+    grows = kd.prove(
+        smt.ForAll([s, s1], smt.Implies(Result.is_Some(merged), both)),
+        by=[merge.defn, consistent.defn, extends.defn],
+    )
+    stable = by_induction(
+        [s, s1],
+        smt.Implies(
+            smt.And(extends(s, s1), pbound(p, s)),
+            smt.And(pbound(p, s1), psubst(p, s1) == psubst(p, s)),
+        ),
+        [psubst.defn, pbound.defn, extends.defn],
+    )
+    result = Result.val(pmatch_merge(p, t))
+    by_induction(
+        [t],
+        smt.Implies(
+            Result.is_Some(pmatch_merge(p, t)),
+            smt.And(pbound(p, result), psubst(p, result) == t),
+        ),
+        [pmatch_merge.defn, psubst.defn, pbound.defn, grows, stable],
     )

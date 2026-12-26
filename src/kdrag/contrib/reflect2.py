@@ -191,7 +191,9 @@ to match on, so give the union a name if it is used in a proof.
        union(a, b) ==
        (Lambda(k, If(is(Some, b[k]), b[k], a[k]))))
 
-Dicts can't be compared, iterated over or measured with `len`. So `agrees` needs a result without one.
+Dicts can be compared, so `a | b == b | a` says that they agree on the keys they share. But WebAssembly traps
+on that, unless they are the same object, so `agrees` needs a result without a dict. They can't be iterated
+over or measured with `len`.
 Any array to options counts as a dict. If it is really a function, read it with `f(i)`.
 
 `T | None` is `kd.OptionSort`. To use a variable as a `T`, test it with `x is None` or `x is not None`, also
@@ -535,6 +537,9 @@ def _has_function(s: smt.SortRef) -> bool:
         return any(_has_function(mk.domain(i)) for i in range(mk.arity()))
     if (O := _option(s)) is not None:
         return _has_function(O.val.range())
+    if sorts := _dict_sorts(s):
+        # Dicts with the same entries are equal arrays, since a key that is missing is always `None_`
+        return _has_function(sorts[1].val.range())
     return isinstance(s, smt.ArraySortRef)
 
 
@@ -1132,7 +1137,7 @@ class _Reflector:
     def comparable(self, e, sort: smt.SortRef):
         """In Python two functions are equal only if they are the same object."""
         if _has_function(sort):
-            raise self.error(e, "functions and dicts cannot be compared")
+            raise self.error(e, "functions cannot be compared")
         if _has_float(sort):
             # z3 has one NaN, equal to itself, and tells 0.0 from -0.0
             raise self.error(e, "floats can only be compared directly, like `x == y`")
