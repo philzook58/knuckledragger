@@ -49,6 +49,8 @@ Representation:
   type per way of building one (``K``, ``Store``, and each lambda in the
   program, holding the variables it captures), and ``Select`` is a generated
   ``$apply`` that dispatches on it. A lambda's body is a wasm function.
+  Arrays of the sorts passed as ``mutable`` are written in place instead, by the
+  functions in ``_mutable``. That changes speed and which programs trap, not answers.
 - ``==`` on a datatype or sequence is structural equality; on a function value
   it returns true on the same reference and traps otherwise. ``Contains``
   compares elements with it, so it can trap if they contain functions. Heap
@@ -65,12 +67,14 @@ Representation:
 """
 
 import ctypes
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
 import z3
 
 import kdrag as kd
 import kdrag.smt as smt
+from kdrag.contrib.wasm import _mutable
 
 
 def wasm_type(sort: smt.SortRef) -> str:
@@ -91,6 +95,8 @@ def wasm_type(sort: smt.SortRef) -> str:
         return _FLOATS[sort.ebits(), sort.sbits()]
     if isinstance(sort, smt.DatatypeSortRef) and _has_constant(sort):
         return "(ref eq)"  # a struct or an i31, which only have eq in common
+    if _mutable.is_mutable(sort):
+        return "i64"
     if _is_heap(sort):
         return f"(ref {_type_name(sort)})"
     raise NotImplementedError(f"no wasm representation for sort {sort}")
@@ -409,9 +415,10 @@ def _apply(sort: smt.ArraySortRef, lambdas: list["_Lambda"]) -> str:
 def _function_equality(sort: smt.ArraySortRef) -> str:
     """Equality of function values: equal if the same reference, otherwise traps."""
     typ = wasm_type(sort)
+    same = "i64.eq" if _mutable.is_mutable(sort) else "ref.eq"
     return (
         f"  (func {_eq_name(sort)} (param $x {typ}) (param $y {typ}) (result i32)\n"
-        "    (if (result i32) (ref.eq (local.get $x) (local.get $y))"
+        f"    (if (result i32) ({same} (local.get $x) (local.get $y))"
         " (then (i32.const 1)) (else unreachable)))"
     )
 
@@ -552,6 +559,10 @@ class _Module:
 
     def lambda_(self, term: smt.QuantifierRef, captured: list[smt.ExprRef]) -> _Lambda:
         """The ``_Lambda`` of ``term``; its body is compiled in ``finish``."""
+        if _mutable.is_mutable(term.sort()):
+            raise NotImplementedError(
+                f"cannot compile {term}: its sort is in mutable, so build it with K and Store"
+            )
         key = (term.get_id(), tuple(c.get_id() for c in captured))
         if key not in self.lambdas:
             n = len(self.lambdas)
@@ -586,6 +597,8 @@ class _Module:
                 self.add_function(lam.function, lam.captured + variables, body)
         runtime = _runtime("i32") + _runtime("i64") + _INT_RUNTIME
         runtime += "".join(_float_runtime(typ) for typ in sorted(self.floats))
+        if any(_mutable.is_mutable(sort) for sort in self.heap_sorts.values()):
+            runtime += _mutable.RUNTIME
         types: list[str] = []
         functions: list[str] = []
         for sort in self.heap_sorts.values():
@@ -598,6 +611,9 @@ class _Module:
                     f"(type {_type_name(sort)} (array (mut {wasm_type(sort.basis())})))"
                 )
                 functions += _sequence_functions(sort)
+            elif _mutable.is_mutable(sort):
+                assert isinstance(sort, smt.ArraySortRef)
+                functions += [*_mutable.functions(sort), _function_equality(sort)]
             elif isinstance(sort, smt.ArraySortRef):
                 lams = [lam for lam in self.lambdas.values() if lam.term.sort() == sort]
                 types += _array_types(sort, lams)
@@ -743,7 +759,8 @@ class _Function:
         if kind in (z3.Z3_OP_STORE, z3.Z3_OP_CONST_ARRAY):
             struct = "Store" if kind == z3.Z3_OP_STORE else "K"
             codes = " ".join(self.expr(arg) for arg in args)
-            return f"(struct.new {_type_name(term.sort())}.{struct} {codes})"
+            op = "call" if _mutable.is_mutable(term.sort()) else "struct.new"
+            return f"({op} {_type_name(term.sort())}.{struct} {codes})"
         sort = term.sort()
         if sort == smt.BoolSort(sort.ctx):
             return self.boolean(term, kind, args, tail)
@@ -1133,15 +1150,18 @@ class _Function:
 
 def compile_module(
     entries: dict[str, tuple[list[smt.ExprRef], smt.ExprRef]],
+    mutable: Iterable[smt.SortRef] | Mapping[smt.SortRef, int] = (),
 ) -> tuple[str, list[kd.kernel.Unfolding]]:
     """WAT for a module exporting ``name`` as ``params |-> body`` for each entry,
-    and the definitions and code definitions whose bodies it compiled."""
-    module = _Module()
-    for export, (params, body) in entries.items():
-        module.add_function(
-            module.fresh_name("entry_" + export), list(params), body, export
-        )
-    return module.finish(), module.definitions
+    and the definitions and code definitions whose bodies it compiled. Arrays of
+    the sorts in ``mutable`` are written in place."""
+    with _mutable.using(mutable):
+        module = _Module()
+        for export, (params, body) in entries.items():
+            module.add_function(
+                module.fresh_name("entry_" + export), list(params), body, export
+            )
+        return module.finish(), module.definitions
 
 
 # Op tables and runtime helpers.

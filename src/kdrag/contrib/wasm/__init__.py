@@ -88,6 +88,7 @@ import importlib.metadata
 import struct
 import threading
 import weakref
+from collections.abc import Iterable, Mapping
 
 import wasmtime
 
@@ -127,6 +128,7 @@ def _new_store(engine: wasmtime.Engine) -> wasmtime.Store:
 
 
 _engines: weakref.WeakSet[wasmtime.Engine] = weakref.WeakSet()
+_modules: weakref.WeakSet[wasmtime.Module] = weakref.WeakSet()
 _stores: weakref.WeakSet[wasmtime.Store] = weakref.WeakSet()
 
 
@@ -139,6 +141,8 @@ def _close_all() -> None:
     """
     for store in list(_stores):
         store.close()
+    for module in list(_modules):
+        module.close()
     for engine in list(_engines):
         engine.close()
 
@@ -150,12 +154,27 @@ class WasmTrap(Exception):
 
 
 class WasmFunction:
-    """``params |-> body`` compiled to WebAssembly and callable from Python."""
+    """``params |-> body`` compiled to WebAssembly and callable from Python.
+
+    Arrays of the sorts in ``mutable`` are written in place. The answers are the
+    same, but reading or writing a version more than 256 writes old traps. Keys are
+    scalars. Elements have a fixed size: scalars, or datatypes of them that are not
+    recursive. ``Int`` keys, and those over 24 bits, use a hash table with ``2**16``
+    slots that traps when it is full. ``mutable={sort: 20}`` gives it ``2**20``.
+
+    >>> BV16 = smt.BitVecSort(16)
+    >>> i, n = smt.BitVecs("i n", 16)
+    >>> a = smt.K(BV16, smt.BitVecVal(7, 16))
+    >>> f = WasmFunction([i, n], smt.Store(a, i, n)[i] + a[i], mutable=[a.sort()])
+    >>> f(3, 10)
+    17
+    """
 
     def __init__(
         self,
         params: list[smt.ExprRef],
         body: smt.ExprRef,
+        mutable: Iterable[smt.SortRef] | Mapping[smt.SortRef, int] = (),
     ) -> None:
         self.params = list(params)
         self.body = body
@@ -165,11 +184,19 @@ class WasmFunction:
                 raise NotImplementedError(
                     f"{sort} values cannot cross the wasm boundary, only Bool, BitVec, Int, Char and floats"
                 )
-        self.wat, self.definitions = compile_module({"main": (self.params, body)})
+        self.wat, self.definitions = compile_module(
+            {"main": (self.params, body)}, mutable
+        )
         self._engine = new_engine()
+        self._module = wasmtime.Module(self._engine, self.wat)
+        _modules.add(self._module)
+        self._uses_memory = "(memory " in self.wat
+        self._instantiate()
+
+    def _instantiate(self) -> None:
+        """Make the instance to run. Mutable arrays need zeroed memory, so a new one for each call."""
         self._store = _new_store(self._engine)
-        module = wasmtime.Module(self._engine, self.wat)
-        instance = wasmtime.Instance(self._store, module, [])
+        instance = wasmtime.Instance(self._store, self._module, [])
         main = instance.exports(self._store)["main"]
         assert isinstance(main, wasmtime.Func)
         self._main = main
@@ -197,6 +224,9 @@ class WasmFunction:
             raise WasmTrap(str(error).splitlines()[0]) from error
         finally:
             timer.cancel()
+            if self._uses_memory:
+                self._store.close()
+                self._instantiate()
         assert isinstance(result, (int, float))
         return _of_wasm(result, self.body.sort())
 
@@ -268,17 +298,22 @@ def _native_axiom(thm: smt.BoolRef, function: WasmFunction) -> kd.Proof:
     return kd.axiom(thm, by=["native_decide", f"wasmtime {version}", digest, *defns])
 
 
-def native_decide(goal: smt.BoolRef, timeout: float = 60.0) -> kd.Proof:
+def native_decide(
+    goal: smt.BoolRef,
+    timeout: float = 60.0,
+    mutable: Iterable[smt.SortRef] | Mapping[smt.SortRef, int] = (),
+) -> kd.Proof:
     """Prove a closed goal by compiling it to WebAssembly and running it.
 
     Like Lean's ``native_decide``, this trusts the compiler in ``_compile`` and
     wasmtime, not just the kernel. The proof is an axiom whose reason names
     the wasmtime version, the hash of the module that ran, and the definitional
-    axioms, or code definitions, of the functions it compiled.
+    axioms, or code definitions, of the functions it compiled. ``mutable`` is as
+    in ``WasmFunction``.
     """
     if not isinstance(goal, smt.BoolRef):
         raise TypeError(f"native_decide: {goal} is not a Bool")
-    function = WasmFunction([], goal)
+    function = WasmFunction([], goal, mutable)
     if not function(timeout=timeout):
         raise ValueError(f"native_decide: {goal} evaluates to False")
     return _native_axiom(goal, function)

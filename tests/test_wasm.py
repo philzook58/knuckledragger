@@ -1390,3 +1390,183 @@ def test_constant_constructors():
     with pytest.raises(WasmTrap):  # a field of a constant
         WasmFunction([x], shape.w)(0)
     assert "struct.new" not in WasmFunction([x], smt.If(x == 0, dot, gap).is_Dot).wat
+
+
+# Arrays written in place.
+
+BV8, BV16, BV64 = (smt.BitVecSort(w) for w in (8, 16, 64))
+Z = smt.IntSort()
+
+MutableNode = kd.Inductive("MutableNode")
+MutableNode.declare("Var", ("v", BV8))
+MutableNode.declare("Empty")
+MutableNode.declare("App", ("op", Z), ("child", kd.OptionSort(BV16)))
+MutableNode = MutableNode.create()
+
+
+def _bits(e: smt.ExprRef) -> smt.BitVecRef:
+    """``e`` as 64 bits, different for different test values."""
+    if e.sort() == MutableNode:
+        arg = smt.If(e.child.is_Some, _bits(e.child.val) + 1, smt.BitVecVal(0, 64))
+        app = 5 * _bits(e.op) + 7 * arg + 2
+        return smt.If(e.is_Var, _bits(e.v), smt.If(e.is_Empty, -1, app))
+    if smt.is_bool(e):
+        return smt.If(e, smt.BitVecVal(1, 64), smt.BitVecVal(0, 64))
+    if smt.is_int(e):
+        return smt.Int2BV(e, 64)
+    if smt.is_fp(e):
+        return _bits(smt.fpToIEEEBV(e))
+    return smt.ZeroExt(64 - e.size(), e)
+
+
+def _literal(sort: smt.SortRef, n: int) -> smt.ExprRef:
+    if sort == MutableNode:
+        some = kd.OptionSort(BV16).Some(smt.BitVecVal(n >> 3, 16))
+        arg = some if n % 2 else kd.OptionSort(BV16).None_
+        return [
+            sort.Var(smt.BitVecVal(n, 8)),
+            sort.Empty,
+            sort.App(smt.IntVal(-n), arg),
+        ][n % 3]
+    if sort == smt.BoolSort():
+        return smt.BoolVal(n % 2 == 1)
+    if sort == smt.Float64():
+        return smt.FPVal(n / 3, sort)
+    return smt.IntVal(-n) if sort == Z else smt.BitVecVal(n, sort)
+
+
+@pytest.mark.parametrize(
+    "domain, range_, bits",
+    [
+        (BV8, BV8, None),
+        (BV16, Z, None),
+        (smt.BitVecSort(1), smt.BoolSort(), None),
+        (BV8, smt.Float64(), None),
+        (BV8, MutableNode, None),
+        # hash tables, the small ones nearly full
+        (Z, BV16, None),
+        (BV64, smt.BoolSort(), 4),
+        (Z, MutableNode, 4),
+        (smt.BitVecSort(32), Z, 4),
+        (BV8, BV8, 4),
+    ],
+    ids=str,
+)
+def test_mutable_arrays_match_z3(domain, range_, bits):
+    # z3 shares versions, so old ones are read and written after newer ones.
+    rng = random.Random(0)
+    j = smt.Const("j", domain)
+    width = 64 if domain == Z else domain.size()
+    # a few keys far apart, a few next to each other, and some never stored
+    numbers = {-1, 0, 1, *(rng.randrange(1 << width) for _ in range(6))}
+    numbers |= {n + 1 for n in numbers}
+    keys = [(n + (1 << width - 1)) % (1 << width) - (1 << width - 1) for n in numbers]
+    stored = keys[:-2]
+    literals = [
+        smt.IntVal(n) if domain == Z else smt.BitVecVal(n, domain) for n in keys
+    ]
+    sort = smt.ArraySort(domain, range_)
+
+    for _ in range(10):
+        versions = [
+            smt.K(domain, _literal(range_, rng.getrandbits(40))),
+            smt.K(domain, _literal(range_, 0)),
+        ]
+        total = smt.BitVecVal(0, 64)  # of every read
+        for _ in range(30):
+            old = versions[-1] if rng.random() < 0.6 else rng.choice(versions)
+            key = rng.choice([j, *literals[: len(stored)]])
+            versions.append(smt.Store(old, key, _literal(range_, rng.getrandbits(40))))
+            read = rng.choice(versions)[rng.choice([j, *literals])]
+            total = 3 * total + _bits(read)
+        f = WasmFunction([j], total, mutable=[sort] if bits is None else {sort: bits})
+        for n, literal in zip(stored[:4], literals):
+            want = smt.simplify(smt.substitute(total, (j, literal)))
+            assert f(n) == want.as_signed_long()
+
+
+def test_mutable_hash_table_traps_only_when_full():
+    n = smt.Int("n")
+    a = smt.Array("a", Z, Z)
+    fill = smt.Function("mutable_fill", a.sort(), Z, a.sort())
+    fill = kd.define(
+        "mutable_fill",
+        [a, n],
+        smt.If(n <= 0, a, fill(smt.Store(a, 1000 * n, n), n - 1)),
+        decreases=n,
+    )
+    filled = fill(smt.K(Z, 7), n)
+    last = WasmFunction([n], filled[1000 * n], mutable={a.sort(): 3})
+    missing = WasmFunction([n], filled[5], mutable={a.sort(): 3})
+    assert last(8) == 8
+    assert missing(7) == 7
+    for f, k in [(last, 9), (missing, 8)]:
+        with pytest.raises(WasmTrap):
+            f(k)
+    # the one key that looks like a free slot
+    x = smt.BitVec("x", 64)
+    b = smt.K(BV64, smt.IntVal(7))
+    assert WasmFunction([x], b[x], mutable=[b.sort()])(-(1 << 63)) == 7
+    stored = WasmFunction([x], smt.Store(b, x, 8)[x], mutable=[b.sort()])
+    assert stored(1 - (1 << 63)) == 8
+    with pytest.raises(WasmTrap):
+        stored(-(1 << 63))
+
+
+def test_mutable_array_versions_are_kept_for_256_writes():
+    a = smt.Array("a", BV8, BV16)
+    n = smt.BitVec("n", 16)
+    writes = smt.Function("mutable_writes", a.sort(), BV16, a.sort())
+    writes = kd.define(
+        "mutable_writes",
+        [a, n],
+        smt.If(n == 0, a, writes(smt.Store(a, smt.Extract(7, 0, n), n), n - 1)),
+        decreases=n,
+    )
+    start = smt.Store(smt.K(BV8, smt.BitVecVal(5, 16)), 1, 6)
+    after = writes(start, n)[1]  # runs before the reads and write of ``start``
+    read = WasmFunction([n], smt.Concat(after, start[1]), mutable=[a.sort()])
+    fork = WasmFunction(
+        [n], smt.Concat(after, smt.Store(start, 2, 9)[1]), mutable=[a.sort()]
+    )
+    for f in (read, fork):
+        assert f(256) == 1 << 16 | 6
+        with pytest.raises(WasmTrap):
+            f(257)
+
+
+def test_mutable_arrays_inside_other_values():
+    n = smt.BitVec("n", 8)
+    a = smt.Store(smt.K(BV8, n), 1, 6)
+    newer = smt.Store(a, 1, 7)
+    Pair = kd.Struct("MutablePair", ("old", a.sort()), ("new", a.sort()))
+    pair = Pair(a, newer)
+    arrays = smt.Unit(newer) + smt.Unit(a)
+    ones = smt.Unit(smt.BitVecVal(1, 8)) + smt.Unit(n)
+    for term, want in [
+        (smt.Concat(pair.new[1], pair.old[1]), 7 << 8 | 6),
+        (smt.Concat(arrays[0][1], arrays[1][1]), 7 << 8 | 6),
+        (smt.Concat(smt.SeqMap(a, ones)[0], smt.SeqMap(newer, ones)[1]), 6 << 8 | 9),
+        (smt.If(pair == Pair(a, newer), n, 0), 9),
+    ]:
+        assert WasmFunction([n], term, mutable=[a.sort()])(9) == want
+
+
+def test_mutable_rejects_what_it_cannot_hold():
+    x = smt.BitVec("x", 8)
+    for sort in [
+        BV8,
+        smt.ArraySort(BV8, BV8, BV8),
+        smt.ArraySort(smt.Float32(), BV8),
+        smt.ArraySort(BV8, smt.SeqSort(BV8)),
+        smt.ArraySort(BV8, kd.OptionSort(smt.StringSort())),
+        smt.ArraySort(BV8, smt.sort_of(list[int])),
+    ]:
+        with pytest.raises(NotImplementedError, match="mutable"):
+            WasmFunction([x], x, mutable=[sort])
+    with pytest.raises(NotImplementedError, match="4 GiB"):
+        a = smt.K(Z, smt.IntVal(0))
+        WasmFunction([x], a[0], mutable={a.sort(): 29})
+    double = smt.Lambda(x, 2 * x)
+    with pytest.raises(NotImplementedError, match="build it with K and Store"):
+        WasmFunction([x], double[x], mutable=[double.sort()])
