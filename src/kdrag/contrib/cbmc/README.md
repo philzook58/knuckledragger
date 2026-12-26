@@ -181,8 +181,10 @@ drops those that some path breaks (Houdini), and keeps what the
 specification needs. The result is an argument for `prove_wp`, which proves
 it. Printed, it is a `__CPROVER_loop_invariant(...)` for the C source.
 
-It does not guess about memory or sums like `r + 7 * q == n`, does not follow
-calls, and needs a loop head for every cycle.
+An input that the function changes is written `n0`, which C has no name for.
+
+It does not guess about memory or relations like `r + 7 * q == n`, does not
+follow calls, and needs a loop head for every cycle.
 
 ## CBMC GOTO coverage
 

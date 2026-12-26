@@ -33,6 +33,22 @@ unsigned upto(unsigned n) {
         i++;
     return i;
 }"""
+TWICE = """
+int twice(int n) {
+    int c = 0;
+    for (int i = 0; i < n; i++) INV
+        c += 2;
+    return c;
+}"""
+MOVE = """
+int move(int a, int b) {
+    while (b > 0) INV
+    {
+        a++;
+        b--;
+    }
+    return a;
+}"""
 DOWN = """
 int down(int n) {
     while (n > 0) INV
@@ -69,6 +85,22 @@ def load(tmp_path, source, name):
             id="search",
         ),
         pytest.param(UPTO, "upto", [n], True, lambda r, w: smt.ULE(r, 10), id="upto"),
+        pytest.param(
+            TWICE,
+            "twice",
+            [n],
+            And(0 <= n, n < 1000),
+            lambda r, w: r == 2 * n,
+            id="twice",
+        ),
+        pytest.param(
+            MOVE,
+            "move",
+            [m, n],
+            And(0 <= m, m < 1000, 0 <= n, n < 1000),
+            lambda r, w: r == m + n,
+            id="move",
+        ),
         pytest.param(DOWN, "down", [n], n >= 0, lambda r, w: r == 0, id="down"),
     ],
 )
@@ -80,7 +112,10 @@ def test_suggestion_proves(tmp_path, source, name, inputs, requires, ensures):
     pf = prove_wp(program, name, inputs, **spec, loop_invariants=loops)
     assert isinstance(pf, kd.Proof)
 
-    # What it prints is C
+    # What it prints is C, unless it needs the first value of an input
+    if name == "move":
+        assert "a0" in str(loops)
+        return
     clause = str(loops).split("  ", 1)[1]
     program = load(tmp_path, source.replace("INV", clause), name)
     assert isinstance(prove_wp(program, name, inputs, **spec), kd.Proof)

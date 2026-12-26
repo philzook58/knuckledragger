@@ -7,26 +7,25 @@ left is inductive. Nothing here is trusted, ``prove_wp`` proves it again.
 >>> import tempfile, pathlib
 >>> from kdrag.contrib.cbmc import goto_model, reflect
 >>> from kdrag.contrib.cbmc.proof import prove_wp
->>> c = pathlib.Path(tempfile.mkdtemp()) / "count.c"
->>> _ = c.write_text('''unsigned count(unsigned n) {
-...     unsigned c = 0;
-...     for (unsigned i = 0; i < n; i++) c++;
-...     return c;
+>>> c = pathlib.Path(tempfile.mkdtemp()) / "down.c"
+>>> _ = c.write_text('''int down(int n) {
+...     while (n > 0) n--;
+...     return n;
 ... }''')
->>> program = reflect(goto_model(c, function="count"), entries=("count",))
+>>> program = reflect(goto_model(c, function="down"), entries=("down",))
 >>> n = smt.BitVec("n", 32)
->>> spec = dict(requires=True, ensures=lambda r, world: r == n)
->>> loops = suggest_loop_invariants(program, "count", [n], **spec)
+>>> spec = dict(requires=n >= 0, ensures=lambda r, world: r == 0)
+>>> loops = suggest_loop_invariants(program, "down", [n], **spec)
 >>> print(loops)
-count.c:3  __CPROVER_loop_invariant(c == i && i <= n)
->>> pf = prove_wp(program, "count", [n], **spec, loop_invariants=loops)
+down.c:2  __CPROVER_loop_invariant(0 <= n)
+>>> pf = prove_wp(program, "down", [n], **spec, loop_invariants=loops)
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
-from itertools import permutations
+from itertools import combinations, permutations
 import os
 
 import kdrag as kd
@@ -133,8 +132,9 @@ def suggest_loop_invariants(
     """Facts at each loop head for :func:`~kdrag.contrib.cbmc.proof.prove_wp`.
 
     The facts compare the integer locals, the inputs, 0, and the constants in
-    ``requires`` and in branches. If these are not enough, it tries
-    ``x == 0 || fact`` too, which is what a nested loop often needs.
+    ``requires`` and in branches. If these are not enough, it tries sums like
+    ``a + b == c`` and ``2 * a == b`` too, and then ``x == 0 || fact``, which is
+    what a nested loop often needs.
     ``timeout`` is for one z3 call, in ms.
     """
     fn = program.functions[function]
@@ -228,18 +228,21 @@ def suggest_loop_invariants(
         for edge in block._edges(before)
     ]
     atoms = _atoms(fn, values, given, [smt.And(requires), *branches])
-    guess = _guess(atoms)
-    kept = houdini(guess)
-    if (enough := needed(kept)) is None:
-        zeros = [a for a in atoms if a.signed is not None and a.c in _short(fn)]
-        guess += [
-            _Fact(f.a, f.op, f.b, zero)
-            for zero in zeros
-            for f in guess
-            if zero not in (f.a, f.b)
-        ]
-        enough = needed(houdini(guess))
-    facts = kept if enough is None else enough
+    order = _comparisons(atoms)
+    variables = [a for a in atoms if a.signed is not None]
+    changing = [a for a in variables if a.c in _short(fn)]
+    kept = houdini(order)
+    enough = needed(kept)
+    for more in (
+        lambda: _linear(variables, _factors(fn, before)),
+        lambda: _unless_zero(changing, order),
+    ):
+        if enough is None:
+            kept = houdini(order + more())
+            enough = needed(kept)
+    facts = enough
+    if facts is None:  # `x == 0 || fact` is mostly noise then
+        facts = {pc: [f for f in fs if f.zero is None] for pc, fs in kept.items()}
     return LoopInvariants(
         fn,
         locals_,
@@ -324,7 +327,7 @@ def _atoms(fn: Function, values, given, terms) -> list[_Atom]:
     return atoms
 
 
-def _guess(atoms: list[_Atom]) -> list[_Fact]:
+def _comparisons(atoms: list[_Atom]) -> list[_Fact]:
     return [
         _Fact(a, op, b)
         for a, b in permutations(atoms, 2)
@@ -332,6 +335,57 @@ def _guess(atoms: list[_Atom]) -> list[_Fact]:
         and (a.signed == b.signed or None in (a.signed, b.signed))
         and not (a.signed is None and b.signed is None)
         for op in ("<=", "<")
+    ]
+
+
+def _factors(fn: Function, state: StateRef) -> set[int]:
+    """Constants that the function computes with, such as 2 in ``c += 2``"""
+    values = {
+        t.as_signed_long()
+        for block in fn.blocks.values()
+        if block._edges is not None
+        for edge in block._edges(state)
+        for t in kd.utils.subterms(edge.state)
+        if smt.is_bv_value(t)
+    }
+    return {k for k in values if k > 1}
+
+
+def _linear(variables: list[_Atom], factors: set[int]) -> list[_Fact]:
+    """``a + b == c``, ``a + b == c + d`` and ``k * a == b``"""
+    facts = []
+    for size, signed in {(v.term.size(), v.signed) for v in variables}:
+        same = [v for v in variables if (v.term.size(), v.signed) == (size, signed)]
+        sums = {
+            (a, b): _Atom(a.term + b.term, f"{a.c} + {b.c}", signed)
+            for a, b in combinations(same, 2)
+        }
+        facts += [
+            _Fact(ab, "==", c)
+            for pair, ab in sums.items()
+            for c in same
+            if c not in pair
+        ]
+        facts += [
+            _Fact(ab, "==", cd)
+            for (p, ab), (q, cd) in combinations(sums.items(), 2)
+            if not set(p) & set(q)
+        ]
+        facts += [
+            _Fact(_Atom(k * a.term, f"{k} * {a.c}", signed), "==", b)
+            for k in sorted(factors)
+            if k < 2 ** (size - 1)
+            for a, b in permutations(same, 2)
+        ]
+    return facts
+
+
+def _unless_zero(variables: list[_Atom], facts: list[_Fact]) -> list[_Fact]:
+    return [
+        _Fact(f.a, f.op, f.b, zero)
+        for zero in variables
+        for f in facts
+        if zero not in (f.a, f.b)
     ]
 
 
@@ -360,10 +414,12 @@ def _preserved(
 
 
 def _equalities(facts: list[_Fact]) -> list[_Fact]:
-    """``a <= b`` and ``b <= a`` as ``a == b``"""
+    """``a <= b`` and ``b <= a`` as ``a == b``, and no ``a <= b`` next to ``a < b``"""
     res = []
     for f in facts:
         back = _Fact(f.b, "<=", f.a, f.zero)
+        if f.op == "<=" and _Fact(f.a, "<", f.b, f.zero) in facts:
+            continue
         if f.op == "<=" and back in facts:
             if _Fact(f.b, "==", f.a, f.zero) not in res:
                 res.append(_Fact(f.a, "==", f.b, f.zero))
