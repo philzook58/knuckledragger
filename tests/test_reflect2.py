@@ -15,7 +15,7 @@ from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from types import SimpleNamespace
-from typing import Annotated
+from typing import Annotated, Self
 
 import pytest
 
@@ -1728,3 +1728,148 @@ def test_floats():
         smt.ForAll([x], r2_compare(x, x)._0 == smt.Not(smt.fpIsNaN(x))),
         by=[r2_compare.defn],
     )
+
+
+@reflect
+@dataclass(frozen=True)
+class R2Vec:
+    vx: int
+    vy: int
+
+    def __add__(self, other: Self) -> "R2Vec":
+        return R2Vec(self.vx + other.vx, self.vy + other.vy)
+
+    def __mul__(self, n: int) -> "R2Vec":
+        return R2Vec(self.vx * n, self.vy * n)
+
+    def __neg__(self) -> "R2Vec":
+        return self * -1
+
+    def __str__(self):
+        return f"<{self.vx}, {self.vy}>"
+
+    def dot(self, other: "R2Vec") -> int:
+        return self.vx * other.vx + self.vy * other.vy
+
+    def norm2(self) -> int:
+        return self.dot(self)
+
+    def flip(self) -> Self:
+        return replace(self, vx=self.vy, vy=self.vx)
+
+    def total(self, vs: list[Self]) -> "R2Vec":
+        acc: Self = self
+        for v in vs:
+            acc += v
+        return acc
+
+    @property
+    def size(self):
+        return abs(self.vx) + abs(self.vy)
+
+
+def test_methods():
+    u, v = R2Vec(1, 2), R2Vec(3, -4)
+    assert (u + v, u * 3, -u) == (R2Vec(4, -2), R2Vec(3, 6), R2Vec(-1, -2))
+    assert (u.dot(v), u.norm2(), v.flip(), v.size) == (-5, 5, R2Vec(-4, 3), 7)
+    assert str(u) == "<1, 2>"
+    assert R2Vec.__add__.agrees(u, v)
+    assert R2Vec.__neg__.agrees(u)
+    assert R2Vec.norm2.agrees(u)
+    assert R2Vec.flip.agrees(u)
+    assert R2Vec.total.agrees(u, [u, v, u])
+
+
+def test_methods_in_functions():
+    @reflect
+    def r2_lerp(u: R2Vec, v: R2Vec, n: int) -> int:
+        w = (-u + v * n).flip()
+        return w.dot(R2Vec.flip(w))
+
+    assert r2_lerp.agrees(R2Vec(1, 2), R2Vec(3, -4), 5)
+
+
+def test_methods_of_terms():
+    p, q = smt.Consts("p q", R2Vec)
+    kd.prove(p + q == q + p, unfold=1)
+    kd.prove(-p == p * -1, by=[R2Vec.__neg__.defn])
+    flipped = R2Vec.norm2(R2Vec.flip(p)) == R2Vec.norm2(p)
+    kd.prove(flipped, unfold=2)
+    # Either side may be a Python value
+    one = R2Vec(1, 1)
+    kd.prove(one + p == p + one, unfold=1)
+    assert one.dot(p).eq(R2Vec.dot(one, p))
+
+
+def test_method_named_like_a_function():
+    @reflect
+    def r2_twice(n: int) -> int:
+        return 2 * n
+
+    @reflect
+    @dataclass(frozen=True)
+    class R2Box:
+        n: int
+
+        def r2_twice(self) -> "R2Box":
+            return R2Box(r2_twice(self.n))
+
+    assert R2Box.r2_twice.agrees(R2Box(4))
+
+
+def test_method_errors():
+    def error(cls):
+        with pytest.raises(SyntaxError) as err:
+            reflect(cls)
+        return err.value.msg
+
+    @dataclass(frozen=True)
+    class R2Order:
+        n: int
+
+        def first(self) -> int:
+            return self.second()
+
+        def second(self) -> int:
+            return self.n
+
+    assert "`R2Order.second` is not reflected, or not above" in error(R2Order)
+
+    @dataclass(frozen=True)
+    class R2Mutates:
+        n: int
+
+        def inc(self) -> Self:
+            self.n += 1
+            return self
+
+    assert "use `self = replace(self, n=self.n + 1)`" in error(R2Mutates)
+
+    @dataclass(frozen=True)
+    class R2Untyped:
+        n: int
+
+        def plus(self, m) -> int:
+            return self.n + m
+
+    assert "annotate `m`" in error(R2Untyped)
+
+    @dataclass(frozen=True)
+    class R2Arity:
+        n: int
+
+        def get(self) -> int:
+            return self.n
+
+        def bad(self) -> int:
+            return self.get(1)
+
+    assert "expected 0 arguments, got 1" in error(R2Arity)
+
+    class R2Plain:
+        pass
+
+    with pytest.raises(TypeError, match="not a dataclass"):
+        reflect(R2Plain)
+    with pytest.raises(TypeError, match="constructor"):
+        reflect(R2Var)

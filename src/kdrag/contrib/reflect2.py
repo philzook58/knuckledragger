@@ -152,6 +152,34 @@ supported.
 >>> shift(Pixel(1, 2), 3)
 Pixel(x=4, y=2)
 
+On such a dataclass, `reflect` defines its methods, as functions of `self`. A method can call itself and
+those above it. In annotations `Self` is the class, as is its name in quotes.
+
+>>> from typing import Self
+>>> @reflect
+... @dataclass(frozen=True)
+... class Vec:
+...     x: int
+...     y: int
+...     def __add__(self, other: Self) -> "Vec":
+...         return Vec(self.x + other.x, self.y + other.y)
+...     def dot(self, other: Self) -> int:
+...         return self.x * other.x + self.y * other.y
+...     def norm2(self) -> int:
+...         return self.dot(self)
+>>> Vec.norm2.defn
+|= ForAll(self, Vec.norm2(self) == Vec.dot(self, self))
+>>> Vec(1, 2).norm2(), Vec.norm2.agrees(Vec(1, 2))
+(5, True)
+
+Arithmetic operators like `__add__` also work on terms. For another method of a term, write `Vec.dot(p, q)`.
+
+>>> p, q = smt.Consts("p q", Vec)
+>>> kd.prove(p + q == q + p, unfold=1)
+|= Vec.__add__(p, q) == Vec.__add__(q, p)
+
+Other methods with names like `__str__` are only Python, and so are properties, class methods and static methods.
+
 `dataclasses.replace` changes some fields.
 
 >>> from dataclasses import replace
@@ -183,7 +211,7 @@ True
 Dicts can't be compared, iterated over or measured with `len`. So `agrees` needs a result without one.
 Any array to options counts as a dict. If it is really a function, read it with `f(i)`.
 
-Calls can be to reflected functions, `kd.define`d functions, dataclasses, variables that are functions,
+Calls can be to reflected functions and methods, `kd.define`d functions, dataclasses, variables that are functions,
 and these intrinsics, which have a translation built in:
 
 - `store(f, i, v)` is the function `f` changed to give `v` at `i`. In Python an array is a function, so
@@ -286,6 +314,19 @@ _OPS = {
     ast.GtE: lambda x, y: x.__ge__(y),
 }
 
+# The operators that a dataclass can define: their method, and what gives them a meaning on terms
+_METHODS = {
+    ast.Add: ("__add__", kd.notation.add),
+    ast.Sub: ("__sub__", kd.notation.sub),
+    ast.Mult: ("__mul__", kd.notation.mul),
+    ast.MatMult: ("__matmul__", kd.notation.matmul),
+    ast.Div: ("__truediv__", kd.notation.div),
+    ast.BitAnd: ("__and__", kd.notation.and_),
+    ast.BitOr: ("__or__", kd.notation.or_),
+    ast.USub: ("__neg__", kd.notation.neg),
+    ast.Invert: ("__invert__", kd.notation.invert),
+}
+
 # What to write instead of a statement that changes `x`, which is a list, dict or array.
 # The other names stand for any expression. The first match is used.
 _INSTEAD = [
@@ -316,6 +357,10 @@ class Reflected(smt.FuncDeclRef):
         super().__init__(decl.ast, decl.ctx)  # type: ignore[ty:missing-attribute]
         functools.update_wrapper(self, f)
         self.decl, self.loops, self.loop_params = decl, loops, loop_params
+
+    def __get__(self, obj, cls=None):
+        """As a method, it takes `obj` as its first argument."""
+        return self if obj is None else types.MethodType(self, obj)
 
     def __call__(self, *args):
         # A reflected function is also a Python function, so passing one does not ask for a term
@@ -351,9 +396,31 @@ class Reflected(smt.FuncDeclRef):
         return bool(WasmFunction([], smt.Eq(self.term(*args), value))())
 
 
-def reflect(f: types.FunctionType) -> Reflected:
-    """Define the function that a Python function computes. Its annotations give the sorts."""
-    return _Reflector(f).define()
+@typing.overload
+def reflect(f: types.FunctionType) -> Reflected: ...
+@typing.overload
+def reflect[T](f: type[T]) -> type[T]: ...
+def reflect(f):
+    """
+    Define the function that a Python function computes. Its annotations give the sorts.
+    For a dataclass, define its methods.
+    """
+    return _reflect_methods(f) if isinstance(f, type) else _Reflector(f).define()
+
+
+def _reflect_methods(cls: type) -> type:
+    """Replace the methods of a dataclass by reflected ones."""
+    if not dataclasses.is_dataclass(cls):
+        raise TypeError(f"`{cls.__name__}` is not a dataclass; put `@reflect` above it")
+    sort, notations = sort_of(cls), dict(_METHODS.values())
+    for name, f in list(vars(cls).items()):
+        special = name.startswith("__") and name.endswith("__")
+        if isinstance(f, types.FunctionType) and (not special or name in notations):
+            method = _Reflector(f, cls).define()
+            setattr(cls, name, method)
+            if special:
+                notations[name].register(sort, method.term)
+    return cls
 
 
 def store(f, i, v):
@@ -641,8 +708,9 @@ class _Loop(NamedTuple):
 
 
 class _Reflector:
-    def __init__(self, f: types.FunctionType):
-        self.f = f
+    def __init__(self, f: types.FunctionType, cls: type | None = None):
+        """`cls` is the dataclass that `f` is a method of."""
+        self.f, self.cls = f, cls
         lines, self.first = inspect.getsourcelines(f)
         source = textwrap.dedent("".join(lines))
         self.file, self.lines = inspect.getsourcefile(f), source.splitlines()
@@ -656,28 +724,26 @@ class _Reflector:
         if inspect.isgeneratorfunction(f):  # even if the `yield` is unreachable
             raise self.error(fun, "generators are not supported")
         names = self.names(fun)
-        hints = typing.get_type_hints(f, include_extras=True)
-        for x in names:
-            if x not in hints:
-                raise self.error(fun, f"annotate `{x}` with its type")
-        if fun.returns is None:
-            raise self.error(fun, "annotate the result with its type")
-        domain = [self.sort_of(arg, hints[arg.arg]) for arg in fun.args.args]
-        result = self.sort_of(fun.returns, hints["return"])
-        self.params = {x: smt.FreshConst(s, x) for x, s in zip(names, domain)}
-        self.result = result
-        self.decl = smt.Function(fun.name, *domain, result)
         code = f.__code__
         # Python treats a name bound anywhere in a function as local to all of it
         self.locals = {*code.co_varnames, *code.co_cellvars}
         # Since Python 3.12 that has the variables of comprehensions
         targets = [n.target for n in ast.walk(fun) if isinstance(n, ast.comprehension)]
         self.locals -= _stored(*targets) - {*names, *_stores(fun)}
-        # The function's own cell is still empty
+        # The cell of what is being defined is still empty
+        empty = {cls.__name__, "__class__"} if cls else {fun.name}
         cells = zip(code.co_freevars, f.__closure__ or ())
         self.scope = f.__globals__ | {
-            x: cell.cell_contents for x, cell in cells if x != fun.name
+            x: cell.cell_contents for x, cell in cells if x not in empty
         }
+        if cls:
+            selfs = [x for x, v in self.scope.items() if v is typing.Self]
+            self.scope |= dict.fromkeys([cls.__name__, *selfs], cls)
+        domain, result = self.signature(fun)
+        self.params = {x: smt.FreshConst(s, x) for x, s in zip(names, domain)}
+        self.result = result
+        self.name = f"{cls.__name__}.{fun.name}" if cls else fun.name
+        self.decl = smt.Function(self.name, *domain, result)
         self.loops: dict[ast.stmt, _Loop] = {}
         self.defns: list[tuple[str, list[smt.ExprRef], smt.ExprRef]] = []
         # Variables that are not bound on every way to a loop, so it cannot take them
@@ -698,7 +764,7 @@ class _Reflector:
         # Only now, so that an error above leaves no definitions behind
         for name, vs, defn in self.defns:
             kd.define(name, vs, defn)
-        decl = kd.define(self.fun.name, *_bind(self.params, body))
+        decl = kd.define(self.name, *_bind(self.params, body))
         loops = self.loops.values()
         return Reflected(
             self.f,
@@ -706,6 +772,25 @@ class _Reflector:
             [loop.decl for loop in loops],
             [loop.binders for loop in loops],
         )
+
+    def signature(self, fun: ast.FunctionDef) -> tuple[list[smt.SortRef], smt.SortRef]:
+        """The sorts of the parameters and the result."""
+        args = fun.args.args
+        for i, arg in enumerate(args):
+            if arg.annotation is None and not (self.cls and i == 0):
+                raise self.error(fun, f"annotate `{arg.arg}` with its type")
+        if fun.returns is None:
+            raise self.error(fun, "annotate the result with its type")
+        if self.cls:
+            if not args:
+                raise self.error(fun, "a method needs a `self`")
+            # Not `get_type_hints`, since the name of the class is not bound yet
+            anns = [arg.annotation for arg in args[1:]]
+            domain = [sort_of(self.cls), *[self.annotation(ann) for ann in anns if ann]]
+            return domain, self.annotation(fun.returns)
+        hints = typing.get_type_hints(self.f, include_extras=True)
+        domain = [self.sort_of(arg, hints[arg.arg]) for arg in args]
+        return domain, self.sort_of(fun.returns, hints["return"])
 
     def names(self, f: ast.FunctionDef | ast.Lambda) -> list[str]:
         """The parameters of a function."""
@@ -715,9 +800,12 @@ class _Reflector:
         return [arg.arg for arg in args]
 
     def annotation(self, ann: ast.expr) -> smt.SortRef:
-        """The sort that the annotation of a local variable gives it."""
+        """The sort that an annotation gives a local variable, or a parameter of a method."""
         try:
             t = eval(ast.unparse(ann), self.scope)
+            # The types in it may be in quotes
+            hints = types.SimpleNamespace(__annotations__={"t": t})
+            t = typing.get_type_hints(hints, self.scope, include_extras=True)["t"]
         except NameError as err:
             # Since Python 3.14 a function does not capture names it only uses in annotations
             raise self.error(ann, f"{err}; define it at module level") from err
@@ -784,12 +872,14 @@ class _Reflector:
         name = name or ast.unparse(node)
         raise self.error(node, f"`{name}` has sort {t.sort()}, expected {sort}")
 
-    def both(self, left: ast.expr, right: ast.expr, env: Env):
-        """Two operands at a common sort."""
+    def both(self, left: ast.expr, right: ast.expr, env: Env, *, method=""):
+        """Two operands at a common sort, or at the sorts of `method` if the left one has that."""
         if isinstance(left, ast.List) and not isinstance(right, ast.List):
             y, x = self.both(right, left, env)
             return x, y
         x = self.infer(left, env)
+        if (f := self.method(left, x, method)) is not None:
+            return x, self.check(right, f.domain(1), env)
         if not smt.is_int(x):
             return x, self.check(right, x.sort(), env)
         y = self.infer(right, env)
@@ -810,9 +900,13 @@ class _Reflector:
             case ast.UnaryOp(ast.USub(), ast.Constant(int(v))):
                 return smt.IntVal(-v)
             case ast.UnaryOp(ast.USub(), x):
-                return -self.infer(x, env)
+                t = self.infer(x, env)
+                f = self.method(e, t, "__neg__")
+                return -t if f is None else f(t)
             case ast.UnaryOp(ast.Invert(), x):
                 t = self.infer(x, env)
+                if (f := self.method(e, t, "__invert__")) is not None:
+                    return f(t)
                 if smt.is_bool(t):
                     raise self.error(e, "`~` on a bool is an int in Python; use `not`")
                 return -t - 1 if smt.is_int(t) else ~t
@@ -853,6 +947,11 @@ class _Reflector:
                 x = smt.Select(d, self.check(args[0], K, env))
                 default = self.check(args[1], V.val.range(), env)
                 return smt.If(V.is_Some(x), V.val(x), default)
+            case ast.Call(ast.Attribute(base, name), args, []) if (
+                isinstance(t := self.value(base, env), smt.ExprRef)
+                and (f := self.method(e, t, name)) is not None
+            ):
+                return self.call(e, f, args, env, t)
             case ast.Call(func, args, keywords):
                 f = self.value(func, env)
                 if f is dataclasses.replace and len(args) == 1:
@@ -871,7 +970,7 @@ class _Reflector:
             case ast.Name(x):
                 if x in env:
                     return env[x]
-                if x == self.fun.name:
+                if x == self.fun.name and self.cls is None:
                     return self.decl
                 if x in self.locals:
                     raise self.error(e, f"`{x}` may be unbound here")
@@ -918,7 +1017,10 @@ class _Reflector:
             return self.infer(left, env) ** n
         if isinstance(op, ast.BitOr) and isinstance(right, ast.Dict):
             return self.updated(self.infer(left, env), right, env)
-        x, y = self.both(left, right, env)
+        name, _ = _METHODS.get(type(op), ("", None))
+        x, y = self.both(left, right, env, method=name)
+        if (f := self.method(e, x, name)) is not None:
+            return f(x, y)
         if smt.is_int(x) and isinstance(op, ast.FloorDiv):
             return _floordiv(x, y)
         if smt.is_int(x) and isinstance(op, ast.Mod):
@@ -1036,7 +1138,26 @@ class _Reflector:
             fields[kw.arg] = self.check(kw.value, accessors[kw.arg].range(), env)
         return t.sort().constructor(0)(*fields.values())
 
-    def call(self, e, f: object, args: list[ast.expr], env: Env) -> smt.ExprRef:
+    def method(self, e, t: smt.ExprRef, name: str) -> smt.FuncDeclRef | None:
+        """The method of the dataclass of `t` with this name, if there is one."""
+        if not isinstance(t, smt.DatatypeRef) or _accessors(t.sort()) is None:
+            return None
+        classes = (c for c, mk in _constructors.items() if mk.range().eq(t.sort()))
+        cls = next(classes, None)
+        if cls is None:
+            return None
+        if cls is self.cls and name == self.fun.name:
+            return self.decl
+        f = vars(cls).get(name)
+        if isinstance(f, types.FunctionType):
+            msg = f"`{cls.__name__}.{name}` is not reflected, or not above this method"
+            raise self.error(e, msg)
+        return f.decl if isinstance(f, Reflected) else None
+
+    def call(
+        self, e, f: object, args: list[ast.expr], env: Env, *given: smt.ExprRef
+    ) -> smt.ExprRef:
+        """`f(*given, *args)`"""
         if isinstance(f, type):
             f = _constructors.get(f, f)
         if isinstance(f, smt.FuncDeclRef):
@@ -1070,10 +1191,11 @@ class _Reflector:
             if any(f is g for g in known):
                 raise self.error(e, f"unsupported arguments of `{name}`")
             raise self.error(e, f"`{name}` is not a reflected or defined function")
+        domain = domain[len(given) :]
         if len(args) != len(domain):
             raise self.error(e, f"expected {len(domain)} arguments, got {len(args)}")
         f = f.decl if isinstance(f, Reflected) else f
-        return f(*[self.check(x, s, env) for x, s in zip(args, domain)])
+        return f(*given, *[self.check(x, s, env) for x, s in zip(args, domain)])
 
     def subscript(self, e, xs, index: ast.expr, env: Env) -> smt.ExprRef:
         sort = xs.sort()
@@ -1437,7 +1559,7 @@ class _Reflector:
             sorts = [params[x].sort() for x in state]
             result = sorts[0] if len(sorts) == 1 else kd.TupleSort(*sorts)
             decl = smt.Function(
-                f"{self.fun.name}_loop{len(self.loops)}",
+                f"{self.name}_loop{len(self.loops)}",
                 *[v.sort() for v in params.values()],
                 result,
             )
