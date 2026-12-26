@@ -618,6 +618,100 @@ def dict_ops(d: dict[int, bool], k: int) -> tuple[bool, bool, bool, bool, bool, 
     return d.get(k, k > 0), k in e, 3 not in e, e[2], len([k]) in new, other.get(k, 7)
 
 
+def digits(n: int, base: int) -> list[int]:
+    """Raises in nested branches, a `match` and at the end."""
+    if base < 2:
+        raise ValueError(f"bad base {base}")
+    out: list[int] = []
+    if n != 0:
+        assert n > 0, "negative"
+        if n % base == 3:
+            if n > 3:
+                raise ValueError
+        else:
+            out = [n % base]
+    while n >= base:
+        n = n // base
+        out = [n % base] + out
+    match out:
+        case [0, *_]:
+            raise AssertionError
+        case [x, *_]:
+            assert x != 2
+            return out
+    raise IndexError
+
+
+def test_raise():
+    f = reflect(digits)
+    raised = 0
+    for args in itertools.product(range(-2, 20), range(1, 5)):
+        try:
+            digits(*args)
+        except (ValueError, AssertionError, IndexError):
+            raised += 1
+            with pytest.raises(WasmTrap):
+                WasmFunction([], smt.Length(f.term(*args)))()
+        else:
+            assert f.agrees(*args)
+    assert 0 < raised < 22 * 4
+    reflect(digits)  # the same definition, so not a redefinition
+
+
+def test_assert_false():
+    @reflect
+    def sign(n: int) -> int:
+        if n > 0:
+            return 1
+        if n < 0:
+            return -1
+        assert False, "zero"
+
+    assert sign.agrees(3) and sign.agrees(-3)
+    with pytest.raises(WasmTrap):
+        sign.wasm(0)
+
+
+def test_raise_is_fresh():
+    """Each function has its own undefined value, even two with the same name."""
+
+    def of_int():
+        def r2_fails(x: int) -> int:
+            raise ValueError
+
+        return reflect(r2_fails)
+
+    def of_bool():
+        def r2_fails(x: bool) -> int:
+            raise ValueError
+
+        return reflect(r2_fails)
+
+    f, g = of_int(), of_bool()
+    assert of_int().defn.thm.eq(f.defn.thm)
+    assert not evaluate(f.term(0)).eq(evaluate(g.term(True)))
+
+
+def test_assert_proofs():
+    def countdown(n: int) -> int:
+        return 0 if n == 0 else 1 + countdown(n - 1)
+
+    with pytest.raises(kd.kernel.LemmaError, match="must decrease"):
+        reflect(countdown)
+
+    @reflect
+    def half(n: int) -> int:
+        assert n % 2 == 0
+        return n // 2
+
+    n = smt.Int("n")
+    thm = 2 * half(n) == n
+    kd.prove(smt.ForAll([n], n % 2 == 0, thm), by=[half.defn])
+    # Nothing is known about this constant
+    undef = evaluate(half.term(3))
+    assert smt.is_const(undef) and undef.decl().name().startswith("undef!")
+
+
 def test_dicts():
     f = reflect(dict_ops)
     # A key with the value False is still in the dict
@@ -914,6 +1008,27 @@ def equal_structs_of_floats(x: R2Sample, y: R2Sample) -> bool:
 
 def adds_int_to_float(x: float) -> float:
     return x + 1
+
+
+def only_asserts_in_loop(xs: list[int]) -> int:
+    for x in xs:
+        assert x > 0
+    return 0
+
+
+def raises_in_nested_loop(xs: list[int]) -> int:
+    n = 0
+    for x in xs:
+        while n < x:
+            if n == 5:
+                raise ValueError
+            n += 1
+    return n
+
+
+def asserts_int(x: int) -> int:
+    assert x
+    return x
 
 
 def undefined_local(x: int) -> int:
@@ -1213,6 +1328,9 @@ def return_in_loop(x: int) -> int:
         (function_in_literal, "functions and dicts cannot be compared"),
         (function_in_list, "functions and dicts cannot be compared"),
         (truthy, "has sort Int, expected Bool"),
+        (asserts_int, "has sort Int, expected Bool"),
+        (only_asserts_in_loop, "assert inside a loop"),
+        (raises_in_nested_loop, "raise inside a loop"),
         (grows, r"use `xs = xs \+ \[1\]`"),
         (variable_step, "nonzero literal"),
         (step_by_branch, "nonzero literal"),

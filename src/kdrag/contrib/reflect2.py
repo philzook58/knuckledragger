@@ -183,6 +183,37 @@ True
 Dicts can't be compared, iterated over or measured with `len`. So `agrees` needs a result without one.
 Any array to options counts as a dict. If it is really a function, read it with `f(i)`.
 
+After `raise`, or an `assert` that fails, the result is a constant that nothing is known about, and
+WebAssembly traps if it evaluates it. The exception itself is ignored. Neither can be in a loop.
+
+The recursion check can use what was asserted. Without the `assert` this is an error, since `n - 1` does
+not decrease for a negative `n`.
+
+>>> @reflect
+... def product(n: int) -> int:
+...     assert n >= 0
+...     return 1 if n == 0 else n * product(n - 1)
+>>> product.defn
+|= ForAll(n,
+       product(n) ==
+       If(n >= 0,
+          If(n == 0, 1, n*product(n - 1)),
+          undef!...))
+>>> product.agrees(5)
+True
+
+A proof about the result does not show that no `assert` fails. Here it is ignored, so the Python raises for
+`n < 0` and the definition is 0, also in WebAssembly.
+
+>>> @reflect
+... def ignores(n: int) -> int:
+...     x = product(n)
+...     return 0
+>>> kd.prove(ignores(smt.IntVal(-1)) == 0, by=[ignores.defn])
+|= ignores(-1) == 0
+>>> ignores.wasm(-1)
+0
+
 Calls can be to reflected functions, `kd.define`d functions, dataclasses, variables that are functions,
 and these intrinsics, which have a translation built in:
 
@@ -614,12 +645,20 @@ def _may_exit(stmt: ast.stmt) -> bool:
     match stmt:
         case ast.Return() | ast.Break() | ast.Continue():
             return True
+        case ast.Raise() | ast.Assert():
+            return True
         case ast.If(_, yes, no):
             return any(map(_may_exit, yes + no))
         case ast.Match(_, cases):
             return any(_may_exit(s) for case in cases for s in case.body)
         case _:  # a loop catches its own exits
             return False
+
+
+@functools.cache
+def _undef(f: smt.FuncDeclRef) -> smt.ExprRef:
+    """The value of `f` where the Python raises. It is cached, so that reflecting `f` again gives the same definition."""
+    return kd.Undef(f.range())
 
 
 class _Exits(NamedTuple):
@@ -667,6 +706,7 @@ class _Reflector:
         self.params = {x: smt.FreshConst(s, x) for x, s in zip(names, domain)}
         self.result = result
         self.decl = smt.Function(fun.name, *domain, result)
+        self.raised = _undef(self.decl)
         code = f.__code__
         # Python treats a name bound anywhere in a function as local to all of it
         self.locals = {*code.co_varnames, *code.co_cellvars}
@@ -1218,6 +1258,11 @@ class _Reflector:
                     if value is None:
                         raise self.error(stmt, "return needs a value")
                     return self.check(value, self.result, env)
+                case ast.Raise() | ast.Assert(ast.Constant(False)):
+                    return self.raised
+                case ast.Assert(test):
+                    cond = self.check(test, BOOL, env)
+                    return smt.If(cond, self.block(rest, env, exits), self.raised)
                 case ast.Break() if exits is not None:
                     return exits.leave(env)
                 case ast.Continue() if exits is not None:
@@ -1382,6 +1427,13 @@ class _Reflector:
         for n in ast.walk(stmt):
             if isinstance(n, ast.Return):
                 raise self.error(n, "return inside a loop; set a variable and break")
+            if isinstance(n, (ast.Raise, ast.Assert)):
+                # It would be lost if nothing used the variables that the loop changes
+                what = "raise" if isinstance(n, ast.Raise) else "assert"
+                raise self.error(
+                    n,
+                    f"{what} inside a loop; set a variable and check it after the loop",
+                )
         # What each kind of loop adds to the variables, and its `test`,
         # the variables its body starts with, and what `again` changes.
         start: Env = {}

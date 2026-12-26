@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `kdrag.contrib.reflect2` supports list comprehensions with one `for` over a list, and `any` and `all` of a list. They become the functions of `kdrag.contrib.seq`.
+- `kdrag.contrib.reflect2` supports `raise` and `assert` outside of loops. Where they raise, the definition is an unspecified constant and `kdrag.contrib.wasm` traps, as it now does for `kd.Undef`. `kd.cond`, `match_` and `QLambda` use that for the missing cases.
 - `kdrag.contrib.reflect2` supports string literals, and strings as arguments of `agrees` and `term`.
 - Add `kdrag.contrib.seq`: `map`, `filter`, `foldl`, `any`, `all` and `range` on sequences, and lemmas about them for each element sort, like `filter_append(T)`. Some of them time out at z3's `RoundingMode` (#353).
 - Add `kdrag.definitions.register_code_definition`, which makes `kdrag.contrib.wasm` compile a function from a proved equation instead of its definition, like Isabelle's `[code]`. `kdrag.contrib.seq` registers one that makes a `range` by its two halves, so long ones no longer trap.

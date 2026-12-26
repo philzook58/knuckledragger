@@ -592,24 +592,42 @@ def QImplies(*hyp_conc) -> smt.BoolRef:
         return smt.Implies(hyp, conc)
 
 
+def Undef(sort: smt.SortRef, *args) -> smt.ExprRef:
+    """
+    Create an "undefined" value possibly dependent on other values.
+    You will not be able to prove anything about this value that is not true of any symbol.
+    `kdrag.contrib.wasm` traps if it evaluates one.
+
+    >>> Undef(smt.IntSort())
+    undef!...
+    >>> x = smt.Const("x", smt.IntSort())
+    >>> Undef(smt.IntSort(), x)
+    undef!...(x)
+    """
+    c = smt.FreshConst(sort, prefix="undef")
+    if len(args) == 0:
+        return c
+    # FreshFunction takes no prefix, and `contrib.wasm` traps on this one
+    return smt.Function(c.decl().name(), *[arg.sort() for arg in args], sort)(*args)
+
+
 def QLambda(xs: list[smt.ExprRef], *args):
     """
     Conditional Lambda. If conjunction of conditions are not met, returns unconstrained value.
 
     >>> x = smt.Int("x")
     >>> QLambda([x], x > 0, x + 1)
-    Lambda(x, If(x > 0, x + 1, f!...(x)))
+    Lambda(x, If(x > 0, x + 1, undef!...(x)))
     >>> QLambda([x], x > 0, x < 10, x + 1)
-    Lambda(x, If(And(x > 0, x < 10), x + 1, f!...(x)))
+    Lambda(x, If(And(x > 0, x < 10), x + 1, undef!...(x)))
     """
     conds, body = args[:-1], args[-1]
-    undef = smt.FreshFunction(*[x.sort() for x in xs], body.sort())
     if len(conds) == 0:
         return smt.Lambda(xs, body)
     elif len(conds) == 1:
-        return smt.Lambda(xs, smt.If(conds[0], body, undef(*xs)))
+        return smt.Lambda(xs, smt.If(conds[0], body, Undef(body.sort(), *xs)))
     else:
-        return smt.Lambda(xs, smt.If(smt.And(conds), body, undef(*xs)))
+        return smt.Lambda(xs, smt.If(smt.And(conds), body, Undef(body.sort(), *xs)))
 
 
 def ExistsUnique(v: smt.ExprRef, *concs) -> smt.BoolRef:
@@ -632,7 +650,7 @@ def cond(*cases, default=None) -> smt.ExprRef:
     >>> kd.cond((x < 0, 2 * x), (x == 0, 3 * x), (x > 0, 5 * x))
     If(x < 0,
        2*x,
-       If(x == 0, 3*x, If(x > 0, 5*x, unreachable...)))
+       If(x == 0, 3*x, If(x > 0, 5*x, undef!...)))
     >>> kd.cond((x < 0, 2 * x), (x == 0, 3 * x), default = 5 * x)
     If(x < 0, 2*x, If(x == 0, 3*x, 5*x))
     """
@@ -660,7 +678,7 @@ def cond(*cases, default=None) -> smt.ExprRef:
         elif res != smt.unsat:
             raise Exception("Solver error. Give default", res)
         else:
-            default = smt.FreshConst(sort, prefix="unreachable")
+            default = Undef(sort)
     acc = default
     for c, t in reversed(cases):
         if isinstance(t, smt.ExprRef) and t.sort() != sort:
