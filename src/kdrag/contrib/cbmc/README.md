@@ -177,7 +177,10 @@ are written this way, with `saved_caller` and `finish_meets_spec`.
 
 `prove_wp` keeps what is known when a loop starts about the locals, globals and
 memory that the loop does not assign, so an invariant is only about what
-changes. A loop that writes to memory at all loses everything about memory.
+changes. If a loop stores through
+pointers that it does not change, or `p[i]` with such a `p`, the other objects
+keep their contents. The object it stores into is lost completely, also the
+bytes that it does not reach. `memory.unchanged` is the predicate for this.
 
 `suggest.suggest_loop_invariants` guesses the invariants for `prove_wp`. It
 starts from many comparisons between integer locals, inputs and constants,

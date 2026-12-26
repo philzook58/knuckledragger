@@ -22,7 +22,8 @@ from . import (
     WorldRef,
     failed,
 )
-from ._frame import loop_frames
+from ._frame import Case, Frame, _constants, loop_frames
+from .memory import memory_lemmas, unchanged
 
 # hints(function, block, before, event, after): lemma instances for a block's case.
 type Hints = Callable[
@@ -218,6 +219,8 @@ def prove_invariant(
     hints: Hints = lambda fn, block, before, event, after: [],
     timeout: int = 5000,
     safety_hints: Hints | None = None,
+    start_hints: Iterable[kd.Proof] = (),
+    needs_memory: Callable[[Block], bool] = lambda block: True,
 ) -> PCInvariant:
     """Prove that every state reachable from ``start`` satisfies per-PC invariants.
 
@@ -232,9 +235,10 @@ def prove_invariant(
     caller's return site. ``hints(function, block, before, event, after)``
     adds lemma instances for a block's cases; ``safety_hints``, if given,
     replaces it for the safety cases, which often need much less.
+    ``start_hints`` are for the invariant at ``start``. Blocks without
+    ``needs_memory`` get no lemmas about memory, which only slow down a block
+    whose invariant is already the weakest precondition.
     """
-    from .memory import memory_lemmas
-
     State, frame, stack = program.State, program.State.frame, program.State.call_stack
     names = list(invariants)
     state = smt.Const("state", State)
@@ -325,7 +329,7 @@ def prove_invariant(
             block.step.defn(before, event, after),
             at_pc[fn.name, block.pc].defn(before),
             at_stack[fn.name].defn(stack(before)),
-            *memory,
+            *(memory if needs_memory(block) else ()),
             *extra(fn, block, before, event, after),
         ]
 
@@ -399,7 +403,7 @@ def prove_invariant(
         initial_by.append(at_pc[first.name, first.entry_pc].defn(start))
     initial = kd.prove(
         invariant(start),
-        by=[*initial_by, *memory],
+        by=[*initial_by, *memory, *start_hints],
         timeout=timeout,
     )
     reachable = _reachable_invariant(program, start, invariant, initial, step)
@@ -497,6 +501,74 @@ def _reachable_invariant(
     return conclusion.qed()
 
 
+@dataclass(frozen=True)
+class _OpaqueFrame:
+    """A loop's frame as one predicate per way into the loop.
+
+    Steps in the loop need not unfold them: ``rules`` says that a store into an
+    object that the loop stores into keeps them, like a frame rule.
+    """
+
+    frame: Frame
+    preds: list[tuple[smt.FuncDeclRef, list[smt.ExprRef]]]
+    rules: list[kd.Proof]
+
+    @classmethod
+    def define(cls, frame: Frame, name: str) -> "_OpaqueFrame":
+        preds, rules = [], []
+        for i, case in enumerate(frame.cases):
+            body = frame.formula(case)
+            args = list(_constants(body).values())
+            pred = kd.define(f"{name}.{i}", args, body)
+            preds.append((pred, args))
+            if frame.stores and case.heap is not None:
+                rules += cls._rules(frame, case, pred, args)
+        return cls(frame, preds, rules)
+
+    @staticmethod
+    def _rules(frame: Frame, case: Case, pred, args) -> Iterable[kd.Proof]:
+        program, heap = frame.slots.program, frame.slots.heap
+        pointer = smt.FreshConst(heap.domain(), prefix="pointer")
+        inside = smt.Or([program.pointer_object(pointer) == o for o in frame.stores])
+        ops = [op for n, op in program.memory_ops.items() if n.startswith("store")]
+        for op in [smt.Store, *ops]:
+            sort = heap.range() if op is smt.Store else op.domain(2)
+            value = smt.FreshConst(sort, prefix="value")
+            stored = op(heap, pointer, value)
+            after = pred(*[stored if a.eq(heap) else a for a in args])
+            vs = [*args, pointer, value]
+            goal = smt.Implies(pred(*args), smt.Implies(inside, after))
+
+            @kd.Theorem(smt.ForAll(vs, goal, patterns=[after]))
+            def rule(l: ProofState) -> None:
+                l.fixes()
+                l.intro()
+                l.intro()
+                l.unfold(pred, at=0)
+                l.unfold(pred)
+                if case.choices:
+                    witnesses, _ = l.obtain(0)
+                    l.exists(
+                        *(witnesses if isinstance(witnesses, list) else [witnesses])
+                    )
+                l.auto(by=unchanged(program).store)
+
+            yield rule
+
+    @property
+    def defns(self) -> list[kd.Proof]:
+        return [pred.defn for pred, _ in self.preds]
+
+    def __call__(self, state: StateRef) -> smt.BoolRef:
+        here = list(zip(self.frame.slots.values, self.frame.slots.of(state)))
+        return smt.Or(
+            [
+                pred(*[smt.substitute(a, *here) for a in args])
+                for pred, args in self.preds
+            ]
+        )
+
+
 def prove_wp(
     program: Program,
     function: str,
@@ -562,7 +634,25 @@ def prove_wp(
             return lambda state: smt.substitute(smt.And(loops[pc](state)), *inputs)
 
         start = program.entry(function, *fixed)
-        frames = loop_frames(program, fn, start, {pc: at_head(pc) for pc in loops})
+        n = next(_invariants)
+        frames = {
+            pc: _OpaqueFrame.define(frame, f"{program.State}.{function}.frame{pc}.{n}")
+            for pc, frame in loop_frames(
+                program, fn, start, {pc: at_head(pc) for pc in loops}
+            ).items()
+        }
+
+        def frame_hints(fn, block, before, event, after) -> list[kd.Proof]:
+            # Between loop heads, the assertions have the frames of the next one
+            if block.pc not in frames:
+                return []
+            out = list(unchanged(program))
+            for pc, frame in frames.items():
+                if block.pc in frame.frame.body:
+                    out += frame.rules
+                if block.pc == pc or block.pc not in frame.frame.body:
+                    out += frame.defns
+            return out
 
         def at_pc(state: StateRef) -> dict[int, smt.BoolRef]:
             frame = program.State.frame(state)
@@ -570,7 +660,8 @@ def prove_wp(
             post = smt.And(ensures(value, program.State.world(state)))
             inv = {RETURNED_PC: smt.substitute(post, *inputs)}
             for pc in fn.loop_heads:
-                inv[pc] = smt.And(at_head(pc)(state), frames[pc](state))
+                around = [f(state) for f in frames.values() if pc in f.frame.body]
+                inv[pc] = smt.And(at_head(pc)(state), *around)
 
             def at_target(target: int, after: StateRef) -> smt.BoolRef:
                 return smt.substitute(inv[target], (state, after))
@@ -588,6 +679,12 @@ def prove_wp(
             req,
             invariants={function: at_pc},
             call_stacks={function: lambda cs: smt.Length(cs) == 0},
+            hints=frame_hints,
+            needs_memory=lambda block: block.pc in heads,
+            start_hints=[
+                *unchanged(program),
+                *(pf for frame in frames.values() for pf in frame.defns),
+            ],
             timeout=timeout,
         )
         finish_meets_spec(program, l, invariant, function, timeout=timeout)

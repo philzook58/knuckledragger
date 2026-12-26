@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import kdrag as kd
 from kdrag import smt
 
 from . import RETURNED_PC, STOPPED_PC, Function, Program, StateRef, failed
+from .memory import unchanged
 
 MAX_PATHS = 1000
+MAX_CASES = 32
 
 
 class TooManyPaths(NotImplementedError):
@@ -72,6 +74,14 @@ class Slots:
         sorts = [fn.constructor.domain(i) for i in range(1, fn.constructor.arity())]
         sorts += [World.domain(i) for i in range(World.arity())]
         return cls(program, fn, tuple(smt.FreshConst(s, prefix="slot") for s in sorts))
+
+    @property
+    def heap_index(self) -> int:
+        return self.fn.constructor.arity() - 1
+
+    @property
+    def heap(self) -> smt.ArrayRef:
+        return self.values[self.heap_index]
 
     def state(self, pc: int) -> StateRef:
         n = self.fn.constructor.arity() - 1
@@ -139,18 +149,65 @@ def _constants(t: smt.ExprRef) -> dict[int, smt.ExprRef]:
     }
 
 
+@dataclass(frozen=True)
+class Case:
+    """What is known on one way into a loop, about ``Frame.slots``"""
+
+    facts: tuple[smt.BoolRef, ...] = ()
+    heap: tuple[tuple[smt.ExprRef, ...], smt.ExprRef] | None = None
+    """``(objects, old)``: outside of ``objects``, the heap is still ``old``"""
+    choices: tuple[smt.ExprRef, ...] = ()
+    """Stand for what is in memory that was just allocated"""
+
+
+@dataclass(frozen=True)
+class Frame:
+    """What a loop keeps from the moment it starts, as one formula per way into it"""
+
+    slots: Slots
+    cases: list[Case]
+    body: set[int]
+    stores: tuple[smt.ExprRef, ...]
+    """The objects that the loop stores into"""
+
+    def facts(self, case: Case) -> list[smt.BoolRef]:
+        if case.heap is None:
+            return list(case.facts)
+        objects, old = case.heap
+        heap = self.slots.heap
+        if not objects:
+            return [*case.facts, heap == old]
+        program = self.slots.program
+        footprint = smt.EmptySet(program.World.next_object.range())
+        for obj in objects:
+            footprint = smt.SetAdd(footprint, obj)
+        return [*case.facts, unchanged(program).pred(heap, old, footprint)]
+
+    def formula(self, case: Case) -> smt.BoolRef:
+        fact = smt.And(self.facts(case))
+        return smt.Exists(list(case.choices), fact) if case.choices else fact
+
+    def __call__(self, state: StateRef) -> smt.BoolRef:
+        return smt.substitute(
+            smt.Or([self.formula(case) for case in self.cases]),
+            *zip(self.slots.values, self.slots.of(state)),
+        )
+
+
 def loop_frames(
     program: Program,
     fn: Function,
     start: StateRef,
     invariants: Mapping[int, Callable[[StateRef], smt.BoolRef]],
-) -> dict[int, Callable[[StateRef], smt.BoolRef]]:
+) -> dict[int, Frame]:
     """What each loop keeps from the moment it starts.
 
     A path into the loop knows its branches and the ``invariants`` of the loop head
     it comes from. The facts among these that are only about slots that the loop does
-    not assign hold in the loop too. The others are left out, so this can be weaker
-    than what a person would write, but ``prove_wp`` proves it like an invariant.
+    not assign hold in the loop too. If it stores into the same objects every time,
+    all other objects keep their contents. Everything else is left out, so this can
+    be weaker than what a person would write, but ``prove_wp`` proves it like an
+    invariant.
     """
     before = Slots.fresh(program, fn)  # where a path starts
     here = Slots.fresh(program, fn)  # in the loop
@@ -158,89 +215,166 @@ def loop_frames(
     allowed = {v.get_id() for v in here.values} | _constants(start).keys()
     cuts = {fn.entry_pc, *fn.loop_heads}
     bodies = {head: _loop_body(fn, head) for head in fn.loop_heads}
+    store_ops = {
+        op.name() for n, op in program.memory_ops.items() if n.startswith("store")
+    }
 
-    def assigned(blocks: set[int]) -> set[int]:
-        """Slots that change on a step from one of ``blocks`` to another"""
-        res = set()
+    def after_steps(blocks: set[int]) -> Iterator[list[smt.ExprRef]]:
+        """The slots after each step from one of ``blocks`` to another"""
         for pc in blocks:
             edges = fn.blocks[pc]._edges
             assert edges is not None
             for edge in edges(before.state(pc)):
                 if edge.target in blocks:
-                    after = before.of(edge.state)
-                    res |= {
-                        i
-                        for i, (old, new) in enumerate(zip(before.values, after))
-                        if not smt.simplify(new).eq(old)
-                    }
-        return res
+                    yield [smt.simplify(v) for v in before.of(edge.state)]
 
-    def kept(head: int, facts: smt.BoolRef, after: StateRef) -> smt.BoolRef:
-        """``facts`` about ``before``, as far as they are about slots that stay"""
+    def assigned(blocks: set[int]) -> set[int]:
+        return {
+            i
+            for after in after_steps(blocks)
+            for i, (old, new) in enumerate(zip(before.values, after))
+            if not new.eq(old)
+        }
+
+    def objects_of(pointer: smt.ExprRef) -> list[smt.ExprRef]:
+        # `p + i` is an invalid pointer if it leaves the range of offsets
+        if smt.is_if(pointer):
+            return objects_of(pointer.arg(1)) + objects_of(pointer.arg(2))
+        return [smt.simplify(program.pointer_object(pointer))]
+
+    def stored(heap: smt.ExprRef) -> tuple[list[smt.ExprRef], smt.ExprRef]:
+        """The objects of the outermost stores in ``heap``, and the heap below them"""
+        objects = []
+        while smt.is_store(heap) or heap.decl().name() in store_ops:
+            objects += objects_of(heap.arg(1))
+            heap = heap.arg(0)
+        return objects, heap
+
+    def loop_stores(head: int) -> tuple[smt.ExprRef, ...] | None:
+        """The objects that the loop stores into, or None for other changes"""
         changes = assigned(bodies[head])
+        kept = [
+            (v, w)
+            for i, (v, w) in enumerate(zip(before.values, here.values))
+            if i not in changes
+        ]
+        objects = {}
+        for after in after_steps(bodies[head]):
+            new, below = stored(after[before.heap_index])
+            if not below.eq(before.heap):
+                return None
+            for o in new:
+                o = smt.substitute(o, *kept)
+                if _constants(o).keys() & lost:  # not the same one every time
+                    return None
+                objects[o.get_id()] = o
+        return tuple(objects.values())
+
+    def enter(head: int, case: Case, guard: smt.BoolRef, after: StateRef) -> Case:
+        """``case`` is about ``before``, the result is about ``here``"""
+        changes = assigned(bodies[head])
+        values = [smt.simplify(v) for v in before.of(after)]
         renamed, equal = [], []
-        for i, value in enumerate(before.of(after)):
+        for i, value in enumerate(values):
             if i in changes:
                 continue
-            value = smt.simplify(value)
             if any(value.eq(v) for v in before.values) and not any(
                 value.eq(old) for old, _ in renamed
             ):
                 renamed.append((value, here.values[i]))
-            else:
+            elif i != before.heap_index:
                 equal.append(here.values[i] == value)
-        facts = smt.substitute(smt.simplify(smt.And(facts, *equal)), *renamed)
-        ground, chosen, choices = [], [], {}
-        for c in _conjuncts(facts):
-            consts = _constants(c)
-            if consts.keys() & lost:
-                continue
-            # Such as what is in memory that was just allocated
-            nondet = {k: v for k, v in consts.items() if k not in allowed}
-            choices |= nondet
-            (chosen if nondet else ground).append(c)
-        if chosen:
-            ground.append(smt.Exists(list(choices.values()), smt.And(chosen)))
-        return smt.And(ground)
+        facts = smt.simplify(smt.And(*case.facts, guard, *equal))
+        facts = [
+            c
+            for c in _conjuncts(smt.substitute(facts, *renamed))
+            if not _constants(c).keys() & lost
+        ]
 
-    def kept_by_all() -> smt.BoolRef:
+        def there(t: smt.ExprRef) -> smt.ExprRef | None:
+            t = smt.substitute(t, *renamed)
+            return None if _constants(t).keys() & lost else t
+
+        heap = None
+        if (stores := loop_stores(head)) is not None:
+            objects, old = enter_heap(case, values[before.heap_index])
+            objects, old = [there(o) for o in objects], there(old)
+            if old is not None and None not in objects:
+                heap = (*objects, *stores), old
+        terms = facts if heap is None else [*facts, *heap[0], heap[1]]
+        uses = [_constants(t) for t in terms]
+        choices = {k: v for c in uses for k, v in c.items() if k not in allowed}
+        # The value of a variable without an initializer says nothing
+        idle = {k for k in choices if sum(k in c for c in uses) == 1}
+        facts = [
+            f
+            for f in facts
+            if not (smt.is_eq(f) and any(f.arg(1).get_id() == k for k in idle))
+        ]
+        used = {k for t in facts for k in _constants(t)}
+        if heap is not None:
+            used |= {k for t in (*heap[0], heap[1]) for k in _constants(t)}
+        kept = tuple(v for k, v in choices.items() if k in used)
+        return Case(tuple(facts), heap, kept)
+
+    def enter_heap(
+        case: Case, value: smt.ExprRef
+    ) -> tuple[list[smt.ExprRef], smt.ExprRef]:
+        """Like ``Case.heap`` for ``value``, using what ``case`` knows about ``before``"""
+        objects, below = stored(value)
+        if case.heap is None or not below.eq(before.heap):
+            return [], value
+        earlier, old = case.heap
+        if not earlier:
+            return [], smt.substitute(value, (before.heap, old))
+        return [*earlier, *objects], old
+
+    def at_source(case: Case) -> Case:
+        def move(t):
+            return smt.substitute(t, *zip(here.values, before.values))
+
+        heap = case.heap and (tuple(map(move, case.heap[0])), move(case.heap[1]))
+        return Case(tuple(map(move, case.facts)), heap, case.choices)
+
+    def never_assigned() -> Case:
         changes = assigned(set(fn.blocks))
         now = zip(here.values, here.of(start))
-        return smt.And(v == old for i, (v, old) in enumerate(now) if i not in changes)
+        facts = [v == old for i, (v, old) in enumerate(now) if i not in changes]
+        return Case(tuple(facts))
 
-    frames: dict[int, smt.BoolRef] = {}
+    cases: dict[int, list[Case]] = {}
 
-    def frame(head: int) -> smt.BoolRef:
-        if head not in frames:
+    def cases_at(head: int) -> list[Case]:
+        if head not in cases:
             into = []
             for source in cuts - bodies[head]:
-                first = source == fn.entry_pc and source not in fn.loop_heads
-                state = start if first else before.state(source)
+                state, known = start, [Case()]
+                if source in fn.loop_heads:
+                    state = before.state(source)
                 try:
                     ways = [
                         p for p in paths(fn, source, state, cuts) if p.target == head
                     ]
                 except TooManyPaths:
-                    into = [kept_by_all()]
-                    break
-                if not ways:  # `source` can be a later loop, which needs this frame
+                    return cases.setdefault(head, [never_assigned()])
+                if not ways:  # `source` can be a later loop, which needs these cases
                     continue
-                facts = smt.BoolVal(True)
-                if not first:
-                    at_source = list(zip(here.values, before.values))
-                    facts = smt.substitute(frame(source), *at_source)
+                if source in fn.loop_heads:
+                    known = [at_source(case) for case in cases_at(source)]
                     if source in invariants:
-                        facts = smt.And(facts, invariants[source](state))
+                        extra = invariants[source](state)
+                        known = [replace(c, facts=(*c.facts, extra)) for c in known]
                 into += [
-                    kept(head, smt.And(facts, path.guard), path.after) for path in ways
+                    enter(head, case, way.guard, way.after)
+                    for way in ways
+                    for case in known
                 ]
             if head == fn.entry_pc:
-                into.append(kept(head, smt.BoolVal(True), start))
-            frames[head] = smt.simplify(smt.Or(into))
-        return frames[head]
+                into.append(enter(head, Case(), smt.BoolVal(True), start))
+            cases[head] = into if len(into) <= MAX_CASES else [never_assigned()]
+        return cases[head]
 
-    def at(head: int) -> Callable[[StateRef], smt.BoolRef]:
-        fact = frame(head)
-        return lambda state: smt.substitute(fact, *zip(here.values, here.of(state)))
-
-    return {head: at(head) for head in fn.loop_heads}
+    return {
+        head: Frame(here, cases_at(head), bodies[head], loop_stores(head) or ())
+        for head in fn.loop_heads
+    }
