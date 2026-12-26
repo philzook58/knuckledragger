@@ -1229,7 +1229,11 @@ class _Reflector:
                         self.block(no + rest, env, exits),
                     )
                 case ast.Match(subject, cases) if _may_exit(stmt):
-                    arms = self.arms(self.infer(subject, env), cases, env)
+                    arms, missing = self.arms(self.infer(subject, env), cases, env)
+                    if missing and not rest and exits is None:
+                        add = ", ".join(f"`case {p}`" for p in missing)
+                        msg = f"add {add}; this may reach its end without a return"
+                        raise self.error(stmt, msg)
                     ts = [
                         self.block(body + rest, inner, exits) for _, body, inner in arms
                     ]
@@ -1275,7 +1279,7 @@ class _Reflector:
                 cond = self.check(test, BOOL, env)
                 return self.merge(stmt, cond, self.run(yes, env), self.run(no, env))
             case ast.Match(subject, cases):
-                arms = self.arms(self.infer(subject, env), cases, env)
+                arms, _ = self.arms(self.infer(subject, env), cases, env)
                 envs = [self.run(body, inner) for _, body, inner in arms]
                 acc = envs.pop()
                 for (cond, _, _), env1 in reversed(list(zip(arms, envs))):
@@ -1299,7 +1303,10 @@ class _Reflector:
         return env
 
     def arms(self, x: smt.ExprRef, cases: list[ast.match_case], env: Env):
-        """When each case applies, its body, and the variables that starts with. The last arm is the default."""
+        """
+        When each case applies, its body, and the variables that starts with. The last arm is the default.
+        Also the patterns that no case covers.
+        """
         arms, tests = [], []
         for case in cases:
             if case.guard is not None:
@@ -1309,17 +1316,23 @@ class _Reflector:
             conds, binds = self.pattern(case.pattern, x, env)
             arms.append((smt.And(*conds), case.body, env | binds))
             tests.append(conds)
-        # The tests that together always hold
-        sort, every = x.sort(), []
-        if isinstance(sort, smt.DatatypeSortRef):
-            every = [sort.recognizer(i)(x) for i in range(sort.num_constructors())]
+        # Patterns that together match everything, and their tests
+        sort, every = x.sort(), {"_": smt.BoolVal(True)}
+        if isinstance(sort, smt.DatatypeSortRef) and sort.num_constructors() > 1:
+            every = {}
+            for i in range(sort.num_constructors()):
+                mk = sort.constructor(i)
+                blanks = ", ".join("_" * mk.arity())
+                every[f"{mk.name()}({blanks})"] = sort.recognizer(i)(x)
         elif _is_seq(sort):
-            every = [smt.Length(x) == 0, smt.Length(x) >= 1]
+            every = {"[]": smt.Length(x) == 0, "[_, *_]": smt.Length(x) >= 1}
         alone = [conds[0] for conds in tests if len(conds) == 1]
-        covered = every and all(any(c.eq(d) for d in alone) for c in every)
-        if [] not in tests and not covered:
+        missing = [p for p, c in every.items() if not any(c.eq(d) for d in alone)]
+        if [] in tests:
+            missing = []
+        if missing:
             arms.append((smt.BoolVal(True), [], env))  # go on after the match
-        return arms
+        return arms, missing
 
     def pattern(self, p: ast.pattern, x, env: Env) -> tuple[list[smt.ExprRef], Env]:
         """When `x` matches `p`, and the variables that binds."""
