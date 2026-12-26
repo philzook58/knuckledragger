@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `kdrag.contrib.wasm` compiles `SeqMap`, `SeqMapI`, `SeqFoldLeft` and `Contains`.
 - `kdrag.contrib.wasm` compiles `Char` and string literals. `Char` terms compare with one-character Python strings (`"0" <= s[i]`).
 - `kdrag.contrib.reflect2.reflect` takes the sorts from the annotations of the function: `@reflect` on `def f(n: int) -> int`, not `@reflect(Int, Int)`. A named union of dataclasses, like `type Expr = Num | Add`, is a datatype. Any other dataclass is a struct. `sort_of` gives the sort of a type.
+- `kdrag.contrib.reflect2` supports `T | None`, as `kd.OptionSort`. `match` with `case None` gives the `T`, and `d.get(k)` on a dict is a `T | None`.
 - Add `kdrag.contrib.nitpick.nitpick(thm)`, which looks for a counterexample and proves it.
 - Add `kd.Fun(thm, lambda x, y, goal: ...)`, a term-style ∀-introduction like Lean's `fun`: each parameter but the last opens one binder, the last receives the remaining goal, and the lambda returns its proof. It replaces the unexported `tactics.forallI`.
 - Add term-style methods on statements: `thm.by(l1, l2)` for `prove(thm, by=[l1, l2])`, `thm.exact(pf)` for `exact(thm, pf)`, and `thm.fun(cb)` for `Fun(thm, cb)`, also usable as a decorator.
