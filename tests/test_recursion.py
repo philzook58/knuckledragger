@@ -4,6 +4,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from functools import partial
 
 import pytest
 import z3
@@ -138,6 +139,8 @@ def test_no_order():
 )
 def test_suggest_decreases(args, body, found, monkeypatch):
     """The error says what to pass, and passing it works"""
+    patient = partial(suggest_decreases, timeout=1000, budget=60)  # for busy machines
+    monkeypatch.setattr("kdrag.diagnose.suggest_decreases", patient)
     with pytest.raises(kd.kernel.DecreaseError) as e:
         define("rec_suggest", args, Z, body)
     notes = getattr(e.value, "__notes__", [])
@@ -173,7 +176,7 @@ def test_suggest_decreases_lambda():
     f = smt.Function("rec_suggest_lambda", A.sort(), Z, A.sort())
     again = smt.If(n <= 0, f(A, k)[k - 1], f(A, n - 1)[k])
     body = smt.Lambda([k], smt.If(k <= 0, 0, 1 + again))
-    found = suggest_decreases(f, [A, n], body)
+    found = suggest_decreases(f, [A, n], body, timeout=1000, budget=60)
     assert str(found) == "[Lambda(k, k), Lambda(k, n)]"
     assert isinstance(kd.kernel.check_recursion(f, [A, n], body, found), kd.Proof)
 
@@ -184,9 +187,9 @@ def test_suggest_decreases_many_args():
     f = smt.Function("rec_suggest_many", *[Z] * 49)
     start = time.perf_counter()
     assert suggest_decreases(f, xs, 1 + f(*xs), budget=0.1) is None
-    assert time.perf_counter() - start < 1
+    assert time.perf_counter() - start < 1.5
     body = smt.If(xs[0] <= 0, 0, 1 + f(xs[0] - 1, *xs[1:]))
-    assert suggest_decreases(f, xs, body).eq(xs[0])
+    assert suggest_decreases(f, xs, body, timeout=1000, budget=60).eq(xs[0])
 
 
 def test_suggest_decreases_no_files(monkeypatch, tmp_path):

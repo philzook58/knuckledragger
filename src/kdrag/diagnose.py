@@ -97,7 +97,7 @@ def _measures(xs: list[smt.ExprRef]) -> Iterator[smt.ExprRef]:
                     for q in (t for t, neg in zip(ts, minus) if neg):
                         t = t - q
                     yield t
-    yield from (smt.Abs(t) for t in ints if t.decl().kind() != smt.Z3_OP_SEQ_LENGTH)
+    yield from map(smt.Abs, ints)
 
 
 def suggest_decreases(
@@ -143,7 +143,7 @@ def suggest_decreases(
         try:
             goal, _ = kernel._recursion_goal(f, args, body, ms, may_stay)
             # Not `kernel.prove`, which writes a file when the solver gives up
-            s = config.solver()
+            s = config.solver()  # type: ignore
             smt.set_timeout(s, timeout)
             s.add(*[pf.thm for pf in by], smt.Not(goal))
             return s.check() == smt.unsat
