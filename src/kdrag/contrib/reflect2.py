@@ -191,6 +191,8 @@ and these intrinsics, which have a translation built in:
 - `dataclasses.replace(p, x=1)` is the struct `p` with some fields changed.
 - `len`, `abs`, `min` and `max` of two arguments, and `range` in a `for`.
 - `any` and `all` of a list.
+- `isinstance(x, C)`, which is `True` if `C` is the class of the sort of `x`, and otherwise an error when
+  `reflect` runs. To tell the constructors of a datatype apart, use `match`.
 
 `x in (1, 2)` is `Or(x == 1, x == 2)`.
 
@@ -247,6 +249,7 @@ import ast
 import builtins
 import collections
 import dataclasses
+import fractions
 import functools
 import inspect
 import operator
@@ -445,6 +448,25 @@ def _is_tuple(s: smt.SortRef, n: int) -> TypeGuard[smt.DatatypeSortRef]:
         and kd.is_tuple_sort(s)
         and s.constructor(0).arity() == n
     )
+
+
+def _is_class(s: smt.SortRef, c: object) -> bool:
+    """Is every value of this sort an instance of the class `c`? A bool does not count as an int."""
+    if not isinstance(c, type):
+        return False
+    if c is int:
+        return s.eq(INT) or isinstance(s, smt.BitVecSortRef)
+    if c in (bool, float, str, fractions.Fraction):
+        return s.eq(sort_of(c))
+    if c is list:
+        return _is_seq(s)
+    if c is dict:
+        return _dict_sorts(s) is not None
+    if c is tuple:
+        return kd.is_tuple_sort(s) or s.eq(kd.Unit)
+    # Not `sort_of`, which would make a struct of a dataclass it has not seen
+    mk = _constructors.get(c)
+    return mk is not None and mk.range().eq(s) and mk.range().num_constructors() == 1
 
 
 def _is_seq(s: smt.SortRef) -> TypeGuard[smt.SeqSortRef]:
@@ -1064,9 +1086,19 @@ class _Reflector:
             bs = self.check(args[0], smt.SeqSort(BOOL), env)
             assert isinstance(bs, smt.SeqRef)
             return seq.any(bs) if f is any else seq.all(bs)
+        elif f is isinstance and len(args) == 2:
+            if isinstance(args[1], ast.Tuple):
+                raise self.error(e, "`isinstance` needs one class, not a tuple")
+            sort = self.infer(args[0], env).sort()
+            if _is_class(sort, self.value(args[1], env)):
+                return smt.BoolVal(True)
+            x, c = map(ast.unparse, args)
+            many = isinstance(sort, smt.DatatypeSortRef) and sort.num_constructors() > 1
+            hint = "; use `match`" if many else ""
+            raise self.error(e, f"`{x}` has sort {sort}, which is not `{c}`{hint}")
         else:
             name = ast.unparse(e.func)
-            known = store, dataclasses.replace, len, abs, min, max, any, all
+            known = store, dataclasses.replace, len, abs, min, max, any, all, isinstance
             if any(f is g for g in known):
                 raise self.error(e, f"unsupported arguments of `{name}`")
             raise self.error(e, f"`{name}` is not a reflected or defined function")

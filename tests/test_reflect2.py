@@ -1180,6 +1180,30 @@ def return_in_loop(x: int) -> int:
     return x
 
 
+def int_is_str(x: int) -> bool:
+    return isinstance(x, str)
+
+
+def bool_is_int(x: bool) -> bool:  # it is in Python
+    return isinstance(x, int)
+
+
+def list_is_tuple(x: int) -> bool:
+    return isinstance([x], tuple)
+
+
+def isinstance_of_several(x: int) -> bool:
+    return isinstance(x, (int, float))
+
+
+def int_is_byte(x: int) -> bool:
+    return isinstance(x, Byte)
+
+
+def isinstance_of_one(x: int) -> bool:
+    return isinstance(x)
+
+
 @pytest.mark.parametrize(
     "f, msg",
     [
@@ -1254,6 +1278,12 @@ def return_in_loop(x: int) -> int:
         (replaces_nothing, "unsupported arguments of `replace`"),
         (calls_by_keyword, "keyword arguments are not supported"),
         (return_in_loop, "return inside a loop"),
+        (int_is_str, r"`x` has sort Int, which is not `str` \("),
+        (bool_is_int, "`x` has sort Bool, which is not `int`"),
+        (list_is_tuple, r"has sort Seq\(Int\), which is not `tuple`"),
+        (isinstance_of_several, "needs one class, not a tuple"),
+        (int_is_byte, "which is not `Byte`"),
+        (isinstance_of_one, "unsupported arguments of `isinstance`"),
     ],
 )
 def test_errors_point_at_the_source(f, msg):
@@ -1407,6 +1437,63 @@ def test_fields_named_like_z3_methods():
 
     with pytest.raises(SyntaxError, match="R2Device has no field `args`"):
         reflect(r2_typo)
+
+
+def test_isinstance():
+    @reflect
+    def r2_known(
+        n: int, b: bool, x: float, s: str, w: Byte, xs: list[int], t: tuple[int, bool]
+    ) -> bool:
+        d = {n: b}
+        return (
+            isinstance(n, int)
+            and isinstance(b, bool)
+            and isinstance(x, float)
+            and isinstance(s, str)
+            and isinstance(w, int)
+            and isinstance(xs, list)
+            and isinstance(t, tuple)
+            and isinstance((), tuple)
+            and isinstance(d, builtins.dict)
+            and isinstance(xs[0], int)
+        )
+
+    assert r2_known.agrees(1, True, 0.5, "a", 3, [1], (1, True))
+    kd.prove(r2_known.term(1, True, 0.5, "a", 3, [1], (1, True)), by=[r2_known.defn])
+
+    @reflect
+    def r2_known_struct(p: R2Point) -> int:
+        return p.x if isinstance(p, R2Point) else 0
+
+    assert r2_known_struct.agrees(R2Point(1, 2))
+
+    def r2_is_var(t: R2Term) -> bool:
+        return isinstance(t, R2Var)
+
+    with pytest.raises(SyntaxError, match="sort R2Term, which is not `R2Var`; use `m"):
+        reflect(r2_is_var)
+
+    @dataclass(frozen=True)
+    class R2Unseen:
+        x: int
+
+    def r2_is_unseen(p: R2Point) -> bool:
+        return isinstance(p, R2Unseen)
+
+    with pytest.raises(SyntaxError, match=r"sort R2Point, which is not `R2Unseen` \("):
+        reflect(r2_is_unseen)
+    assert R2Unseen not in smt._constructors  # so it can still be in a union
+
+
+def test_own_isinstance():
+    def isinstance(x, c):
+        return False
+
+    def r2_shadowed(n: int) -> bool:
+        return isinstance(n, int)
+
+    with pytest.raises(SyntaxError, match="not a reflected"):
+        reflect(r2_shadowed)
 
 
 def test_type_aliases():
