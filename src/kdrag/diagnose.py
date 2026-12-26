@@ -73,21 +73,19 @@ def _parts(x: smt.ExprRef) -> Iterator[smt.ExprRef]:
                 yield from _parts(S.accessor(0, j)(x))
 
 
-def _measures(xs: list[smt.ExprRef]) -> list[smt.ExprRef]:
-    """Terms over `xs` that may decrease in a recursive call, simplest first."""
-    alone: list[smt.ExprRef] = []
+def _measures(xs: list[smt.ExprRef]) -> Iterator[smt.ExprRef]:
+    """Terms over `xs` that may decrease in a recursive call, simplest first. There can be many."""
     ints: list[smt.ArithRef] = []
     for x in itertools.chain.from_iterable(map(_parts, xs)):
         try:
             kernel._below(x, x)
         except kernel.DecreaseError:
             continue
-        alone.append(x)
+        yield x
         if isinstance(x, smt.SeqRef):
             ints.append(smt.Length(x))
         elif isinstance(x, smt.ArithRef):
             ints.append(x)
-    sums = []
     for k in (2, 3):
         for ts in itertools.combinations(ints, k):
             for minus in itertools.product([False, True], repeat=k):
@@ -98,8 +96,8 @@ def _measures(xs: list[smt.ExprRef]) -> list[smt.ExprRef]:
                         t = t + p
                     for q in (t for t, neg in zip(ts, minus) if neg):
                         t = t - q
-                    sums.append(t)
-    return alone + sums + [smt.Abs(x) for x in alone if isinstance(x, smt.ArithRef)]
+                    yield t
+    yield from (smt.Abs(t) for t in ints if t.decl().kind() != smt.Z3_OP_SEQ_LENGTH)
 
 
 def suggest_decreases(
@@ -111,7 +109,7 @@ def suggest_decreases(
     budget=0.5,
 ) -> smt.ExprRef | list[smt.ExprRef] | None:
     """
-    A `decreases` with which `f(*args) == body` passes `kernel.check_recursion`, or None.
+    A `decreases` with which `kernel.check_recursion` accepts `f(*args) == body`, or None.
     Tries arguments, sums and differences of up to three integers or lengths, `Abs`, and then
     lexicographic lists of those.
 
@@ -125,7 +123,7 @@ def suggest_decreases(
     >>> suggest_decreases(f, [m, n], body)
     [m, n]
     """
-    start = time.perf_counter()
+    deadline = time.perf_counter() + budget
     ks: list[smt.ExprRef] = []
     if isinstance(body, smt.QuantifierRef) and body.is_lambda():
         # The names of the binder, so that the suggestion can be pasted
@@ -137,51 +135,37 @@ def suggest_decreases(
             return None
 
     def late() -> bool:
-        return time.perf_counter() - start > budget
+        return time.perf_counter() > deadline
 
-    def bind(t: smt.ExprRef) -> smt.ExprRef:
-        return smt.Lambda(ks, t) if ks else t
-
-    def passes(ms: list[smt.ExprRef]) -> bool:
+    def passes(ms: list[smt.ExprRef], may_stay=False) -> bool:
+        if late():
+            return False
         try:
-            kernel.check_recursion(f, args, body, [bind(m) for m in ms], by, timeout)
-            return True
-        except (kernel.LemmaError, TimeoutError, ValueError):
+            goal, _ = kernel._recursion_goal(f, args, body, ms, may_stay)
+            # Not `kernel.prove`, which writes a file when the solver gives up
+            s = config.solver()
+            smt.set_timeout(s, timeout)
+            s.add(*[pf.thm for pf in by], smt.Not(goal))
+            return s.check() == smt.unsat
+        except Exception:
+            # The solver may not support a measure
             return False
 
-    candidates = _measures([*args, *ks])
-    for m in candidates:
+    tried = []
+    for m in _measures([*args, *ks]):
         if late():
             return None
+        m = smt.Lambda(ks, m) if ks else m
         if passes([m]):
-            return bind(m)
-    if ks:
-        return None
+            return m
+        tried.append(m)
 
     # Lexicographic: it is safe to append any measure that never grows in the calls that keep the
     # ones before it equal, so there is no need to backtrack.
-    ys = [smt.FreshConst(a.sort()) for a in args]
-    junk = smt.FreshConst(body.sort())
-
-    def never_grows(ms: list[smt.ExprRef]) -> bool:
-        ok = smt.BoolVal(True)
-        for m in reversed(ms):
-            m1 = smt.substitute(m, *zip(args, ys))
-            ok = smt.Or(kernel._below(m1, m), smt.And(smt.Eq(m1, m), ok))
-        call = smt.Lambda(ys[::-1], smt.If(ok, f(*ys), junk)).body()
-        try:
-            thm = smt.Eq(body, smt.substitute_funs(body, (f, call)))
-            kernel.prove(thm, by=by, timeout=timeout)
-            return True
-        except (kernel.LemmaError, TimeoutError):
-            return False
-
     found: list[smt.ExprRef] = []
     while not found or not passes(found):
-        for m in candidates:
-            if late():
-                return None
-            if not any(m is m0 for m0 in found) and never_grows([*found, m]):
+        for m in tried:
+            if not any(m is m0 for m0 in found) and passes([*found, m], may_stay=True):
                 found.append(m)
                 break
         else:

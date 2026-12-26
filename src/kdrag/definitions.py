@@ -101,6 +101,7 @@ def define(
         smt.FuncDeclRef: The function declaration, including for zero arguments.
             Apply it with `()` to obtain a constant expression.
     """
+    # A generator could not be used again to look for a suggestion
     by = [by] if isinstance(by, kernel.Proof) else list(by)
     try:
         defn = kernel.define(name, args, body, decreases=decreases, admit=admit, by=by)

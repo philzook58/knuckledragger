@@ -532,13 +532,78 @@ def _is_tail_recursive(f: smt.FuncDeclRef, t: smt.ExprRef) -> bool:
     return not any(f in _symbols(t) for t in ts)
 
 
+def _recursion_goal(
+    f: smt.FuncDeclRef,
+    args: list[smt.ExprRef],
+    body: smt.ExprRef,
+    measures: list[smt.ExprRef],
+    may_stay=False,
+) -> tuple[smt.BoolRef, Callable[[smt.ModelRef], str]]:
+    """
+    That `body` only depends on the calls of `f` which decrease `measures` lexicographically, and
+    what is wrong in a countermodel. If `may_stay`, the calls that keep all of `measures` equal are
+    fine too. That does not justify a definition, but `diagnose.suggest_decreases` uses it.
+    """
+
+    def fresh(sorts) -> list[smt.ExprRef]:
+        return _fresh(itertools.repeat("c"), sorts, f(*args), body, *measures)
+
+    ks: list[smt.ExprRef] = []
+    k_names: list[smt.ExprRef] = []  # only for the error
+    if isinstance(body, smt.QuantifierRef) and body.is_lambda():
+        k_names = [
+            smt.Const(body.var_name(i), body.var_sort(i)) for i in range(body.num_vars())
+        ]
+        ks = fresh(body.var_sort(i) for i in range(body.num_vars()))
+        body = smt.substitute_body(body, *ks)
+    # The arguments of a call `f(*ys)[*js]` in the body
+    ys, js = fresh(a.sort() for a in args), fresh(k.sort() for k in ks)
+    decreasing = smt.BoolVal(may_stay)
+    for t in reversed(measures):
+        if isinstance(t, smt.QuantifierRef) and t.is_lambda():
+            t = smt.substitute_body(t, *ks)
+        t1 = smt.substitute(t, *zip([*args, *ks], [*ys, *js]))
+        # not `==`, which can be overloaded
+        decreasing = smt.Or(_below(t1, t), smt.And(smt.Eq(t1, t), decreasing))
+
+    def replace_calls(call: smt.ExprRef) -> smt.ExprRef:
+        """The body with `call` for each call `f(*ys)[*js]`"""
+        call = smt.Lambda(js, call) if js else call
+        # substitute_funs wants Var(0) to be the first argument, but that is the last binder
+        call = smt.Lambda(ys[::-1], call).body() if ys else call
+        return smt.substitute_funs(body, (f, call))
+
+    def call_f(ys, js) -> smt.ExprRef:
+        return smt.Select(f(*ys), *js) if js else f(*ys)
+
+    def bad_call(model: smt.ModelRef) -> str:
+        """Which call does not decrease in the countermodel, if the body depends on it there"""
+        why = "those"
+        for t in kd.utils.subterms(body):
+            call = t.arg(0) if js and smt.is_select(t) else t
+            if smt.is_app(call) and call.decl() == f:
+                at = [*call.children(), *(t.children()[1:] if js else [])]
+                ok = smt.substitute(decreasing, *zip([*ys, *js], at))
+                same = smt.Eq(body, smt.substitute(body, (t, junk)))
+                if all(smt.is_false(model.eval(p, True)) for p in (ok, same)):
+                    why = smt.substitute(t, *zip(ks, k_names))
+                    break
+        state = [[model.eval(x, True) for x in xs] for xs in (args, ks)]
+        return f"{why} in {call_f(*state)} may not"
+
+    good = call_f(ys, js)
+    (junk,) = fresh([good.sort()])
+    if f in _symbols(replace_calls(junk)):
+        raise ValueError(f"`{f}` is used other than by calling it", body)
+    return smt.Eq(body, replace_calls(smt.If(decreasing, good, junk))), bad_call
+
+
 def check_recursion(
     f: smt.FuncDeclRef,
     args: list[smt.ExprRef],
     body: smt.ExprRef,
     decreases: smt.ExprRef | Sequence[smt.ExprRef] | None = None,
     by: Proof | Iterable[Proof] = [],
-    timeout=1000,
 ) -> Proof | str:
     """
     Check that some function satisfies `f(*args) == body`, where `body` calls `f`. Return the reason.
@@ -554,7 +619,7 @@ def check_recursion(
     >>> check_recursion(fact, [n], smt.If(n == 0, 1, n * fact(n - 1)))
     Traceback (most recent call last):
         ...
-    kdrag.kernel.DecreaseError: Recursive calls of `fact` must decrease n, but those in fact(-1) may not.
+    kdrag.kernel.DecreaseError: Recursive calls of `fact` must decrease n, but fact(n - 1) in fact(-1) may not.
     Fix the base case, or pass what decreases as `decreases=`, or lemmas as `by=`.
 
     `decreases` is a term that decreases instead.
@@ -597,46 +662,12 @@ def check_recursion(
     if any(f in _symbols(t) for t in measures):
         raise ValueError(f"What decreases cannot depend on `{f}`", decreases)
 
-    def fresh(sorts) -> list[smt.ExprRef]:
-        return _fresh(itertools.repeat("c"), sorts, f(*args), body, *measures)
-
-    ks: list[smt.ExprRef] = []
-    if isinstance(body, smt.QuantifierRef) and body.is_lambda():
-        ks = fresh(body.var_sort(i) for i in range(body.num_vars()))
-        body = smt.substitute_body(body, *ks)
-    # The arguments of a call `f(*ys)[*js]` in the body
-    ys, js = fresh(a.sort() for a in args), fresh(k.sort() for k in ks)
-    decreasing = smt.BoolVal(False)
-    for t in reversed(measures):
-        if isinstance(t, smt.QuantifierRef) and t.is_lambda():
-            t = smt.substitute_body(t, *ks)
-        t1 = smt.substitute(t, *zip([*args, *ks], [*ys, *js]))
-        # not `==`, which can be overloaded
-        decreasing = smt.Or(_below(t1, t), smt.And(smt.Eq(t1, t), decreasing))
-
-    def replace_calls(call: smt.ExprRef) -> smt.ExprRef:
-        """The body with `call` for each call `f(*ys)[*js]`"""
-        call = smt.Lambda(js, call) if js else call
-        # substitute_funs wants Var(0) to be the first argument, but that is the last binder
-        call = smt.Lambda(ys[::-1], call).body() if ys else call
-        return smt.substitute_funs(body, (f, call))
-
-    def call_f(ys, js) -> smt.ExprRef:
-        return smt.Select(f(*ys), *js) if js else f(*ys)
-
-    good = call_f(ys, js)
-    (junk,) = fresh([good.sort()])
-    if f in _symbols(replace_calls(junk)):
-        raise ValueError(f"`{f}` is used other than by calling it", body)
+    goal, bad_call = _recursion_goal(f, args, body, measures)
     try:
-        thm = smt.Eq(body, replace_calls(smt.If(decreasing, good, junk)))
-        return prove(thm, by=by, timeout=timeout)
+        return prove(goal, by=by)
     except SolverFailure as e:
         model = e.args[-1]
-        why = "z3 could not decide"
-        if isinstance(model, smt.ModelRef):
-            at = [[model.eval(x, model_completion=True) for x in xs] for xs in (args, ks)]
-            why = f"those in {call_f(*at)} may not"
+        why = bad_call(model) if isinstance(model, smt.ModelRef) else "z3 could not decide"
         raise DecreaseError(
             f"Recursive calls of `{f}` must decrease {', '.join(map(str, measures))}, but {why}.\n"
             "Fix the base case, or pass what decreases as `decreases=`, or lemmas as `by=`."
