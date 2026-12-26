@@ -28,6 +28,16 @@ Traceback (most recent call last):
 ...
 kdrag.contrib.wasm.WasmTrap: ...
 
+So does evaluating ``kd.Undef``:
+
+>>> pred = kd.define("wasm_pred", [n], smt.If(n > 0, n - 1, kd.Undef(smt.IntSort(), n)))
+>>> WasmFunction([n], pred(n))(3)
+2
+>>> WasmFunction([n], pred(n))(0)
+Traceback (most recent call last):
+...
+kdrag.contrib.wasm.WasmTrap: ...
+
 A ``Char`` is a one-character ``str`` in Python:
 
 >>> c = smt.Const("c", smt.CharSort())
@@ -145,8 +155,8 @@ def _close_all() -> None:
 
 class WasmTrap(Exception):
     """Compiled code trapped: a case z3 leaves unspecified (``Int`` division by
-    zero, extracting the bits of NaN), ``Int`` overflow, stack exhaustion,
-    or timeout."""
+    zero, extracting the bits of NaN), ``kd.Undef``, ``Int`` overflow, stack
+    exhaustion, or timeout."""
 
 
 class WasmFunction:

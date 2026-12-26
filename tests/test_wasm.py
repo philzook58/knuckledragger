@@ -1331,6 +1331,22 @@ def test_redefinition_does_not_change_execution(monkeypatch):
     assert native_decide(f(1) == 2).reason[3:] == [checked]
 
 
+def test_undef_traps():
+    n = smt.Int("n")
+    for i, undef in enumerate([kd.Undef(smt.IntSort()), kd.Undef(smt.IntSort(), n)]):
+        f = kd.define(f"wasm_undef{i}", [n], smt.If(n > 0, n, undef))
+        assert WasmFunction([n], f(n))(3) == 3
+        with pytest.raises(WasmTrap):
+            WasmFunction([n], f(n))(0)
+        with pytest.raises(WasmTrap):
+            native_decide(f(0) == f(0))
+    # Any other symbol without a definition is more likely a mistake
+    g = smt.Function("wasm_no_definition", smt.IntSort(), smt.IntSort())
+    calls = kd.define("wasm_calls_g", [n], g(n))
+    with pytest.raises(NotImplementedError, match="nor a defined function"):
+        WasmFunction([n], calls(n))
+
+
 def test_code_definition_without_definition():
     n, y = smt.Ints("n y")
     (double,), chosen = kd.tactics.choose_fun([n], smt.Exists([y], y == 2 * n))
