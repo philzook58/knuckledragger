@@ -216,21 +216,24 @@ def loop_frames(
             for source in cuts - bodies[head]:
                 first = source == fn.entry_pc and source not in fn.loop_heads
                 state = start if first else before.state(source)
+                try:
+                    ways = [
+                        p for p in paths(fn, source, state, cuts) if p.target == head
+                    ]
+                except TooManyPaths:
+                    into = [kept_by_all()]
+                    break
+                if not ways:  # `source` can be a later loop, which needs this frame
+                    continue
                 facts = smt.BoolVal(True)
                 if not first:
                     at_source = list(zip(here.values, before.values))
                     facts = smt.substitute(frame(source), *at_source)
                     if source in invariants:
                         facts = smt.And(facts, invariants[source](state))
-                try:
-                    into += [
-                        kept(head, smt.And(facts, path.guard), path.after)
-                        for path in paths(fn, source, state, cuts)
-                        if path.target == head
-                    ]
-                except TooManyPaths:
-                    into = [kept_by_all()]
-                    break
+                into += [
+                    kept(head, smt.And(facts, path.guard), path.after) for path in ways
+                ]
             if head == fn.entry_pc:
                 into.append(kept(head, smt.BoolVal(True), start))
             frames[head] = smt.simplify(smt.Or(into))

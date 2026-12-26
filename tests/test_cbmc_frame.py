@@ -31,6 +31,13 @@ int f(int n) {
     }
     return n;
 }"""
+SEQUENCE = """
+int f(int n) {
+    int k = 7, i;
+    for (i = 0; i < 4; i++) __CPROVER_loop_invariant(1);
+    for (i = 0; i < 4; i++) __CPROVER_loop_invariant(1);
+    return k;
+}"""
 GLOBAL = """
 int g, h;
 int f(int n) {
@@ -59,6 +66,7 @@ def load(tmp_path, source):
         pytest.param(LOCAL, n >= 0, n / 2, id="local"),
         pytest.param(BRANCH, True, smt.If(n < 0, 0, n), id="branch"),
         pytest.param(NESTED, True, n, id="nested"),
+        pytest.param(SEQUENCE, True, 7, id="sequence"),
         pytest.param(GLOBAL, True, 5, id="global"),
         pytest.param(MEMORY.replace("WRITE", ""), True, 7, id="memory"),
     ],
