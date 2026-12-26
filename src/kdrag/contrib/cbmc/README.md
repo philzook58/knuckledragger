@@ -173,6 +173,17 @@ are written this way, with `saved_caller` and `finish_meets_spec`.
 - `indexed_byte_access` says byte `i` of a valid range is at `p + i`.
 - `indexed_byte_bound` gives the bound CBMC's bounds check needs.
 
+### Loop invariants
+
+`suggest.suggest_loop_invariants` guesses the invariants for `prove_wp`. It
+starts from many comparisons between integer locals, inputs and constants,
+drops those that some path breaks (Houdini), and keeps what the
+specification needs. The result is an argument for `prove_wp`, which proves
+it. Printed, it is a `__CPROVER_loop_invariant(...)` for the C source.
+
+It does not guess about memory or sums like `r + 7 * q == n`, does not follow
+calls, and needs a loop head for every cycle.
+
 ## CBMC GOTO coverage
 
 Fixed-width integers, fixed arrays, packed structs and unions, globals,
