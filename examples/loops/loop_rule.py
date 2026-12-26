@@ -85,6 +85,21 @@ def partial_rule(f, *, post, inv=lambda: smt.BoolVal(True), by=[], loop=0):
     return L.induct(halts, lambda n, *xs: [halts.defn(n, *xs)])
 
 
+def by_name(f, names, fun):
+    """`fun`, which takes some of the `names`, as a function of all of them"""
+    wants = list(inspect.signature(fun).parameters)
+    if unknown := set(wants) - set(names):
+        raise TypeError(
+            f"{f} has no variable {', '.join(unknown)}, only {', '.join(names)}"
+        )
+
+    def positional(*xs):
+        given = dict(zip(names, xs))
+        return fun(**{x: given[x] for x in wants})
+
+    return positional
+
+
 class _Loop:
     """A loop with its annotations as functions of all its variables, in order"""
 
@@ -99,17 +114,8 @@ class _Loop:
 
     def named(self, fun, **more):
         """`fun`, which takes some of the loop variables by name, as a function of all of them"""
-        wants = list(inspect.signature(fun).parameters)
-        if unknown := set(wants) - set(self.names) - set(more):
-            raise TypeError(
-                f"{self.f} has no variable {', '.join(unknown)}, only {', '.join(self.names)}"
-            )
-
-        def positional(*xs):
-            given = dict(zip(self.names, xs)) | more
-            return fun(**{x: given[x] for x in wants})
-
-        return positional
+        fun = by_name(self.f, [*self.names, *more], fun)
+        return lambda *xs: fun(*xs, *more.values())
 
     def result(self, xs):
         """What the loop returns, by name. Where it ends, it returns some of its variables as they are."""
