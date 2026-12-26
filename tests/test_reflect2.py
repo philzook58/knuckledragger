@@ -8,6 +8,7 @@ import functools
 import itertools
 import linecache
 import math
+import re
 import runpy
 import types
 import typing
@@ -1314,6 +1315,61 @@ def fill(t: R2Term, new: R2Term) -> R2Term:
             return r2_module.R2App(fill(f, new), fill(a, new))
         case _:
             return t
+
+
+def misses_hole(t: R2Term) -> int:
+    match t:
+        case R2Var(n):
+            if n == 0:
+                return 1
+            else:
+                return n
+        case R2App(_, _):
+            return 0
+
+
+def misses_some_apps(t: R2Term) -> int:
+    match t:
+        case R2Var(n):
+            return n
+        case R2App(R2Var(n), _):
+            return n
+
+
+def misses_nonempty(xs: list[int]) -> int:
+    match xs:
+        case []:
+            return 0
+        case [x]:
+            return x
+
+
+def misses_ints(x: int) -> int:
+    match x:
+        case 0:
+            return 1
+
+
+def misses_pairs(x: int, y: int) -> int:
+    match x, y:
+        case 0, _:
+            return 1
+
+
+@pytest.mark.parametrize(
+    "f, cases",
+    [
+        (misses_hole, "`case R2Hole()`"),
+        (misses_some_apps, "`case R2App(_, _)`, `case R2Hole()`"),
+        (misses_nonempty, "`case [_, *_]`"),
+        (misses_ints, "`case _`"),
+        (misses_pairs, "`case _`"),
+    ],
+)
+def test_missing_cases(f, cases):
+    with pytest.raises(SyntaxError, match=re.escape(f"add {cases};")) as err:
+        reflect(f)
+    assert err.value.lineno == f.__code__.co_firstlineno + 1  # the `match`
 
 
 def test_dataclasses():
