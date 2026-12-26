@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `kdrag.contrib.reflect2` supports list comprehensions with one `for` over a list, and `any` and `all` of a list. They become the functions of `kdrag.contrib.seq`.
+- `kdrag.contrib.reflect2` supports `isinstance(x, C)`. It is `True` if `C` is the class of the sort of `x`, and otherwise an error when `reflect` runs.
 - `kdrag.contrib.reflect2` supports string literals, and strings as arguments of `agrees` and `term`.
 - Add `kdrag.contrib.seq`: `map`, `filter`, `foldl`, `any`, `all` and `range` on sequences, and lemmas about them for each element sort, like `filter_append(T)`. Some of them time out at z3's `RoundingMode` (#353).
 - Add `kdrag.definitions.register_code_definition`, which makes `kdrag.contrib.wasm` compile a function from a proved equation instead of its definition, like Isabelle's `[code]`. `kdrag.contrib.seq` registers one that makes a `range` by its two halves, so long ones no longer trap.
@@ -22,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `smt.sort_of` takes a sort in `Annotated` only as `Annotated[int, BitVecSort(n)]`. `fractions.Fraction` no longer has a sort; it was a Real.
 - `kd.define` checks recursive definitions: the first argument must decrease in recursive calls, or the new `decreases=` must, unless every call is a tail call. `by=` gives lemmas for this check, and `admit=True` skips it. A symbol can no longer be defined after another definition used it, and a definition can no longer use a `RecFunction`.
 - Certificates (`kdrag.contrib.cert`) load definitions in dependency order, and proofs with a single `by`. Admitted proofs and definitions with `decreases=` or `by=` cannot be serialized.
 - `kd.define` refuses names that contain `!`, which are reserved for fresh symbols. Defining a constant that `herb` or `obtain` had returned could prove `False`.

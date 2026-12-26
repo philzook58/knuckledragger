@@ -14,6 +14,7 @@ import typing
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from fractions import Fraction
 from types import SimpleNamespace
 from typing import Annotated
 
@@ -1180,14 +1181,54 @@ def return_in_loop(x: int) -> int:
     return x
 
 
+def int_is_str(x: int) -> bool:
+    return isinstance(x, str)
+
+
+def bool_is_int(x: bool) -> bool:  # it is in Python
+    return isinstance(x, int)
+
+
+def list_is_tuple(x: int) -> bool:
+    return isinstance([x], tuple)
+
+
+def isinstance_of_several(x: int) -> bool:
+    return isinstance(x, (int, float))
+
+
+def int_is_byte(x: int) -> bool:
+    return isinstance(x, Byte)
+
+
+def float_as_real(x: Annotated[float, smt.RealSort()]) -> bool:
+    return x > x
+
+
+def int_as_real(x: Annotated[int, smt.RealSort()]) -> bool:
+    return x > x
+
+
+def bool_as_bitvec(x: Annotated[bool, smt.BitVecSort(1)]) -> bool:
+    return x == x
+
+
+def fraction_parameter(x: Fraction) -> bool:
+    return x == x
+
+
+def isinstance_of_one(x: int) -> bool:
+    return isinstance(x)
+
+
 @pytest.mark.parametrize(
     "f, msg",
     [
         (no_annotation, "annotate `x` with its type"),
         (no_result, "annotate the result"),
-        (sort_parameter, "not a Python type; use `Annotated`"),
+        (sort_parameter, "not a Python type; a BitVec is `Annotated"),
         (float_result, "has sort Int, expected FPSort"),
-        (set_parameter, "not supported; use `Annotated`"),
+        (set_parameter, "is not supported"),
         (no_return, "may reach its end"),
         (float_div, "use `//`"),
         (unbound, "`i` may be unbound"),
@@ -1206,8 +1247,8 @@ def return_in_loop(x: int) -> int:
         (equal_structs_of_floats, "floats can only be compared directly"),
         (adds_int_to_float, "has sort Int, expected FPSort"),
         (undefined_local, "define it at module level"),
-        (sort_local, "not a Python type; use `Annotated`"),
-        (set_local, "not supported; use `Annotated`"),
+        (sort_local, "not a Python type; a BitVec is `Annotated"),
+        (set_local, "is not supported"),
         (equal_functions, "functions and dicts cannot be compared"),
         (unequal_functions, "functions and dicts cannot be compared"),
         (function_in_literal, "functions and dicts cannot be compared"),
@@ -1254,6 +1295,16 @@ def return_in_loop(x: int) -> int:
         (replaces_nothing, "unsupported arguments of `replace`"),
         (calls_by_keyword, "keyword arguments are not supported"),
         (return_in_loop, "return inside a loop"),
+        (int_is_str, r"`x` has sort Int, which is not `str` \("),
+        (bool_is_int, "`x` has sort Bool, which is not `int`"),
+        (list_is_tuple, r"has sort Seq\(Int\), which is not `tuple`"),
+        (isinstance_of_several, "needs one class, not a tuple"),
+        (int_is_byte, "which is not `Byte`"),
+        (float_as_real, "only for an int with a BitVecSort"),
+        (int_as_real, "only for an int with a BitVecSort"),
+        (bool_as_bitvec, "only for an int with a BitVecSort"),
+        (fraction_parameter, "Fraction'> is not supported"),
+        (isinstance_of_one, "unsupported arguments of `isinstance`"),
     ],
 )
 def test_errors_point_at_the_source(f, msg):
@@ -1407,6 +1458,63 @@ def test_fields_named_like_z3_methods():
 
     with pytest.raises(SyntaxError, match="R2Device has no field `args`"):
         reflect(r2_typo)
+
+
+def test_isinstance():
+    @reflect
+    def r2_known(
+        n: int, b: bool, x: float, s: str, w: Byte, xs: list[int], t: tuple[int, bool]
+    ) -> bool:
+        d = {n: b}
+        return (
+            isinstance(n, int)
+            and isinstance(b, bool)
+            and isinstance(x, float)
+            and isinstance(s, str)
+            and isinstance(w, int)
+            and isinstance(xs, list)
+            and isinstance(t, tuple)
+            and isinstance((), tuple)
+            and isinstance(d, builtins.dict)
+            and isinstance(xs[0], int)
+        )
+
+    assert r2_known.agrees(1, True, 0.5, "a", 3, [1], (1, True))
+    kd.prove(r2_known.term(1, True, 0.5, "a", 3, [1], (1, True)), by=[r2_known.defn])
+
+    @reflect
+    def r2_known_struct(p: R2Point) -> int:
+        return p.x if isinstance(p, R2Point) else 0
+
+    assert r2_known_struct.agrees(R2Point(1, 2))
+
+    def r2_is_var(t: R2Term) -> bool:
+        return isinstance(t, R2Var)
+
+    with pytest.raises(SyntaxError, match="sort R2Term, which is not `R2Var`; use `m"):
+        reflect(r2_is_var)
+
+    @dataclass(frozen=True)
+    class R2Unseen:
+        x: int
+
+    def r2_is_unseen(p: R2Point) -> bool:
+        return isinstance(p, R2Unseen)
+
+    with pytest.raises(SyntaxError, match=r"sort R2Point, which is not `R2Unseen` \("):
+        reflect(r2_is_unseen)
+    assert R2Unseen not in smt._constructors  # so it can still be in a union
+
+
+def test_own_isinstance():
+    def isinstance(x, c):
+        return False
+
+    def r2_shadowed(n: int) -> bool:
+        return isinstance(n, int)
+
+    with pytest.raises(SyntaxError, match="not a reflected"):
+        reflect(r2_shadowed)
 
 
 def test_type_aliases():
