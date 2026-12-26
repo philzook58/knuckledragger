@@ -957,12 +957,6 @@ def truthy(x: int) -> int:
     return 1 if x else 0
 
 
-def grows(x: int) -> int:
-    xs = [x]
-    xs += [1]
-    return len(xs)
-
-
 def variable_step(x: int) -> int:
     step = 1 if x > 0 else 2
     for i in range(x, 0, step):
@@ -1010,13 +1004,6 @@ def calls_by_keyword(x: int) -> int:
     return max(x, 1, key=x)
 
 
-def appends(x: int) -> int:
-    out = [x]
-    for i in range(x):
-        out.append(i + 1)
-    return len(out)
-
-
 def sets_nested_item(x: int) -> int:
     xs = [[x]]
     xs[0][0] = 1
@@ -1027,12 +1014,6 @@ def sets_slice(x: int) -> int:
     xs = [x]
     xs[0:1] = [1]
     return xs[0]
-
-
-def sets_entry(x: int) -> int:
-    d = {x: 1}
-    d[x] = 2
-    return d[x]
 
 
 def bare_empty_dict(x: int) -> int:
@@ -1067,47 +1048,9 @@ def adds_entry_to_int(x: int) -> int:
     return x | {x: 1}
 
 
-def sorts_in_place(x: int) -> int:
-    xs = [x]
-    xs.sort()
-    return xs[0]
-
-
-def sets_negated_index(x: int) -> int:
-    xs = [x]
-    xs[-x] = 1
-    return xs[0]
-
-
-def sets_unknown_field(x: int) -> int:
-    p = HintPoint(x, x)
-    p.pz = 1
-    return p.px
-
-
-def sets_computed_index(x: int) -> int:
-    xs = [x]
-    xs[1 - 2] = 1
-    return xs[0]
-
-
-def extends_by_tuple(x: int) -> int:
-    xs = [x]
-    xs.extend((1, 2))
-    return xs[0]
-
-
-def updates_by_dict(x: int) -> int:
-    d = {x: 1}
-    e = {x: 2}
-    d.update(e)
-    return d[x]
-
-
-def adds_tuple(x: int) -> int:
-    xs = [x]
-    xs += (1, 2)
-    return xs[0]
+def value_not_used(x: int) -> int:
+    x + 1
+    return x
 
 
 def unreachable_yield(x: int) -> int:
@@ -1213,12 +1156,9 @@ def return_in_loop(x: int) -> int:
         (function_in_literal, "functions and dicts cannot be compared"),
         (function_in_list, "functions and dicts cannot be compared"),
         (truthy, "has sort Int, expected Bool"),
-        (grows, r"use `xs = xs \+ \[1\]`"),
         (variable_step, "nonzero literal"),
         (step_by_branch, "nonzero literal"),
         (two_sorts, "`y` has sort Int, expected Bool"),
-        (appends, r"use `out = out \+ \[i \+ 1\]`"),
-        (sets_entry, r"use `d = d \| \{x: 2\}`"),
         (bare_empty_dict, "annotate"),
         (unpacks, r"`\*\*` is not supported"),
         (unions, "unsupported operator on Array"),
@@ -1226,15 +1166,9 @@ def return_in_loop(x: int) -> int:
         (equal_dicts, "functions and dicts cannot be compared"),
         (function_key, "functions and floats cannot be keys"),
         (adds_entry_to_int, "cannot add entries to Int"),
-        (sets_nested_item, "this changes a value"),
-        (sets_slice, "this changes a value"),
-        (sorts_in_place, "the value of this is not used"),
-        (sets_negated_index, r"use `xs = .*` if `-x >= 0`"),
-        (sets_unknown_field, "this changes a value; assign a new one"),
-        (sets_computed_index, r"use `xs = .*` if `1 - 2 >= 0`"),
-        (extends_by_tuple, r"use `xs = xs \+ ...` with a list"),
-        (updates_by_dict, r"use `d = d \| ...` with a dict literal"),
-        (adds_tuple, r"use `xs = xs \+ ...` with a list"),
+        (sets_nested_item, "this changes a value in place; assign a new one"),
+        (sets_slice, r"use `xs = xs \+ \[v\]`"),
+        (value_not_used, "the value of this is not used"),
         (unreachable_yield, "generators are not supported"),
         (unreachable_yield_value, "generators are not supported"),
         (loops_over_missing, "no attribute 'rang'"),
@@ -1483,103 +1417,64 @@ class HintPoint:
 
 smt.sort_of(HintPoint)  # now functions can construct it
 
-HINTED = itertools.count()
 MUTATIONS = {
     list[int]: [
-        "a.append(i + 1)",
-        "a.extend([i, i])",
+        "a.append(i)",
         "a += [i]",
-        "a.insert(0, i)",
-        "a.pop()",
-        "a.pop(0)",
+        "a.sort()",
         "i = a.pop()",
-        "i = a.pop(0)",
-        "a.clear()",
         "a[0] = i",
-        "a[-1] = i",
-        "a[-2] = i",
-        "a[1] = i",
-        "a[i] = 4",
-        "a[i if i > 1 else 0] = 4",
-        "a[i] *= i + 1",
+        "a[i] += 1",
+        "a[0], i = i, 0",
+        "for x in range(i): a.append(x)",
     ],
-    dict[int, int]: [
-        "a[i] = 4",
-        "a[i] -= i + 1",
-        "a.update({i + 1: 4})",
-        "a |= {i: 4, 3: i}",
-        "a.clear()",
-    ],
-    # Python does not allow these
+    dict[int, int]: ["a[i] = 4", "a[i] -= 1", "a.update({i: 4})", "a |= {i: 4}"],
     Fun: ["a[i] = 4", "a[i] += 4"],
-    HintPoint: ["a.px = i", "a.py *= i + 1"],
+    HintPoint: ["a.px = i", "a.py *= 2"],
 }
 
 
-@pytest.mark.parametrize("t, old", [(t, x) for t, xs in MUTATIONS.items() for x in xs])
-def test_mutation_hints(t, old, tmp_path):
-    """The error for a mutation has a replacement that `reflect` takes and that does the same in Python."""
-
-    def function(name, stmt):
-        file = tmp_path / "hint.py"
-        header = f"def {name}(a: T, i: int) -> tuple[T, int]:"
-        file.write_text(f"{header}\n    {stmt}\n    return a, i\n")
-        linecache.checkcache(str(file))
-        scope = {"T": t, "replace": replace, "store": store}
-        exec(compile(file.read_text(), str(file), "exec"), scope)
-        return scope[name]
-
-    name = f"hinted{next(HINTED)}"  # a name can be defined only once
-    with pytest.raises(SyntaxError, match="changes a value in place") as err:
-        reflect(function(name, old))
-    new = err.value.msg.split("`")[1]
-    reflect(function(name, new))
-    if t is HintPoint:  # frozen, so only the replacement runs
-        want = HintPoint(3, 8) if "px" in old else HintPoint(7, 32)
-        assert function(name, new)(HintPoint(7, 8), 3) == (want, 3)
-    if typing.get_origin(t) in (list, dict):
-        f, g = function(name, old), function(name, new)
-        a = [7, 8, 9] if t == list[int] else {1: 5, 2: 6}
-        for i in (1, 2):
-            assert g(a.copy(), i) == f(a.copy(), i)
+@pytest.mark.parametrize("t, stmt", [(t, x) for t, xs in MUTATIONS.items() for x in xs])
+def test_mutation_hints(t, stmt, tmp_path):
+    file = tmp_path / "hint.py"
+    file.write_text(f"def f(a: T, i: int) -> T:\n    {stmt}\n    return a\n")
+    linecache.checkcache(str(file))
+    scope = {"T": t}
+    exec(compile(file.read_text(), str(file), "exec"), scope)
+    hint = {
+        list[int]: r"use `a = a \+ \[v\]`, `a = a\[:-1\]`",
+        dict[int, int]: r"use `a = a \| \{k: v\}`",
+        Fun: r"use `a = store\(a, i, v\)`",
+        HintPoint: r"use `a = dataclasses.replace\(a, field=v\)`",
+    }[t]
+    with pytest.raises(SyntaxError, match=f"changes a value in place; {hint}"):
+        reflect(scope["f"])
 
 
-def test_hints_use_names_in_scope():
-    """Names that are not in the function are not suggested without their import."""
-    change, put = replace, store
+def test_hints_work():
+    """What the errors for mutations suggest does the same as the mutation in Python."""
 
-    def set_field(p: HintPoint) -> HintPoint:
-        p.px = 1
-        return p, change
+    def lists(a: list[int], i: int, v: int) -> tuple[list[int], list[int], list[int]]:
+        return a + [v], a[:-1], a[:i] + [v] + a[i + 1 :]
 
-    def set_field_without_import(p: HintPoint) -> HintPoint:
-        p.px = 1
-        return p
+    def others(d: dict[int, int], f: Fun, p: HintPoint, k: int) -> tuple[int, int, int]:
+        d = d | {k: 7}
+        f = store(f, k, 8)
+        p = dataclasses.replace(p, px=9)
+        return d[k], f(k), p.px
 
-    def set_entry(f: Fun) -> Fun:
-        f[0] = 1
-        return f, put
-
-    def set_entry_without_import(f: Fun) -> Fun:
-        f[0] = 1
-        return f
-
-    def hint(f):
-        # Without the globals of this module
-        g = types.FunctionType(f.__code__, {}, closure=f.__closure__)
-        g.__annotations__ = f.__annotations__
-        with pytest.raises(SyntaxError) as err:
-            reflect(g)
-        return err.value.msg
-
-    assert "use `p = change(p, px=1)`" in hint(set_field)
-    assert hint(set_field_without_import).endswith(
-        "use `p = replace(p, px=1)` after `from dataclasses import replace`"
-    )
-    assert "use `f = put(f, 0, 1)`" in hint(set_entry)
-    assert hint(set_entry_without_import).endswith(
-        "use `f = store(f, 0, 1)` after `from kdrag.contrib.reflect2 import store`"
-    )
+    for i in range(3):
+        a, b, c = [4, 5, 6], [4, 5, 6], [4, 5, 6]
+        a.append(9)
+        b.pop()
+        c[i] = 9
+        assert lists([4, 5, 6], i, 9) == (a, b, c)
+    agree(lists, on=[([4, 5, 6], i, 9) for i in range(3)])
+    assert others({1: 2}, lambda x: x, HintPoint(1, 2), 1) == (7, 8, 9)
+    fun = reflect(others)
+    d, f, p = [smt.Const(x, fun.domain(i)) for i, x in enumerate("dfp")]
+    want = smt.sort_of(tuple[int, int, int])(*map(smt.IntVal, (7, 8, 9)))
+    kd.prove(fun(d, f, p, smt.IntVal(1)) == want, by=[fun.defn])
 
 
 def test_qualified_range():
