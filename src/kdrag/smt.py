@@ -703,7 +703,10 @@ def sort_of(
                 if _sorts[t] is None:
                     del _sorts[t]
         elif _sorts[t] is None:
-            raise NotImplementedError(f"`{t}` contains itself other than as a field")
+            raise NotImplementedError(
+                f"`{t}` contains itself other than as a field. Instead of a field `T | None`,"
+                " use a union with a dataclass for the empty case, like `type List = Nil | Cons`"
+            )
         return _sorts[t]
     origin, args = typing.get_origin(t), typing.get_args(t)
     if origin is typing.Annotated:

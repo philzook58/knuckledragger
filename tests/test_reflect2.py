@@ -6,6 +6,7 @@ import builtins
 import dataclasses
 import functools
 import itertools
+import re
 import linecache
 import math
 import runpy
@@ -1222,7 +1223,7 @@ def return_in_loop(x: int) -> int:
         (bare_empty_dict, "annotate"),
         (unpacks, r"`\*\*` is not supported"),
         (unions, "unsupported operator on Array"),
-        (get_or_none, "has sort Option_Int, expected Int"),
+        (get_or_none, "may be None; first assign it to a variable"),
         (equal_dicts, "functions and dicts cannot be compared"),
         (function_key, "functions and floats cannot be keys"),
         (adds_entry_to_int, "cannot add entries to Int"),
@@ -1942,6 +1943,34 @@ def opt_and(x: int | None) -> bool:
     return x is not None and x > 0
 
 
+def opt_negated(x: int | None) -> int:
+    return -x
+
+
+def opt_length(xs: list[int] | None) -> int:
+    return len(xs)
+
+
+def opt_literal_first(x: int | None) -> int:
+    return 1 + x
+
+
+def opt_or(x: int | None, n: int) -> int:
+    if x is None or x < n or n == 3:
+        return 0
+    return x
+
+
+def opt_filter(xs: list[int | None]) -> list[int]:
+    return [x + 1 for x in xs if x is not None]
+
+
+def opt_item(xs: list[int | None]) -> int:
+    if xs[0] is not None:
+        return xs[0] + 1
+    return 0
+
+
 def opt_unannotated(x: int | None) -> int:
     y = None
     return 0
@@ -1962,21 +1991,64 @@ def opt_none_last(x: int | None) -> int:
 @pytest.mark.parametrize(
     "f, msg",
     [
-        (opt_unchecked, "unsupported operator on Option_Int; use `match`"),
-        (opt_changed, "unsupported operator on Option_Int"),
-        (opt_and, "unsupported comparison on Option_Int"),
-        (opt_compared, "unsupported comparison on Option_Int"),
-        (opt_field, "Option_Int has no field `val`"),
-        (opt_wrong_branch, "`x` has sort Option_Int, expected Int"),
-        (opt_after_loop, "`x` has sort Option_Int, expected Int"),
-        (opt_unannotated, "annotate the variable"),
-        (opt_truthy, "`x` has sort Option_Int, expected Bool"),
-        (opt_none_last, "not a constructor pattern of Option_Int"),
+        (opt_unchecked, "`x` may be None here; use it inside `if x is not None:`"),
+        (opt_compared, "`x` may be None here"),
+        (opt_field, "`x` may be None here"),
+        (opt_wrong_branch, "`x` may be None here"),
+        (opt_after_loop, "`x` may be None here"),
+        (opt_truthy, "`x` may be None here"),
+        (opt_changed, "`x` may be None here"),
+        (opt_negated, "`x` may be None here"),
+        (opt_length, "`xs` may be None here"),
+        (opt_literal_first, "`x` may be None here"),
+        (opt_and, "`if x is not None:` and inside it `if x > 0:`"),
+        (opt_or, "`if x is None:` then `elif x < n or n == 3:`"),
+        (opt_filter, "use a `for` loop with `if x is not None:`"),
+        (opt_item, "like `v = xs[0]`, and test that with `if v is not None:`"),
+        (opt_unannotated, "annotate the variable, like `x: int | None = None`"),
+        (opt_none_last, "put `case None:` first"),
     ],
 )
 def test_optional_errors(f, msg):
-    with pytest.raises(SyntaxError, match=msg):
+    with pytest.raises(SyntaxError, match=re.escape(msg)):
         reflect(f)
+
+
+def test_optional_as_the_errors_say():
+    @reflect
+    def opt_and1(x: int | None) -> bool:
+        if x is not None:
+            if x > 0:
+                return True
+        return False
+
+    @reflect
+    def opt_or1(x: int | None, n: int) -> int:
+        if x is None:
+            return 0
+        elif x < n or n == 3:
+            return 0
+        return x
+
+    @reflect
+    def opt_filter1(xs: list[int | None]) -> list[int]:
+        ys: list[int] = []
+        for x in xs:
+            if x is not None:
+                ys = ys + [x + 1]
+        return ys
+
+    @reflect
+    def opt_item1(xs: list[int | None]) -> int:
+        v = xs[0]
+        if v is not None:
+            return v + 1
+        return 0
+
+    assert all(opt_and1.agrees(x) for x in NONE_OR_INT)
+    assert all(opt_or1.agrees(x, n) for x in NONE_OR_INT for n in INTS)
+    for xs in itertools.product((None, 0, 2), repeat=2):
+        assert opt_filter1.agrees(list(xs)) and opt_item1.agrees(list(xs))
 
 
 def test_optional_sorts():
