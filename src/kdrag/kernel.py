@@ -171,6 +171,7 @@ def prove(
     timeout=1000,
     dump=False,
     solver: str | Callable[[], Any] | None = None,
+    keep_smt2=True,
 ) -> Proof:
     """Prove a theorem using a list of previously proved lemmas.
 
@@ -183,6 +184,7 @@ def prove(
         admit     (bool): If True, admit the theorem without proof.
         solver: A solver factory or "z3", "cvc5", "vampire", "eprover".
             None uses the configured default.
+        keep_smt2: Write the query to a file if the solver gives up. The error has its name.
 
     Returns:
         Proof: A proof object of thm
@@ -192,11 +194,10 @@ def prove(
     >>> prove(smt.RealVal(1) >= smt.RealVal(0))
     |= 1 >= 0
     """
-    if isinstance(by, Proof):
-        by = [by]
+    by = [by] if isinstance(by, Proof) else list(by)
     if admit:
         print("Admitting lemma {}".format(thm))
-        return Proof._create(thm, list(by), admit=True)
+        return Proof._create(thm, by, admit=True)
     else:
         if isinstance(solver, str):
             # Vampire and E prover translations are less reliable than the direct Z3 path.
@@ -232,12 +233,14 @@ def prove(
             if res == smt.sat:
                 model = s.model() if hasattr(s, "model") else "Model unavailable"
                 raise SolverFailure(thm, "Countermodel", model)
-            else:
+            filename = None
+            if keep_smt2:
                 with tempfile.NamedTemporaryFile(
                     delete=False, mode="w", suffix=".smt2"
                 ) as smtfile:
                     smtfile.write(s.sexpr())
-            raise SolverFailure("prove", thm, res, smtfile.name)
+                filename = smtfile.name
+            raise SolverFailure("prove", thm, res, filename)
         else:
             reason: list[object] = ["prove"]
             reason.extend(by)

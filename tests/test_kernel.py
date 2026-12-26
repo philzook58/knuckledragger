@@ -597,3 +597,9 @@ def test_unfolding_direct_construction_error():
             ax=f.defn,
             _subst_fun_body=smt.Var(0, smt.IntSort()),
         )
+
+
+def test_prove_records_lemmas_of_generator():
+    n = smt.Int("n")
+    lemma = kd.kernel.prove(n + 0 == n)
+    assert kd.kernel.prove(n >= n, by=(pf for pf in [lemma])).reason == ["prove", lemma]
