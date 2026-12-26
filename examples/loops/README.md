@@ -25,6 +25,19 @@ fact_loop = loop_rule(
 `post` relates any state to what the rest of the loop returns from there. So `inv` is only for what that
 needs, like `r >= 0`, and can often be left out.
 
+[suggest_invariant.py](suggest_invariant.py) asks Spacer, z3's Horn clause solver, for `inv`. It takes what the
+function requires and ensures, and gives text to paste into `loop_rule`, or inputs for which it is wrong:
+
+```python
+>>> suggest_invariant(
+...     divide,
+...     requires=lambda n, d: And(n >= 0, d > 0),
+...     ensures=lambda n, d, result: And(n == result[0] * d + result[1], result[1] < d),
+...     decreases=lambda r: r,
+... )
+'lambda d, q, r: And(d >= 1, d*q + r == n0)'
+```
+
 - [arithmetic.py](arithmetic.py): division, factorial, Fibonacci, square root, multiplication and powers
   by halving, a nested loop, gcd with `-` and with `%`, and Collatz, which is only correct if it ends.
 - [lists.py](lists.py): sum, reverse, maximum, linear and binary search, insertion sort.
