@@ -1223,7 +1223,7 @@ def return_in_loop(x: int) -> int:
         (sets_entry, r"use `d = d \| \{x: 2\}`"),
         (bare_empty_dict, "annotate"),
         (unpacks, r"`\*\*` is not supported"),
-        (get_or_none, "may be None; use `match"),
+        (get_or_none, "may be None"),
         (function_key, "functions and floats cannot be keys"),
         (adds_entry_to_int, "cannot add entries to Int"),
         (sets_nested_item, "this changes a value"),
@@ -2050,6 +2050,49 @@ def opt_field(b: R2Box) -> int:
     return b.next.x
 
 
+def opt_less(x: int | None, y: int | None) -> bool:
+    return x < y
+
+
+def opt_min(x: int | None, y: int | None) -> int | None:
+    return min(x, y)
+
+
+def opt_abs(x: int | None) -> int | None:
+    return abs(x)
+
+
+def opt_invert(x: int | None) -> int | None:
+    return ~x
+
+
+def opt_power(x: int | None) -> int | None:
+    return x**2
+
+
+def opt_mod(x: int | None) -> int | None:
+    return x % 2
+
+
+def opt_slice(xs: list[int] | None) -> list[int]:
+    return xs[1:]
+
+
+def opt_in(xs: list[int] | None) -> bool:
+    return 1 in xs
+
+
+def opt_loop(xs: list[int] | None) -> int:
+    n = 0
+    for x in xs:
+        n += x
+    return n
+
+
+def opt_comprehension(xs: list[int] | None) -> list[int]:
+    return [x for x in xs]
+
+
 def opt_truthy(x: int | None) -> int:
     return 1 if x else 0
 
@@ -2070,19 +2113,29 @@ def opt_none_last(x: int | None) -> int:
 @pytest.mark.parametrize(
     "f, msg",
     [
-        (opt_unchecked, "`x` may be None; test `x is None` first"),
-        (opt_wrong_or, "test `x is None`"),
-        (opt_wrong_and, "test `x is None`"),
-        (opt_forgotten, "test `x is None`"),
-        (opt_none_again, "test `x is None`"),
-        (opt_negated, "test `x is None`"),
-        (opt_length, "test `xs is None`"),
-        (opt_item, "use `match xs[0]:`"),
-        (opt_concat, "test `xs is None`"),
-        (opt_field, "use `match b.next:`"),
-        (opt_truthy, "test `x is None`"),
+        (opt_unchecked, "`x` may be None; use `x is None` or `match`"),
+        (opt_wrong_or, "`x` may be None"),
+        (opt_wrong_and, "`x` may be None"),
+        (opt_forgotten, "`x` may be None"),
+        (opt_none_again, "`x` may be None"),
+        (opt_negated, "`x` may be None"),
+        (opt_length, "`xs` may be None"),
+        (opt_item, "`xs[0]` may be None"),
+        (opt_concat, "`xs` may be None"),
+        (opt_field, "`b.next` may be None"),
+        (opt_less, "`x` may be None"),
+        (opt_min, "`x` may be None"),
+        (opt_abs, "`x` may be None"),
+        (opt_invert, "`x` may be None"),
+        (opt_power, "`x` may be None"),
+        (opt_mod, "unsupported operator on Option_Int"),
+        (opt_slice, "cannot index Option"),
+        (opt_in, "not supported on Option"),
+        (opt_loop, "cannot loop over Option"),
+        (opt_comprehension, "cannot loop over Option"),
+        (opt_truthy, "`x` may be None"),
         (opt_unannotated, "annotate the variable, like `x: int | None = None`"),
-        (opt_none_last, "put `case None:` first"),
+        (opt_none_last, "not a constructor pattern of Option_Int"),
     ],
 )
 def test_optional_errors(f, msg):
