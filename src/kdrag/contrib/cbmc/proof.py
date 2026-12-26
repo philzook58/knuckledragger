@@ -1,8 +1,9 @@
 """Proof lemmas for the reflected block and finite-trace definitions."""
 
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cache
+from graphlib import CycleError, TopologicalSorter
 from itertools import count
 from typing import cast
 
@@ -18,6 +19,7 @@ from . import (
     Function,
     Program,
     StateRef,
+    WorldRef,
     failed,
 )
 
@@ -185,12 +187,32 @@ def finish_meets_spec(
     goal.auto(by=[invariant.reachable(final), *at_return, *by], timeout=timeout)
 
 
+type _PCMap[T] = Mapping[int, T] | Mapping[str, T] | Mapping[int | str, T]
+
+
+def _resolve_pcs[T](fn: Function, items: Iterable[tuple[int | str, T]]) -> dict[int, T]:
+    resolved = {}
+    for key, value in items:
+        if isinstance(key, str):
+            if key not in fn.labels:
+                raise KeyError(
+                    f"{fn.name}: unknown C label {key!r}; available labels: {sorted(fn.labels)}"
+                )
+            pc = fn.labels[key]
+        else:
+            pc = key
+        if pc in resolved:
+            raise ValueError(f"{fn.name}: multiple invariants for PC {pc}")
+        resolved[pc] = value
+    return resolved
+
+
 def prove_invariant(
     program: Program,
     start: StateRef,
     requires: smt.BoolRef,
     *,
-    invariants: dict[str, Callable[[StateRef], dict[int, smt.BoolRef]]],
+    invariants: Mapping[str, Callable[[StateRef], _PCMap[smt.BoolRef]]],
     call_stacks: dict[str, Callable[[smt.SeqRef], smt.BoolRef]],
     hints: Hints = lambda fn, block, before, event, after: [],
     timeout: int = 5000,
@@ -198,8 +220,8 @@ def prove_invariant(
 ) -> PCInvariant:
     """Prove that every state reachable from ``start`` satisfies per-PC invariants.
 
-    ``invariants[name](state)`` gives the invariant at each PC of that
-    function; a PC it leaves out cannot be reached, except ``RETURNED_PC``
+    ``invariants[name](state)`` gives the invariant at each PC or C label of
+    that function; a PC it leaves out cannot be reached, except ``RETURNED_PC``
     and ``STOPPED_PC``, which default to ``True``.
     ``call_stacks[name](call_stack)`` describes the call stack while that
     function is active. Under ``requires``, every block is proved not to
@@ -220,7 +242,9 @@ def prove_invariant(
     at_pc = {
         (name, pc): kd.define(f"{State}.{name}.at{pc}.{n}", [state], inv)
         for name in names
-        for pc, inv in invariants[name](state).items()
+        for pc, inv in _resolve_pcs(
+            program.functions[name], invariants[name](state).items()
+        ).items()
     }
     at_stack = {
         name: kd.define(
@@ -374,7 +398,7 @@ def prove_invariant(
         initial_by.append(at_pc[first.name, first.entry_pc].defn(start))
     initial = kd.prove(
         invariant(start),
-        by=initial_by,
+        by=[*initial_by, *memory],
         timeout=timeout,
     )
     reachable = _reachable_invariant(program, start, invariant, initial, step)
@@ -470,3 +494,103 @@ def _reachable_invariant(
     assert isinstance(witness, smt.SeqRef)
     conclusion.auto(by=[last_pf(witness), opaque.defn(final)])
     return conclusion.qed()
+
+
+def prove_wp(
+    program: Program,
+    function: str,
+    input_vars: Sequence[smt.ExprRef],
+    *,
+    requires: smt.BoolRef | bool = True,
+    ensures: Callable[[smt.ExprRef | None, WorldRef], smt.BoolRef | bool] = (
+        lambda result, world: True
+    ),
+    loop_invariants: _PCMap[Callable[[StateRef], smt.BoolRef]] | None = None,
+    timeout: int = 5000,
+) -> kd.Proof:
+    """Prove a function's ``meets_spec`` by propagating assertions between loop heads.
+
+    Each loop head needs a C ``__CPROVER_loop_invariant`` or a Python invariant
+    keyed by its GOTO PC or C label. Python entries override C annotations.
+    Parameters kept in registers and never assigned retain their input values
+    in the loop invariants.
+    The function must run without calls to other reflected functions.
+    """
+    fn = program.functions[function]
+    explicit = _resolve_pcs(fn, loop_invariants.items()) if loop_invariants else {}
+    loops = fn.loop_invariants | explicit
+    heads = set(fn.loop_heads)
+    for pc in explicit.keys() - heads:
+        raise ValueError(f"{function}: PC {pc} is not a loop head")
+    for pc in heads - loops.keys():
+        labels = [label for label, target in fn.labels.items() if target == pc]
+        location = f"{labels[0]} (PC {pc})" if labels else f"PC {pc}"
+        raise ValueError(f"{function}: missing loop invariant at {location}")
+    for block in fn.blocks.values():
+        if block.callee is not None:
+            raise ValueError(
+                f"{function}: prove_wp cannot handle call to {block.callee} at PC {block.pc}"
+            )
+
+    blocks = fn.blocks.keys() - heads
+    try:
+        order = tuple(
+            TopologicalSorter(
+                {
+                    pc: tuple(s for s in fn.blocks[pc].successors if s in blocks)
+                    for pc in sorted(blocks)
+                }
+            ).static_order()
+        )
+    except CycleError as exc:
+        raise ValueError(
+            f"{function}: cycle without a loop cutpoint at PCs {exc.args[1]}"
+        ) from exc
+
+    spec = program.meets_spec(function, *input_vars, requires=requires, ensures=ensures)
+    if input_vars:
+        spec = smt.ForAll(list(input_vars), spec)
+
+    @kd.Theorem(spec)
+    def thm(l: ProofState) -> None:
+        fixed = l.fixes() if input_vars else ()
+        req = l.intro()
+        inputs = tuple(zip(input_vars, fixed))
+        unchanged = [
+            (fn.locals[p], arg)
+            for p, arg in zip(fn.parameters, fixed)
+            if p in fn._unchanged_params
+        ]
+
+        def at_pc(state: StateRef) -> dict[int, smt.BoolRef]:
+            frame = program.State.frame(state)
+            value = None if fn.return_value is None else fn.return_value(frame)
+            post = smt.And(ensures(value, program.State.world(state)))
+            inv = {RETURNED_PC: smt.substitute(post, *inputs)}
+            for pc in fn.loop_heads:
+                clause = smt.substitute(loops[pc](state), *inputs)
+                inv[pc] = smt.And(
+                    clause, *(slot(frame) == arg for slot, arg in unchanged)
+                )
+
+            def at_target(target: int, after: StateRef) -> smt.BoolRef:
+                return smt.substitute(inv[target], (state, after))
+
+            for pc in order:
+                wp = fn.blocks[pc]._wp
+                if wp is None:
+                    raise ValueError(f"{function}: no lowered transitions for PC {pc}")
+                inv[pc] = wp(state, at_target)
+            return inv
+
+        invariant = prove_invariant(
+            program,
+            program.entry(function, *fixed),
+            req,
+            invariants={function: at_pc},
+            call_stacks={function: lambda cs: smt.Length(cs) == 0},
+            timeout=timeout,
+        )
+        finish_meets_spec(program, l, invariant, function, timeout=timeout)
+
+    return thm

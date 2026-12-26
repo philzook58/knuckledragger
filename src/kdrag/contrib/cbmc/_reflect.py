@@ -5,8 +5,8 @@ Internal to :mod:`kdrag.contrib.cbmc`; use :func:`kdrag.contrib.cbmc.reflect`.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass, field, replace
 from itertools import count
 import os
 import re
@@ -95,6 +95,33 @@ class _FunctionInfo:
     return_type: cp.typet | None
     # The public Function, built by setup_sorts once Frame exists.
     fn: Function = field(init=False)
+
+
+@dataclass(frozen=True)
+class _Edge:
+    guard: smt.BoolRef
+    event: smt.ArithRef
+    state: StateRef
+    target: int | None  # None for transitions between functions.
+
+    def relation(self, event: smt.ArithRef, after: StateRef) -> smt.BoolRef:
+        moves = (event == self.event, after == self.state)
+        return (
+            smt.And(*moves) if smt.is_true(self.guard) else smt.And(self.guard, *moves)
+        )
+
+
+def _expr_from_irep(ir: cp.irept) -> cp.exprt:
+    # cbmcpy exposes the children of a named irep as irept.
+    ir_type = ir.find("type")
+    typ = cp.typet(ir_type.id())
+    for key, value in ir_type.get_named_sub().items():
+        typ.add(key, value)
+    expr = cp.exprt(ir.id(), typ, [_expr_from_irep(sub) for sub in ir.get_sub()])
+    for key, value in ir.get_named_sub().items():
+        if key != "type":
+            expr.add(key, value)
+    return expr
 
 
 class _Reflector:
@@ -200,6 +227,7 @@ class _Reflector:
             if (
                 previous is None
                 or insn.is_target()
+                or any(not label.startswith("__CPROVER") for label in insn.labels)
                 or insn.type() in terminators
                 or previous.type() in terminators
             ):
@@ -346,6 +374,16 @@ class _Reflector:
                 n in info.address_taken for n in info.parameters
             )
             entry_pc = -3 - idx if setup else info.basic_blocks[0][0].location_number
+            assigned = {
+                symbol.identifier()
+                for insn in (
+                    info.body.instructions
+                    if info.loop_heads and info.parameters
+                    else ()
+                )
+                if insn.is_assign()
+                for symbol in cp.find_symbols(insn.assign_lhs())
+            }
             info.fn = Function(
                 info.name,
                 info.parameters,
@@ -357,6 +395,11 @@ class _Reflector:
                 locals_,
                 dict(info.address_taken),
                 return_value,
+                _unchanged_params=tuple(
+                    p
+                    for p in info.parameters
+                    if p not in assigned and p not in info.address_taken
+                ),
             )
         # Address-taken globals get fixed objects, from ID 2.
         self.static: dict[str, smt.ExprRef] = {}
@@ -432,20 +475,18 @@ class _Reflector:
                         event,
                         after,
                         symex,
-                        [symex.edge(after, event, body_pc)],
+                        [symex.edge(body_pc)],
                     )
                 )
             for basic_block in info.basic_blocks:
                 symex = _SymexState(self, info, before)
                 for insn in basic_block:
                     try:
-                        edges = self.lower_instruction(symex, insn, event, after)
+                        edges = self.lower_instruction(symex, insn)
                     except UnsupportedGoto as exc:
                         raise self.error(fn.name, insn, exc) from exc
                 if edges is None:
-                    edges = [
-                        symex.edge(after, event, self.successor(info, basic_block[-1]))
-                    ]
+                    edges = [symex.edge(self.successor(info, basic_block[-1]))]
                 steps.append(
                     self.block(
                         info,
@@ -547,33 +588,49 @@ class _Reflector:
         event: smt.ArithRef,
         after: StateRef,
         symex: _SymexState,
-        edges: list[smt.BoolRef],
+        edges: list[_Edge],
     ) -> smt.FuncDeclRef:
         """Define the step of the block at ``pc`` from its lowered state and edges."""
         guards = [guard for guard, _ in symex.capacity_guards]
-        body = edges[0] if len(edges) == 1 else smt.Or(*edges)
         if guards:
-            body = smt.And(*guards, body)
-        if guards:
-            # Out of object IDs at the j-th allocation: stop at a terminal PC
-            # with event -1, unless an assertion before it already failed.
+            capacity = smt.And(*guards)
+            edges = [
+                replace(edge, guard=smt.And(capacity, edge.guard)) for edge in edges
+            ]
+            # Exhausted object IDs stop the run unless an earlier assertion failed.
             stopped = symex.state_term(
                 _update_fields(symex.original, [(info.fn.pc, smt.IntVal(STOPPED_PC))]),
                 world=self.State.world(before),
             )
-            body = smt.Or(
-                body,
-                *(
-                    smt.And(
-                        *guards[:j],
-                        smt.Not(guard),
-                        event == _first_failure(checks, smt.IntVal(STOPPED_EVENT)),
-                        after == stopped,
-                    )
-                    for j, (guard, checks) in enumerate(symex.capacity_guards)
-                ),
+            edges.extend(
+                _Edge(
+                    smt.And(*guards[:j], smt.Not(guard)),
+                    _first_failure(checks, smt.IntVal(STOPPED_EVENT)),
+                    stopped,
+                    STOPPED_PC,
+                )
+                for j, (guard, checks) in enumerate(symex.capacity_guards)
             )
-        body = smt.Exists(symex.nondets, body) if symex.nondets else body
+        body = smt.Or(edge.relation(event, after) for edge in edges)
+        nondets = symex.nondets
+        if nondets:
+            body = smt.Exists(nondets, body)
+
+        def wp(
+            state: StateRef, post: Callable[[int, StateRef], smt.BoolRef]
+        ) -> smt.BoolRef:
+            def obligation(edge: _Edge) -> smt.BoolRef:
+                safe = smt.Not(failed(edge.event))
+                # Resuming a suspended caller is impossible with an empty stack.
+                if edge.target is not None and edge.target != STOPPED_PC:
+                    safe = smt.And(safe, post(edge.target, edge.state))
+                return smt.Implies(edge.guard, safe)
+
+            result = smt.And(obligation(edge) for edge in edges)
+            if nondets:
+                result = smt.simplify(smt.ForAll(nondets, result))
+            return smt.substitute(result, (before, state))
+
         fn = info.fn
         instructions = tuple(self.instruction(insn) for insn in basic_block)
         successors = (info.basic_blocks[0][0].location_number,)
@@ -581,12 +638,16 @@ class _Reflector:
         callee = None
         if basic_block:
             first, last = basic_block[0], basic_block[-1]
+            source_labels = [n for n in first.labels if not n.startswith("__CPROVER")]
+            fn.labels.update((label, pc) for label in source_labels)
+            self.record_loop_invariant(info, last)
             successors = tuple(
                 insn.location_number for insn in info.body.get_successors(last)
             )
             if last.is_function_call():
-                callee = cp.to_symbol_expr(last.call_function()).identifier()
-            source_labels = [n for n in first.labels if not n.startswith("__CPROVER")]
+                name = cp.to_symbol_expr(last.call_function()).identifier()
+                if name != "__CPROVER_deallocate":
+                    callee = name
             if source_labels:
                 label = _name(source_labels[0])
             elif pc in fn.loop_heads:
@@ -608,8 +669,27 @@ class _Reflector:
             [before, event, after],
             smt.And(fn.recognizer(frame), fn.pc(frame) == pc, body),
         )
-        fn.blocks[pc] = Block(pc, name, instructions, step, successors, callee)
+        fn.blocks[pc] = Block(pc, name, instructions, step, successors, callee, wp)
         return step
+
+    def record_loop_invariant(self, info: _FunctionInfo, insn: cp.instructiont) -> None:
+        if not insn.is_goto() or not insn.is_backwards_goto():
+            return
+        target = insn.targets[0].location_number
+        if target not in info.fn.loop_heads:
+            return
+        clauses = insn.condition().find(cp.ID_C_spec_loop_invariant).get_sub()
+        if not clauses:
+            return
+
+        def invariant(state: StateRef) -> smt.BoolRef:
+            symex = _SymexState(self, info, state)
+            return smt.And(
+                self.lowering.convert(symex, _expr_from_irep(clause))
+                for clause in clauses
+            )
+
+        info.fn.loop_invariants[target] = invariant
 
     def successor(self, info: _FunctionInfo, insn: cp.instructiont) -> int:
         """The PC after ``insn``, which must have exactly one successor."""
@@ -624,9 +704,7 @@ class _Reflector:
         self,
         symex: _SymexState,
         insn: cp.instructiont,
-        event: smt.ArithRef,
-        after: StateRef,
-    ) -> list[smt.BoolRef] | None:
+    ) -> list[_Edge] | None:
         """Add one instruction's effect to ``st``; return edges if it ends the block."""
         lowering, info = self.lowering, symex.info
         match insn.type():
@@ -674,25 +752,25 @@ class _Reflector:
             case cp.ASSUME:
                 guard = lowering.convert(symex, insn.condition())
                 return [
-                    symex.edge(after, event, succ.location_number, guard)
+                    symex.edge(succ.location_number, guard)
                     for succ in info.body.get_successors(insn)
                 ]
             case cp.GOTO:
                 guard = lowering.convert(symex, insn.condition())
                 if len(insn.targets) != 1:
                     raise UnsupportedGoto("GOTO must have one taken target")
-                taken = symex.edge(after, event, insn.targets[0].location_number, guard)
+                taken = symex.edge(insn.targets[0].location_number, guard)
                 return [
                     taken,
                     *(
-                        symex.edge(after, event, succ.location_number, smt.Not(guard))
+                        symex.edge(succ.location_number, smt.Not(guard))
                         for succ in info.body.get_successors(insn)[1:]
                     ),
                 ]
             case cp.FUNCTION_CALL:
-                return self.call(symex, insn, event, after)
+                return self.call(symex, insn)
             case cp.END_FUNCTION:
-                return self.end_function(symex, event, after)
+                return self.end_function(symex)
             case _:
                 raise UnsupportedGoto(f"instruction {insn.type()}")
         return None
@@ -701,9 +779,7 @@ class _Reflector:
         self,
         symex: _SymexState,
         insn: cp.instructiont,
-        event: smt.ArithRef,
-        after: StateRef,
-    ) -> list[smt.BoolRef]:
+    ) -> list[_Edge]:
         """Push the caller and enter the callee; ``__CPROVER_deallocate`` frees."""
         lowering = self.lowering
         name = cp.to_symbol_expr(insn.call_function()).identifier()
@@ -720,7 +796,7 @@ class _Reflector:
                     args[0],
                     symex.globals[n],
                 )
-            return [symex.edge(after, event, self.successor(symex.info, insn))]
+            return [symex.edge(self.successor(symex.info, insn))]
         callee_info = self.functions[name]
         callee = callee_info.fn
         call_args = insn.call_arguments()
@@ -736,22 +812,22 @@ class _Reflector:
         saved = symex.frame_at(self.call_block_pc(symex.info, insn))
         stack = smt.Concat(symex.call_stack, smt.Unit(saved))
         return [
-            smt.And(
-                event == symex.event(),
-                after == symex.state_term(callee._entry_frame(args), call_stack=stack),
+            _Edge(
+                smt.BoolVal(True),
+                symex.event(),
+                symex.state_term(callee._entry_frame(args), call_stack=stack),
+                None,
             )
         ]
 
-    def end_function(
-        self, symex: _SymexState, event: smt.ArithRef, after: StateRef
-    ) -> list[smt.BoolRef]:
+    def end_function(self, symex: _SymexState) -> list[_Edge]:
         """Return to the top-level caller, or pop and resume a saved call site."""
         # goto_check_c instruments DEAD instructions for locals, not parameters;
         # record dead parameters in __CPROVER_dead_object here.
         for n in symex.info.address_taken:
             symex.dead(n, record_dead=n in symex.info.parameters)
         depth = smt.Length(symex.call_stack)
-        edges = [symex.edge(after, event, RETURNED_PC, depth == 0)]
+        edges = [symex.edge(RETURNED_PC, depth == 0)]
         saved = symex.call_stack[depth - 1]
         for caller, insn in self.call_sites.get(symex.info.fn.name, ()):
             caller_fn = caller.fn
@@ -773,7 +849,12 @@ class _Reflector:
             guard = smt.And(
                 depth > 0, caller_fn.recognizer(saved), caller_fn.pc(saved) == call_pc
             )
-            edges.append(resume.edge(after, event, self.successor(caller, insn), guard))
+            pc = self.successor(caller, insn)
+            edges.append(
+                _Edge(
+                    guard, resume.event(), resume.state_term(resume.frame_at(pc)), None
+                )
+            )
         return edges
 
     @staticmethod
@@ -932,15 +1013,7 @@ class _SymexState:
         ]
         return _update_fields(self.before, fields)
 
-    def edge(
-        self,
-        after: StateRef,
-        event: smt.ArithRef,
-        pc: int,
-        guard: smt.ExprRef | bool = True,
-    ) -> smt.BoolRef:
-        """Under ``guard``, step to ``pc`` with the current event and state."""
-        moves = [event == self.event(), after == self.state_term(self.frame_at(pc))]
-        if guard is True or smt.is_true(guard):
-            return smt.And(*moves)
-        return smt.And(guard, *moves)
+    def edge(self, pc: int, guard: smt.ExprRef | bool = True) -> _Edge:
+        return _Edge(
+            smt.And(guard), self.event(), self.state_term(self.frame_at(pc)), pc
+        )
