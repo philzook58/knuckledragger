@@ -6,6 +6,7 @@ import builtins
 import dataclasses
 import functools
 import itertools
+import re
 import linecache
 import math
 import runpy
@@ -15,7 +16,7 @@ from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from types import SimpleNamespace
-from typing import Annotated
+from typing import Annotated, Optional
 
 import pytest
 
@@ -1222,7 +1223,7 @@ def return_in_loop(x: int) -> int:
         (bare_empty_dict, "annotate"),
         (unpacks, r"`\*\*` is not supported"),
         (unions, "unsupported operator on Array"),
-        (get_or_none, "`get` needs a default"),
+        (get_or_none, "may be None"),
         (equal_dicts, "functions and dicts cannot be compared"),
         (function_key, "functions and floats cannot be keys"),
         (adds_entry_to_int, "cannot add entries to Int"),
@@ -1727,4 +1728,547 @@ def test_floats():
     kd.prove(
         smt.ForAll([x], r2_compare(x, x)._0 == smt.Not(smt.fpIsNaN(x))),
         by=[r2_compare.defn],
+    )
+
+
+NONE_OR_INT = [None, *INTS]
+
+
+def test_optional_values():
+    @reflect
+    def opt_equal(x: int | None, y: Optional[int]) -> int:
+        if x is None and y is not None:
+            return 1
+        return 2 if x == y else 3 if x == 2 else 4
+
+    @reflect
+    def opt_step(x: int | None, n: int) -> int | None:
+        match x:
+            case None:
+                x = n
+            case m:
+                x = m - 1 if m > n else None
+        return x
+
+    for x in NONE_OR_INT:
+        assert all(opt_equal.agrees(x, y) for y in NONE_OR_INT)
+        assert all(opt_step.agrees(x, n) for n in INTS)
+
+
+def test_optional_loops():
+    @reflect
+    def opt_max(xs: list[int]) -> int | None:
+        best: int | None = None
+        for x in xs:
+            match best:
+                case None:
+                    best = x
+                case b:
+                    best = x if x > b else b
+        return best
+
+    @reflect
+    def opt_sum(xs: list[int | None]) -> int:
+        total = 0
+        for x in xs:
+            match x:
+                case None:
+                    continue
+                case 2:
+                    break
+                case n:
+                    total += n - 5
+        return total
+
+    @reflect
+    def opt_countdown(n: int | None) -> int:
+        steps = 0
+        while n is not None:
+            steps += 1
+            match n:
+                case None:
+                    pass
+                case m:
+                    n = m - 1 if m > 0 else None
+        return steps
+
+    assert all(opt_max.agrees(xs) for xs in LISTS)
+    for xs in itertools.product((None, 0, 2), repeat=3):
+        assert opt_sum.agrees(list(xs))
+    assert all(opt_countdown.agrees(n) for n in NONE_OR_INT)
+
+
+def test_optional_match():
+    @reflect
+    def opt_index(t: R2Term | None) -> int | None:
+        match t:
+            case None:
+                return -1
+            case R2Var(i):
+                return i
+            case R2App(R2Var(i), _):
+                return i + 10
+            case _:
+                return None
+
+    @reflect
+    def opt_pair(p: tuple[int | None, list[int] | None]) -> int:
+        match p:
+            case (None, None):
+                return 0
+            case (None, xs):
+                match xs:
+                    case None:
+                        return 1
+                    case ys:
+                        return len(ys)
+            case (3, _):
+                return 7
+        return 8
+
+    @reflect
+    def opt_list(n: int | None) -> list[int] | None:
+        match n:
+            case None:
+                return []
+            case 0:
+                return None
+            case n1:
+                return [n1, n1 + 1]
+
+    terms = [None, R2Var(4), R2Hole(), R2App(R2Var(1), R2Hole())]
+    assert all(opt_index.agrees(t) for t in terms)
+    for p in itertools.product((None, 3, 4), (None, [], [1, 2])):
+        assert opt_pair.agrees(p)
+    assert all(opt_list.agrees(n) for n in NONE_OR_INT)
+
+
+@dataclass(frozen=True)
+class R2Box:
+    val: int
+    next: R2Point | None
+
+
+def test_optional_fields():
+    @reflect
+    def opt_box(b: R2Box | None) -> int:
+        match b:
+            case None:
+                return 0
+            case box:
+                match box.next:
+                    case None:
+                        return box.val
+                    case p:
+                        return p.x
+
+    boxes = [None, R2Box(1, None), R2Box(1, R2Point(5, 6))]
+    assert all(opt_box.agrees(b) for b in boxes)
+
+
+def test_optional_dicts():
+    @reflect
+    def opt_get(d: dict[int, int], k: int) -> int:
+        match d.get(k):
+            case None:
+                return -1
+            case v:
+                return v + 1
+
+    for d, k in itertools.product([{}, {1: 5}], range(2)):
+        assert opt_get.agrees(d, k)
+
+    @reflect
+    def opt_get_flat(d: dict[int, int | None], k: int) -> int | None:
+        return d.get(k)
+
+    for d, k in itertools.product([{}, {1: None}, {1: 5}], range(2)):
+        assert opt_get_flat.agrees(d, k)
+
+
+@dataclass(frozen=True)
+class R2Only:
+    only: int
+
+
+def test_optional_either_order():
+    """A `str` meets a `str | None`, whichever comes first."""
+
+    @reflect
+    def opt_left(x: str | None) -> bool:
+        return "yes" == x and x == "yes"
+
+    @reflect
+    def opt_branches(x: str | None, b: bool) -> tuple[str | None, str | None]:
+        if b:
+            y = "yes"
+            z = x
+        else:
+            y = x
+            z = "yes"
+        return y, z
+
+    @reflect
+    def opt_ternary(x: str | None, b: bool) -> str | None:
+        y = "yes" if b else x
+        z = None if b else x
+        return y if b else z
+
+    for x in (None, "yes", "no"):
+        assert opt_left.agrees(x)
+        for b in (True, False):
+            assert opt_branches.agrees(x, b) and opt_ternary.agrees(x, b)
+
+
+def test_optional_narrowing():
+    @reflect
+    def opt_early(x: int | None, y: int | None) -> int:
+        if x is None or y is None:
+            return 0
+        return x + y
+
+    @reflect
+    def opt_both(x: int | None, y: int | None) -> bool:
+        return x is not None and not y is None and x > y
+
+    @reflect
+    def opt_default(x: int | None, y: int | None) -> int:
+        if x is None:
+            x = 5
+        return x + (1 if y is None else y)
+
+    @reflect
+    def opt_reset(x: int | None, y: int | None) -> int | None:
+        if x is None:
+            return y
+        x = x - 1 if x > 0 else None
+        return x
+
+    @reflect
+    def opt_count_to_none(x: int | None, y: int | None) -> int:
+        n = 0
+        while x is not None:
+            n += x
+            x = x - 1 if x > 0 else None
+        return n
+
+    for f in (opt_early, opt_both, opt_default, opt_reset, opt_count_to_none):
+        assert all(f.agrees(x, y) for x in NONE_OR_INT for y in NONE_OR_INT)
+
+    @reflect
+    def opt_largest(xs: list[int]) -> int | None:
+        best: int | None = None
+        for x in xs:
+            if best is None or x > best:
+                best = x
+        return best
+
+    assert all(opt_largest(xs) == max(xs, default=None) for xs in LISTS)
+    assert all(opt_largest.agrees(xs) for xs in LISTS)
+
+
+def test_optional_get_none():
+    @reflect
+    def opt_get_none(d: dict[int, int], k: int) -> int | None:
+        return d.get(k, None)
+
+    assert all(opt_get_none.agrees(d, 1) for d in ({}, {1: 5}))
+
+
+@dataclass(frozen=True)
+class Empty:
+    pass
+
+
+@dataclass(frozen=True)
+class Some:
+    val: R2Only
+
+
+type Option_R2Only = Empty | Some
+
+
+def test_optional_lookalike():
+    """A datatype with a constructor `Some` is not an option, even with the name of one."""
+
+    @reflect
+    def opt_lookalike(x: Option_R2Only) -> int:
+        match x:
+            case Empty():
+                return 0
+            case Some(p):
+                return p.only
+
+    assert opt_lookalike.agrees(Empty()) and opt_lookalike.agrees(Some(R2Only(1)))
+
+
+def opt_concat(xs: list[int | None] | None) -> list[int | None]:
+    return [None] + xs
+
+
+def opt_unchecked(x: int | None) -> int:
+    return 1 + x
+
+
+def opt_wrong_or(x: int | None, b: bool) -> int:
+    if x is None or b:
+        return x
+    return 0
+
+
+def opt_wrong_and(x: int | None, b: bool) -> int:
+    if x is None and b:
+        return 0
+    return x
+
+
+def opt_forgotten(x: int | None) -> int:
+    if x is not None:
+        pass
+    return x
+
+
+def opt_none_again(x: int | None) -> int:
+    if x is None:
+        return 0
+    x = None
+    return x
+
+
+def opt_negated(x: int | None) -> int:
+    return -x
+
+
+def opt_length(xs: list[int] | None) -> int:
+    return len(xs)
+
+
+def opt_item(xs: list[int | None]) -> int:
+    return xs[0] + 1
+
+
+def opt_field(b: R2Box) -> int:
+    return b.next.x
+
+
+def opt_less(x: int | None, y: int | None) -> bool:
+    return x < y
+
+
+def opt_min(x: int | None, y: int | None) -> int | None:
+    return min(x, y)
+
+
+def opt_abs(x: int | None) -> int | None:
+    return abs(x)
+
+
+def opt_invert(x: int | None) -> int | None:
+    return ~x
+
+
+def opt_power(x: int | None) -> int | None:
+    return x**2
+
+
+def opt_mod(x: int | None) -> int | None:
+    return x % 2
+
+
+def opt_slice(xs: list[int] | None) -> list[int]:
+    return xs[1:]
+
+
+def opt_in(xs: list[int] | None) -> bool:
+    return 1 in xs
+
+
+def opt_loop(xs: list[int] | None) -> int:
+    n = 0
+    for x in xs:
+        n += x
+    return n
+
+
+def opt_comprehension(xs: list[int] | None) -> list[int]:
+    return [x for x in xs]
+
+
+def opt_truthy(x: int | None) -> int:
+    return 1 if x else 0
+
+
+def opt_unannotated(x: int | None) -> int:
+    y = None
+    return 0
+
+
+def opt_none_last(x: int | None) -> int:
+    match x:
+        case int(n):
+            return n
+        case None:
+            return 0
+
+
+@pytest.mark.parametrize(
+    "f, msg",
+    [
+        (opt_unchecked, "`x` may be None; use `x is None` or `match`"),
+        (opt_wrong_or, "`x` may be None"),
+        (opt_wrong_and, "`x` may be None"),
+        (opt_forgotten, "`x` may be None"),
+        (opt_none_again, "`x` may be None"),
+        (opt_negated, "`x` may be None"),
+        (opt_length, "`xs` may be None"),
+        (opt_item, "`xs[0]` may be None"),
+        (opt_concat, "`xs` may be None"),
+        (opt_field, "`b.next` may be None"),
+        (opt_less, "`x` may be None"),
+        (opt_min, "`x` may be None"),
+        (opt_abs, "`x` may be None"),
+        (opt_invert, "`x` may be None"),
+        (opt_power, "`x` may be None"),
+        (opt_mod, "unsupported operator on Option_Int"),
+        (opt_slice, "cannot index Option"),
+        (opt_in, "not supported on Option"),
+        (opt_loop, "cannot loop over Option"),
+        (opt_comprehension, "cannot loop over Option"),
+        (opt_truthy, "`x` may be None"),
+        (opt_unannotated, "annotate the variable, like `x: int | None = None`"),
+        (opt_none_last, "not a constructor pattern of Option_Int"),
+    ],
+)
+def test_optional_errors(f, msg):
+    with pytest.raises(SyntaxError, match=re.escape(msg)):
+        reflect(f)
+
+
+def test_optional_sorts():
+    assert smt.sort_of(Optional[list[int]]).eq(
+        kd.OptionSort(smt.SeqSort(smt.IntSort()))
+    )
+    type MaybeInt = int | None
+    assert smt.sort_of(MaybeInt).eq(kd.OptionSort(Int))
+    with pytest.raises(TypeError, match="two ways to be None"):
+        smt.sort_of(MaybeInt | None)
+    with pytest.raises(NotImplementedError):
+        smt.sort_of(int | bool | None)
+
+
+@dataclass(frozen=True)
+class PSym:
+    name: str
+
+
+@dataclass(frozen=True)
+class PVar:
+    index: int
+
+
+@dataclass(frozen=True)
+class PAp:
+    fn: "SymPat"
+    arg: "SymPat"
+
+
+type SymPat = PSym | PVar | PAp
+type SymSubst = dict[int, SymTerm]
+
+
+@reflect
+def psubst(p: SymPat, s: SymSubst) -> SymTerm:
+    match p:
+        case PSym(name):
+            return Sym(name)
+        case PVar(i):
+            return s[i]
+        case PAp(f, x):
+            return Ap(psubst(f, s), psubst(x, s))
+
+
+@reflect
+def pmatch(p: SymPat, t: SymTerm, s: SymSubst) -> SymSubst | None:
+    """`s` with what the variables of `p` stand for in `t` added. A variable may occur twice."""
+    match p, t:
+        case PSym(a), Sym(b):
+            return s if a == b else None
+        case PVar(i), _:
+            if i in s:
+                return s if s[i] == t else None
+            return s | {i: t}
+        case PAp(f, x), Ap(g, y):
+            s1 = pmatch(f, g, s)
+            if s1 is None:
+                return None
+            return pmatch(x, y, s1)
+        case _:
+            return None
+
+
+@reflect
+def pbound(p: SymPat, s: SymSubst) -> bool:
+    match p:
+        case PSym(_):
+            return True
+        case PVar(i):
+            return i in s
+        case PAp(f, x):
+            return pbound(f, s) and pbound(x, s)
+
+
+@reflect
+def pmatches(p: SymPat, t: SymTerm) -> bool:
+    match pmatch(p, t, {}):
+        case None:
+            return False
+        case s:
+            return psubst(p, s) == t
+
+
+def test_pattern_matching():
+    a, b, x, y = Sym("a"), Sym("b"), PVar(0), PVar(1)
+    assert pmatch(PAp(x, y), Ap(a, b), {}) == {0: a, 1: b}
+    assert pmatch(PAp(x, x), Ap(a, b), {}) is None
+    terms = [a, b, Ap(a, a), Ap(a, b), Ap(Ap(a, b), Ap(a, b))]
+    pats = [x, PSym("a"), PAp(x, x), PAp(x, y), PAp(PAp(x, y), x)]
+    assert all(pmatches.agrees(p, t) for p in pats for t in terms)
+
+
+def test_pattern_matching_sound():
+    """If `p` matches `t`, substituting the result in `p` gives `t`."""
+    Subst = smt.sort_of(SymSubst)
+    p, t = smt.Const("p", SymPat), smt.Const("t", SymTerm)
+    s, s1 = smt.Consts("s s1", Subst)
+    i = smt.Int("i")
+    Entry, Result = kd.OptionSort(smt.sort_of(SymTerm)), kd.OptionSort(Subst)
+    matched, result = Result.is_Some(pmatch(p, t, s)), Result.val(pmatch(p, t, s))
+    entries_kept = smt.ForAll([i], smt.Implies(Entry.is_Some(s[i]), s1[i] == s[i]))
+    extends = kd.define("pmatch_extends", [s, s1], entries_kept)
+
+    def by_induction(vs, claim, by):
+        # The other variables stay quantified in the induction hypotheses
+        l = kd.Lemma(smt.ForAll([p], smt.ForAll(vs, claim)))
+        l.induct(l.fix())
+        for _ in range(p.sort().num_constructors()):
+            l.auto(by=by)
+        return l.qed()
+
+    grows = by_induction(
+        [t, s],
+        smt.Implies(matched, extends(s, result)),
+        [pmatch.defn, extends.defn],
+    )
+    stable = by_induction(
+        [s, s1],
+        smt.Implies(
+            smt.And(extends(s, s1), pbound(p, s)),
+            smt.And(pbound(p, s1), psubst(p, s1) == psubst(p, s)),
+        ),
+        [psubst.defn, pbound.defn, extends.defn],
+    )
+    by_induction(
+        [t, s],
+        smt.Implies(matched, smt.And(pbound(p, result), psubst(p, result) == t)),
+        [pmatch.defn, psubst.defn, pbound.defn, grows, stable],
     )

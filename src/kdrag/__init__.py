@@ -287,7 +287,9 @@ def OptionSort(T: smt.SortRef) -> smt.DatatypeSortRef:
     Option = Inductive("Option_" + _sort_name(T))
     Option.declare("None_")
     Option.declare("Some", ("val", T))
-    return Option.create()
+    O = Option.create()
+    smt._options[O] = O
+    return O
 
 
 # I guess I could make this a SortDispatch for regularity. I just don't see why I'd need to overload in any way but the default
