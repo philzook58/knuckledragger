@@ -23,10 +23,11 @@ import kdrag.smt as smt
 from kdrag.contrib.wasm import (
     WasmFunction,
     WasmTrap,
+    _BigInts,
     new_engine,
     native_decide,
 )
-from kdrag.contrib.wasm._compile import bit_width, compile_module
+from kdrag.contrib.wasm._compile import bit_width, compile_module, is_small
 
 WIDTHS = [1, 3, 8, 16, 31, 32, 33, 48, 63, 64]
 
@@ -90,8 +91,10 @@ def instantiate(entries: dict[str, tuple[list[smt.ExprRef], smt.ExprRef]]):
     engine = new_engine()
     store = wasmtime.Store(engine)
     store.set_epoch_deadline(1 << 40)
-    module = wasmtime.Module(engine, compile_module(entries)[0])
-    return store, wasmtime.Instance(store, module, []).exports(store)
+    text, _, literals = compile_module(entries)
+    host = _BigInts(literals).import_(store)
+    module = wasmtime.Module(engine, text)
+    return store, wasmtime.Instance(store, module, [host]).exports(store)
 
 
 @pytest.mark.parametrize("width", WIDTHS)
@@ -127,8 +130,7 @@ def unary_ops(x: smt.BitVecRef) -> dict[str, smt.ExprRef]:
         "is_zero": x == 0,
         "slt_zero": x < 0,
     }
-    if w < 63:
-        ops["sbv2int"] = smt.BV2Int(x, is_signed=True)
+    ops["sbv2int"] = smt.BV2Int(x, is_signed=True)
     for target in {w + 1, 32, 33, 64}:
         if w < target <= 64:
             ops[f"zext_{target}"] = smt.ZeroExt(target - w, x)
@@ -164,23 +166,35 @@ def test_unary_ops_match_z3(width: int):
         for a in edge_values(width):
             arg = a - (1 << bits) if a >> (bits - 1) else a
             ground = smt.substitute(term, (x, smt.BitVecVal(a, width)))
-            if name == "bv2int" and a >> 63:
-                with pytest.raises(wasmtime.Trap):  # 2^63 or more is not an i64
-                    exports[name](store, arg)
-                continue
+            if name in ("bv2int", "sbv2int") and not is_small(z3_value(ground)):
+                continue  # a handle: see test_int_of_bitvec_matches_z3
             assert raw_matches_z3(exports[name](store, arg), ground), (name, width, a)
+
+
+@pytest.mark.parametrize("width", [62, 63, 64])
+def test_int_of_bitvec_matches_z3(width: int):
+    x = smt.BitVec("x", width)
+    for signed in (False, True):
+        function = WasmFunction([x], smt.BV2Int(x, is_signed=signed))
+        for a in edge_values(width):
+            ground = smt.BV2Int(smt.BitVecVal(a, width), is_signed=signed)
+            assert function(a) == z3_value(ground), (signed, a)
+
+
+BIG = [2**62 - 1, 2**62, 2**63, 2**64, 2**64 + 5, 2**200 + 1]
+INTS = [0, 1, 2, 7, 3_037_000_499, 3_037_000_500, *BIG]
+INTS += [-n for n in INTS[1:]]
 
 
 @pytest.mark.parametrize("width", WIDTHS)
 def test_int2bv_matches_z3(width: int):
     n = smt.Int("n")
-    store, exports = instantiate({"f": ([n], smt.Int2BV(n, width))})
-    for a in [0, 1, -1, 2, -2, (1 << 31) - 1, -(1 << 31), (1 << 63) - 1, -(1 << 63)]:
-        ground = smt.Int2BV(smt.IntVal(a), width)
-        assert raw_matches_z3(exports["f"](store, a), ground), (width, a)
+    function = WasmFunction([n], smt.Int2BV(n, width))
+    for a in INTS:
+        assert function(a) == z3_value(smt.Int2BV(smt.IntVal(a), width)), (width, a)
 
 
-def test_int_ops_match_z3_or_trap():
+def test_int_ops_match_z3():
     n, m = smt.Ints("n m")
     ops = {
         "add": n + m,
@@ -189,34 +203,59 @@ def test_int_ops_match_z3_or_trap():
         "div": n / m,
         "mod": n % m,
         "neg": -n,
-        "le": smt.If(n <= m, n, m),
+        "eq": n == m,
+        "le": n <= m,
+        "lt": n < m,
+        "ge": n >= m,
+        "gt": n > m,
+        "same_product": n * m == m * n,  # equal, but two handles
+        "back": n + m - m == n,  # small again after a big one
     }
-    big = 1 << 63
-    values = [
-        0,
-        1,
-        -1,
-        2,
-        -2,
-        7,
-        -7,
-        3_037_000_499,
-        3_037_000_500,
-        big - 1,
-        -big,
-        -big + 1,
-    ]
     for name, term in ops.items():
         function = WasmFunction([n, m], term)
-        for a in values:
-            for b in values:
-                ground = smt.substitute(term, (n, smt.IntVal(a)), (m, smt.IntVal(b)))
-                exact = None if name in ("div", "mod") and b == 0 else z3_value(ground)
-                if exact is None or not -big <= exact < big:
+        for a in INTS:
+            for b in INTS:
+                if name in ("div", "mod") and b == 0:
                     with pytest.raises(WasmTrap):
                         function(a, b)
-                else:
-                    assert function(a, b) == exact, (name, a, b)
+                    continue
+                ground = smt.substitute(term, (n, smt.IntVal(a)), (m, smt.IntVal(b)))
+                assert function(a, b) == z3_value(ground), (name, a, b)
+
+
+def test_big_ints_in_heap_values():
+    """Equality, array keys and sequence bounds see the integer, not its handle."""
+    n = smt.Int("n")
+    a, b = n * n, n * (n - 1) + n
+    Pair = kd.Struct("BigPair", ("fst", smt.IntSort()), ("snd", smt.IntSort()))
+    xs = smt.Unit(a) + smt.Unit(n) + smt.Unit(b)
+    table = smt.Store(smt.K(smt.IntSort(), smt.IntVal(0)), a, 7)
+    terms = [
+        Pair(a, n) == Pair(b, n),
+        smt.Not(Pair(a, n) == Pair(a, b)),
+        smt.Contains(xs, smt.Unit(n) + smt.Unit(a)),
+        table[b] == 7,
+        smt.Extract(xs, 1, a) == smt.Unit(n) + smt.Unit(a),
+        smt.Length(smt.Extract(xs, 1, -a)) == 0,
+        smt.Length(smt.Extract(xs, a, 1)) == 0,
+        smt.Length(smt.Extract(xs, -a, 1)) == 0,
+        smt.Distinct(a, n, 2**70, 2**71),
+    ]
+    for value in (2**32, 2**100, -(2**100)):
+        for term in terms:
+            assert WasmFunction([n], term)(value) is True, (term, value)
+        with pytest.raises(WasmTrap):
+            WasmFunction([n], xs[a])(value)
+
+
+def test_big_ints_are_dropped_after_a_call():
+    n = smt.Int("n")
+    function = WasmFunction([n], n * n + 2**70)
+    for _ in range(3):
+        assert function(2**100) == 2**200 + 2**70
+        assert function._big_ints.values == [2**70]
+    with pytest.raises(WasmTrap):
+        WasmFunction([n], 2**70 / (n - n))(2**100)
 
 
 def test_recursion():
@@ -225,8 +264,7 @@ def test_recursion():
     fact = kd.define("fact_wasm", [n], smt.If(n <= 0, 1, n * fact(n - 1)))
     function = WasmFunction([n], fact(n))
     assert function(20) == 2432902008176640000
-    with pytest.raises(WasmTrap):
-        function(21)  # overflows i64
+    assert function(100) == math.factorial(100)
     with pytest.raises(WasmTrap):
         function(10**9)  # call stack exhausted: fact is not tail recursive
 
@@ -273,7 +311,7 @@ def test_shared_subterms_compile_once():
     # A shared call runs once.
     n = smt.Int("n")
     square = kd.define("square_wasm", [n], n * n)
-    text, _ = compile_module({"f": ([n], square(n) + square(n))})
+    text, _, _ = compile_module({"f": ([n], square(n) + square(n))})
     assert text.count("(call $square_wasm") == 1
 
 
@@ -1009,14 +1047,12 @@ def test_mapi_matches_z3():
         assert WasmFunction([start], term == expected)(-2) is True, term
 
 
-def test_mapi_index_overflow():
-    # The index traps on overflow, like any other Int
+def test_mapi_big_index():
     i, x, start = smt.Ints("i x start")
     xs = seq_of([smt.IntVal(0), smt.IntVal(0)], smt.IntSort())
     last = WasmFunction([start], smt.SeqMapI(smt.Lambda([i, x], i), start, xs)[1])
     assert last(2**63 - 2) == 2**63 - 1
-    with pytest.raises(WasmTrap):
-        last(2**63 - 1)
+    assert last(2**63 - 1) == 2**63
 
 
 def test_long_mapi_and_foldl():

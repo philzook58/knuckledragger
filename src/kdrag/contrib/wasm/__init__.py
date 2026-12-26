@@ -21,12 +21,11 @@ A tail-recursive definition runs as a loop:
 >>> WasmFunction([n], sum_to(n, 0))(1_000_000)
 500000500000
 
-``Int`` arithmetic that overflows ``i64`` traps instead of wrapping:
+``Int`` is unbounded. Wasm computes with integers from ``-2**62`` up to
+``2**62``, and calls Python for others. These are freed when the function returns:
 
->>> WasmFunction([n], n * n)(2**40)
-Traceback (most recent call last):
-...
-kdrag.contrib.wasm.WasmTrap: ...
+>>> WasmFunction([n], n * n)(2**40) == 2**80
+True
 
 A ``Char`` is a one-character ``str`` in Python:
 
@@ -94,10 +93,13 @@ import wasmtime
 import kdrag as kd
 import kdrag.smt as smt
 from kdrag.contrib.wasm._compile import (
+    HOST_OPS,
     MAX_CHAR,
+    SMALL,
     _is_heap,
     bit_width,
     compile_module,
+    is_small,
     wasm_type,
 )
 
@@ -145,8 +147,59 @@ def _close_all() -> None:
 
 class WasmTrap(Exception):
     """Compiled code trapped: a case z3 leaves unspecified (``Int`` division by
-    zero, extracting the bits of NaN), ``Int`` overflow, stack exhaustion,
-    or timeout."""
+    zero, extracting the bits of NaN), stack exhaustion, or timeout."""
+
+
+class _BigInts:
+    """The Python integers that ``Int`` handles stand for, and what wasm calls to
+    compute with them (see ``_compile``). ``literals`` are those of the module."""
+
+    def __init__(self, literals: list[int]) -> None:
+        self.literals = literals
+        self.reset()
+
+    def reset(self) -> None:
+        self.values = list(self.literals)
+
+    def to_wasm(self, value: int) -> int:
+        if is_small(value):
+            return value
+        self.values.append(value)
+        return SMALL + len(self.values) - 1
+
+    def of_wasm(self, x: int) -> int:
+        return x if is_small(x) else self.values[x - SMALL]
+
+    def host(self, op: int, x: int, y: int) -> int:
+        if op == HOST_OPS["of_i64"]:
+            return self.to_wasm(x)
+        if op == HOST_OPS["of_u64"]:
+            return self.to_wasm(x % 2**64)
+        a, b = self.of_wasm(x), self.of_wasm(y)
+        if op == HOST_OPS["bits"]:
+            return (a + 2**63) % 2**64 - 2**63  # the bits as a signed i64
+        if op == HOST_OPS["compare"]:
+            return (a > b) - (a < b)
+        if op == HOST_OPS["add"]:
+            return self.to_wasm(a + b)
+        if op == HOST_OPS["sub"]:
+            return self.to_wasm(a - b)
+        if op == HOST_OPS["mul"]:
+            return self.to_wasm(a * b)
+        if b == 0:
+            raise wasmtime.WasmtimeError("integer divide by zero")
+        # z3's remainder is never negative
+        quotient, remainder = divmod(a, abs(b))
+        if op == HOST_OPS["mod"]:
+            return self.to_wasm(remainder)
+        assert op == HOST_OPS["div"]
+        return self.to_wasm(quotient if b > 0 else -quotient)
+
+    def import_(self, store: wasmtime.Store) -> wasmtime.Func:
+        i32, i64 = wasmtime.ValType.i32(), wasmtime.ValType.i64()
+        return wasmtime.Func(
+            store, wasmtime.FuncType([i32, i64, i64], [i64]), self.host
+        )
 
 
 class WasmFunction:
@@ -165,11 +218,15 @@ class WasmFunction:
                 raise NotImplementedError(
                     f"{sort} values cannot cross the wasm boundary, only Bool, BitVec, Int, Char and floats"
                 )
-        self.wat, self.definitions = compile_module({"main": (self.params, body)})
+        self.wat, self.definitions, literals = compile_module(
+            {"main": (self.params, body)}
+        )
+        self._big_ints = _BigInts(literals)
         self._engine = new_engine()
         self._store = _new_store(self._engine)
         module = wasmtime.Module(self._engine, self.wat)
-        instance = wasmtime.Instance(self._store, module, [])
+        host = self._big_ints.import_(self._store)
+        instance = wasmtime.Instance(self._store, module, [host])
         main = instance.exports(self._store)["main"]
         assert isinstance(main, wasmtime.Func)
         self._main = main
@@ -186,22 +243,26 @@ class WasmFunction:
         """
         assert len(args) == len(self.params), "wrong number of arguments"
         wasm_args = [
-            _to_wasm(arg, param.sort()) for arg, param in zip(args, self.params)
+            _to_wasm(arg, param.sort(), self._big_ints)
+            for arg, param in zip(args, self.params)
         ]
         self._store.set_epoch_deadline(1)
         timer = threading.Timer(timeout, self._engine.increment_epoch)
         timer.start()
         try:
             result = self._main(self._store, *wasm_args)
+            assert isinstance(result, (int, float))
+            return _of_wasm(result, self.body.sort(), self._big_ints)
         except (wasmtime.Trap, wasmtime.WasmtimeError) as error:
             raise WasmTrap(str(error).splitlines()[0]) from error
         finally:
             timer.cancel()
-        assert isinstance(result, (int, float))
-        return _of_wasm(result, self.body.sort())
+            self._big_ints.reset()
 
 
-def _to_wasm(value: int | bool | float | str, sort: smt.SortRef) -> int | float:
+def _to_wasm(
+    value: int | bool | float | str, sort: smt.SortRef, big_ints: _BigInts
+) -> int | float:
     """The wasm argument for a Python value of ``sort``."""
     typ = wasm_type(sort)
     if isinstance(sort, smt.CharSortRef):
@@ -224,9 +285,7 @@ def _to_wasm(value: int | bool | float | str, sort: smt.SortRef) -> int | float:
     if sort == smt.BoolSort(sort.ctx):
         return int(bool(value))
     if sort == smt.IntSort(sort.ctx):
-        if not -(1 << 63) <= value < (1 << 63):
-            raise WasmTrap(f"{value} does not fit in i64")
-        return int(value)
+        return big_ints.to_wasm(int(value))
     bits = 32 if typ == "i32" else 64
     value = int(value) % (1 << bit_width(sort))
     return value - (1 << bits) if value >> (bits - 1) else value
@@ -240,14 +299,16 @@ def _is_f32(value: float) -> bool:
         return False
 
 
-def _of_wasm(result: int | float, sort: smt.SortRef) -> int | bool | float | str:
+def _of_wasm(
+    result: int | float, sort: smt.SortRef, big_ints: _BigInts
+) -> int | bool | float | str:
     """The Python value of a wasm result of ``sort``."""
     if isinstance(result, float):
         return result
     if sort == smt.BoolSort(sort.ctx):
         return result != 0
     if sort == smt.IntSort(sort.ctx):
-        return result
+        return big_ints.of_wasm(result)
     if isinstance(sort, smt.CharSortRef):
         return chr(result)
     return result % (1 << bit_width(sort))

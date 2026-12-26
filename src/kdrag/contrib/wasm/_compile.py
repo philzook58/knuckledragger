@@ -17,9 +17,13 @@ Representation:
   operations sign-extend their operands first.
 - ``Char`` is an ``i32`` holding a code point, at most ``0x2FFFF`` as in
   SMT-LIB. ``String`` is the sequence of them; a literal is a data segment.
-- ``Int`` is an ``i64``. Arithmetic traps on overflow, and ``div``/``mod`` trap
-  on a zero divisor (z3 leaves that case unspecified). A trap means "no answer",
-  never a wrong one.
+- ``Int`` is an ``i64`` that is either a small integer, in ``[-2**62, 2**62)``,
+  or a handle, whose top two bits are ``01``: ``2**62 + i`` is entry ``i`` of a
+  list of Python integers, for one that is not small. Arithmetic on small
+  integers is wasm. If an argument or the result is not small, it calls Python,
+  through the import ``$int.host``. An integer has one representation, except
+  that several handles can be equal. ``div``/``mod`` trap on a zero divisor (z3
+  leaves that case unspecified). A trap means "no answer", never a wrong one.
 - ``Float32`` and ``Float64`` are ``f32`` and ``f64``. Wasm float arithmetic is
   IEEE 754 with subnormals and one rounding mode, to nearest with ties to even,
   so an operation that rounds compiles to one instruction when its rounding
@@ -211,6 +215,8 @@ def _same(sort: smt.SortRef, x: str, y: str, tail: bool = False) -> str:
         return (
             f"({'return_call' if tail else 'call'} $fp.same.{wasm_type(sort)} {x} {y})"
         )
+    if sort == smt.IntSort(sort.ctx):
+        return f"({'return_call' if tail else 'call'} $int.eq {x} {y})"
     return f"({wasm_type(sort)}.eq {x} {y})"
 
 
@@ -287,6 +293,8 @@ def _sequence_functions(sort: smt.SeqSortRef) -> list[str]:
     (i32.const 1))""",
         # z3's seq.extract: empty unless 0 <= i < |s| and 0 < n; at most |s| - i long.
         f"""  (func $extract.{key} (param $s {typ}) (param $i i64) (param $n i64) (result {typ}) (local $r {typ}) (local $len i64)
+    ;; A handle as $i is not in range, as the integer it stands for is not.
+    (local.set $n (call $int.clamp (local.get $n)))
     (local.set $len (i64.extend_i32_u (array.len (local.get $s))))
     (if (i32.or (i32.or (i64.lt_s (local.get $i) (i64.const 0)) (i64.ge_s (local.get $i) (local.get $len))) (i64.le_s (local.get $n) (i64.const 0)))
       (then (return (array.new_fixed {name} 0))))
@@ -490,6 +498,7 @@ class _Module:
         self.pending_lambdas: list[_Lambda] = []
         self.strings: dict[tuple[int, ...], str] = {}  # contents -> data segment
         self.sequence_loops: dict[str, str] = {}  # name -> code
+        self.big_ints: list[int] = []  # literals that are handles
         self.datatype_positions: dict[
             tuple[int, smt.DatatypeSortRef], dict[smt.FuncDeclRef, tuple[int, int]]
         ] = {}
@@ -607,7 +616,15 @@ class _Module:
         functions += self.sequence_loops.values()
         functions += self.functions
         functions += [_data(name, chars) for chars, name in self.strings.items()]
-        return "(module" + rec + runtime + "\n" + "\n".join(functions) + ")\n"
+        return (
+            "(module"
+            + _INT_IMPORT
+            + rec
+            + runtime
+            + "\n"
+            + "\n".join(functions)
+            + ")\n"
+        )
 
 
 class _Function:
@@ -849,9 +866,7 @@ class _Function:
             zero = f"(i32.sub {self.expr(args[0])} (i32.const {ord('0')}))"
             return f"(i32.lt_u {zero} (i32.const 10))"
         if kind in _INT_COMPARE:
-            return (
-                f"(i64.{_INT_COMPARE[kind]} {self.expr(args[0])} {self.expr(args[1])})"
-            )
+            return f"(call $int.{_INT_COMPARE[kind]} {self.expr(args[0])} {self.expr(args[1])})"
         if kind in _FP_COMPARE:  # IEEE: false on NaN, -0 == +0
             typ = wasm_type(args[0].sort())
             return (
@@ -1033,7 +1048,8 @@ class _Function:
         if kind == z3.Z3_OP_CHAR_TO_BV:
             return self.expr(args[0])
         if kind == z3.Z3_OP_INT2BV:
-            return self.mask(self.convert(self.expr(args[0]), "i64", typ), width, typ)
+            code = f"(call $int.bits {self.expr(args[0])})"
+            return self.mask(self.convert(code, "i64", typ), width, typ)
         if kind == z3.Z3_OP_FPA_TO_IEEE_BV:
             return f"(call $fp.bits.{wasm_type(args[0].sort())} {self.expr(args[0])})"
         raise NotImplementedError(f"cannot compile {term}")
@@ -1095,9 +1111,11 @@ class _Function:
         """Compile an ``Int`` term."""
         if isinstance(term, smt.IntNumRef):
             value = term.as_long()
-            if not -(1 << 63) <= value < (1 << 63):
-                raise NotImplementedError(f"{value} does not fit in i64")
-            return f"(i64.const {value})"
+            if is_small(value):
+                return f"(i64.const {value})"
+            self.module.big_ints.append(value)
+            handle = SMALL + len(self.module.big_ints) - 1
+            return f"(i64.const {handle} (; {value:#x} ;))"
         if kind in _INT_FOLD:
             code = self.expr(args[0])
             for arg in args[1:]:
@@ -1110,11 +1128,14 @@ class _Function:
         if kind == z3.Z3_OP_BV2INT:
             source_width = bit_width(args[0].sort())
             code = self.convert(self.expr(args[0]), wasm_type(args[0].sort()), "i64")
-            return f"(call $bv64.to_int {code})" if source_width == 64 else code
+            return f"(call $int.of_u64 {code})" if source_width > 62 else code
         if kind == z3.Z3_OP_SBV2INT:
             source = wasm_type(args[0].sort())
-            return self.convert(
+            code = self.convert(
                 self.operand(args[0], signed=True), source, "i64", signed=True
+            )
+            return (
+                f"(call $int.of_i64 {code})" if bit_width(args[0].sort()) > 63 else code
             )
         raise NotImplementedError(f"cannot compile {term}")
 
@@ -1133,15 +1154,16 @@ class _Function:
 
 def compile_module(
     entries: dict[str, tuple[list[smt.ExprRef], smt.ExprRef]],
-) -> tuple[str, list[kd.kernel.Unfolding]]:
+) -> tuple[str, list[kd.kernel.Unfolding], list[int]]:
     """WAT for a module exporting ``name`` as ``params |-> body`` for each entry,
-    and the definitions and code definitions whose bodies it compiled."""
+    the definitions and code definitions whose bodies it compiled, and the
+    integers that its first handles stand for."""
     module = _Module()
     for export, (params, body) in entries.items():
         module.add_function(
             module.fresh_name("entry_" + export), list(params), body, export
         )
-    return module.finish(), module.definitions
+    return module.finish(), module.definitions, module.big_ints
 
 
 # Op tables and runtime helpers.
@@ -1204,30 +1226,97 @@ def _runtime(typ: str) -> str:
               ({typ}.shl (local.get $x) ({typ}.sub (local.get $width) (local.get $y)))))"""
 
 
-_INT_RUNTIME = """
-  (func $int.add (param $x i64) (param $y i64) (result i64) (local $r i64)
-    (local.set $r (i64.add (local.get $x) (local.get $y)))
-    (if (i64.lt_s (i64.and (i64.xor (local.get $x) (local.get $r))
-                           (i64.xor (local.get $y) (local.get $r))) (i64.const 0))
-      (then unreachable))
-    (local.get $r))
-  (func $int.sub (param $x i64) (param $y i64) (result i64) (local $r i64)
-    (local.set $r (i64.sub (local.get $x) (local.get $y)))
-    (if (i64.lt_s (i64.and (i64.xor (local.get $x) (local.get $y))
-                           (i64.xor (local.get $x) (local.get $r))) (i64.const 0))
-      (then unreachable))
-    (local.get $r))
+SMALL = 1 << 62
+"""An ``Int`` from ``-SMALL`` up to but not including ``SMALL`` is itself, not a handle."""
+
+
+def is_small(value: int) -> bool:
+    return -SMALL <= value < SMALL
+
+
+HOST_OPS = {
+    "add": 0,
+    "sub": 1,
+    "mul": 2,
+    "div": 3,
+    "mod": 4,
+    "compare": 5,
+    "of_u64": 6,
+    "of_i64": 7,
+    "bits": 8,
+}
+"""What the first argument of ``$int.host`` means. ``kdrag.contrib.wasm`` implements them."""
+
+_INT_IMPORT = """
+  (import "int" "host" (func $int.host (param $op i32) (param $x i64) (param $y i64) (result i64)))"""
+
+
+def _host(op: str, y: str = "(local.get $y)") -> str:
+    return f"(call $int.host (i32.const {HOST_OPS[op]}) (local.get $x) {y})"
+
+
+def _small(*names: str) -> str:
+    """Are these locals all small? The top two bits of a small integer are the same."""
+    code = " ".join(
+        f"(i64.xor (local.get ${x}) (i64.shl (local.get ${x}) (i64.const 1)))"
+        for x in names
+    )
+    if len(names) > 1:
+        code = f"(i64.or {code})"
+    return f"(i64.ge_s {code} (i64.const 0))"
+
+
+def _int_binary(op: str, code: str) -> str:
+    """``code`` if it is a small integer computed from small integers, and else Python."""
+    return f"""
+  (func $int.{op} (param $x i64) (param $y i64) (result i64) (local $r i64)
+    (if {_small("x", "y")} (then
+      (local.set $r {code})
+      (if {_small("r")} (then (return (local.get $r))))))
+    {_host(op)})"""
+
+
+def _int_compare(op: str) -> str:
+    return f"""
+  (func $int.{op} (param $x i64) (param $y i64) (result i32)
+    (if (result i32) {_small("x", "y")}
+      (then (i64.{op} (local.get $x) (local.get $y)))
+      (else (i64.{op} {_host("compare")} (i64.const 0)))))"""
+
+
+_INT_RUNTIME = (
+    _int_binary("add", "(i64.add (local.get $x) (local.get $y))")
+    + _int_binary("sub", "(i64.sub (local.get $x) (local.get $y))")
+    + _int_binary("mul", "(call $int.mul_small (local.get $x) (local.get $y))")
+    + _int_binary("div", "(call $int.div_small (local.get $x) (local.get $y))")
+    + _int_binary("mod", "(call $int.mod_small (local.get $x) (local.get $y))")
+    + "".join(_int_compare(op) for op in ("eq", "le_s", "lt_s", "ge_s", "gt_s"))
+    + f"""
   (func $int.neg (param $x i64) (result i64)
-    (if (i64.eq (local.get $x) (i64.const -9223372036854775808)) (then unreachable))
-    (i64.sub (i64.const 0) (local.get $x)))
-  (func $int.mul (param $x i64) (param $y i64) (result i64) (local $r i64)
+    (call $int.sub (i64.const 0) (local.get $x)))
+  (func $int.of_u64 (param $x i64) (result i64)
+    (if (result i64) (i64.lt_u (local.get $x) (i64.const {SMALL}))
+      (then (local.get $x)) (else {_host("of_u64", "(i64.const 0)")})))
+  (func $int.of_i64 (param $x i64) (result i64)
+    (if (result i64) {_small("x")}
+      (then (local.get $x)) (else {_host("of_i64", "(i64.const 0)")})))
+  ;; The integer modulo 2**64, which is not an Int but 64 bits.
+  (func $int.bits (param $x i64) (result i64)
+    (if (result i64) {_small("x")}
+      (then (local.get $x)) (else {_host("bits", "(i64.const 0)")})))
+  ;; A sequence bound: the integer if it is small, and else 2**62 with its sign.
+  (func $int.clamp (param $x i64) (result i64)
+    (if (result i64) {_small("x")} (then (local.get $x))
+      (else (i64.mul {_host("compare", "(i64.const 0)")} (i64.const {SMALL})))))"""
+    + """
+  ;; The product of small integers, or a handle if it is not small.
+  (func $int.mul_small (param $x i64) (param $y i64) (result i64) (local $r i64)
     (local.set $r (i64.mul (local.get $x) (local.get $y)))
-    ;; div_s itself traps for r = MIN, x = -1, which is an overflow too.
     (if (i64.ne (local.get $x) (i64.const 0))
       (then (if (i64.ne (i64.div_s (local.get $r) (local.get $x)) (local.get $y))
-              (then unreachable))))
+              (then (return (i64.const 0x4000000000000000))))))
     (local.get $r))
-  (func $int.div (param $a i64) (param $b i64) (result i64) (local $q i64)
+  (func $int.div_small (param $a i64) (param $b i64) (result i64) (local $q i64)
     (if (i64.eqz (local.get $b)) (then unreachable))
     (local.set $q (i64.div_s (local.get $a) (local.get $b)))
     (if (result i64) (i64.lt_s (i64.rem_s (local.get $a) (local.get $b)) (i64.const 0))
@@ -1235,7 +1324,7 @@ _INT_RUNTIME = """
               (then (i64.sub (local.get $q) (i64.const 1)))
               (else (i64.add (local.get $q) (i64.const 1)))))
       (else (local.get $q))))
-  (func $int.mod (param $a i64) (param $b i64) (result i64) (local $r i64)
+  (func $int.mod_small (param $a i64) (param $b i64) (result i64) (local $r i64)
     (if (i64.eqz (local.get $b)) (then unreachable))
     (local.set $r (i64.rem_s (local.get $a) (local.get $b)))
     (if (result i64) (i64.lt_s (local.get $r) (i64.const 0))
@@ -1248,10 +1337,8 @@ _INT_RUNTIME = """
     (i32.wrap_i64 (local.get $i)))
   (func $char.from_bv (param $x i32) (result i32)
     (if (i32.gt_u (local.get $x) (i32.const 0x2FFFF)) (then unreachable))
-    (local.get $x))
-  (func $bv64.to_int (param $x i64) (result i64)
-    (if (i64.lt_s (local.get $x) (i64.const 0)) (then unreachable))
     (local.get $x))"""
+)
 
 
 _BV_BINARY_RUNTIME = {
