@@ -14,6 +14,10 @@ def contains(xs, x):
     return smt.Contains(xs, smt.Unit(x))
 
 
+def tail(xs):
+    return smt.Extract(xs, 1, Length(xs) - 1)
+
+
 @reflect
 def total(xs: list[int]) -> int:
     return 0 if len(xs) == 0 else xs[0] + total(xs[1:])
@@ -62,6 +66,21 @@ rev_correct = kd.prove(
 )
 
 
+@kd.Theorem(
+    ForAll(
+        [xs],
+        Length(xs) > 0,
+        ForAll([x], contains(xs, x) == Or(x == xs[0], contains(tail(xs), x))),
+    )
+)
+def contains_tail(l):
+    xs = l.fix()
+    l.intro()
+    l.have(xs == smt.Unit(xs[0]) + tail(xs), by=[])
+    l.fix()
+    l.auto()
+
+
 @reflect
 def maximum(xs: list[int]) -> int:
     best = xs[0]
@@ -79,6 +98,7 @@ maximum_loop = loop_rule(
         Or(result.best == best, contains(x_rest, result.best)),
     ),
     decreases=lambda x_rest: Length(x_rest),
+    by=lambda x_rest: [contains_tail(x_rest)],  # without it, a few seeds time out
 )
 maximum_bound = kd.prove(
     ForAll([xs, x], contains(xs, x), x <= maximum(xs)), by=[maximum.defn, maximum_loop]
