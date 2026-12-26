@@ -183,8 +183,17 @@ True
 Dicts can't be compared, iterated over or measured with `len`. So `agrees` needs a result without one.
 Any array to options counts as a dict. If it is really a function, read it with `f(i)`.
 
-`T | None` is `kd.OptionSort`. To use it as a `T`, `match` on it, with `case None` first.
-`x is None` is a bool, but does not make `x` a `T` in an `if`, as it would for a type checker.
+`T | None` is `kd.OptionSort`. To use a variable as a `T`, test it with `x is None` or `x is not None`, also
+within `not`, `and` and `or`. As for a type checker, it is a `T` where that shows it is not None. For other
+expressions, like `p.next`, assign them to a variable first, or `match` on them, with `case None` first.
+
+>>> @reflect
+... def or_zero(n: int | None) -> int:
+...     if n is None:
+...         return 0
+...     return n
+>>> or_zero.defn
+|= ForAll(n, or_zero(n) == If(is(None_, n), 0, val(n)))
 
 >>> @reflect
 ... def next_or_zero(n: int | None) -> int:
@@ -447,6 +456,12 @@ def _seq(elts: list[smt.ExprRef], sort: smt.SeqSortRef) -> smt.ExprRef:
     # Balanced, since what traverses a term recursively fails on a deep one
     mid = len(elts) // 2
     return smt.Concat(_seq(elts[:mid], sort), _seq(elts[mid:], sort))
+
+
+def _present(t: smt.ExprRef) -> smt.ExprRef:
+    """`v` if `t` is `Some(v)`"""
+    O = _option(t.sort())
+    return t.arg(0) if O is not None and (smt.is_app(t) and t.decl().eq(O.Some)) else t
 
 
 def _numeral(t: smt.ExprRef) -> int | None:
@@ -713,6 +728,8 @@ class _Reflector:
             x: cell.cell_contents for x, cell in cells if x != fun.name
         }
         self.loops: dict[ast.stmt, _Loop] = {}
+        # The variables that were declared `T | None`, and are a `T` where that is known
+        self.narrowed: set[str] = set()
         self.defns: list[tuple[str, list[smt.ExprRef], smt.ExprRef]] = []
         # Variables that are not bound on every way to a loop, so it cannot take them
         self.unbound: collections.defaultdict[ast.stmt, set[str]]
@@ -777,10 +794,9 @@ class _Reflector:
     def check(self, e: ast.expr, sort: smt.SortRef, env: Env) -> smt.ExprRef:
         match e:
             case ast.IfExp(test, yes, no):
+                t, env1, env2 = self.test(test, env)
                 return smt.If(
-                    self.check(test, BOOL, env),
-                    self.check(yes, sort, env),
-                    self.check(no, sort, env),
+                    t, self.check(yes, sort, env1), self.check(no, sort, env2)
                 )
             case ast.Constant(None) if (O := _option(sort)) is not None:
                 return O.None_
@@ -837,18 +853,64 @@ class _Reflector:
 
     def maybe_none(self, node, name: str | None = None) -> SyntaxError:
         x = name or ast.unparse(node)
-        msg = f"`{x}` may be None; use `match {x}:` with `case None:` first"
+        msg = f"`{x}` may be None; "
+        if x.isidentifier():
+            msg += f"test `{x} is None` first"
+        else:
+            msg += f"use `match {x}:` with `case None:` first"
         return self.error(node, msg)
 
-    def both(self, left: ast.expr, right: ast.expr, env: Env, present=False):
-        """Two operands at a common sort. With `present`, neither can be a `T | None`."""
+    def test(self, e: ast.expr, env: Env) -> tuple[smt.ExprRef, Env, Env]:
+        """A condition, and the variables where it holds and where it does not. There `x is None` is known."""
+        match e:
+            case ast.Compare(ast.Name(x), [ast.Is()], [ast.Constant(None)]) if (
+                x in env and (O := _option(env[x].sort())) is not None
+            ):
+                self.narrowed.add(x)
+                return O.is_None_(env[x]), env, env | {x: O.val(env[x])}
+            case ast.Compare(x, [ast.IsNot()], none):
+                e = ast.copy_location(ast.Compare(x, [ast.Is()], none), e)
+                t, yes, no = self.test(e, env)
+                return smt.Not(t), no, yes
+            case ast.UnaryOp(ast.Not(), x):
+                t, yes, no = self.test(x, env)
+                return smt.Not(t), no, yes
+            case ast.BoolOp(op, xs):
+                ts, inner = [], env
+                for x in xs:
+                    t, yes, no = self.test(x, inner)
+                    ts.append(t)
+                    inner = yes if isinstance(op, ast.And) else no
+                if isinstance(op, ast.And):
+                    return smt.And(*ts), inner, env
+                return smt.Or(*ts), env, inner
+            case _:
+                return self.check(e, BOOL, env), env, env
+
+    def sort_in(self, x: str, env: Env) -> smt.SortRef:
+        """The sort that `x` can be assigned at. Where `x` is known not to be None, it still can be None again."""
+        sort = env[x].sort()
+        if x in self.narrowed and _option(sort) is None:
+            return kd.OptionSort(sort)
+        return sort
+
+    def both(
+        self,
+        left: ast.expr,
+        right: ast.expr,
+        env: Env,
+        present=False,
+        env2: Env | None = None,
+    ):
+        """Two operands at a common sort. With `present`, neither can be a `T | None`. `right` uses `env2`."""
+        env2 = env if env2 is None else env2
         if _needs_sort(left) and not _needs_sort(right):
-            y, x = self.both(right, left, env, present)
+            y, x = self.both(right, left, env2, present, env)
             return x, y
         x = self.present(left, env) if present else self.infer(left, env)
         if _needs_sort(right) or (isinstance(right, _PUSHED) and not smt.is_int(x)):
-            return x, self.check(right, x.sort(), env)
-        y = self.present(right, env) if present else self.infer(right, env)
+            return x, self.check(right, x.sort(), env2)
+        y = self.present(right, env2) if present else self.infer(right, env2)
         return self.common(left, x, right, y)
 
     def common(self, node, t: smt.ExprRef, node1, u: smt.ExprRef, name=None):
@@ -878,11 +940,8 @@ class _Reflector:
                 if smt.is_bool(t):
                     raise self.error(e, "`~` on a bool is an int in Python; use `not`")
                 return -t - 1 if smt.is_int(t) else ~t
-            case ast.UnaryOp(ast.Not(), x):
-                return smt.Not(self.check(x, BOOL, env))
-            case ast.BoolOp(op, xs):
-                ts = [self.check(x, BOOL, env) for x in xs]
-                return smt.And(*ts) if isinstance(op, ast.And) else smt.Or(*ts)
+            case ast.UnaryOp(ast.Not()) | ast.BoolOp():
+                return self.test(e, env)[0]
             case ast.BinOp(left, op, right):
                 return self.binop(e, left, op, right, env)
             case ast.Compare(left, ops, rights):
@@ -890,7 +949,8 @@ class _Reflector:
                 ts = [self.compare(e, x, op, y, env) for x, op, y in pairs]
                 return ts[0] if len(ts) == 1 else smt.And(*ts)
             case ast.IfExp(test, yes, no):
-                return smt.If(self.check(test, BOOL, env), *self.both(yes, no, env))
+                t, env1, env2 = self.test(test, env)
+                return smt.If(t, *self.both(yes, no, env1, env2=env2))
             case ast.Tuple([]):
                 return kd.Unit.tt
             case ast.Tuple(elts):
@@ -1265,7 +1325,7 @@ class _Reflector:
         """The value of an assignment, at the sort of its target if that is known."""
         match target, value:
             case ast.Name(x), _ if x in env and x != "_":
-                return self.check(value, env[x].sort(), env)
+                return self.check(value, self.sort_in(x, env), env)
             case ast.Tuple(xs), ast.Tuple(es) if 0 < len(xs) == len(es):
                 return kd.tuple_(*[self.assigned(x, e, env) for x, e in zip(xs, es)])
             case _:
@@ -1275,7 +1335,7 @@ class _Reflector:
         match target:
             case ast.Name(x):
                 if x in env and x != "_":  # `_` is often reused at another sort
-                    t = self.coerce(target, t, env[x].sort())
+                    t = _present(self.coerce(target, t, self.sort_in(x, env)))
                 return env | {x: t}
             case ast.Tuple(elts) if _is_tuple(t.sort(), len(elts)):
                 for x, field in zip(elts, _fields(t)):
@@ -1302,10 +1362,11 @@ class _Reflector:
                 case ast.Continue() if exits is not None:
                     return exits.again(env)
                 case ast.If(test, yes, no) if _may_exit(stmt):
+                    t, env1, env2 = self.test(test, env)
                     return smt.If(
-                        self.check(test, BOOL, env),
-                        self.block(yes + rest, env, exits),
-                        self.block(no + rest, env, exits),
+                        t,
+                        self.block(yes + rest, env1, exits),
+                        self.block(no + rest, env2, exits),
                     )
                 case ast.Match(subject, cases) if _may_exit(stmt):
                     arms = self.arms(self.infer(subject, env), cases, env)
@@ -1351,8 +1412,8 @@ class _Reflector:
                 e = ast.copy_location(ast.BinOp(target, op, value), stmt)
                 return self.bind(target, self.infer(e, env), env)
             case ast.If(test, yes, no):
-                cond = self.check(test, BOOL, env)
-                return self.merge(stmt, cond, self.run(yes, env), self.run(no, env))
+                cond, env1, env2 = self.test(test, env)
+                return self.merge(stmt, cond, self.run(yes, env1), self.run(no, env2))
             case ast.Match(subject, cases):
                 arms = self.arms(self.infer(subject, env), cases, env)
                 envs = [self.run(body, inner) for _, body, inner in arms]
@@ -1371,6 +1432,8 @@ class _Reflector:
         for x in yes:
             if x in no:
                 t, u = yes[x], no[x]
+                if _option(t.sort()) is None or _option(u.sort()) is None:
+                    t, u = _present(t), _present(u)
                 t, u = self.common(node, t, node, u, name=x)
                 env[x] = t if t.eq(u) else smt.If(cond, t, u)
         return env
@@ -1419,6 +1482,8 @@ class _Reflector:
                 conds = [x if v else smt.Not(x)]
             case ast.MatchSingleton(None) if (O := _option(sort)) is not None:
                 conds = [O.is_None_(x)]
+            case ast.MatchSingleton(None):  # a variable that is known not to be None
+                conds = [smt.BoolVal(False)]
             case ast.MatchOr(ps) if not _stored(p):
                 alts = [self.pattern(q, x, env)[0] for q in ps]
                 conds = [smt.Or(*[smt.And(*alt) for alt in alts])]
@@ -1475,7 +1540,8 @@ class _Reflector:
                 reads = [stmt]
 
                 def head(vs):
-                    return self.check(test, BOOL, vs), vs, {}
+                    t, inner, _ = self.test(test, vs)
+                    return t, inner, {}
 
             case ast.For(ast.Name(i), ast.Call(f, args, []), body) if (
                 self.value(f, env) is range

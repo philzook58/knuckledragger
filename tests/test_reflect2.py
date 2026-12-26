@@ -1920,6 +1920,53 @@ def test_optional_either_order():
             assert opt_branches.agrees(x, b) and opt_ternary.agrees(x, b)
 
 
+def test_optional_narrowing():
+    @reflect
+    def opt_early(x: int | None, y: int | None) -> int:
+        if x is None or y is None:
+            return 0
+        return x + y
+
+    @reflect
+    def opt_both(x: int | None, y: int | None) -> bool:
+        return x is not None and not y is None and x > y
+
+    @reflect
+    def opt_default(x: int | None, y: int | None) -> int:
+        if x is None:
+            x = 5
+        return x + (1 if y is None else y)
+
+    @reflect
+    def opt_reset(x: int | None, y: int | None) -> int | None:
+        if x is None:
+            return y
+        x = x - 1 if x > 0 else None
+        return x
+
+    @reflect
+    def opt_count_to_none(x: int | None, y: int | None) -> int:
+        n = 0
+        while x is not None:
+            n += x
+            x = x - 1 if x > 0 else None
+        return n
+
+    for f in (opt_early, opt_both, opt_default, opt_reset, opt_count_to_none):
+        assert all(f.agrees(x, y) for x in NONE_OR_INT for y in NONE_OR_INT)
+
+    @reflect
+    def opt_largest(xs: list[int]) -> int | None:
+        best: int | None = None
+        for x in xs:
+            if best is None or x > best:
+                best = x
+        return best
+
+    assert all(opt_largest(xs) == max(xs, default=None) for xs in LISTS)
+    assert all(opt_largest.agrees(xs) for xs in LISTS)
+
+
 def test_optional_get_none():
     @reflect
     def opt_get_none(d: dict[int, int], k: int) -> int | None:
@@ -1963,14 +2010,29 @@ def opt_unchecked(x: int | None) -> int:
     return 1 + x
 
 
-def opt_tested(x: int | None) -> int:
-    if x is not None:
+def opt_wrong_or(x: int | None, b: bool) -> int:
+    if x is None or b:
         return x
     return 0
 
 
-def opt_compared(x: int | None) -> bool:
-    return x is not None and x > 0
+def opt_wrong_and(x: int | None, b: bool) -> int:
+    if x is None and b:
+        return 0
+    return x
+
+
+def opt_forgotten(x: int | None) -> int:
+    if x is not None:
+        pass
+    return x
+
+
+def opt_none_again(x: int | None) -> int:
+    if x is None:
+        return 0
+    x = None
+    return x
 
 
 def opt_negated(x: int | None) -> int:
@@ -2009,15 +2071,17 @@ def opt_none_last(x: int | None) -> int:
 @pytest.mark.parametrize(
     "f, msg",
     [
-        (opt_unchecked, "`x` may be None; use `match x:` with `case None:` first"),
-        (opt_tested, "use `match x:`"),
-        (opt_compared, "use `match x:`"),
-        (opt_negated, "use `match x:`"),
-        (opt_length, "use `match xs:`"),
+        (opt_unchecked, "`x` may be None; test `x is None` first"),
+        (opt_wrong_or, "test `x is None`"),
+        (opt_wrong_and, "test `x is None`"),
+        (opt_forgotten, "test `x is None`"),
+        (opt_none_again, "test `x is None`"),
+        (opt_negated, "test `x is None`"),
+        (opt_length, "test `xs is None`"),
         (opt_item, "use `match xs[0]:`"),
-        (opt_concat, "use `match xs:`"),
+        (opt_concat, "test `xs is None`"),
         (opt_field, "use `match b.next:`"),
-        (opt_truthy, "use `match x:`"),
+        (opt_truthy, "test `x is None`"),
         (opt_unannotated, "annotate the variable, like `x: int | None = None`"),
         (opt_none_last, "put `case None:` first"),
     ],
@@ -2081,11 +2145,9 @@ def pmatch(p: SymPat, t: SymTerm, s: SymSubst) -> SymSubst | None:
                 return s if s[i] == t else None
             return s | {i: t}
         case PAp(f, x), Ap(g, y):
-            match pmatch(f, g, s):
-                case None:
-                    return None
-                case s1:
-                    pass
+            s1 = pmatch(f, g, s)
+            if s1 is None:
+                return None
             return pmatch(x, y, s1)
         case _:
             return None
