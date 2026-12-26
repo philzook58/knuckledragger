@@ -1376,6 +1376,32 @@ def test_structs():
 
 
 @dataclass(frozen=True)
+class Tuple1_R2:
+    x: int
+
+
+def test_struct_named_like_a_tuple():
+    @reflect
+    def r2_reset(p: Tuple1_R2) -> Tuple1_R2:
+        return replace(p, x=0)
+
+    assert r2_reset.agrees(Tuple1_R2(3))
+
+    def r2_indexed(p: Tuple1_R2) -> int:
+        return p[0]
+
+    with pytest.raises(SyntaxError, match="cannot index Tuple1_R2"):
+        reflect(r2_indexed)
+
+    def r2_unpacked(p: Tuple1_R2) -> int:
+        (x,) = p
+        return x
+
+    with pytest.raises(SyntaxError, match="cannot bind a value of sort Tuple1_R2"):
+        reflect(r2_unpacked)
+
+
+@dataclass(frozen=True)
 class R2Named:
     name: int
 

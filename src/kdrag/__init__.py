@@ -304,6 +304,10 @@ def Some(x: smt.ExprRef) -> smt.DatatypeRef:
     return OptionSort(x.sort()).Some(x)
 
 
+_tuple_sorts: set[smt.SortRef] = set()
+"""What `TupleSort` made. Other sorts can have names like these."""
+
+
 @functools.cache
 def TupleSort(*elts: smt.SortRef) -> smt.DatatypeSortRef:
     """
@@ -326,7 +330,9 @@ def TupleSort(*elts: smt.SortRef) -> smt.DatatypeSortRef:
     name = "_".join([f"Tuple{len(elts)}", *map(_sort_name, elts)])
     Tuple = Inductive(name)
     Tuple.declare(name, *[(f"_{i}", elt) for i, elt in enumerate(elts)])
-    return Tuple.create()
+    sort = Tuple.create()
+    _tuple_sorts.add(sort)
+    return sort
 
 
 def tuple_(*args: smt.ExprRef) -> smt.DatatypeRef:
@@ -346,10 +352,15 @@ def tuple_(*args: smt.ExprRef) -> smt.DatatypeRef:
 
 
 def is_tuple_sort(s: smt.SortRef) -> bool:
-    return (
-        isinstance(s, smt.DatatypeSortRef)
-        and re.match(r"Tuple\d+(_|$)", s.name()) is not None
-    )
+    """
+    Did `TupleSort` make this sort?
+
+    >>> is_tuple_sort(TupleSort(smt.IntSort()))
+    True
+    >>> is_tuple_sort(Struct("Tuple1_Record", ("x", smt.IntSort())))
+    False
+    """
+    return s in _tuple_sorts
 
 
 def is_tuple(e: smt.ExprRef) -> bool:
