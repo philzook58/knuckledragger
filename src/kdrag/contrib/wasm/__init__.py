@@ -209,6 +209,8 @@ def _to_wasm(value: int | bool | float | str, sort: smt.SortRef) -> int | float:
         if ord(value) > MAX_CHAR:
             raise ValueError(f"{value!r} is above z3's largest Char, {MAX_CHAR:#x}")
         return ord(value)
+    if isinstance(sort, smt.BitVecSortRef) and not isinstance(value, int):
+        raise TypeError(f"{sort} requires an int, got {type(value).__name__}")
     assert not isinstance(value, str)
     if isinstance(sort, smt.FPSortRef):
         format_name = "Float32" if typ == "f32" else "Float64"

@@ -650,6 +650,8 @@ def sort_of(
     True
     >>> sort_of(dict[int, str])
     Array(Int, Option_String)
+    >>> sort_of(int | None)
+    Option_Int
     >>> from collections.abc import Callable
     >>> sort_of(Callable[[int, typing.Annotated[int, BitVecSort(8)]], bool])
     Array(Int, BitVec(8), Bool)
@@ -701,7 +703,10 @@ def sort_of(
                 if _sorts[t] is None:
                     del _sorts[t]
         elif _sorts[t] is None:
-            raise NotImplementedError(f"`{t}` contains itself other than as a field")
+            raise NotImplementedError(
+                f"`{t}` contains itself other than as a field. Instead of a field `T | None`,"
+                " use a union with a dataclass for the empty case, like `type List = Nil | Cons`"
+            )
         return _sorts[t]
     origin, args = typing.get_origin(t), typing.get_args(t)
     if origin is typing.Annotated:
@@ -713,9 +718,24 @@ def sort_of(
         return kd.TupleSort(*map(sort_of, args))
     if origin is dict:
         return ArraySort(sort_of(args[0]), kd.OptionSort(sort_of(args[1])))
+    if origin in (typing.Union, types.UnionType) and len(args) == 2:
+        if types.NoneType in args:
+            T = sort_of(args[0] if args[1] is types.NoneType else args[1])
+            if _option(T) is not None:
+                raise TypeError(f"`{t}` has two ways to be None")
+            return kd.OptionSort(T)
     if origin is collections.abc.Callable and args[0] and args[0] is not ...:
         return ArraySort(*map(sort_of, [*args[0], args[1]]))
     raise NotImplementedError(f"Type {t} is not supported")
+
+
+_options: dict[SortRef, DatatypeSortRef] = {}
+"""The sorts that `kd.OptionSort` made. Equal sorts may lack attributes like `Some`."""
+
+
+def _option(s: SortRef) -> Optional[DatatypeSortRef]:
+    """The `OptionSort` that `s` is, if any."""
+    return _options.get(s)
 
 
 _sorts: dict[typing.Any, Optional[SortRef]] = {}

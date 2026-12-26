@@ -1350,3 +1350,43 @@ def test_code_definition_without_definition():
     pf = kd.prove(smt.ForAll([n], double(n) == n + n), by=[chosen])
     kd.definitions.register_code_definition(kd.kernel.make_unfolding(pf))
     assert WasmFunction([n], double(n))(21) == 42
+
+
+def test_constant_constructors():
+    """Constructors without fields are i31s: in lists, arrays, sequences and =."""
+    Color = kd.Enum("WasmI31Color", "Red Green Blue")
+    Shape = kd.Inductive("WasmI31Shape")
+    Shape.declare("Dot")
+    Shape.declare("Box", ("w", smt.IntSort()), ("inner", Shape))
+    Shape.declare("Tint", ("c", Color))
+    Shape.declare("Gap")
+    Shape = Shape.create()
+    x = smt.Int("x")
+    dot, gap, red = Shape.Dot, Shape.Gap, Shape.Tint(Color.Red)
+    shape = smt.If(
+        x == 0, dot, smt.If(x == 1, gap, smt.If(x == 2, red, Shape.Box(x, gap)))
+    )
+    values = [
+        dot,
+        gap,
+        red,
+        Shape.Tint(Color.Blue),
+        Shape.Box(3, gap),
+        Shape.Box(3, dot),
+    ]
+    tests = [shape == v for v in values]
+    tests += [shape.is_Dot, shape.is_Gap, shape.is_Box, shape.is_Tint]
+    tests += [
+        smt.Concat(smt.Unit(shape), smt.Unit(dot))
+        == smt.Concat(smt.Unit(gap), smt.Unit(dot)),
+        smt.Store(smt.K(Shape, 0), shape, 7)[gap] == 7,
+        smt.K(smt.IntSort(), shape)[5] == dot,
+        smt.And(shape.is_Tint, shape.c == Color.Red),
+    ]
+    for i in range(4):
+        for t in tests:
+            want = smt.is_true(smt.simplify(smt.substitute(t, (x, smt.IntVal(i)))))
+            assert WasmFunction([x], t)(i) == want, (i, t)
+    with pytest.raises(WasmTrap):  # a field of a constant
+        WasmFunction([x], shape.w)(0)
+    assert "struct.new" not in WasmFunction([x], smt.If(x == 0, dot, gap).is_Dot).wat
