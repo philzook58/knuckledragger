@@ -286,27 +286,10 @@ _OPS = {
     ast.GtE: lambda x, y: x.__ge__(y),
 }
 
-# What to write instead of a statement that changes `x`, which is a list, dict or array.
-# The other names stand for any expression. The first match is used.
-_INSTEAD = [
-    ("list", "x.append(v)", "x = x + [v]"),
-    ("list", "x.extend(v)", "x = x + v"),
-    ("list", "x += v", "x = x + v"),
-    ("list", "x.insert(0, v)", "x = [v] + x"),
-    ("list", "x.pop()", "x = x[:-1]"),
-    ("list", "x.pop(0)", "x = x[1:]"),
-    ("list", "y = x.pop()", "y, x = x[-1], x[:-1]"),
-    ("list", "y = x.pop(0)", "y, x = x[0], x[1:]"),
-    ("list", "x.clear()", "x = []"),
-    ("list", "x[0] = v", "x = [v] + x[1:]"),
-    ("list", "x[-1] = v", "x = x[:-1] + [v]"),
-    ("list", "x[i] = v", "x = x[:i] + [v] + x[i + 1:]"),  # if i >= 0
-    ("dict", "x[k] = v", "x = x | {k: v}"),
-    ("dict", "x.update(v)", "x = x | v"),
-    ("dict", "x |= v", "x = x | v"),
-    ("dict", "x.clear()", "x = {}"),
-    ("array", "x[i] = v", "x = store(x, i, v)"),
-]
+# Methods of lists and dicts that change them
+_MUTATORS = set(
+    "append clear extend insert pop popitem remove reverse setdefault sort update".split()
+)
 
 
 class Reflected(smt.FuncDeclRef):
@@ -563,34 +546,6 @@ def _free(e: ast.AST) -> set[str]:
     if isinstance(e, ast.Name):
         return {e.id}
     return set().union(*map(_free, ast.iter_child_nodes(e)))
-
-
-def _unify(pattern: object, e: object, binds: dict[str, ast.expr]) -> bool:
-    """Is `e` an instance of `pattern`? Sets `binds` to what the names in `pattern` stand for."""
-    if isinstance(pattern, ast.Name):
-        if not isinstance(e, ast.expr) or isinstance(e, ast.Slice):
-            return False
-        old = binds.setdefault(pattern.id, e)
-        return ast.unparse(old) == ast.unparse(e)
-    if isinstance(pattern, list) and isinstance(e, list):
-        return len(pattern) == len(e) and all(
-            _unify(p, x, binds) for p, x in zip(pattern, e)
-        )
-    if isinstance(pattern, ast.AST):
-        return type(pattern) is type(e) and all(
-            _unify(getattr(pattern, x), getattr(e, x), binds) for x in pattern._fields
-        )
-    return pattern == e
-
-
-def _fill(template: str, binds: dict[str, ast.expr]) -> str:
-    """`template` with expressions in place of its names, and parentheses where they need them."""
-
-    class Fill(ast.NodeTransformer):
-        def visit_Name(self, node):
-            return binds.get(node.id, node)
-
-    return ast.unparse(Fill().visit(ast.parse(template)))
 
 
 def _bind(params: Env, body: smt.ExprRef) -> tuple[list[smt.ExprRef], smt.ExprRef]:
@@ -882,6 +837,8 @@ class _Reflector:
                 raise self.error(e, f"`{x}` is not defined")
             case ast.Attribute(base, attr):
                 v = self.value(base, env)
+                if isinstance(v, (smt.SeqRef, smt.ArrayRef)) and attr in _MUTATORS:
+                    raise self.mutation(e, base, env)
                 if isinstance(v, smt.DatatypeRef) and v.sort().num_constructors() == 1:
                     # Not `getattr`, since z3 has its own attributes, like `v.arg`
                     try:
@@ -1116,71 +1073,23 @@ class _Reflector:
 
     # Statements
 
-    def name_of(self, v: object) -> str | None:
-        """A name for `v` in the function, if it has one."""
-        names = (x for x, y in self.scope.items() if y is v and x not in self.locals)
-        return next(names, None)
-
-    def instead(self, stmt: ast.stmt, env: Env) -> str | None:
-        """How to write a statement that changes a variable in place without doing so, if we know."""
-
-        def kind(x: ast.expr) -> str | None:
-            if not isinstance(x, ast.Name) or x.id not in env:
-                return None
-            sort = env[x.id].sort()
+    def mutation(self, node, x: ast.expr, env: Env) -> SyntaxError:
+        """The error for code that changes the value of `x` in place. It says how to make a new value."""
+        new = "assign a new one"
+        if isinstance(x, ast.Name) and x.id in env:
+            y, sort = x.id, env[x.id].sort()
             if _is_seq(sort):
-                return "list"
-            if _dict_sorts(sort):
-                return "dict"
-            if isinstance(sort, smt.ArraySortRef) and len(smt.domains(sort)) == 1:
-                return "array"
-            return None
-
-        match stmt:
-            case ast.AugAssign(ast.Subscript(x, i) as target, op, value):
-                read = ast.Call(x, [i], []) if kind(x) == "array" else target
-                stmt = ast.Assign([target], ast.BinOp(read, op, value))
-            case ast.AugAssign(ast.Attribute() as target, op, value):
-                stmt = ast.Assign([target], ast.BinOp(target, op, value))
-        match stmt:
-            case ast.Assign([ast.Attribute(ast.Name(x), field)], value) if x in env:
-                if field not in (_accessors(env[x].sort()) or ()):
-                    return None
-                name = self.name_of(dataclasses.replace)
-                note = "" if name else " after `from dataclasses import replace`"
-                new = f"{x} = {name or 'replace'}({x}, {field}={ast.unparse(value)})"
-                return f"`{new}`{note}"
-        for sort_kind, old, new in _INSTEAD:
-            binds: dict[str, ast.expr] = {}
-            if not _unify(ast.parse(old).body[0], stmt, binds):
-                continue
-            x = binds["x"]
-            if not isinstance(x, ast.Name) or kind(x) != sort_kind:
-                continue
-            if new in ("x = x + v", "x = x | v"):
-                # In Python `a += v` takes other things than `a + v` does, like tuples
-                op = ast.Add() if sort_kind == "list" else ast.BitOr()
-                e = ast.copy_location(ast.BinOp(x, op, binds["v"]), stmt)
-                try:
-                    self.infer(e, env)
-                except SyntaxError:
-                    hint = _fill(new, binds | {"v": ast.Constant(...)})
-                    what = "list" if sort_kind == "list" else "dict literal"
-                    return f"`{hint}` with a {what}"
-            note = ""
-            if sort_kind == "array":
-                name = self.name_of(store)
-                binds["store"] = ast.Name(name or "store")
-                if name is None:
-                    note = f" after `from {__name__} import store`"
-            elif "i" in binds:
-                match binds["i"]:
-                    case ast.Constant() | ast.UnaryOp(ast.USub(), ast.Constant()):
-                        pass  # not -1, which is matched before, so `x[i + 1:]` is right
-                    case i:
-                        note = f" if `{ast.unparse(i)} >= 0`"
-            return f"`{_fill(new, binds)}`{note}"
-        return None
+                new = (
+                    f"use `{y} = {y} + [v]`, `{y} = {y}[:-1]`, "
+                    f"or if `i >= 0`, `{y} = {y}[:i] + [v] + {y}[i + 1:]`"
+                )
+            elif _dict_sorts(sort):
+                new = f"use `{y} = {y} | {{k: v}}`"
+            elif isinstance(sort, smt.ArraySortRef):
+                new = f"use `{y} = store({y}, i, v)`"
+            elif _accessors(sort):
+                new = f"use `{y} = dataclasses.replace({y}, field=v)`"
+        return self.error(node, f"this changes a value in place; {new}")
 
     def assigned(self, target: ast.expr, value: ast.expr, env: Env) -> smt.ExprRef:
         """The value of an assignment, at the sort of its target if that is known."""
@@ -1202,8 +1111,8 @@ class _Reflector:
                 for x, field in zip(elts, _fields(t)):
                     env = self.bind(x, field, env)
                 return env
-            case ast.Subscript() | ast.Attribute():
-                raise self.error(target, "this changes a value; assign a new one")
+            case ast.Subscript(x) | ast.Attribute(x):
+                raise self.mutation(target, x, env)
             case _:
                 raise self.error(target, f"cannot bind a value of sort {t.sort()}")
 
@@ -1251,12 +1160,11 @@ class _Reflector:
 
     def step(self, stmt: ast.stmt, env: Env) -> Env:
         """The variables after one statement that does not exit."""
-        if new := self.instead(stmt, env):
-            raise self.error(stmt, f"this changes a value in place; use {new}")
         match stmt:
             case ast.Pass() | ast.Expr(ast.Constant()):
                 return env
-            case ast.Expr():
+            case ast.Expr(value):
+                self.infer(value, env)  # it may have a better error
                 raise self.error(stmt, "the value of this is not used")
             case ast.Assign(targets, value):
                 t = self.assigned(targets[0], value, env)
@@ -1268,9 +1176,11 @@ class _Reflector:
             case ast.AugAssign(ast.Name(x) as target, op, value):
                 sort = self.infer(ast.copy_location(ast.Name(x), target), env).sort()
                 if _is_seq(sort) or isinstance(sort, smt.ArraySortRef):
-                    raise self.error(stmt, f"this mutates `{x}`; assign a new value")
+                    raise self.mutation(stmt, target, env)
                 e = ast.copy_location(ast.BinOp(target, op, value), stmt)
                 return self.bind(target, self.infer(e, env), env)
+            case ast.AugAssign(ast.Subscript(x) | ast.Attribute(x)):
+                raise self.mutation(stmt, x, env)
             case ast.If(test, yes, no):
                 cond = self.check(test, BOOL, env)
                 return self.merge(stmt, cond, self.run(yes, env), self.run(no, env))
