@@ -180,6 +180,17 @@ True
 >>> bump.defn
 |= ForAll([d, k], bump(d, k) == Store(d, k, Some(val(d[k]) + 1)))
 
+`a | b` has the entries of both dicts, and those of `b` where they differ. A lemma about it needs a function
+to match on, so give the union a name if it is used in a proof.
+
+>>> @reflect
+... def union(a: dict[int, int], b: dict[int, int]) -> dict[int, int]:
+...     return a | b
+>>> union.defn
+|= ForAll([a, b],
+       union(a, b) ==
+       (Lambda(k, If(is(Some, b[k]), b[k], a[k]))))
+
 Dicts can't be compared, iterated over or measured with `len`. So `agrees` needs a result without one.
 Any array to options counts as a dict. If it is really a function, read it with `f(i)`.
 
@@ -1059,6 +1070,11 @@ class _Reflector:
             if smt.is_fp(x):
                 return x / y
             raise self.error(e, "`/` is a float in Python; use `//`")
+        if isinstance(op, ast.BitOr) and (sorts := _dict_sorts(x.sort())):
+            K, V = sorts
+            k = smt.FreshConst(K, "k")
+            entry = smt.If(V.is_Some(y[k]), y[k], x[k])
+            return smt.Lambda(*_bind({"k": k}, entry))
         if (
             type(op) not in _OPS
             or _dict_sorts(x.sort())
@@ -1304,7 +1320,7 @@ class _Reflector:
                     self.infer(e, env)
                 except SyntaxError:
                     hint = _fill(new, binds | {"v": ast.Constant(...)})
-                    what = "list" if sort_kind == "list" else "dict literal"
+                    what = "list" if sort_kind == "list" else "dict"
                     return f"`{hint}` with a {what}"
             note = ""
             if sort_kind == "array":

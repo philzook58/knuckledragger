@@ -708,6 +708,16 @@ def test_comprehension_proof():
         l.auto(by=[seq.all_map_iff(Int)])
 
 
+def test_dict_union():
+    @reflect
+    def in_union(a: dict[int, int], b: dict[int, int], k: int) -> int:
+        return (a | b).get(k, -1)
+
+    dicts = [{}, {0: 1}, {0: 2}, {1: 1}, {0: 1, 1: 2}]
+    for a, b in itertools.product(dicts, repeat=2):
+        assert all(in_union.agrees(a, b, k) for k in range(3))
+
+
 def test_dict_proof():
     @reflect
     def insert(d: dict[int, int], k: int, v: int) -> dict[int, int]:
@@ -1046,11 +1056,6 @@ def unpacks(x: int) -> int:
     return {0: 1, **d}[x]
 
 
-def unions(x: int) -> int:
-    d = {x: 1}
-    return (d | d)[x]
-
-
 def get_or_none(x: int) -> int:
     return {x: 1}.get(x)
 
@@ -1222,7 +1227,6 @@ def return_in_loop(x: int) -> int:
         (sets_entry, r"use `d = d \| \{x: 2\}`"),
         (bare_empty_dict, "annotate"),
         (unpacks, r"`\*\*` is not supported"),
-        (unions, "unsupported operator on Array"),
         (get_or_none, "may be None; use `match"),
         (equal_dicts, "functions and dicts cannot be compared"),
         (function_key, "functions and floats cannot be keys"),
@@ -1234,7 +1238,7 @@ def return_in_loop(x: int) -> int:
         (sets_unknown_field, "this changes a value; assign a new one"),
         (sets_computed_index, r"use `xs = .*` if `1 - 2 >= 0`"),
         (extends_by_tuple, r"use `xs = xs \+ ...` with a list"),
-        (updates_by_dict, r"use `d = d \| ...` with a dict literal"),
+        (updates_by_dict, r"use `d = d \| e`"),
         (adds_tuple, r"use `xs = xs \+ ...` with a list"),
         (unreachable_yield, "generators are not supported"),
         (unreachable_yield_value, "generators are not supported"),
