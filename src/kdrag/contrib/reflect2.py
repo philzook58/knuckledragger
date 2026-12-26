@@ -187,7 +187,7 @@ Calls can be to reflected functions, `kd.define`d functions, dataclasses, variab
 and these intrinsics, which have a translation built in:
 
 - `store(f, i, v)` is the function `f` changed to give `v` at `i`. In Python an array is a function, so
-  read it with `f(i)`. `f[i]` also works in a definition, but not in Python.
+  read it with `f(i)`, not `f[i]`.
 - `dataclasses.replace(p, x=1)` is the struct `p` with some fields changed.
 - `len`, `abs`, `min` and `max` of two arguments, and `range` in a `for`.
 - `any` and `all` of a list.
@@ -214,7 +214,7 @@ use their Knuckledragger operators: `<` on BitVec is signed, and `+` wraps.
 
 A `float` is a Float64, with literals, `+`, `-`, `*`, `/`, comparisons, `abs`, `min` and `max` as in
 Python. There `==` is `fpEQ`, not z3's `==`, for which NaN equals itself and `0.0` is not `-0.0`. What
-contains floats can't be compared. Ints are not converted, so write `x + 1.0`.
+contains a float, function or dict can't be compared. Ints are not converted, so write `x + 1.0`.
 
 >>> @reflect
 ... def relu(x: float) -> float:
@@ -461,42 +461,27 @@ def _dict_sorts(s: smt.SortRef) -> tuple[smt.SortRef, smt.DatatypeSortRef] | Non
         if isinstance(V, smt.DatatypeSortRef) and V.num_constructors() == 2:
             some = V.constructor(1)
             if some.name() == "Some" and V.eq(kd.OptionSort(some.domain(0))):
-                if _has_function(s.domain()) or _has_float(s.domain()):
+                if not _comparable(s.domain()):
                     raise TypeError("functions and floats cannot be keys of a dict")
                 # `V` itself lacks attributes like `Some`
                 return s.domain(), kd.OptionSort(some.domain(0))
     return None
 
 
-def _has_function(s: smt.SortRef) -> bool:
-    """Is a value of this sort a function, or a list or tuple with one in it?"""
-    if _is_seq(s):
-        return _has_function(s.basis())
-    if isinstance(s, smt.DatatypeSortRef) and kd.is_tuple_sort(s):
-        mk = s.constructor(0)
-        return any(_has_function(mk.domain(i)) for i in range(mk.arity()))
-    return isinstance(s, smt.ArraySortRef)
-
-
-def _has_float(s: smt.SortRef, seen: tuple[smt.SortRef, ...] = ()) -> bool:
+def _comparable(s: smt.SortRef, seen: tuple[smt.SortRef, ...] = ()) -> bool:
     """
-    Is a value of this sort a float, or something with one in it?
+    Is z3's `==` that of Python on this sort? Not if there is a function, dict or float in it.
 
-    Two floats are compared with `fpEQ`, as in Python. But z3 compares what contains them with its own `==`,
-    for which `0.0` is not `-0.0` and NaN equals itself. So `[0.0] == [-0.0]` would be false, and in Python
-    it is true. This finds such comparisons, and keys of dicts, so that they are errors.
+    In Python two functions are equal only if they are the same object. In z3 there is one NaN, equal to
+    itself, and `0.0` is not `-0.0`. So `[0.0] == [-0.0]` would be false, and in Python it is true.
     """
     if isinstance(s, smt.SeqSortRef):
-        parts = [s.basis()]
-    elif isinstance(s, smt.ArraySortRef):
-        parts = [*smt.domains(s), s.range()]
-    elif isinstance(s, smt.DatatypeSortRef) and s not in seen:
-        seen = (*seen, s)
+        return _comparable(s.basis(), seen)
+    if isinstance(s, smt.DatatypeSortRef) and s not in seen:
         mks = [s.constructor(i) for i in range(s.num_constructors())]
         parts = [mk.domain(i) for mk in mks for i in range(mk.arity())]
-    else:
-        return isinstance(s, smt.FPSortRef)
-    return any(_has_float(part, seen) for part in parts)
+        return all(_comparable(part, (*seen, s)) for part in parts)
+    return not isinstance(s, (smt.ArraySortRef, smt.FPSortRef))
 
 
 def _drop(s, n: int):
@@ -982,12 +967,9 @@ class _Reflector:
         return xs if y.eq(x) else seq.map(smt.Lambda(*_bind({name: x}, y)), xs)
 
     def comparable(self, e, sort: smt.SortRef):
-        """In Python two functions are equal only if they are the same object."""
-        if _has_function(sort):
-            raise self.error(e, "functions and dicts cannot be compared")
-        if _has_float(sort):
-            # z3 has one NaN, equal to itself, and tells 0.0 from -0.0
-            raise self.error(e, "floats can only be compared directly, like `x == y`")
+        if not _comparable(sort):
+            msg = "functions and dicts cannot be compared, and floats only directly, like `x == y`"
+            raise self.error(e, msg)
 
     def compare(self, e, left, op, right, env: Env) -> smt.BoolRef:
         match op:
@@ -1008,8 +990,6 @@ class _Reflector:
                 if sorts := _dict_sorts(sort):
                     K, V = sorts
                     return V.is_Some(smt.Select(xs, self.check(left, K, env)))
-                if isinstance(sort, smt.ArraySortRef) and sort.range().eq(BOOL):
-                    return smt.Select(xs, self.check(left, sort.domain(), env))
                 raise self.error(e, f"`in` is not supported on {sort}")
             case ast.NotIn():
                 return smt.Not(self.compare(e, left, ast.In(), right, env))
@@ -1093,9 +1073,7 @@ class _Reflector:
             K, V = sorts
             return V.val(smt.Select(xs, self.check(index, K, env)))
         if isinstance(sort, smt.ArraySortRef):
-            domain = smt.domains(sort)
-            many = isinstance(index, ast.Tuple) and len(domain) > 1
-            return self.call(e, xs, index.elts if many else [index], env)
+            raise self.error(e, "a function cannot be indexed in Python; use `f(i)`")
         if kd.is_tuple_sort(sort):
             i, fields = _numeral(self.infer(index, env)), _fields(xs)
             if i is None or not -len(fields) <= i < len(fields):

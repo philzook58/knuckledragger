@@ -884,6 +884,25 @@ class R2Sample:
     value: float
 
 
+@dataclass(frozen=True)
+class R2Handler:
+    run: Fun
+
+
+@dataclass(frozen=True)
+class R2Timer:
+    then: Fun
+
+
+@dataclass(frozen=True)
+class R2Fork:
+    left: "R2Event"
+    right: "R2Event"
+
+
+type R2Event = R2Fork | R2Timer
+
+
 def equal_float_lists(x: float) -> bool:
     return [x] == [x]
 
@@ -1058,6 +1077,22 @@ def equal_dicts(x: int) -> int:
     return 1 if {x: 1} == {x: 2} else 0
 
 
+def equal_structs_of_functions(x: R2Handler, y: R2Handler) -> bool:
+    return x == y
+
+
+def equal_unions_of_functions(x: R2Event, y: R2Event) -> bool:
+    return x == y
+
+
+def indexed_function(f: Fun, x: int) -> int:
+    return f[x]
+
+
+def in_function(f: Callable[[int], bool], x: int) -> bool:
+    return x in f
+
+
 def function_key(x: int) -> int:
     f: Fun = lambda y: x + y
     return 1 if f in {f: 1} else 0
@@ -1198,12 +1233,12 @@ def return_in_loop(x: int) -> int:
         (guarded, "guards are not supported"),
         (missing_case, "may reach its end"),
         (returned_empty, "annotate"),
-        (equal_float_lists, "floats can only be compared directly"),
-        (float_in_list, "floats can only be compared directly"),
-        (float_case, "floats can only be compared directly"),
+        (equal_float_lists, "floats only directly"),
+        (float_in_list, "floats only directly"),
+        (float_case, "floats only directly"),
         (float_key, "floats cannot be keys"),
-        (stores_at_float, "floats can only be compared directly"),
-        (equal_structs_of_floats, "floats can only be compared directly"),
+        (stores_at_float, "floats only directly"),
+        (equal_structs_of_floats, "floats only directly"),
         (adds_int_to_float, "has sort Int, expected FPSort"),
         (undefined_local, "define it at module level"),
         (sort_local, "not a Python type; use `Annotated`"),
@@ -1224,6 +1259,10 @@ def return_in_loop(x: int) -> int:
         (unions, "unsupported operator on Array"),
         (get_or_none, "`get` needs a default"),
         (equal_dicts, "functions and dicts cannot be compared"),
+        (equal_structs_of_functions, "functions and dicts cannot be compared"),
+        (equal_unions_of_functions, "functions and dicts cannot be compared"),
+        (indexed_function, r"use `f\(i\)`"),
+        (in_function, "`in` is not supported on Array"),
         (function_key, "functions and floats cannot be keys"),
         (adds_entry_to_int, "cannot add entries to Int"),
         (sets_nested_item, "this changes a value"),
