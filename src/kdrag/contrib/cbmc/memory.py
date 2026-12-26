@@ -116,6 +116,99 @@ def memory_lemmas(program: Program) -> MemoryLemmas:
     return lemmas
 
 
+@dataclass(frozen=True)
+class Unchanged:
+    """``pred(heap, old, objects)``: ``heap`` is still ``old`` outside of ``objects``.
+
+    ``objects`` is a set of object IDs, the footprint of whatever happened since
+    ``old``. The separating conjunction ``P * Q`` would leave z3 to find such a set,
+    which it does not. Iterate it to pass every lemma in ``by=``.
+    """
+
+    pred: smt.FuncDeclRef
+    refl: kd.Proof
+    """Nothing happened yet."""
+    more: kd.Proof
+    """It also holds for more objects."""
+    store: list[kd.Proof]
+    """A store into one of ``objects`` keeps it."""
+    load: list[kd.Proof]
+    """A load from another object reads the same as before."""
+
+    def __iter__(self) -> Iterator[kd.Proof]:
+        """Every lemma."""
+        yield self.refl
+        yield self.more
+        yield from self.store
+        yield from self.load
+
+
+_unchanged: dict[tuple, Unchanged] = {}
+
+
+def unchanged(program: Program) -> Unchanged:
+    """:class:`Unchanged` for the program's heap, ``load<n>`` and ``store<n>``."""
+    ops = {n: op for n, op in program.memory_ops.items() if n[:4] in ("load", "stor")}
+    Heap = program.World.heap.range()
+    width = f"{program.pointer_bits}_{program.object_bits}"
+    key = (width, Heap, *sorted(ops.items(), key=lambda item: item[0]))
+    if key in _unchanged:
+        return _unchanged[key]
+    heap, old = smt.Consts("heap old", Heap)
+    p = smt.Const("p", Heap.domain())
+    obj = program.pointer_object(p)
+    objects = smt.Const("objects", smt.SetSort(obj.sort()))
+    pred = kd.define(
+        f"cbmc.memory{width}.unchanged",
+        [heap, old, objects],
+        smt.ForAll([p], smt.Or(objects[obj], heap[p] == old[p]), patterns=[heap[p]]),
+    )
+    before = pred(heap, old, objects)
+    unfold = [pred, *ops.values()]
+    refl = kd.prove(
+        smt.ForAll(
+            [heap, objects],
+            pred(heap, heap, objects),
+            patterns=[pred(heap, heap, objects)],
+        ),
+        unfold=unfold,
+    )
+    larger = smt.Const("larger", objects.sort())
+    more = kd.prove(
+        smt.ForAll(
+            [heap, old, objects, larger],
+            smt.Implies(
+                smt.And(before, smt.IsSubset(objects, larger)), pred(heap, old, larger)
+            ),
+            patterns=[smt.MultiPattern(before, pred(heap, old, larger))],
+        ),
+        unfold=unfold,
+    )
+    store, load = [], []
+    for name, op in [("store", smt.Store), ("load", smt.Select), *ops.items()]:
+        if name.startswith("store"):
+            Value = Heap.range() if op is smt.Store else op.domain(2)
+            v = smt.Const("v", Value)
+            after = pred(op(heap, p, v), old, objects)
+            lemma = smt.ForAll(
+                [heap, old, objects, p, v],
+                smt.Implies(smt.And(before, objects[obj]), after),
+                patterns=[after],
+            )
+            store.append(kd.prove(lemma, unfold=unfold))
+        else:
+            lemma = smt.ForAll(
+                [heap, old, objects, p],
+                smt.Implies(
+                    smt.And(before, smt.Not(objects[obj])), op(heap, p) == op(old, p)
+                ),
+                patterns=[smt.MultiPattern(before, op(heap, p))],
+            )
+            load.append(kd.prove(lemma, unfold=unfold))
+    _unchanged[key] = Unchanged(pred, refl, more, store, load)
+    return _unchanged[key]
+
+
 def allocated(program: Program, world: WorldRef, pointer: smt.ExprRef) -> smt.BoolRef:
     """The pointer names an object that has already been allocated.
 
