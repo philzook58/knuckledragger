@@ -175,6 +175,10 @@ are written this way, with `saved_caller` and `finish_meets_spec`.
 
 ### Loop invariants
 
+`prove_wp` keeps what is known when a loop starts about the locals, globals and
+memory that the loop does not assign, so an invariant is only about what
+changes. A loop that writes to memory at all loses everything about memory.
+
 `suggest.suggest_loop_invariants` guesses the invariants for `prove_wp`. It
 starts from many comparisons between integer locals, inputs and constants,
 drops those that some path breaks (Houdini), and keeps what the

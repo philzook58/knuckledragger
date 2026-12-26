@@ -23,7 +23,7 @@ down.c:2  __CPROVER_loop_invariant(0 <= n)
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from itertools import combinations, permutations
 import os
@@ -31,9 +31,8 @@ import os
 import kdrag as kd
 from kdrag import smt
 
-from . import RETURNED_PC, STOPPED_PC, Function, Program, StateRef, WorldRef, failed
-
-MAX_PATHS = 1000
+from . import RETURNED_PC, Function, Program, StateRef, WorldRef
+from ._frame import Path, Slots, loop_frames, paths
 
 
 @dataclass(frozen=True)
@@ -71,16 +70,6 @@ class _Fact:
         return fact if self.zero is None else f"({self.zero.c} == 0 || {fact})"
 
 
-@dataclass(frozen=True)
-class _Path:
-    """From one cut to the next, or to a failed check if there is no ``target``"""
-
-    source: int
-    guard: smt.BoolRef
-    target: int | None
-    after: StateRef
-
-
 class LoopInvariants(dict[int, Callable[[StateRef], smt.BoolRef]]):
     """The ``loop_invariants`` of ``prove_wp``. Printed, they can go into the C source.
 
@@ -92,16 +81,14 @@ class LoopInvariants(dict[int, Callable[[StateRef], smt.BoolRef]]):
     facts: dict[int, list[str]]
     enough: bool
 
-    def __init__(
-        self, fn: Function, locals_: list, facts: dict[int, list[_Fact]], enough
-    ):
-        def at(pc: int) -> Callable[[StateRef], smt.BoolRef]:
-            def invariant(state: StateRef) -> smt.BoolRef:
-                frame = state.sort().accessor(0, 0)(state)
-                here = [(v, slot(frame)) for slot, v in locals_]
-                return smt.substitute(smt.And(*[f.term for f in facts[pc]]), *here)
+    def __init__(self, before: Slots, facts: dict[int, list[_Fact]], enough: bool):
+        fn = before.fn
 
-            return invariant
+        def at(pc: int) -> Callable[[StateRef], smt.BoolRef]:
+            fact = smt.And(*[f.term for f in facts[pc]])
+            return lambda state: smt.substitute(
+                fact, *zip(before.values, before.of(state))
+            )
 
         super().__init__({pc: at(pc) for pc in facts})
         self.facts = {pc: [str(f) for f in fs] for pc, fs in facts.items()}
@@ -138,38 +125,42 @@ def suggest_loop_invariants(
     ``timeout`` is for one z3 call, in ms.
     """
     fn = program.functions[function]
-    State, Frame = program.State, program.Frame
-    slots = [Frame.accessor(_index(fn), i) for i in range(1, fn.constructor.arity())]
-    locals_ = [(s, smt.FreshConst(s.range(), prefix="local")) for s in slots]
-    values = {slot.name(): v for slot, v in locals_}
+    State = program.State
+    before = Slots.fresh(program, fn)
     given = dict(zip(fn.parameters, input_vars))
-    # `prove_wp` knows that these keep their value
-    same = [(values[fn.locals[p].name()], given[p]) for p in fn._unchanged_params]
+    values = {
+        n: smt.simplify(slot(State.frame(before.state(0))))
+        for n, slot in fn.locals.items()
+    }
+    # These always keep their value
+    same = [(values[p], given[p]) for p in fn._unchanged_params]
+    entry = program.entry(function, *input_vars)
+    states = {pc: smt.substitute(before.state(pc), *same) for pc in fn.loop_heads} | {
+        fn.entry_pc: entry
+    }
+    frames = loop_frames(program, fn, entry, {})
+    steps = [
+        path for pc, at in states.items() for path in paths(fn, pc, at, set(states))
+    ]
 
-    def start(pc: int) -> StateRef:
-        if pc == fn.entry_pc:
-            return program.entry(function, *input_vars)
-        frame = fn.constructor(pc, *[smt.substitute(v, *same) for _, v in locals_])
-        world = smt.FreshConst(program.World, prefix="world")
-        return State.mk(frame, smt.Empty(smt.SeqSort(Frame)), world)
-
-    cuts = [fn.entry_pc, *(pc for pc in fn.loop_heads if pc != fn.entry_pc)]
-    paths = [path for pc in cuts for path in _paths(fn, pc, start(pc), set(cuts))]
-
-    def facts_after(path: _Path, facts: list[_Fact]) -> list[smt.BoolRef]:
-        frame = State.frame(path.after)
-        here = [(v, smt.simplify(slot(frame))) for slot, v in locals_]
+    def facts_after(path: Path, facts: list[_Fact]) -> list[smt.BoolRef]:
+        here = [
+            (v, smt.simplify(after))
+            for v, after in zip(before.values, before.of(path.after))
+        ]
         return [smt.substitute(f.term, *here) for f in facts]
 
-    def solver(path: _Path) -> smt.Solver:
+    def solver(path: Path) -> smt.Solver:
         s = smt.Solver()
         s.set("timeout", timeout)
         s.add(smt.And(requires), path.guard)
+        if path.source in frames:
+            s.add(frames[path.source](states[path.source]))
         return s
 
     def houdini(guess: list[_Fact]) -> dict[int, list[_Fact]]:
         kept = {pc: list(guess) for pc in fn.loop_heads}
-        todo = [p for p in paths if p.target in kept]
+        todo = [p for p in steps if p.target in kept]
         while todo:
             path = todo.pop(0)
             target = path.target
@@ -182,7 +173,7 @@ def suggest_loop_invariants(
                 # Paths from here had more to go on
                 todo += [
                     p
-                    for p in paths
+                    for p in steps
                     if p.source == target and p.target in kept and p not in todo
                 ]
         return kept
@@ -190,8 +181,8 @@ def suggest_loop_invariants(
     def needed(kept: dict[int, list[_Fact]]) -> dict[int, list[_Fact]] | None:
         """The facts that the specification uses, directly or to keep another one"""
         used: dict[int, set[_Fact]] = {pc: set() for pc in kept}
-        todo: list[tuple[_Path, smt.BoolRef]] = []
-        for path in paths:
+        todo: list[tuple[Path, smt.BoolRef]] = []
+        for path in steps:
             if path.target is None:
                 todo.append((path, smt.BoolVal(False)))
             elif path.target == RETURNED_PC:
@@ -214,18 +205,18 @@ def suggest_loop_invariants(
                 fact = names[name.get_id()]
                 if fact not in used[path.source]:
                     used[path.source].add(fact)
-                    for into in paths:
+                    for into in steps:
                         if into.target == path.source:
                             todo.append((into, facts_after(into, [fact])[0]))
         return {pc: [f for f in fs if f in used[pc]] for pc, fs in kept.items()}
 
-    # Not from `paths`: z3 simplifies `i < 10` to something about the bits of `i`
-    before = smt.FreshConst(State, prefix="before")
+    # Not from `steps`: z3 simplifies `i < 10` to something about the bits of `i`
+    any_state = before.state(fn.entry_pc)
     branches = [
         edge.guard
         for block in fn.blocks.values()
         if block._edges is not None
-        for edge in block._edges(before)
+        for edge in block._edges(any_state)
     ]
     atoms = _atoms(fn, values, given, [smt.And(requires), *branches])
     order = _comparisons(atoms)
@@ -234,7 +225,7 @@ def suggest_loop_invariants(
     kept = houdini(order)
     enough = needed(kept)
     for more in (
-        lambda: _linear(variables, _factors(fn, before)),
+        lambda: _linear(variables, _factors(fn, any_state)),
         lambda: _unless_zero(changing, order),
     ):
         if enough is None:
@@ -244,54 +235,10 @@ def suggest_loop_invariants(
     if facts is None:  # `x == 0 || fact` is mostly noise then
         facts = {pc: [f for f in fs if f.zero is None] for pc, fs in kept.items()}
     return LoopInvariants(
-        fn,
-        locals_,
+        before,
         {pc: _equalities(fs) for pc, fs in facts.items()},
         enough is not None,
     )
-
-
-def _index(fn: Function) -> int:
-    """Which constructor of ``Frame`` is the one of ``fn``"""
-    frame = fn.constructor.range()
-    return next(
-        i
-        for i in range(frame.num_constructors())
-        if frame.constructor(i).name() == fn.constructor.name()
-    )
-
-
-def _paths(
-    fn: Function, source: int, state: StateRef, cuts: set[int]
-) -> Iterator[_Path]:
-    """Follow the blocks from ``source`` until the next cut"""
-    todo = [(source, state, smt.BoolVal(True), frozenset[int]())]
-    count = 0
-    while todo:
-        pc, state, guard, seen = todo.pop()
-        if pc in seen:
-            raise ValueError(f"{fn.name}: cycle without a loop head at PC {pc}")
-        block = fn.blocks[pc]
-        assert block._edges is not None
-        for edge in block._edges(state):
-            if edge.target is None and block.callee is not None:
-                raise NotImplementedError(f"{fn.name}: call to {block.callee}")
-            here = smt.simplify(smt.And(guard, edge.guard))
-            # The call stack is empty, so there is no caller to resume
-            if smt.is_false(here) or edge.target in (None, STOPPED_PC):
-                continue
-            fails = smt.simplify(failed(edge.event))
-            after = smt.simplify(edge.state)
-            if not smt.is_false(fails):
-                yield _Path(source, smt.And(here, fails), None, after)
-                here = smt.And(here, smt.Not(fails))
-            if edge.target in cuts or edge.target == RETURNED_PC:
-                yield _Path(source, here, edge.target, after)
-            else:
-                todo.append((edge.target, after, here, seen | {pc}))
-            count += 1
-            if count > MAX_PATHS:
-                raise NotImplementedError(f"{fn.name}: more than {MAX_PATHS} paths")
 
 
 def _short(fn: Function) -> dict[str, str]:
@@ -310,7 +257,7 @@ def _atoms(fn: Function, values, given, terms) -> list[_Atom]:
         if n in fn._unchanged_params:
             atoms.append(_Atom(given[n], short, signed))
             continue
-        atoms.append(_Atom(values[fn.locals[n].name()], short, signed))
+        atoms.append(_Atom(values[n], short, signed))
         if n in given:
             atoms.append(_Atom(given[n], f"{short}0", signed))
     widths = {a.term.size() for a in atoms}
