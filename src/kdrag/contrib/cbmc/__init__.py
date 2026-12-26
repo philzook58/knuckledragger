@@ -75,6 +75,8 @@ from kdrag import smt
 if TYPE_CHECKING:
     import cbmcpy as cp
 
+    from ._reflect import _Edge
+
 OK_EVENT = 0
 """Event of an ordinary step. A positive event is the ID of the property
 whose assertion failed (``Program.properties``)."""
@@ -126,6 +128,10 @@ class Block:
     _wp: (
         Callable[[StateRef, Callable[[int, StateRef], smt.BoolRef]], smt.BoolRef] | None
     ) = field(default=None, repr=False, compare=False)
+    # The transitions out of a state at this block
+    _edges: Callable[[StateRef], list[_Edge]] | None = field(
+        default=None, repr=False, compare=False
+    )
 
 
 @dataclass(frozen=True, eq=False)
@@ -158,6 +164,8 @@ class Function:
     )
 
     _unchanged_params: tuple[str, ...] = field(default=(), repr=False)
+    # The locals with a C integer type, and whether it is signed
+    _integers: dict[str, bool] = field(default_factory=dict, repr=False)
 
     def pretty(
         self,

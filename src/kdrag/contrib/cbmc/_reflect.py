@@ -400,6 +400,12 @@ class _Reflector:
                     for p in info.parameters
                     if p not in assigned and p not in info.address_taken
                 ),
+                _integers={
+                    n: typ.id() == cp.ID_signedbv
+                    for n, typ in info.variables.items()
+                    if typ.id() in (cp.ID_signedbv, cp.ID_unsignedbv)
+                    and n not in info.address_taken
+                },
             )
         # Address-taken globals get fixed objects, from ID 2.
         self.static: dict[str, smt.ExprRef] = {}
@@ -631,6 +637,16 @@ class _Reflector:
                 result = smt.simplify(smt.ForAll(nondets, result))
             return smt.substitute(result, (before, state))
 
+        def edges_at(state: StateRef) -> list[_Edge]:
+            fresh = [(v, smt.FreshConst(v.sort(), prefix="nondet")) for v in nondets]
+
+            def at(t):
+                return smt.substitute(t, (before, state), *fresh)
+
+            return [
+                _Edge(at(e.guard), at(e.event), at(e.state), e.target) for e in edges
+            ]
+
         fn = info.fn
         instructions = tuple(self.instruction(insn) for insn in basic_block)
         successors = (info.basic_blocks[0][0].location_number,)
@@ -669,7 +685,9 @@ class _Reflector:
             [before, event, after],
             smt.And(fn.recognizer(frame), fn.pc(frame) == pc, body),
         )
-        fn.blocks[pc] = Block(pc, name, instructions, step, successors, callee, wp)
+        fn.blocks[pc] = Block(
+            pc, name, instructions, step, successors, callee, wp, edges_at
+        )
         return step
 
     def record_loop_invariant(self, info: _FunctionInfo, insn: cp.instructiont) -> None:
