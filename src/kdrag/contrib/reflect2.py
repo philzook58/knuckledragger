@@ -183,15 +183,16 @@ True
 Dicts can't be compared, iterated over or measured with `len`. So `agrees` needs a result without one.
 Any array to options counts as a dict. If it is really a function, read it with `f(i)`.
 
-`T | None` is `kd.OptionSort`. In a `match`, `case None` comes first, and the cases after it are about
-the `T`. An `if`, `while` or conditional expression can also test a variable, but only if the test is just
-`x is None` or `x is not None`. Python would also know that x is not None in `x is not None and x > 0`.
+`T | None` is `kd.OptionSort`. To use it as a `T`, `match` on it, with `case None` first.
+`x is None` is a bool, but does not make `x` a `T` in an `if`, as it would for a type checker.
 
 >>> @reflect
 ... def next_or_zero(n: int | None) -> int:
-...     if n is None:
-...         return 0
-...     return n + 1
+...     match n:
+...         case None:
+...             return 0
+...         case m:
+...             return m + 1
 >>> next_or_zero.defn
 |= ForAll(n, next_or_zero(n) == If(is(None_, n), 0, val(n) + 1))
 >>> next_or_zero(None), next_or_zero(3), next_or_zero.agrees(None), next_or_zero.agrees(3)
@@ -767,9 +768,10 @@ class _Reflector:
     def check(self, e: ast.expr, sort: smt.SortRef, env: Env) -> smt.ExprRef:
         match e:
             case ast.IfExp(test, yes, no):
-                cond, env1, env2 = self.branch(test, env)
                 return smt.If(
-                    cond, self.check(yes, sort, env1), self.check(no, sort, env2)
+                    self.check(test, BOOL, env),
+                    self.check(yes, sort, env),
+                    self.check(no, sort, env),
                 )
             case ast.Constant(None) if (O := _option(sort)) is not None:
                 return O.None_
@@ -825,73 +827,19 @@ class _Reflector:
         return t
 
     def maybe_none(self, node, name: str | None = None) -> SyntaxError:
-        """The error for a `T | None` used as a `T`, with a way to write it."""
         x = name or ast.unparse(node)
-        if not x.isidentifier():
-            return self.error(
-                node,
-                f"`{x}` may be None; first assign it to a variable, like "
-                f"`v = {x}`, and test that with `if v is not None:`",
-            )
-        why = f"`{x}` may be None here"
-        tests = f"{x} is None", f"{x} is not None"
-        for outer in ast.walk(self.fun):
-            match outer:
-                case ast.ListComp(generators=[gen]) if any(
-                    node is n for n in ast.walk(outer)
-                ) and tests[1] in map(ast.unparse, gen.ifs):
-                    return self.error(
-                        node,
-                        f"{why}, since the `if` of a comprehension does not count; "
-                        f"use a `for` loop with `if {tests[1]}:`",
-                    )
-                case ast.BoolOp(op, values) if outer.lineno <= node.lineno:
-                    parts = [ast.unparse(v) for v in values]
-                    test = next((t for t in tests if t in parts), None)
-                    if test is None:
-                        continue
-                    rest = [v for v in values if ast.unparse(v) != test]
-                    other = ast.unparse(ast.BoolOp(op, rest) if rest[1:] else rest[0])
-                    then = (
-                        f"and inside it `if {other}:`"
-                        if isinstance(op, ast.And)
-                        else f"then `elif {other}:`"
-                    )
-                    return self.error(
-                        node,
-                        f"{why}, since `{test}` only counts as a whole test; "
-                        f"split `{ast.unparse(outer)}` into `if {test}:` {then}",
-                    )
-        return self.error(
-            node, f"{why}; use it inside `if {tests[1]}:`, or use `match {x}:`"
-        )
+        msg = f"`{x}` may be None; use `match {x}:` with `case None:` first"
+        return self.error(node, msg)
 
-    def branch(self, test: ast.expr, env: Env) -> tuple[smt.ExprRef, Env, Env]:
-        """
-        The condition `test`, and the variables where it is true and where it is false.
-        If it is `x is None`, the other side has an entry with the value of x, for `value` to use.
-        """
-        cond = self.check(test, BOOL, env)
-        match test:
-            case ast.Compare(
-                ast.Name(x), [ast.Is() | ast.IsNot() as op], [ast.Constant(None)]
-            ) if x in env and (O := _option(env[x].sort())) is not None:
-                some = env | {f"{x} is not None": O.val(env[x])}
-                return (
-                    (cond, env, some) if isinstance(op, ast.Is) else (cond, some, env)
-                )
-        return cond, env, env
-
-    def both(self, left: ast.expr, right: ast.expr, env: Env, env1: Env | None = None):
-        """Two operands at a common sort. The right one is in `env1`, if given."""
-        env1 = env if env1 is None else env1
+    def both(self, left: ast.expr, right: ast.expr, env: Env):
+        """Two operands at a common sort."""
         if isinstance(left, ast.List) and not isinstance(right, ast.List):
-            y, x = self.both(right, left, env1, env)
+            y, x = self.both(right, left, env)
             return x, y
         x = self.infer(left, env)
         if not smt.is_int(x):
-            return x, self.check(right, x.sort(), env1)
-        y = self.infer(right, env1)
+            return x, self.check(right, x.sort(), env)
+        y = self.infer(right, env)
         return self.coerce(left, x, y.sort()), y
 
     def operands(self, left: ast.expr, right: ast.expr, env: Env):
@@ -934,8 +882,7 @@ class _Reflector:
                 ts = [self.compare(e, x, op, y, env) for x, op, y in pairs]
                 return ts[0] if len(ts) == 1 else smt.And(*ts)
             case ast.IfExp(test, yes, no):
-                cond, env1, env2 = self.branch(test, env)
-                return smt.If(cond, *self.both(yes, no, env1, env2))
+                return smt.If(self.check(test, BOOL, env), *self.both(yes, no, env))
             case ast.Tuple([]):
                 return kd.Unit.tt
             case ast.Tuple(elts):
@@ -984,10 +931,7 @@ class _Reflector:
         match e:
             case ast.Name(x):
                 if x in env:
-                    some = env.get(f"{x} is not None")
-                    # Unless x changed since
-                    known = some is not None and some.arg(0).eq(env[x])
-                    return some if known else env[x]
+                    return env[x]
                 if x == self.fun.name:
                     return self.decl
                 if x in self.locals:
@@ -1349,11 +1293,10 @@ class _Reflector:
                 case ast.Continue() if exits is not None:
                     return exits.again(env)
                 case ast.If(test, yes, no) if _may_exit(stmt):
-                    cond, env1, env2 = self.branch(test, env)
                     return smt.If(
-                        cond,
-                        self.block(yes + rest, env1, exits),
-                        self.block(no + rest, env2, exits),
+                        self.check(test, BOOL, env),
+                        self.block(yes + rest, env, exits),
+                        self.block(no + rest, env, exits),
                     )
                 case ast.Match(subject, cases) if _may_exit(stmt):
                     arms = self.arms(self.infer(subject, env), cases, env)
@@ -1399,8 +1342,8 @@ class _Reflector:
                 e = ast.copy_location(ast.BinOp(target, op, value), stmt)
                 return self.bind(target, self.infer(e, env), env)
             case ast.If(test, yes, no):
-                cond, env1, env2 = self.branch(test, env)
-                return self.merge(stmt, cond, self.run(yes, env1), self.run(no, env2))
+                cond = self.check(test, BOOL, env)
+                return self.merge(stmt, cond, self.run(yes, env), self.run(no, env))
             case ast.Match(subject, cases):
                 arms = self.arms(self.infer(subject, env), cases, env)
                 envs = [self.run(body, inner) for _, body, inner in arms]
@@ -1525,8 +1468,7 @@ class _Reflector:
                 reads = [stmt]
 
                 def head(vs):
-                    cond, inner, _ = self.branch(test, vs)
-                    return cond, inner, {}
+                    return self.check(test, BOOL, vs), vs, {}
 
             case ast.For(ast.Name(i), ast.Call(f, args, []), body) if (
                 self.value(f, env) is range
