@@ -22,6 +22,7 @@ from . import (
     WorldRef,
     failed,
 )
+from ._frame import loop_frames
 
 # hints(function, block, before, event, after): lemma instances for a block's case.
 type Hints = Callable[
@@ -512,8 +513,8 @@ def prove_wp(
 
     Each loop head needs a C ``__CPROVER_loop_invariant`` or a Python invariant
     keyed by its GOTO PC or C label. Python entries override C annotations.
-    Parameters kept in registers and never assigned retain their input values
-    in the loop invariants.
+    An invariant need not repeat what is known when the loop starts about locals,
+    globals and memory that the loop does not assign.
     The function must run without calls to other reflected functions.
     """
     fn = program.functions[function]
@@ -556,11 +557,12 @@ def prove_wp(
         fixed = l.fixes() if input_vars else ()
         req = l.intro()
         inputs = tuple(zip(input_vars, fixed))
-        unchanged = [
-            (fn.locals[p], arg)
-            for p, arg in zip(fn.parameters, fixed)
-            if p in fn._unchanged_params
-        ]
+
+        def at_head(pc: int) -> Callable[[StateRef], smt.BoolRef]:
+            return lambda state: smt.substitute(smt.And(loops[pc](state)), *inputs)
+
+        start = program.entry(function, *fixed)
+        frames = loop_frames(program, fn, start, {pc: at_head(pc) for pc in loops})
 
         def at_pc(state: StateRef) -> dict[int, smt.BoolRef]:
             frame = program.State.frame(state)
@@ -568,10 +570,7 @@ def prove_wp(
             post = smt.And(ensures(value, program.State.world(state)))
             inv = {RETURNED_PC: smt.substitute(post, *inputs)}
             for pc in fn.loop_heads:
-                clause = smt.substitute(loops[pc](state), *inputs)
-                inv[pc] = smt.And(
-                    clause, *(slot(frame) == arg for slot, arg in unchanged)
-                )
+                inv[pc] = smt.And(at_head(pc)(state), frames[pc](state))
 
             def at_target(target: int, after: StateRef) -> smt.BoolRef:
                 return smt.substitute(inv[target], (state, after))
@@ -585,7 +584,7 @@ def prove_wp(
 
         invariant = prove_invariant(
             program,
-            program.entry(function, *fixed),
+            start,
             req,
             invariants={function: at_pc},
             call_stacks={function: lambda cs: smt.Length(cs) == 0},
