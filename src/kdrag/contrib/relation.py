@@ -32,24 +32,24 @@ variables are in the order of the conclusion.
 >>> le.intro.Step
 |= ForAll([m, k], Implies(le.holds(m, k), le.holds(m, 1 + k)))
 
-`induct` does induction on a hypothesis, and `cases` only asks which rule was the last. Both leave a goal
-for each rule that can have that conclusion, and `case` goes to one of them.
+`inversion` goes the other way: if `le(m, n)` holds, it is because of one of the rules. Use it at the terms
+in question.
 
->>> m, n = smt.Ints("m n")
->>> l = kd.Lemma(smt.ForAll([m, n], le(m, n), m <= n))
->>> _ = l.fixes()
->>> le.induct(l, on=l.intro())
->>> with l.case(le.Step):
-...     print(l.top_goal().goal)
-...     _ = l.auto()
-ForAll([m, k],
-       Implies(le.holds(m, k),
-               Implies(m <= k, m <= 1 + k)))
+>>> le.inversion
+|= ForAll([m, n],
+       Implies(le.holds(m, n),
+               Or(n == m,
+                  Exists(k, And(n == 1 + k, le.holds(m, k))))))
 
-`auto` proves the other cases, each with the theorem for its rule.
+For induction, state what is to be proved about the evidence, and use `l.induct`.
 
->>> le.auto(l)
->>> l.qed()
+>>> d, (m, n) = smt.Const("d", le.evidence), smt.Ints("m n")
+>>> l = kd.Lemma(smt.ForAll([d], smt.ForAll([m, n], le(d, m, n), m <= n)))
+>>> _ = l.induct(l.fix())
+>>> _ = l.auto(by=[le.defn])  # Refl
+>>> _ = l.auto(by=[le.defn])  # Step
+>>> le_int = l.qed()
+>>> kd.prove(smt.ForAll([m, n], le(m, n), m <= n), by=[le.holds.defn, le_int])
 |= ForAll([m, n], Implies(le.holds(m, n), m <= n))
 
 A premise is about the relation and not about one piece of evidence. So the evidence `d1` can only be used in
@@ -78,7 +78,6 @@ import textwrap
 import types
 import typing
 from collections.abc import Sequence
-from typing import Any
 
 import kdrag as kd
 from kdrag import smt
@@ -241,14 +240,14 @@ class Relation(Reflected):
         )
         _relations[check.decl] = _relations[self.holds] = self
         self._rules = [
-            self._rule(i, c, cases[rule]) for i, (rule, c) in enumerate(classes.items())
+            self._rule(i, c, cases[c.__name__]) for i, c in enumerate(classes.values())
         ]
         self.intro = types.SimpleNamespace(
             **{r.label.__name__: self._prove_intro(r) for r in self._rules}
         )
         """The theorem for each rule."""
-        self.induction = self._prove_induction()
-        """What holds for the conclusion of each rule, if it holds for the premises, holds for all."""
+        self.inversion = self._prove_inversion()
+        """If the relation holds, then one of the rules has that conclusion, and its premises hold."""
 
     def __call__(self, *args):
         if len(args) == self.arity() - 1:
@@ -322,207 +321,48 @@ class Relation(Reflected):
         l.auto(by=[eq, self.holds_intro(*eq.thm.arg(0).children()), *by])
         return l.qed()
 
-    def _prove_induction(self) -> kd.Proof:
-        xs = self._rules[0].xs
-        P: Any = smt.Const("P", smt.ArraySort(*[x.sort() for x in xs], smt.BoolSort()))
-
-        def case(r: _Rule) -> smt.BoolRef:
-            steps = []
-            for p in r.premises:
-                steps += [p, P[*p.children()]] if _relation(p) is self else [p]
-            return _forall(r.vars, [*steps, P[*r.head.children()]])
-
-        cases = [case(r) for r in self._rules]
-        l = kd.Lemma(
-            _forall([P], [smt.And(cases), _forall(xs, [self.holds(*xs), P[*xs]])])
+    def _prove_inversion(self) -> kd.Proof:
+        d, *xs = kd.kernel.fresh_const(self.decl.defn.thm)
+        cases = [self._inverted(r, xs) for r in self._rules]
+        goal = smt.Or(*[_quantify(smt.Exists, vs, body) for vs, _, body in cases])
+        l = kd.Lemma(smt.ForAll([d], _forall(xs, [self.decl(d, *xs), goal])))
+        l.induct(l.fix())
+        for i, (r, (_, values, _)) in enumerate(zip(self._rules, cases)):
+            fields = list(l.fixes()) if r.fields else []
+            l.intros()  # the induction hypotheses are not needed
+            ys = l.fixes()
+            l.intro()
+            inst = [*zip(r.fields, fields), *zip([*r.xs, *xs], [*ys, *ys])]
+            by = [r.eq(*fields, *ys)]
+            for R, d1, args in r.children:
+                by.append(
+                    R.holds_intro(*[smt.substitute(e, *inst) for e in (d1, *args)])
+                )
+            if len(cases) > 1:
+                l.left(i)
+            if values:
+                l.exists(*[smt.substitute(e, *inst) for e in values])
+            l.auto(by=by)
+        checked = l.qed()
+        return kd.prove(
+            _forall(xs, [self.holds(*xs), goal]), by=[checked, self.holds.defn]
         )
-        P1: Any = l.fix()
-        cases = [smt.substitute(c, (P, P1)) for c in cases]
-        l.intro()
-        d = smt.Const("d", self.domain(0))
-        l.have(smt.ForAll([d], _forall(xs, [self.decl(d, *xs), P1[*xs]])))
-        with l:
-            l.induct(l.fix())
-            for r, c in zip(self._rules, cases):
-                fields = list(l.fixes()) if r.fields else []
-                ihs = l.intros()
-                ys = l.fixes()
-                l.intro()
-                inst = [*zip(r.fields, fields), *zip(r.xs, ys)]
-                by = [r.eq(*fields, *ys)]
-                if r.vars:
-                    at = [smt.substitute(t, *inst) for t in r.values]
-                    by.append(kd.kernel.specialize(at, c))
-                for R, d1, args in r.children:
-                    args = [smt.substitute(e, *inst) for e in args]
-                    by.append(R.holds_intro(smt.substitute(d1, *inst), *args))
-                    if R is self:
-                        own = [v for v in r.fields if v.sort() == self.domain(0)]
-                        ih = next(h for v, h in zip(own, ihs) if v.eq(d1))
-                        by.append(kd.kernel.specialize(args, ih))
-                l.auto(by=by)
-        ys = l.fixes()
-        l.intro()
-        l.auto(by=[self.holds.defn(*ys)])
-        return l.qed()
 
-    # Tactics
-
-    def induct(
-        self,
-        l: kd.tactics.ProofState,
-        on: smt.BoolRef | int,
-        generalizing: Sequence[smt.ExprRef] = (),
-    ) -> None:
-        """
-        Induction on the derivation of the hypothesis `on`, like `induction h generalizing x` in Lean.
-
-        The variables among the arguments of `on` are different in the induction hypotheses, and so are
-        those in `generalizing`. The hypotheses about any of them become part of the goal. Every other
-        argument stays what it is.
-        """
-        self._split(l, on, generalizing, True)
-
-    def cases(self, l: kd.tactics.ProofState, on: smt.BoolRef | int) -> None:
-        """
-        A goal for each rule that `on` can be the conclusion of, like `inversion` in Rocq.
-
-        If there are none, the goal is proved.
-        """
-        self._split(l, on, (), False)
-
-    def auto(self, l: kd.tactics.ProofState, by: Sequence[kd.Proof] = (), **kwargs):
-        """`l.auto` for each rule that still has a goal, with the theorem for that rule and `by`."""
-        rules = [r.label for r in self._rules]
-        while not l.is_done() and (c := l.top_goal().label) in rules:
-            l.auto(by=[getattr(self.intro, c.__name__), *by], **kwargs)
-
-    def _split(self, l, on, generalizing, ih: bool) -> None:
-        goalctx = l.top_goal()
-        _, h = goalctx.ctx_find(on)
-        if not (smt.is_app(h) and h.decl() == self.holds):
-            raise ValueError(f"{h} is not `{self.holds}(...)`")
-        args = h.children()
-        # The arguments that are variables can change. The others give equations
-        change: dict[int, smt.ExprRef] = {}
-        for j, a in enumerate(args):
-            is_var = any(a.eq(v) for v in goalctx.sig)
-            if is_var and not any(a.eq(b) for b in change.values()):
-                change[j] = a
-        generalizing = [
-            v for v in generalizing if not any(v.eq(a) for a in change.values())
+    def _inverted(self, r: _Rule, xs):
+        """The variables, their values, and what they satisfy if `r` is the rule for `self(*xs)`."""
+        inst, eqs = [], []
+        for x, e in zip(xs, r.head.children()):  # `x` itself can be the variable
+            if any(e.eq(v) for v in r.vars) and not any(e.eq(v) for v, _ in inst):
+                inst.append((e, x))
+            else:
+                eqs.append(smt.Eq(x, e))
+        left = [
+            (v, t)
+            for v, t in zip(r.vars, r.values)
+            if not any(v.eq(w) for w, _ in inst)
         ]
-        moving = [*change.values(), *generalizing]
-        deps = [
-            k for k in goalctx.ctx if not k.eq(h) and any(_occurs(v, k) for v in moving)
-        ]
-        concl = goalctx.goal
-        for k in [*reversed(deps), h]:
-            l.revert(l.top_goal().ctx_find(k)[0])
-        target = l.top_goal().goal
-
-        def motive(xs, gens) -> tuple[list, list]:
-            """Equations for `self(*xs)`, and the hypotheses with the conclusion after them."""
-            inst = [(a, xs[j]) for j, a in change.items()] + [*zip(generalizing, gens)]
-
-            def put(e):
-                return smt.substitute(e, *inst)
-
-            eqs = [
-                (x, put(a)) for j, (x, a) in enumerate(zip(xs, args)) if j not in change
-            ]
-            return eqs, [*map(put, deps), put(concl)]
-
-        gens = [smt.FreshConst(v.sort(), _stem(v)) for v in generalizing]
-        xs = [smt.FreshConst(a.sort(), "x") for a in args]
-        eqs, chain = motive(xs, gens)
-        # The induction principle at this motive, with one premise in `olds` for each rule
-        P = smt.Lambda(xs, _forall(gens, [*[x == a for x, a in eqs], *chain], raw=True))
-        inst = kd.kernel.instan([P], self.induction)
-        reduced: Any = kd.rewrite.beta(inst.thm)
-        thm = kd.prove(reduced, by=[inst])
-
-        new, facts, labels = [], [], []
-        olds = thm.thm.arg(0)
-        olds = olds.children() if len(self._rules) > 1 else [olds]
-        for r, old in zip(self._rules, olds):
-            case, pf = self._case(r, old, motive, generalizing, ih)
-            facts.append(pf)
-            if case is not None:
-                new.append(case)
-                labels.append(r.label)
-        # `thm` at the arguments that `on` had
-        whole = thm.thm.arg(1)
-        at = [kd.kernel.specialize(args, whole)]
-        if gens:
-            at.append(kd.kernel.specialize(generalizing, at[0].thm.arg(1).arg(1)))
-        l.apply(kd.prove(smt.Implies(smt.And(new), target), by=[thm, *facts, *at]))
-        goalctx = l.pop_goal()
-        l.push_goals(
-            *[
-                goalctx._replace(goal=g, label=c)
-                for g, c in zip(new[::-1], labels[::-1])
-            ]
-        )
-        if not new:
-            l.add_lemma(kd.prove(smt.BoolVal(True)))
-
-    def _case(self, r: _Rule, old, motive, generalizing, ih: bool):
-        """The goal for `r`, without the equations that can be solved, and a proof that it gives `old`."""
-        vs = [smt.FreshConst(v.sort(), str(v)) for v in r.vars]
-        gens = [smt.FreshConst(v.sort(), _stem(v)) for v in generalizing]
-        head, *prems = [
-            smt.substitute(e, *zip(r.vars, vs)) for e in (r.head, *r.premises)
-        ]
-        eqs, chain = motive(head.children(), gens)
-        solved, subst, steps = _solve([*vs, *gens], [smt.Eq(a, b) for a, b in eqs])
-        if any(smt.is_false(p) for p in steps):  # `on` is not a conclusion of this rule
-            return None, kd.prove(old)
-
-        def put(e):
-            return smt.substitute(e, *subst)
-
-        hyps = []  # the induction hypotheses, and where they are in `old`
-        n = 0
-        for p in prems:
-            steps.append(put(p))
-            n += 1
-            if _relation(p) is self:
-                n += 1
-                if not ih:
-                    continue
-                gens1 = [smt.FreshConst(v.sort(), _stem(v)) for v in generalizing]
-                eqs1, chain1 = motive(p.children(), gens1)
-                _, _, eqs1 = _solve([], [smt.Eq(put(a), put(b)) for a, b in eqs1])
-                if not any(smt.is_false(p) for p in eqs1):  # else it says nothing
-                    steps.append(_forall(gens1, [*eqs1, *map(put, chain1)]))
-                    hyps.append((n - 1, steps[-1]))
-        free = [v for v, _ in solved]
-        case = _forall(free, [*steps, *map(put, chain)])
-
-        # `case` gives `old`: first each new induction hypothesis from the old one, then `case` at them
-        l = kd.Lemma(smt.Implies(case, old))
-        l.intro()
-        new = list(l.fixes()) if vs else []
-        old_steps = l.intros()
-        if gens:
-            new += l.fixes()
-            l.intros()
-
-        def at(e):
-            return smt.substitute(e, *zip([*vs, *gens], new))
-
-        for j, hyp in hyps:
-            l.have(at(hyp))
-            with l:
-                if generalizing:
-                    ts = l.fixes()
-                    l.intros()
-                    l.auto(by=[kd.kernel.specialize(ts, old_steps[j])])
-                else:
-                    l.auto()
-        l.auto(by=[kd.kernel.specialize([at(v) for v in free], case)] if free else [])
-        return case, l.qed()
+        body = smt.substitute(smt.And(*eqs, *r.premises), *inst)
+        return [v for v, _ in left], [t for _, t in left], body
 
 
 _relations: dict[smt.FuncDeclRef, Relation] = {}
@@ -554,23 +394,23 @@ def _occurs(v: smt.ExprRef, e: smt.ExprRef) -> bool:
     return v.decl() in _decls(e)
 
 
-def _stem(v: smt.ExprRef) -> str:
-    return str(v).split("!")[0]
+def _forall(vs: Sequence[smt.ExprRef], steps: Sequence) -> smt.BoolRef:
+    """`ForAll(vs, *steps)`"""
+    return _quantify(
+        smt.RawForAll, vs, functools.reduce(lambda q, p: smt.Implies(p, q), steps[::-1])
+    )
 
 
-def _forall(vs: Sequence[smt.ExprRef], steps: Sequence, raw=False) -> smt.BoolRef:
-    """`ForAll(vs, *steps)`, without the numbers of fresh constants in the names unless `raw`."""
-    body = steps[-1]
-    for step in reversed(steps[:-1]):
-        body = smt.Implies(step, body)
+def _quantify(quantifier, vs: Sequence[smt.ExprRef], body) -> smt.BoolRef:
+    """Bind fresh constants, by names without their numbers."""
     if not vs:
         return body
     named: list[smt.ExprRef] = []
     for v in vs:
-        x = smt.Const(_stem(v), v.sort())
+        x = smt.Const(str(v).split("!")[0], v.sort())
         clash = _occurs(x, body) or any(x.eq(y) for y in named)
-        named.append(v if raw or clash else x)
-    return smt.RawForAll(named, smt.substitute(body, *zip(vs, named)))
+        named.append(v if clash else x)
+    return quantifier(named, smt.substitute(body, *zip(vs, named)))
 
 
 def _names(p: ast.pattern, t: smt.ExprRef) -> list[tuple[smt.ExprRef, str]]:

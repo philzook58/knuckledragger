@@ -329,8 +329,6 @@ class Goal(NamedTuple):
     sig: list[smt.ExprRef]
     ctx: list[smt.BoolRef]
     goal: smt.BoolRef | smt.QuantifierRef
-    label: Any = None
-    """What the tactic that made this goal calls it, for `case`."""
 
     def __repr__(self):
         if self.is_empty():
@@ -2108,14 +2106,11 @@ class ProofState:
             # )
         return conc
 
-    def case(self, thm: smt.BoolRef | Any) -> "ProofState":
+    def case(self, thm: smt.BoolRef) -> "ProofState":
         """Label the current case with a formula already in the context.
 
         The label must have the same AST ID as a hypothesis. This does not
         invoke the solver or add a hypothesis.
-
-        Some tactics label their goals with something else, like the rules of an inductive relation in
-        `kdrag.contrib.relation`. Then this goes to the open goal with that label.
 
         >>> p = smt.Bool("p")
         >>> l = Lemma(smt.Or(p, smt.Not(p)))
@@ -2126,15 +2121,6 @@ class ProofState:
         >>> l.case(p == smt.BoolVal(False))
         [p == False] ?|= Or(p, Not(p))
         """
-        if not isinstance(thm, smt.ExprRef):
-            goals = self._scopes[-1].goals
-            for i, g in reversed(list(enumerate(goals))):
-                if not isinstance(g, Goal):  # a callback, for the goals above it
-                    break
-                if g.label is thm:
-                    goals.append(goals.pop(i))
-                    return self
-            raise ValueError(f"No open goal for the case `{thm}`")
         ctx = self.ctx
         label_id = thm.get_id()
         if not any(hyp.get_id() == label_id for hyp in ctx):

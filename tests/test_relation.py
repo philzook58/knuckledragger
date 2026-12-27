@@ -1,6 +1,4 @@
 import itertools
-from dataclasses import dataclass
-from typing import Any
 
 import pytest
 
@@ -9,7 +7,7 @@ import kdrag.smt as smt
 from kdrag.contrib.relation import relation
 from kdrag.smt import Exists, ForAll, Not
 
-import examples.soft_found.plf.sub as stlc
+from examples.soft_found.plf.smallstep import E, Num, Plus, Tm, step
 
 m, n, k = smt.Ints("m n k")
 
@@ -49,21 +47,21 @@ def test_the_python_and_the_definition_agree():
         assert ev.agrees(d, n)
 
 
-def test_agree_on_typing():
-    bool_, top = stlc.TBool(), stlc.Top()
-    has, sub, x = stlc.has, stlc.sub, stlc.Var("x")
-    var, lam = has.T_Var(), has.T_Abs(has.T_Var())
-    up = has.T_Sub(bool_, var, sub.S_Top())
-    app = has.T_App(bool_, lam, has.T_Tru())
-    ident = stlc.Abs("x", bool_, x)
-    terms = [x, ident, stlc.App(ident, stlc.Tru()), stlc.Tru()]
-    types = [bool_, top, stlc.Arrow(bool_, bool_)]
+def test_agree_on_steps():
+    add, two, three = step.ST_Add(), Plus(Num(1), Num(1)), Num(3)
+    ds = [
+        add,
+        step.ST_Plus1(add),
+        step.ST_Plus2(add),
+        step.ST_Plus1(step.ST_Plus1(add)),
+    ]
+    es = [two, Num(2), Plus(two, three), Plus(Num(2), three), Plus(three, two)]
+    es += [Plus(three, Num(2)), Plus(two, two), Plus(Num(2), two)]
     held = 0
-    for d, e, t in itertools.product([var, lam, up, app, has.T_Tru()], terms, types):
-        for g in ({}, {"x": bool_}):
-            held += has(d, g, e, t)
-            assert has.agrees(d, g, e, t)
-    assert held == 8
+    for d, e, e1 in itertools.product(ds, es, es):
+        held += step(d, e, e1)
+        assert step.agrees(d, e, e1)
+    assert held == 4
 
 
 def test_evidence_proves_the_relation():
@@ -76,19 +74,39 @@ def test_evidence_proves_the_relation():
 
 
 def test_rules_are_named_like_the_patterns():
-    has, step, T, E = stlc.has, stlc.step, stlc.T, stlc.E
-    g, t, s = stlc.g, stlc.t, stlc.s
-    f, a, f1 = smt.Consts("f a f1", stlc.Tm)
-    assert has.intro.T_App.thm.eq(
-        ForAll(
-            [g, f, a, t, s],
-            has(g, f, T.Arrow(s, t)),
-            has(g, a, s),
-            has(g, E.App(f, a), t),
-        )
+    a, b, a1 = smt.Consts("a b a1", Tm)
+    assert step.intro.ST_Plus1.thm.eq(
+        ForAll([a, b, a1], step(a, a1), step(E.Plus(a, b), E.Plus(a1, b)))
     )
-    assert step.intro.ST_App1.thm.eq(
-        ForAll([f, a, f1], step(f, f1), step(E.App(f, a), E.App(f1, a)))
+    assert leq.intro.Refl.thm.eq(ForAll([m], leq(m, m)))
+    with pytest.raises(AttributeError):
+        leq.Stepp
+
+
+def test_inversion():
+    k = smt.Int("k")
+    step_rule = Exists([k], n == 1 + k, leq(m, k))
+    assert leq.inversion.thm.eq(ForAll([m, n], leq(m, n), smt.Or(n == m, step_rule)))
+    # No rule has a number on the left
+    e1 = smt.Const("e1", Tm)
+    kd.prove(ForAll([n, e1], Not(step(E.Num(n), e1))), by=[step.inversion])
+    with pytest.raises(kd.kernel.LemmaError):
+        kd.prove(Not(leq(2, 3)), by=[leq.inversion(2, 3)])
+
+
+def test_inversion_with_one_rule_of_another_relation():
+    @relation
+    def doubled(d, n: int) -> bool:
+        match d:
+            case d.Double(k, d1) if n == 2 * k:
+                return ev(d1, k)
+            case _:
+                return False
+
+    assert doubled(doubled.Double(2, ev.SS(0, ev.Zero())), 4)
+    k = smt.Int("k")
+    assert doubled.inversion.thm.eq(
+        ForAll([n], doubled(n), Exists([k], n == 2 * k, ev(k)))
     )
 
 
@@ -105,11 +123,7 @@ def test_variable_that_is_in_no_premise():
     assert square(square.Sq(3), 9) and not square(square.Sq(3), 8)
     kd.prove(square(9), by=[square.intro.Sq(3)])
 
-    @kd.Theorem(ForAll([n], square(n), Exists([m], n == m * m)))
-    def root(l):
-        l.fix()
-        square.cases(l, on=l.intro())
-        l.auto()
+    assert square.inversion.thm.eq(ForAll([n], square(n), Exists([m], n == m * m)))
 
 
 def test_evidence_only_in_its_own_premise():
@@ -161,121 +175,19 @@ def test_evidence_only_in_its_own_premise():
                     return False
 
 
-# The tactics
+def test_induction_on_the_evidence():
+    d = smt.Const("d", ev.evidence)
 
+    def by_induction(claim):
+        l = kd.Lemma(ForAll([d], ForAll([n], ev(d, n), claim)))
+        l.induct(l.fix())
+        l.auto(by=[ev.defn])
+        l.auto(by=[ev.defn])
+        return l.qed()
 
-def test_goals_have_their_rule():
-    l = kd.Lemma(ForAll([m, n], leq(m, n), m <= n))
-    l.fixes()
-    leq.induct(l, on=l.intro())
-    with l.case(leq.Step):
-        assert l.top_goal().goal.eq(ForAll([m, k], leq(m, k), m <= k, m <= 1 + k))
-        l.auto()
-    with pytest.raises(ValueError, match="No open goal"):
-        l.case(leq.Step)
-    with pytest.raises(ValueError, match="No open goal"):
-        l.case(ev.Zero)
-    with pytest.raises(AttributeError):
-        leq.Stepp
-    with l.case(leq.Refl):
-        l.auto()
-    l.qed()
-
-
-def test_induction_on_a_later_hypothesis():
-    @kd.Theorem(ForAll([k, m, n], leq(k, m), leq(m, n), leq(k, n)))
-    def trans(l):
-        l.fixes()
-        _, h = l.intros()
-        leq.induct(l, on=h)
-        leq.auto(l)
-
-    # A hypothesis about a variable that changes goes along, one about another stays
-    l = kd.Lemma(ForAll([k, m, n], k > 0, n < k, leq(m, n), m < k))
-    k1, _, _ = l.fixes()
-    *_, h = l.intros()
-    leq.induct(l, on=h)
-    assert len(l.top_goal().ctx) == 1 and l.top_goal().ctx[0].eq(k1 > 0)
-    leq.auto(l)
-    l.qed()
-
-
-def test_false_claims_fail():
-    has, sub, step = stlc.has, stlc.sub, stlc.step
-    s, t, e, e1, g = stlc.s, stlc.t, stlc.e, stlc.e1, stlc.g
-    can_step = Exists([e1], step(e, e1))
-    for R, claim in [
-        (ev, ForAll([n], ev(n), n % 4 == 0)),
-        (sub, ForAll([s, t], sub(s, t), s == t)),
-        (step, ForAll([e, e1], step(e, e1), e == e1)),
-        # x is not a value
-        (has, ForAll([g, e, t], has(g, e, t), smt.Or(stlc.value(e), can_step))),
-    ]:
-        l = kd.Lemma(claim)
-        l.fixes() if claim.num_vars() > 1 else l.fix()
-        R.induct(l, on=l.intro())
-        with pytest.raises(Exception, match="auto failed"):
-            R.auto(l, by=[stlc.value.defn])
-
-
-def test_cases_drops_impossible_rules():
-    @dataclass(frozen=True)
-    class Z: ...
-
-    @dataclass(frozen=True)
-    class S:
-        pred: "RelNat"
-
-    type RelNat = Z | S
-    N = smt.sort_of(RelNat)
-
-    @relation
-    def even(d: Any, n: RelNat) -> bool:
-        match d, n:
-            case d.EvZ(), Z():
-                return True
-            case d.EvSS(d1), S(S(p)):
-                return even(d1, p)
-            case _:
-                return False
-
-    assert even(even.EvSS(even.EvZ()), S(S(Z())))
-    x = smt.Const("x", N)
-
-    @kd.Theorem(Not(even(N.S(N.Z))))
-    def one(l):
-        even.cases(l, on=l.intro())  # no rule is left
-
-    @kd.Theorem(ForAll([x], even(N.S(N.S(x))), even(x)))
-    def down(l):
-        l.fix()
-        even.cases(l, on=l.intro())
-        with l.case(even.EvSS):
-            l.auto()
-
-
-def test_same_variable_twice():
-    @relation
-    def lt(d, m: int, n: int) -> bool:
-        match d:
-            case d.Next():
-                return n == m + 1
-            case d.Up(k, d1):
-                return n == k + 1 and lt(d1, m, k)
-            case _:
-                return False
-
-    @kd.Theorem(ForAll([m, n], lt(m, n), m < n))
-    def less(l):
-        l.fixes()
-        lt.induct(l, on=l.intro())
-        lt.auto(l)
-
-    @kd.Theorem(ForAll([n], Not(lt(n, n))))
-    def irrefl(l):
-        l.fix()
-        lt.cases(l, on=l.intro())
-        lt.auto(l, by=[less])
+    kd.prove(Not(ev(3)), by=[by_induction(n % 2 == 0), ev.holds.defn])
+    with pytest.raises(Exception, match="auto failed"):
+        by_induction(n % 4 == 0)
 
 
 def test_errors():
@@ -316,8 +228,3 @@ def test_errors():
                     return empty(d1, n)
                 case _:
                     return False
-
-    l = kd.Lemma(ForAll([n], ev(n), n >= 0))
-    l.fix()
-    with pytest.raises(ValueError, match="is not `leq.holds"):
-        leq.cases(l, on=l.intro())
