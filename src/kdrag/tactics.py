@@ -329,6 +329,8 @@ class Goal(NamedTuple):
     sig: list[smt.ExprRef]
     ctx: list[smt.BoolRef]
     goal: smt.BoolRef | smt.QuantifierRef
+    constructor: Optional[smt.FuncDeclRef] = None
+    """The case of an induction that this goal belongs to."""
 
     def __repr__(self):
         if self.is_empty():
@@ -1890,6 +1892,8 @@ class ProofState:
     ):
         """
         Apply an induction lemma instantiated on x.
+
+        For a datatype made from dataclasses, `case` can go to the goal of any of them.
         """
         goal = self.top_goal().goal
         if using is None:
@@ -1898,12 +1902,16 @@ class ProofState:
             indlem = using(x, smt.Lambda([x], goal))
         self.add_lemma(indlem)
         self.apply(indlem)
-        if smt.is_and(self.top_goal().goal):
-            # self.split()
-            goalctx = self.pop_goal()
-            self.push_goals(
-                *[goalctx._replace(goal=c) for c in reversed(goalctx.goal.children())]
-            )
+        goalctx = self.pop_goal()
+        goal = goalctx.goal
+        cases = goal.children() if smt.is_and(goal) else [goal]
+        goals = [goalctx._replace(goal=c, constructor=None) for c in cases]
+        D = x.sort()
+        if isinstance(D, smt.DatatypeSortRef) and D.num_constructors() == len(goals):
+            goals = [
+                g._replace(constructor=D.constructor(i)) for i, g in enumerate(goals)
+            ]
+        self.push_goals(*reversed(goals))
         return self.top_goal()
 
     def contra(self) -> smt.BoolRef:
@@ -2106,11 +2114,13 @@ class ProofState:
             # )
         return conc
 
-    def case(self, thm: smt.BoolRef) -> "ProofState":
+    def case(self, thm: smt.BoolRef | type) -> "ProofState":
         """Label the current case with a formula already in the context.
 
         The label must have the same AST ID as a hypothesis. This does not
         invoke the solver or add a hypothesis.
+
+        After `induct` the label can be a dataclass. This goes to its case, in any order.
 
         >>> p = smt.Bool("p")
         >>> l = Lemma(smt.Or(p, smt.Not(p)))
@@ -2120,7 +2130,32 @@ class ProofState:
         >>> _ = l.auto()
         >>> l.case(p == smt.BoolVal(False))
         [p == False] ?|= Or(p, Not(p))
+
+        >>> from dataclasses import dataclass
+        >>> @dataclass(frozen=True)
+        ... class Leaf: pass
+        >>> @dataclass(frozen=True)
+        ... class Node:
+        ...     left: "Tree"
+        ...     right: "Tree"
+        >>> type Tree = Leaf | Node
+        >>> t = smt.Const("t", Tree)
+        >>> l = Lemma(smt.ForAll([t], t == t))
+        >>> _ = l.induct(l.fix())
+        >>> with l.case(Node):
+        ...     _ = l.auto()
+        >>> l
+        [t!...] ; [] ?|= Leaf == Leaf
         """
+        if isinstance(thm, type):
+            goals, c = self._scopes[-1].goals, smt.constructor(thm)
+            for i, g in reversed(list(enumerate(goals))):
+                if not isinstance(g, Goal):  # a callback, for the goals above it
+                    break
+                if c is not None and g.constructor is not None and g.constructor.eq(c):
+                    goals.append(goals.pop(i))
+                    return self
+            raise ValueError(f"No open case for `{thm.__name__}`")
         ctx = self.ctx
         label_id = thm.get_id()
         if not any(hyp.get_id() == label_id for hyp in ctx):

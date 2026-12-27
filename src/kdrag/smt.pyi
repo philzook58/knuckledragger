@@ -8423,6 +8423,10 @@ def sort_of(
     """The sort of a Python type."""
     ...
 
+def constructor(cls: type) -> Optional[FuncDeclRef]:
+    """The constructor that a dataclass stands for, if a sort was made from it."""
+    ...
+
 _options: dict[SortRef, DatatypeSortRef]
 def _option(s: SortRef) -> DatatypeSortRef | None: ...
 
