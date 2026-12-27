@@ -1,401 +1,515 @@
 """
-Inductive relations, written as Python functions on evidence.
+Inductive relations from named inference rules.
 
-The first parameter is the evidence, and the function starts with a `match` on it. Each case is a rule. The
-patterns name the evidence of its premises and the values it needs, and the other parameters can be matched
-along with it.
+The parameters of a rule are its variables, with their types. It returns the conclusion and the premises.
 
->>> @relation
-... def le(d, m: int, n: int) -> bool:
-...     match d:
-...         case d.Refl():
-...             return m == n
-...         case d.Step(k, d1):
-...             return n == k + 1 and le(d1, m, k)
-...         case _:
-...             return False
+>>> le = InductiveRelation("le", int, int)
+>>> @le.rule
+... def Refl(n: int):
+...     return Rule(le(n, n))
+>>> @le.rule
+... def Step(m: int, n: int):
+...     return Rule(le(m, n + 1), premises=[le(m, n)])
 
-`relation` makes a dataclass for each rule and `reflect`s the function as it is written. The type of a field is
-that of the parameter it is passed to. Evidence is a Python value, which the function checks.
+`intro` has the rules as theorems.
 
->>> le(le.Step(3, le.Refl()), 3, 4), le(le.Refl(), 3, 4)
-(True, False)
-
-Without the evidence, `le(m, n)` says that there is some. The rules are proved about that.
-
->>> le.holds.defn
-|= ForAll([m, n], le.holds(m, n) == (Exists(d, le(d, m, n))))
 >>> le.intro.Step
-|= ForAll([k, m], Implies(le.holds(m, k), le.holds(m, 1 + k)))
+|= ForAll([m, n], Implies(le(m, n), le(m, n + 1)))
 
-To prove something about all `m` and `n` with `le(m, n)`, do induction on the evidence. There is a goal for
-each rule, with its premises instead of `le(Step(k, d1), m, n)`, and `1 + k` instead of `n`.
+`induct` does induction on a hypothesis, and `cases` only asks which rule was the last. Both leave a goal
+for each rule that can have that conclusion, and `case` goes to one of them by its name.
 
->>> d, (m, n) = smt.Const("d", le.evidence), smt.Ints("m n")
->>> l = kd.Lemma(smt.ForAll([d], smt.ForAll([m, n], smt.Implies(le(d, m, n), m <= n))))
->>> _ = l.induct(l.fix())
->>> with l.case(le.Step):
+>>> m, n = smt.Ints("m n")
+>>> l = kd.Lemma(smt.ForAll([m, n], le(m, n), m <= n))
+>>> _ = l.fixes()
+>>> h = l.intro()
+>>> le.induct(l, on=h)
+[Refl, Step]
+>>> with l.case(le.rules.Step):
 ...     print(l.top_goal().goal)
 ...     _ = l.auto()
-ForAll([k, d1],
-       Implies(ForAll([m, n], Implies(le(d1, m, n), m <= n)),
-               ForAll(m, Implies(le(d1, m, k), m <= 1 + k))))
-
-`auto` proves the other cases, each with the theorem for its rule.
-
->>> le.auto(l)
+ForAll([m, n],
+       Implies(le(m, n), Implies(m <= n, m <= n + 1)))
+>>> _ = l.auto()
 >>> l.qed()
-|= ForAll(d, ForAll([m, n], Implies(le(d, m, n), m <= n)))
+|= ForAll([m, n], Implies(le(m, n), m <= n))
+
+A premise can be any formula, but the relation itself can only be a premise of its own, not a part of one.
+
+>>> odd = InductiveRelation("odd", int)
+>>> @odd.rule
+... def Next(n: int):
+...     return Rule(odd(n + 1), premises=[smt.Not(odd(n))])
+Traceback (most recent call last):
+    ...
+TypeError: `odd` is inside of the premise Not(odd(n)) of `Next`. ...
+
+A relation is complete when it is first used outside of its rules. It is defined by derivation trees. The
+constructor for a rule has the variables and a tree for each premise that is an inductive relation. That is
+a certificate, which `check` checks.
+
+>>> le.defn
+|= ForAll([x0, x1], le(x0, x1) == (Exists(tree, le.check(tree, x0, x1))))
+>>> refl, step = le.tree.Refl, le.tree.Step
+>>> kd.prove(le.check(step(3, 3, refl(3)), 3, 4), by=[le.check.defn])
+|= le.check(Step(3, 3, Refl(3)), 3, 4)
 """
 
-import ast
 import dataclasses
-import functools
-import inspect
-import operator
-import textwrap
 import types
 import typing
+from typing import Any
 from collections.abc import Sequence
 
 import kdrag as kd
 from kdrag import smt
-from kdrag.contrib.reflect2 import Reflected, _lower, _Reflector
 
 
-class _Rules(_Reflector):
-    """Reflect a relation, where `d.Rule` is the dataclass of that rule."""
+@dataclasses.dataclass(eq=False)
+class Rule:
+    """An inference rule. `InductiveRelation.rule` adds the name and the variables."""
 
-    def __init__(self, f: types.FunctionType, rules: dict[str, type]):
-        super().__init__(f)
-        self.rules = rules
+    head: smt.BoolRef
+    premises: Sequence[smt.BoolRef] = ()
+    name: str = ""
+    vars: Sequence[smt.ExprRef] = ()
 
-    def value(self, e, env):
-        match e:
-            case ast.Attribute(ast.Name(d), rule) if d == self.fun.args.args[0].arg:
-                return self.rules[rule]
-        return super().value(e, env)
-
-
-def _hints(f, scope: dict[str, object]) -> list[object]:
-    """The types of the arguments of a dataclass or annotated function."""
-    f = getattr(f, "__wrapped__", f)
-    if not (dataclasses.is_dataclass(f) or inspect.isfunction(f)):
-        return []
-    hints = typing.get_type_hints(f, localns=scope, include_extras=True)
-    return [t for x, t in hints.items() if x != "return"]
+    def __repr__(self):
+        return self.name or f"Rule({self.head}, {self.premises})"
 
 
-def _rules(f: types.FunctionType) -> dict[str, list[tuple[str, object]]]:
-    """The fields of the evidence for each rule. The type of the evidence itself is a string."""
-    fun = ast.parse(textwrap.dedent(inspect.getsource(f))).body[0]
-    assert isinstance(fun, ast.FunctionDef)
-    d, *_ = names = [arg.arg for arg in fun.args.args]
-    docstring = ast.get_docstring(fun) is not None
-    match fun.body[docstring:]:
-        case [ast.Match(ast.Name(x) | ast.Tuple([ast.Name(x), *_]), cases)] if x == d:
-            pass
-        case _:
-            raise SyntaxError(f"`{f.__name__}` must be one `match` on `{d}`")
-    # The function's own cell is still empty
-    cells = zip(f.__code__.co_freevars, f.__closure__ or ())
-    scope = f.__globals__ | {
-        x: cell.cell_contents for x, cell in cells if x != f.__name__
-    }
-    hints = typing.get_type_hints(f, localns=scope, include_extras=True)
-    own = [f"{f.__name__}_ev", *[hints.get(x) for x in names[1:]]]
-    rules = {}
-    for case in cases:
-        match case.pattern:
-            case ast.MatchAs(None, None):
-                continue
-            case ast.MatchSequence(
-                [ast.MatchClass(ast.Attribute(_, rule), ps), *_]
-            ) | ast.MatchClass(ast.Attribute(_, rule), ps):
-                pass
-            case p:
-                raise SyntaxError(f"`{ast.unparse(p)}` must start with `{d}.Rule(...)`")
-        types = {}
-        for call in (e for stmt in case.body for e in ast.walk(stmt)):
-            match call:
-                case ast.Call(ast.Name(g), args):
-                    params = own if g == f.__name__ else _hints(scope.get(g), scope)
-                    for arg, t in zip(args, params):
-                        if isinstance(arg, ast.Name):
-                            types.setdefault(arg.id, t)
-        rules[rule] = fields = []
-        for p in ps:
-            if not isinstance(p, ast.MatchAs) or p.pattern or p.name not in types:
-                raise SyntaxError(
-                    f"cannot tell the type of `{ast.unparse(p)}` in `{rule}`;"
-                    " it must be a variable that is an argument in a premise"
-                )
-            fields.append((p.name, types[p.name]))
-    return rules
+class InductiveRelation(smt.FuncDeclRef):
+    """The least relation that is closed under its rules."""
 
-
-def relation(f: types.FunctionType) -> "Relation":
-    """Define the relation whose evidence `f` checks."""
-    rules = _rules(f)
-    name = f"{f.__name__}_ev"
-    if all(any(t == name for _, t in fields) for fields in rules.values()):
-        raise TypeError(f"`{f.__name__}` never holds: each rule has it as a premise")
-    classes = {
-        rule: dataclasses.make_dataclass(rule, fields, frozen=True, module=f.__module__)
-        for rule, fields in rules.items()
-    }
-    for c in classes.values():  # Python looks up `d.Rule` in the class of `d`
-        for rule, c1 in classes.items():
-            setattr(c, rule, c1)
-    union = functools.reduce(operator.or_, classes.values())
-    evidence = typing.TypeAliasType(name, union)  # type: ignore[ty:invalid-type-form, ty:mismatched-type-alias-name]
-    d = {inspect.getfullargspec(f).args[0]: evidence}
-    f.__annotations__ = d | f.__annotations__ | d  # first, whatever it was
-    return Relation(_Rules(f, classes).define(), evidence, classes)
-
-
-def equations(f: smt.FuncDeclRef) -> dict[str, kd.Proof]:
-    """
-    `f` of each constructor of its first argument. Unlike `f.defn`, these do not unfold it on a variable.
-
-    >>> from kdrag.contrib.reflect2 import reflect
-    >>> @reflect
-    ... def size(xs: tuple[int, int]) -> int:
-    ...     a, b = xs
-    ...     return a + b
-    >>> list(equations(size).values())
-    [|= ForAll([...], size(...) == ... + ...)]
-    """
-    D, out = f.domain(0), {}
-    assert isinstance(D, smt.DatatypeSortRef)
-    _, *rest = kd.kernel.fresh_const(f.defn.thm)
-    for i in range(D.num_constructors()):
-        c = D.constructor(i)
-        vs = [smt.FreshConst(c.domain(j), _field(D, i, j)) for j in range(c.arity())]
-        lhs, rhs = f.defn(c(*vs), *rest).thm.children()
-        thm = _close([*vs, *rest], smt.Eq(lhs, smt.simplify(rhs)))
-        out[c.name()] = kd.prove(thm, by=[f.defn])
-    return out
-
-
-def _field(D: smt.DatatypeSortRef, i: int, j: int) -> str:
-    """The name of a field, without that of its constructor."""
-    return D.accessor(i, j).name().removeprefix(f"{D.constructor(i).name()}_")
-
-
-# Goals about constructors
-
-
-def _occurs(x: smt.ExprRef, t: smt.ExprRef) -> bool:
-    return not smt.substitute(t, (x, smt.FreshConst(x.sort()))).eq(t)
-
-
-def _conjuncts(e: smt.ExprRef) -> list[smt.ExprRef]:
-    if smt.is_and(e):
-        return [x for c in e.children() for x in _conjuncts(c)]
-    return [] if smt.is_true(e) else [e]
-
-
-def _open(t: smt.ExprRef) -> tuple[list[smt.ExprRef], smt.ExprRef]:
-    if not (isinstance(t, smt.QuantifierRef) and t.is_forall()):
-        return [], t
-    vs = kd.kernel.fresh_const(t)
-    return vs, smt.substitute_body(t, *vs)
-
-
-def _close(vs: Sequence[smt.ExprRef], body: smt.ExprRef) -> smt.BoolRef:
-    """`ForAll(vs, body)`, with names that do not have the numbers of fresh constants."""
-    if not vs:
-        return body  # type: ignore[ty:invalid-explicit-return]
-    named = []
-    for v in vs:
-        x = smt.Const(str(v).split("!")[0], v.sort())
-        clash = _occurs(x, body) or any(x.eq(y) for y in named)
-        named.append(v if clash else x)
-    return smt.ForAll(named, smt.substitute(body, *zip(vs, named)))
-
-
-class _Solved(typing.NamedTuple):
-    """`vs`, `prems` and `concl` after substituting what `prems` says about some of the variables."""
-
-    vs: list[smt.ExprRef]
-    prems: list[smt.ExprRef]
-    concl: smt.ExprRef
-    old: list[smt.ExprRef]
-    """The old variables in terms of the new ones."""
-    new: list[smt.ExprRef]
-    """The new variables in terms of the old ones."""
-
-    def thm(self) -> smt.BoolRef:
-        body = (
-            smt.Implies(smt.And(self.prems), self.concl) if self.prems else self.concl
-        )
-        return _close(self.vs, body)
-
-
-def _solve(vs: Sequence[smt.ExprRef], prem: smt.ExprRef, concl: smt.ExprRef) -> _Solved:
-    prems, old = _conjuncts(prem), list(vs)
-    new = [(v, v) for v in vs]  # the variables, and each in terms of `vs`
-
-    def step() -> tuple[smt.ExprRef, smt.ExprRef, smt.ExprRef, list] | None:
-        for p in prems:
-            is_test = smt.is_recognizer(p)
-            sides = [p.children(), p.children()[::-1]] if smt.is_eq(p) else []
-            for v, was in reversed(new):  # of two equal ones, keep the first
-                if is_test and p.arg(0).eq(v):  # v is C(x, ...)
-                    D = v.sort()
-                    i = next(
-                        i
-                        for i in range(D.num_constructors())
-                        if D.recognizer(i).eq(p.decl())
-                    )
-                    c, more = D.constructor(i), []
-                    for j in range(c.arity()):
-                        x = f"{str(v).split('!')[0]}_{_field(D, i, j)}"
-                        x = smt.FreshConst(c.domain(j), x)
-                        more.append((x, D.accessor(i, j)(was)))
-                    return p, v, c(*[x for x, _ in more]), more
-                for x, t in sides:
-                    if x.eq(v) and not _occurs(v, t):
-                        return p, v, t, []
-        return None
-
-    while found := step():
-        used, v, t, more = found
-        put = lambda e: smt.substitute(e, (v, t))  # noqa: E731
-        prems = [
-            q for p in prems if not p.eq(used) for q in _conjuncts(smt.simplify(put(p)))
-        ]
-        concl, old = put(concl), [put(e) for e in old]
-        new = [(x, e) for x, e in new if not x.eq(v)] + more
-    return _Solved([x for x, _ in new], prems, concl, old, [e for _, e in new])
-
-
-class Relation(Reflected):
-    """The function that checks evidence, together with what is proved about its rules."""
-
-    def __init__(self, check: Reflected, evidence, classes: dict[str, type]):
-        super().__init__(check.__wrapped__, check.decl, check.loops, check.loop_params)  # type: ignore[ty:missing-attribute]
-        self.evidence = evidence
-        """The type of the evidence, a union of a dataclass for each rule."""
-        for rule, c in classes.items():
-            setattr(self, rule, c)
-        old, app = kd.utils.open_binder_unhygienic(check.defn.thm)
-        d, *xs = old
-        holds = app.arg(0)
-        self.holds = kd.define(f"{check.name()}.holds", xs, smt.Exists([d], holds))
-        """There is evidence."""
-        self.holds_intro = kd.prove(
-            smt.ForAll(old, smt.Implies(holds, self.holds(*xs))), by=[self.holds.defn]
-        )
-        self.eqs = equations(check)
-        """What each rule checks."""
-        _relations[check.decl] = self
-        self.intro = types.SimpleNamespace(**{r: self._intro(r) for r in classes})
-        """Each rule, about `holds`."""
-        kd.notation.induct.register(self.domain(0), self._induct)
+    def __init__(self, name: str, *domain):
+        decl = smt.Function(name, *domain, smt.BoolSort())
+        super().__init__(decl.ast, decl.ctx)
+        self._rules: list[Rule] = []
+        self._in_rule = self._complete = False
 
     def __call__(self, *args):
-        if len(args) == self.arity() - 1:
-            return self.holds(
-                *[_lower(x, self.domain(i + 1)) for i, x in enumerate(args)]
-            )
+        if not self._in_rule:
+            self._define()
         return super().__call__(*args)
 
-    def auto(self, l: kd.tactics.ProofState, by: Sequence[kd.Proof] = (), **kwargs):
-        """`l.auto` on the goal of each rule that is still open, with the theorem for that rule."""
-        while not l.is_done() and (c := l.top_goal().constructor) is not None:
-            if c.range() != self.domain(0):
-                break
-            l.auto(by=[getattr(self.intro, c.name()), *by], **kwargs)
+    def rule(self, f: types.FunctionType) -> Rule:
+        """Add the rule that `f` returns, with the name and the parameters of `f`."""
+        name = f.__name__
+        if self._complete:
+            raise TypeError(f"`{name}` comes after `{self}` was already used")
+        hints = typing.get_type_hints(f, include_extras=True)
+        args = f.__code__.co_varnames[: f.__code__.co_argcount]
+        if missing := [x for x in args if x not in hints]:
+            raise TypeError(f"annotate {missing} of `{name}` with their types")
+        vs = [smt.Const(x, hints[x]) for x in args]
+        self._in_rule = True
+        try:
+            r = f(*vs)
+        finally:
+            self._in_rule = False
+        prems = [r.premises] if isinstance(r.premises, smt.ExprRef) else r.premises
+        prems = [q for p in prems for q in _conjuncts(p)]
+        if r.head.decl() != self:
+            raise TypeError(f"the conclusion of `{name}` is not `{self}(...)`")
+        for p in prems:
+            inside = p.children() if smt.is_app(p) and p.decl() == self else [p]
+            if any(self in _decls(e) for e in inside):
+                raise TypeError(
+                    f"`{self}` is inside of the premise {p} of `{name}`. It can only be a premise"
+                    " of its own. Split an `Or` into two rules, and make the variable of an"
+                    " `Exists` a parameter of the rule"
+                )
+        self._rules.append(Rule(r.head, prems, name, vs))
+        return self._rules[-1]
 
-    def _witness(self, *args) -> tuple[smt.ExprRef, kd.Proof]:
-        """Evidence that checks for `args`, if there is any."""
-        d = smt.FreshConst(self.domain(0), "d")
-        thm = smt.Exists([d], smt.Implies(self.holds(*args), self.decl(d, *args)))
-        ex = kd.prove(thm, by=[self.holds.defn(*args)])
-        assert isinstance(ex.thm, smt.QuantifierRef)
-        (w,), pf = kd.kernel.obtain(ex.thm)
-        return w, kd.kernel.modus(pf, ex)
+    # What is proved about the rules. Using any of it completes the relation
 
-    def _intro(self, rule: str) -> kd.Proof:
-        """The rule about `holds`, with what it says about the arguments substituted."""
-        eq = self.eqs[rule]
-        vs, body = _open(eq.thm)
-        (con, *xs), checks = body.arg(0).children(), body.arg(1)
-        prems, evidence = [], []
-        for p in _conjuncts(checks):
-            R = _relations.get(p.decl()) if smt.is_app(p) else None
-            if R is not None and any(p.arg(0).eq(v) for v in vs):
-                evidence.append((R, *p.children()))
-                p = R.holds(*p.children()[1:])
-            prems.append(p)
-        free = [v for v in vs if not any(v.eq(d1) for _, d1, *_ in evidence)]
-        solved = _solve(free, smt.And(prems), self.holds(*xs))
-        l = kd.Lemma(solved.thm())
-        new = l.fixes() if solved.vs else []
-        at = [smt.substitute(e, *zip(solved.vs, new)) for e in solved.old]
-        inst = list(zip(free, at))
-        facts = []
-        for R, d1, *args in evidence:
-            w, pf = R._witness(*[smt.substitute(e, *inst) for e in args])
-            inst.append((d1, w))
-            facts.append(pf)
-        vs = [smt.substitute(v, *inst) for v in vs]
-        args = [smt.substitute(e, *inst) for e in (con, *xs)]
-        l.auto(by=[eq(*vs), self.holds_intro(*args), *facts])
-        return l.qed()
+    @property
+    def rules(self) -> types.SimpleNamespace:
+        """The rules by name, as labels for `l.case`."""
+        self._define()
+        return types.SimpleNamespace(**{r.name: r for r in self._rules})
 
-    def _induct(self, d: smt.DatatypeRef, P) -> kd.Proof:
-        """Induction, where the goal for each rule has its premises instead of `R(Rule(...), ...)`."""
-        pf = kd.kernel.induct_inductive(d, P)
-        cases = pf.thm.arg(0)
-        cases = cases.children() if self.domain(0).num_constructors() > 1 else [cases]
-        steps = [self._case(i, goal) for i, goal in enumerate(cases)]
-        new = smt.And([step.thm.arg(0) for step in steps])
-        return kd.prove(smt.Implies(new, pf.thm.arg(1)), by=[pf, *steps])
+    @property
+    def intro(self) -> types.SimpleNamespace:
+        """The theorem for each rule, by name."""
+        self._define()
+        return self._intro
 
-    def _case(self, i: int, goal) -> kd.Proof:
-        """`new -> goal`, where `goal` is the case of the induction for constructor `i`."""
-        D = self.domain(0)
-        c = D.constructor(i)
-        vs = [smt.FreshConst(c.domain(j), _field(D, i, j)) for j in range(c.arity())]
-        body = smt.substitute_body(goal, *vs) if vs else goal
-        hyps = []
-        for _ in range([c.domain(j) for j in range(c.arity())].count(D)):
-            hyps.append(body.arg(0))
-            body = body.arg(1)
-        xs, stmt = _open(body)
-        prems, eqs = [], []
-        while smt.is_implies(stmt):
-            for p in _conjuncts(stmt.arg(0)):
-                if smt.is_app(p) and p.decl() == self.decl and p.arg(0).eq(c(*vs)):
-                    eqs.append([*vs, *p.children()[1:]])
-                    p = self.eqs[c.name()](*eqs[-1]).thm.arg(1)
-                prems.append(p)
-            stmt = stmt.arg(1)
-        if not eqs:
-            return kd.prove(smt.Implies(goal, goal))
-        solved = _solve(xs, smt.And(prems), stmt)
-        case = solved.thm()
-        new = _close(
-            vs, functools.reduce(lambda q, h: smt.Implies(h, q), hyps[::-1], case)
+    @property
+    def induction(self) -> kd.Proof:
+        """What holds for the conclusion of each rule, if it holds for the premises, holds for all."""
+        self._define()
+        return self._induction
+
+    @property
+    def tree(self) -> smt.DatatypeSortRef:
+        """The sort of derivation trees."""
+        self._define()
+        return self._tree
+
+    @property
+    def check(self) -> smt.FuncDeclRef:
+        """Is this a derivation of `self(*xs)`?"""
+        self._define()
+        return self._check
+
+    @property
+    def of_check(self) -> kd.Proof:
+        """What has a derivation holds."""
+        self._define()
+        return self._of_check
+
+    def _define(self) -> None:
+        if self._complete:
+            return
+        if all(any(p.decl() == self for p in _apps(r)) for r in self._rules):
+            raise TypeError(f"`{self}` needs a rule that does not have it as a premise")
+        self._complete = True
+        _relations[self] = self
+        Tree = kd.Inductive(f"{self}.tree")
+        for r in self._rules:
+            children = [
+                _relations[p.decl()] for p in _apps(r) if p.decl() in _relations
+            ]
+            Tree.declare(
+                r.name,
+                *[(f"{r.name}_{v}", v.sort()) for v in r.vars],
+                *[
+                    (f"{r.name}_premise{i}", Tree if R is self else R.tree)
+                    for i, R in enumerate(children)
+                ],
+            )
+        self._tree = T = Tree.create()
+        tree = smt.Const("tree", T)
+        xs = [smt.Const(f"x{i}", self.domain(i)) for i in range(self.arity())]
+        self._check = smt.Function(f"{self}.check", T, *[x.sort() for x in xs], bool)
+        body = smt.BoolVal(False)
+        for i, r in reversed(list(enumerate(self._rules))):
+            fields = [T.accessor(i, j)(tree) for j in range(T.constructor(i).arity())]
+            body = smt.If(T.recognizer(i)(tree), self._checks(r, fields, xs), body)
+        self._check = kd.define(f"{self}.check", [tree, *xs], body)
+        holds = smt.Exists([tree], self._check(tree, *xs))
+        kd.define(self.name(), xs, holds)
+        self._of_check = kd.prove(
+            smt.ForAll([tree, *xs], self._check(tree, *xs), self(*xs)), by=[self.defn]
         )
-        l = kd.Lemma(smt.Implies(new, goal))
-        l.intro()
-        ws = l.fixes() if vs else []
-        for _ in hyps:
-            l.intro()
-        ys = l.fixes() if xs else []
+        self._intro = types.SimpleNamespace(
+            **{r.name: self._prove_intro(i) for i, r in enumerate(self._rules)}
+        )
+        self._induction = self._prove_induction()
+
+    def _checks(self, r: Rule, fields, xs) -> smt.BoolRef:
+        """What `check` says about the tree for `r` with these fields."""
+        inst = list(zip(r.vars, fields))
+        trees = iter(fields[len(inst) :])
+        eqs = [smt.Eq(x, a) for x, a in zip(xs, r.head.children())]
+        prems = []
+        for p in r.premises:
+            R = _relation(p)
+            prems.append(R._check(next(trees), *p.children()) if R is not None else p)
+        return smt.substitute(smt.And(*eqs, *prems), *inst)
+
+    def _check_eq(self, i: int, fields, xs) -> kd.Proof:
+        """`check` of the constructor for a rule."""
+        t = self._tree.constructor(i)(*fields)
+        thm = smt.Eq(self._check(t, *xs), self._checks(self._rules[i], fields, xs))
+        return kd.prove(thm, by=[self._check.defn(t, *xs)])
+
+    def _prove_intro(self, i: int) -> kd.Proof:
+        r = self._rules[i]
+        l = kd.Lemma(_forall(r.vars, [*r.premises, r.head]))
+        vs = list(l.fixes()) if r.vars else []
         l.intros()
-        put = lambda e: smt.substitute(e, *zip([*vs, *xs], [*ws, *ys]))  # noqa: E731
-        by = [self.eqs[c.name()](*map(put, args)) for args in eqs]
-        if vs:
-            by.append(kd.kernel.specialize(ws, new))
-        if solved.vs:
-            by.append(kd.kernel.specialize([put(e) for e in solved.new], put(case)))
-        l.auto(by=by)
+        trees, facts = [], []
+        for p in r.premises:
+            if (R := _relation(p)) is not None:
+                args = [smt.substitute(a, *zip(r.vars, vs)) for a in p.children()]
+                t = smt.Const("tree", R._tree)
+                ex = smt.Exists([t], smt.Implies(R(*args), R._check(t, *args)))
+                (t,), pf = kd.kernel.obtain(ex)
+                trees.append(t)
+                facts.append(kd.kernel.modus(pf, kd.prove(ex, by=[R.defn(*args)])))
+        xs = [smt.substitute(a, *zip(r.vars, vs)) for a in r.head.children()]
+        eq = self._check_eq(i, [*vs, *trees], xs)
+        l.auto(by=[eq, self._of_check(eq.thm.arg(0).arg(0), *xs), *facts])
         return l.qed()
 
+    def _prove_induction(self) -> kd.Proof:
+        T = self._tree
+        xs = [smt.Const(f"x{i}", self.domain(i)) for i in range(self.arity())]
+        P: Any = smt.Const("P", smt.ArraySort(*[x.sort() for x in xs], smt.BoolSort()))
 
-_relations: dict[smt.FuncDeclRef, Relation] = {}
+        def case(r: Rule) -> smt.BoolRef:
+            steps = []
+            for p in r.premises:
+                steps += [p, P[*p.children()]] if _relation(p) is self else [p]
+            return _forall(r.vars, [*steps, P[*r.head.children()]])
+
+        cases = [case(r) for r in self._rules]
+        l = kd.Lemma(smt.ForAll([P], smt.And(cases), smt.ForAll(xs, self(*xs), P[*xs])))
+        P1: Any = l.fix()
+        cases = [smt.substitute(c, (P, P1)) for c in cases]
+        l.intro()
+        tree = smt.Const("tree", T)
+        l.have(smt.ForAll([tree], smt.ForAll(xs, self._check(tree, *xs), P1[*xs])))
+        with l:
+            l.induct(l.fix())
+            for i, r in enumerate(self._rules):
+                fields = list(l.fixes()) if T.constructor(i).arity() else []
+                ihs = l.intros()
+                ys = l.fixes()
+                l.intro()
+                inst = list(zip(r.vars, fields))
+                trees, ihs = iter(fields[len(inst) :]), iter(ihs)
+                by = [self._check_eq(i, fields, ys)]
+                if r.vars:
+                    by.append(kd.kernel.specialize(fields[: len(inst)], cases[i]))
+                for p in r.premises:
+                    if (R := _relation(p)) is not None:
+                        args = [smt.substitute(a, *inst) for a in p.children()]
+                        by.append(R._of_check(next(trees), *args))
+                        if R is self:
+                            by.append(kd.kernel.specialize(args, next(ihs)))
+                l.auto(by=by)
+        ys = l.fixes()
+        l.intro()
+        l.auto(by=[self.defn(*ys)])
+        return l.qed()
+
+    # Tactics
+
+    def induct(
+        self,
+        l: kd.tactics.ProofState,
+        on: smt.BoolRef | int,
+        generalizing: Sequence[smt.ExprRef] = (),
+    ) -> list[Rule]:
+        """
+        Induction on the derivation of the hypothesis `on`, like `induction h generalizing x` in Lean.
+
+        The variables among the arguments of `on` are different in the induction hypotheses, and so are
+        those in `generalizing`. The hypotheses about any of them become part of the goal. Every other
+        argument stays what it is. Returns the rules that have a goal.
+        """
+        return self._split(l, on, generalizing, True)
+
+    def cases(self, l: kd.tactics.ProofState, on: smt.BoolRef | int) -> list[Rule]:
+        """
+        A goal for each rule that `on` can be the conclusion of, like `inversion` in Rocq.
+
+        Returns those rules. If there are none, the goal is proved.
+        """
+        return self._split(l, on, (), False)
+
+    def auto(self, l: kd.tactics.ProofState, by: Sequence[kd.Proof] = (), **kwargs):
+        """`l.auto` for each rule that still has a goal, with the theorem for that rule and `by`."""
+        while not l.is_done() and (r := l.top_goal().label) in self._rules:
+            l.auto(by=[getattr(self.intro, r.name), *by], **kwargs)
+
+    def _split(self, l, on, generalizing, ih: bool) -> list[Rule]:
+        goalctx = l.top_goal()
+        _, h = goalctx.ctx_find(on)
+        if _relation(h) is not self:
+            raise ValueError(f"{h} is not `{self}(...)`")
+        args = h.children()
+        # The arguments that are variables can change. The others give equations
+        change: dict[int, smt.ExprRef] = {}
+        for j, a in enumerate(args):
+            is_var = any(a.eq(v) for v in goalctx.sig)
+            if is_var and not any(a.eq(b) for b in change.values()):
+                change[j] = a
+        generalizing = [
+            v for v in generalizing if not any(v.eq(a) for a in change.values())
+        ]
+        moving = [*change.values(), *generalizing]
+        deps = [
+            k for k in goalctx.ctx if not k.eq(h) and any(_occurs(v, k) for v in moving)
+        ]
+        concl = goalctx.goal
+        for k in [*reversed(deps), h]:
+            l.revert(l.top_goal().ctx_find(k)[0])
+        target = l.top_goal().goal
+
+        def motive(xs, gens) -> tuple[list, list]:
+            """Equations for `self(*xs)`, and the hypotheses with the conclusion after them."""
+            inst = [(a, xs[j]) for j, a in change.items()] + [*zip(generalizing, gens)]
+
+            def put(e):
+                return smt.substitute(e, *inst)
+
+            eqs = [
+                (x, put(a)) for j, (x, a) in enumerate(zip(xs, args)) if j not in change
+            ]
+            return eqs, [*map(put, deps), put(concl)]
+
+        gens = [smt.FreshConst(v.sort(), _stem(v)) for v in generalizing]
+        xs = [smt.FreshConst(a.sort(), "x") for a in args]
+        eqs, chain = motive(xs, gens)
+        # The induction principle at this motive, with one premise in `olds` for each rule
+        P = smt.Lambda(xs, _forall(gens, [*[x == a for x, a in eqs], *chain], raw=True))
+        inst = kd.kernel.instan([P], self._induction)
+        reduced: Any = kd.rewrite.beta(inst.thm)
+        thm = kd.prove(reduced, by=[inst])
+
+        new, facts, rules = [], [], []
+        olds = thm.thm.arg(0)
+        olds = olds.children() if len(self._rules) > 1 else [olds]
+        for r, old in zip(self._rules, olds):
+            case, pf = self._case(r, old, motive, generalizing, ih)
+            facts.append(pf)
+            if case is not None:
+                new.append(case)
+                rules.append(r)
+        # `thm` at the arguments that `on` had
+        whole = thm.thm.arg(1)
+        at = [kd.kernel.specialize(args, whole)]
+        if gens:
+            at.append(kd.kernel.specialize(generalizing, at[0].thm.arg(1).arg(1)))
+        l.apply(kd.prove(smt.Implies(smt.And(new), target), by=[thm, *facts, *at]))
+        goalctx = l.pop_goal()
+        l.push_goals(
+            *[goalctx._replace(goal=g, label=r) for g, r in zip(new[::-1], rules[::-1])]
+        )
+        if not new:
+            l.add_lemma(kd.prove(smt.BoolVal(True)))
+        return rules
+
+    def _case(self, r: Rule, old, motive, generalizing, ih: bool):
+        """The goal for `r`, without the equations that can be solved, and a proof that it gives `old`."""
+        vs = [smt.FreshConst(v.sort(), str(v)) for v in r.vars]
+        gens = [smt.FreshConst(v.sort(), _stem(v)) for v in generalizing]
+        head, *prems = [
+            smt.substitute(e, *zip(r.vars, vs)) for e in (r.head, *r.premises)
+        ]
+        eqs, chain = motive(head.children(), gens)
+        solved = _unify(eqs, [*vs, *gens])
+        if solved is None:
+            return None, kd.prove(old)
+        subst, eqs = solved
+
+        def put(e):
+            return smt.substitute(e, *subst)
+
+        steps = [smt.Eq(a, b) for a, b in eqs]
+        hyps = []  # the induction hypotheses, and where they are in `old`
+        n = 0
+        for p in prems:
+            steps.append(put(p))
+            n += 1
+            if _relation(p) is self:
+                n += 1
+                if not ih:
+                    continue
+                gens1 = [smt.FreshConst(v.sort(), _stem(v)) for v in generalizing]
+                eqs1, chain1 = motive(p.children(), gens1)
+                solved = _unify([(put(a), put(b)) for a, b in eqs1], [])
+                if solved is not None:  # else it is about no derivation here
+                    eqs1 = [smt.Eq(a, b) for a, b in solved[1]]
+                    steps.append(_forall(gens1, [*eqs1, *map(put, chain1)]))
+                    hyps.append((n - 1, steps[-1]))
+        gone = [v for v, _ in subst]
+        free = [v for v in [*vs, *gens] if not any(v.eq(x) for x in gone)]
+        case = _forall(free, [*steps, *map(put, chain)])
+
+        # `case` gives `old`: first each new induction hypothesis from the old one, then `case` at them
+        l = kd.Lemma(smt.Implies(case, old))
+        l.intro()
+        new = list(l.fixes()) if vs else []
+        old_steps = l.intros()
+        if gens:
+            new += l.fixes()
+            l.intros()
+
+        def at(e):
+            return smt.substitute(e, *zip([*vs, *gens], new))
+
+        for j, hyp in hyps:
+            l.have(at(hyp))
+            with l:
+                if generalizing:
+                    ts = l.fixes()
+                    l.intros()
+                    l.auto(by=[kd.kernel.specialize(ts, old_steps[j])])
+                else:
+                    l.auto()
+        l.auto(by=[kd.kernel.specialize([at(v) for v in free], case)] if free else [])
+        return case, l.qed()
+
+
+_relations: dict[smt.FuncDeclRef, InductiveRelation] = {}
+"""The complete relations."""
+
+
+def _apps(r: Rule) -> list[smt.BoolRef]:
+    return [p for p in r.premises if smt.is_app(p)]
+
+
+def _conjuncts(e) -> list[smt.BoolRef]:
+    if smt.is_and(e):
+        return [x for c in e.children() for x in _conjuncts(c)]
+    return [e if isinstance(e, smt.ExprRef) else smt.BoolVal(e)]
+
+
+def _decls(e: smt.ExprRef) -> set[smt.FuncDeclRef]:
+    return {t.decl() for t in kd.utils.subterms(e, into_binder=True) if smt.is_app(t)}
+
+
+def _occurs(v: smt.ExprRef, e: smt.ExprRef) -> bool:
+    return v.decl() in _decls(e)
+
+
+def _stem(v: smt.ExprRef) -> str:
+    return str(v).split("!")[0]
+
+
+def _forall(vs: Sequence[smt.ExprRef], steps: Sequence, raw=False) -> smt.BoolRef:
+    """`ForAll(vs, *steps)`, without the numbers of fresh constants in the names unless `raw`."""
+    body = steps[-1]
+    for step in reversed(steps[:-1]):
+        body = smt.Implies(step, body)
+    if not vs:
+        return body
+    named: list[smt.ExprRef] = []
+    for v in vs:
+        x = smt.Const(_stem(v), v.sort())
+        clash = _occurs(x, body) or any(x.eq(y) for y in named)
+        named.append(v if raw or clash else x)
+    return smt.RawForAll(named, smt.substitute(body, *zip(vs, named)))
+
+
+def _unify(eqs: list, free: list[smt.ExprRef]):
+    """
+    Solve equations for the variables `free`, with constructors taken apart.
+
+    Gives the substitution and the equations that are left, or None if an equation is false.
+    """
+    subst: list[tuple[smt.ExprRef, smt.ExprRef]] = []
+    todo, left = list(eqs), []
+    while todo:
+        a, b = todo.pop(0)
+        for v, t in [(a, b), (b, a)]:
+            if any(v.eq(x) for x in free) and not _occurs(v, t):
+                at = (v, t)
+                subst = [(x, smt.substitute(e, at)) for x, e in subst] + [at]
+                todo = [
+                    (smt.substitute(x, at), smt.substitute(y, at))
+                    for x, y in [*left, *todo]
+                ]
+                left = []
+                free = [x for x in free if not x.eq(v)]
+                break
+        else:
+            if smt.is_constructor(a) and smt.is_constructor(b) and a.decl() == b.decl():
+                todo = [*zip(a.children(), b.children()), *todo]
+                continue
+            eq = smt.simplify(smt.Eq(a, b))
+            if smt.is_false(eq):
+                return None
+            if not smt.is_true(eq):
+                left.append((a, b))
+    return subst, left
+
+
+def _relation(p: smt.ExprRef) -> InductiveRelation | None:
+    return _relations.get(p.decl()) if smt.is_app(p) else None

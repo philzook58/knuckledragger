@@ -743,11 +743,6 @@ _constructors: dict[type, FuncDeclRef] = {}
 """The constructor that each dataclass stands for."""
 
 
-def constructor(cls: type) -> Optional[FuncDeclRef]:
-    """The constructor that a dataclass stands for, if a sort was made from it."""
-    return _constructors.get(cls)
-
-
 def _struct(cls: type) -> SortRef:
     """The struct of a dataclass that is not in a union."""
     import kdrag as kd
