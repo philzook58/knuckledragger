@@ -331,8 +331,8 @@ class _Module:
         self.state_arrays: dict[int, str] = {}
         # its other variables: id -> the code reading it
         self.state_scalars: dict[int, str] = {}
-        # and definitions that read several entries: name -> the function doing it
-        self.state_loads: dict[tuple[int, smt.FuncDeclRef], str] = {}
+        # and definitions that read several entries: name -> the code, given the index
+        self.state_loads: dict[tuple[int, smt.FuncDeclRef], Callable[[str], str]] = {}
         self.used_names: set[str] = set()
         self.definitions: list[kd.kernel.Unfolding] = []
         self.heap_sorts: dict[str, smt.SortRef] = {}
@@ -578,7 +578,7 @@ class _Function:
         decl, kind, args = term.decl(), term.decl().kind(), term.children()
         if args and (args[0].get_id(), decl) in self.module.state_loads:
             load = self.module.state_loads[args[0].get_id(), decl]
-            return f"(call {load} {self.expr(args[1])})"
+            return load(self.expr(args[1]))
         if kind == z3.Z3_OP_UNINTERPRETED:
             if decl not in kd.kernel.defns:
                 raise NotImplementedError(

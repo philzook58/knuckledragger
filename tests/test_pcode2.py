@@ -590,6 +590,23 @@ def test_stepper_stops_at_a_fault():
             assert machine.read(p["RAX"](s)) == 100 // divisor
 
 
+def test_faster_shifts():
+    """Shifts by a constant lose the shift, all others stay."""
+    from kdrag.contrib.pcode2.run import faster
+
+    for bits in (8, 32, 64):
+        x, n = smt.BitVecs("x n", bits)
+        for shift in (lambda a, b: a << b, lambda a, b: a >> b, smt.LShR):
+            for by in (1, bits // 2, bits - 1):
+                t = shift(x, smt.BitVecVal(by, bits))
+                assert not any(
+                    u.decl().eq(t.decl()) for u in kd.utils.subterms(faster(t))
+                )
+                kd.prove(faster(t) == t)
+            for by in (n, smt.BitVecVal(0, bits), smt.BitVecVal(bits, bits)):
+                assert faster(shift(x, by)).eq(shift(x, by))
+
+
 def test_faster_is_proved_equal():
     """The blocks a stepper runs are those of ``p.exec``, not only on tested inputs."""
     from kdrag.contrib.pcode2.run import effect

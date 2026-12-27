@@ -1097,7 +1097,8 @@ def test_stepper_table_offset():
 @pytest.mark.parametrize("bits", [12, 32, 64])
 def test_stepper_words(bits):
     # Loads and stores of several bytes, against a model of the memory in Python.
-    # They overlap in most steps, and some wrap around or are on two pages.
+    # They overlap in most steps, and some wrap around or are on two pages. With
+    # 32 bits, a word that wraps around traps, and nothing else does.
     from kdrag.contrib.pcode2 import memory
 
     A, B64 = smt.BitVecSort(bits), smt.BitVecSort(64)
@@ -1114,6 +1115,7 @@ def test_stepper_words(bits):
 
     rng = random.Random(bits)
     sizes = [(8, 8, 8), (8, 4, 2), (4, 8, 1), (2, 1, 8), (1, 2, 4), (4, 4, 4)]
+    traps = 0
     for n0, n1, n2 in sizes:
         both = memory.write(memory.write(m, at[0], low(x, n0)), at[1], low(y, n1))
         after = smt.If(flag, both, memory.write(m, at[2], low(x, n2)))
@@ -1141,6 +1143,22 @@ def test_stepper_words(bits):
             v, w, b = rng.getrandbits(64), rng.getrandbits(64), rng.random() < 0.7
             for var, value in [*zip(at, a), (x, v), (y, w), (flag, b)]:
                 s.write(var, value)
+            words = [(a[3], n0), (a[4], n2)]
+            words += [(a[0], n0), (a[1], n1)] if b else [(a[2], n2)]
+            if bits == 32 and any(i + n > 2**32 for i, n in words):
+                try:
+                    s.run(1)
+                except WasmTrap:
+                    traps += 1
+                    s.reset()
+                    model.clear()
+                    continue
+                # a word of which only some bytes are loaded, one by one
+                s.reset()
+                for i, x0 in model.items():
+                    s.write(m, i, x0)
+                for var, value in [*zip(at, a), (x, v), (y, w), (flag, b)]:
+                    s.write(var, value)
             want = load(a[3], n0)
             if b:
                 store(a[0], v, n0)
@@ -1152,6 +1170,7 @@ def test_stepper_words(bits):
             assert s.read(late) % 2**64 == load(a[4], n2)
             for k in range(-20, 20):
                 assert s.read(m, (near + k) % 2**bits) % 256 == load(near + k, 1)
+    assert (traps > 0) == (bits == 32)
 
 
 def test_stepper_word_is_exact():

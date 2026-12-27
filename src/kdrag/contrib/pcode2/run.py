@@ -78,6 +78,24 @@ def _parity(popcount: smt.FuncDeclRef) -> kd.Proof:
     )
 
 
+@cache
+def _shift(kind: int, bits: int, by: int) -> kd.Proof:
+    """A shift by a constant, without the test for shifting everything out."""
+    x, n = smt.BitVec("x", bits), smt.BitVecVal(by, bits)
+    high = smt.Extract(bits - 1, by, x)
+    if kind == z3.Z3_OP_BSHL:
+        rest = smt.Extract(bits - 1 - by, 0, x)
+        eq = x << n == smt.Concat(rest, smt.BitVecVal(0, by))
+    elif kind == z3.Z3_OP_BLSHR:
+        eq = smt.LShR(x, n) == smt.ZeroExt(by, high)
+    else:
+        eq = x >> n == smt.SignExt(by, high)
+    return kd.prove(smt.ForAll(x, eq))
+
+
+_SHIFTS = (z3.Z3_OP_BSHL, z3.Z3_OP_BLSHR, z3.Z3_OP_BASHR)
+
+
 def _equation(t: smt.ExprRef) -> smt.BoolRef | None:
     """A proved equation from ``t`` to a term that runs faster, or at all."""
     if smt.is_distinct(t) and isinstance(wide := t.arg(0), smt.BitVecRef):
@@ -86,6 +104,10 @@ def _equation(t: smt.ExprRef) -> smt.BoolRef | None:
             x, y = (a.arg(0) for a in wide.children())
             if x.sort() == y.sort() and isinstance(x, smt.BitVecRef):
                 return _overflow(op, x.size())(x, y).thm
+    if smt.is_app(t) and t.decl().kind() in _SHIFTS:
+        x, n = t.children()
+        if isinstance(n, smt.BitVecNumRef) and 0 < n.as_long() < n.size():
+            return _shift(t.decl().kind(), n.size(), n.as_long())(x).thm
     if smt.is_app_of(t, z3.Z3_OP_BAND):
         count = t.arg(0)
         if (

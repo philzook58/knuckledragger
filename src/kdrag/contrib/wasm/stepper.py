@@ -1,6 +1,6 @@
 """Run a transition system in wasm, writing its arrays in place: ``Stepper``."""
 
-from functools import cache
+from functools import cache, partial
 from itertools import zip_longest
 
 import wasmtime
@@ -55,7 +55,9 @@ class Stepper:
     calling the next case, if ``on`` is then a constant or an ``If`` of two.
 
     A definition that reads or writes 2, 4 or 8 consecutive bytes, little-endian, is
-    one load or store: see ``_word``.
+    one load or store: see ``_word``. Where such a word wraps around the end of an
+    array held directly, with an index of at least 16 bits, the step traps, though
+    the term has a value. After a trap the state may be part of a step: ``reset``.
 
     >>> a, i = smt.Array("a", smt.BitVecSort(4), smt.IntSort()), smt.BitVec("i", 4)
     >>> m = Stepper({a: smt.K(smt.BitVecSort(4), smt.IntVal(0)), i: smt.BitVecVal(0, 4)},
@@ -356,7 +358,8 @@ class Stepper:
             word = _word(u.decl())
             if word is not None:
                 a = u.arg(0).get_id()
-                module.state_loads[a, u.decl()] = f"$load{pos[a]}_{word[1]}"
+                mem = self._mems[pos[a]]
+                module.state_loads[a, u.decl()] = partial(mem.read_word, word[1])
 
     def _export(self, name: str) -> wasmtime.Func:
         func = self._exports[name]
@@ -508,6 +511,8 @@ class _Mem:
         self.atype = "i64" if bits > 32 else "i32"
         self.pages = 1 << max(0, min(bits, MAX_DIRECT_BITS) - 16)
         self.words = sort.range() == smt.BitVecSort(8, sort.ctx)
+        # The memory ends where the index does, so a word wrapping around traps
+        self.inline = self.words and not self.paged and bits >= 16
 
     def xor(self, x: str) -> str:
         return (
@@ -534,7 +539,7 @@ class _Mem:
     def write(self, i: str, x: str, sort: smt.SortRef | None = None) -> str:
         """Set entry ``i``, or the bytes from ``i`` on if ``sort`` is a word's."""
         if isinstance(sort, smt.BitVecSortRef) and self.words and sort.size() > 8:
-            return f"(call $store{self.k}_{sort.size() // 8} {i} {x})"
+            return self.write_word(sort.size() // 8, i, x)
         if self.paged:
             return f"(call $store{self.k} {i} {x})"
         return f"({self.store_op} $mem{self.k} {self.addr(i)} {self.xor(x)})"
@@ -542,7 +547,11 @@ class _Mem:
     def decls(self) -> str:
         k, typ = self.k, "i64 " if self.atype == "i64" else ""
         memory = f'  (memory $mem{k} (export "mem{k}") {typ}{self.pages})'
-        words = "".join(self.word(n) for n in (2, 4, 8)) if self.words else ""
+        words = (
+            "".join(self.word(n) for n in (2, 4, 8))
+            if self.words and not self.inline
+            else ""
+        )
         if not self.paged:
             return memory + words
         per_page = PAGE_BITS - self.shift
@@ -597,16 +606,37 @@ class _Mem:
   (func $store{k} (param $i i64) (param $x {self.vtype})
     ({self.store_op} $mem{k} (i64.or (call $frame{k} {page} (i32.const 1)) {offset}) {self.xor("(local.get $x)")})){words}"""
 
+    def word_ops(self, n: int) -> tuple[str, str, str, str]:
+        """The wasm type, load, store and default of ``n`` bytes."""
+        typ, suffix = ("i64", "") if n == 8 else ("i32", "16" if n == 2 else "")
+        default = int.from_bytes(bytes([self.default]) * n, "little")
+        code = f"({typ}.const {default})" if default else ""
+        return typ, f"{typ}.load{suffix and '16_u'}", f"{typ}.store{suffix}", code
+
+    def read_word(self, n: int, i: str) -> str:
+        """The ``n`` bytes from ``i`` on."""
+        if not self.inline:
+            return f"(call $load{self.k}_{n} {i})"
+        typ, load, _, default = self.word_ops(n)
+        code = f"({load} $mem{self.k} {i})"
+        return f"({typ}.xor {code} {default})" if default else code
+
+    def write_word(self, n: int, i: str, x: str) -> str:
+        """Set the ``n`` bytes from ``i`` on."""
+        if not self.inline:
+            return f"(call $store{self.k}_{n} {i} {x})"
+        typ, _, store, default = self.word_ops(n)
+        x = f"({typ}.xor {x} {default})" if default else x
+        return f"({store} $mem{self.k} {i} {x})"
+
     def word(self, n: int) -> str:
         """Load and store ``n`` bytes, one by one where they are not adjacent: at the
         end of a page, or of the index range."""
         k, bits = self.k, self.index_bits
-        typ, suffix = ("i64", "") if n == 8 else ("i32", "16" if n == 2 else "")
-        load, store = f"{typ}.load{suffix and '16_u'}", f"{typ}.store{suffix}"
-        default = int.from_bytes(bytes([self.default]) * n, "little")
+        typ, load, store, default = self.word_ops(n)
 
         def xor(x: str) -> str:
-            return f"({typ}.xor {x} ({typ}.const {default}))" if default else x
+            return f"({typ}.xor {x} {default})" if default else x
 
         def at(j: int) -> str:
             i = f"({self.itype}.add (local.get $i) ({self.itype}.const {j}))"
@@ -633,7 +663,7 @@ class _Mem:
             split = f"(i64.gt_u {low} (i64.const {(1 << PAGE_BITS) - n}))"
             page = f"(i64.shr_u {i} (i64.const {PAGE_BITS}))"
             found = f"(local.set $f (call $frame{k} {page} (i32.const 0)))"
-            missing = f"(if (i64.lt_s (local.get $f) (i64.const 0)) (then (return ({typ}.const {default}))))"
+            missing = f"(if (i64.lt_s (local.get $f) (i64.const 0)) (then (return {default or f'({typ}.const 0)'})))"
             read = f"{found} {missing} {xor(f'({load} $mem{k} (i64.or (local.get $f) {low}))')}"
             addr = f"(i64.or (call $frame{k} {page} (i32.const 1)) {low})"
         else:
