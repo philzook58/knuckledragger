@@ -115,7 +115,7 @@ Values are immutable, so `xs += [x]` on a list is an error, which says what to w
 can only use variables that are assigned once, outside of loops and comprehensions. In Python it would
 see later changes to the others.
 
-There are no guards in a `match`. It may do nothing, unless it ends in `case _` or has a case for each
+A `match` may do nothing, unless it ends in `case _` or has a case without a guard for each
 constructor. The constructors of a list are `[]` and `[x, *rest]`.
 
 A named union of dataclasses is a datatype with them as its constructors. `smt.sort_of` gives the sort of a type.
@@ -1381,7 +1381,10 @@ class _Reflector:
                 case _:
                     env = self.step(stmt, env)
         if exits is None:
-            raise self.error(self.fun, "may reach its end without a return")
+            msg = "may reach its end without a return"
+            if any(getattr(node, "guard", None) for node in ast.walk(self.fun)):
+                msg += "; a case with a guard may not apply, so the others must cover all values"
+            raise self.error(self.fun, msg)
         return exits.again(env)
 
     def run(self, stmts: list[ast.stmt], env: Env) -> Env:
@@ -1443,15 +1446,21 @@ class _Reflector:
         """When each case applies, its body, and the variables that starts with. The last arm is the default."""
         arms, tests = [], []
         for case in cases:
-            if case.guard is not None:
-                raise self.error(
-                    case.guard, "guards are not supported; use an `if` in the case"
-                )
             conds, binds = self.pattern(case.pattern, x, env)
-            arms.append((smt.And(*conds), case.body, env | binds))
+            inner = env | binds
+            if case.guard is not None:
+                if again := [x for x in binds if x in env]:
+                    raise self.error(
+                        case.pattern,
+                        f"if the guard fails, `{again[0]}` has already changed; use a new name",
+                    )
+                cond, inner, _ = self.test(case.guard, inner)
+                conds.append(cond)
+            arms.append((smt.And(*conds), case.body, inner))
             tests.append(conds)
             O = _option(x.sort())
-            if isinstance(case.pattern, ast.MatchSingleton) and O is not None:
+            is_none = isinstance(case.pattern, ast.MatchSingleton) and not case.guard
+            if is_none and O is not None:
                 x = O.val(x)  # the later cases know that it is not None
         # The tests that together always hold
         sort, every = x.sort(), []
