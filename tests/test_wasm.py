@@ -5,6 +5,7 @@ widths around the i32/i64 boundaries, on edge values where z3 and wasm disagree
 natively (division by zero, INT_MIN / -1, shifts past the width).
 """
 
+import collections
 import dataclasses
 import itertools
 import math
@@ -551,11 +552,49 @@ def test_values_that_cannot_cross():
         ([f], f[1]),
         ([], smt.K(smt.IntSort(), smt.IntVal(1))),
         ([smt.Const("fs", smt.SeqSort(IntFun))], smt.IntVal(1)),
+        ([smt.Const("d", dict[float, int])], smt.IntVal(1)),  # 0.0 == -0.0
         ([l], IntList.is_Nil(l)),
         ([], int_list([1])),
     ]:
         with pytest.raises(NotImplementedError, match="cannot cross the wasm boundary"):
             WasmFunction(params, body)
+
+
+def test_dicts_cross():
+    d, k = smt.Const("d", dict[str, int]), smt.Const("k", str)
+    Some, None_ = smt.sort_of(int | None).Some, smt.sort_of(int | None).None_
+    put = WasmFunction([d, k], smt.Store(d, k, Some(smt.Length(k))))
+    drop = WasmFunction([d, k], smt.Store(d, k, None_))
+    assert put({}, "ab") == {"ab": 2}
+    # In the order that Python has
+    assert list(put({"ab": 9, "c": 1}, "ab").items()) == [("ab", 2), ("c", 1)]
+    assert drop({"ab": 9, "c": 1}, "ab") == {"c": 1}
+    assert drop({"c": 1}, "ab") == {"c": 1}
+    big = {str(i): i for i in range(20_000)}  # as many `Store`, one over the other
+    assert put(big, "7") == big | {"7": 1}
+    for bad in [None, [("ab", 1)], collections.defaultdict(int), {"ab": None}, {1: 1}]:
+        with pytest.raises(TypeError):
+            put(bad, "ab")
+
+    # Nothing lists the keys of a lambda, or of a constant other than None_
+    x = smt.String("x")
+    for body in [smt.Lambda(x, Some(1)), smt.K(smt.StringSort(), Some(1))]:
+        with pytest.raises(NotImplementedError, match="its keys are not known"):
+            WasmFunction([], smt.Store(body, smt.StringVal("a"), None_))()
+
+
+def test_dicts_cross_inside_values():
+    for t, values in [
+        (dict[int, int | None], [{}, {1: None, 2: 3}]),
+        (dict[tuple[int, bool], str], [{(1, True): "a", (1, False): "b"}]),
+        (dict[int, dict[int, int]], [{1: {}, 2: {3: 4}}]),
+        (list[dict[int, float]], [[{}, {1: 0.5}]]),
+        (dict[int, int] | None, [None, {}, {1: 2}]),
+    ]:
+        x = smt.Const("x", t)
+        same = WasmFunction([x], x)
+        for value in values:
+            assert same(value) == value
 
 
 @dataclasses.dataclass(frozen=True)

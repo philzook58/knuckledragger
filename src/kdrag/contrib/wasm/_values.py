@@ -3,7 +3,8 @@
 A value crosses in the memory of the module, as i64 words in preorder. A scalar
 is one word. A list or string is its length and then its elements. A datatype is
 the number of its constructor and then its fields. With ``type Tm = Num | Add``,
-``Add(Num(1), Num(2))`` is ``1 0 1 0 2``. The sort says how to read the words.
+``Add(Num(1), Num(2))`` is ``1 0 1 0 2``. A dict is the number of its entries and
+then their keys and ``T | None`` values. The sort says how to read the words.
 
 ``codec`` makes the Python functions that write and read them, ``wat`` those in
 Wasm. Both recurse, so Python's recursion limit bounds how deep a value can be.
@@ -20,6 +21,7 @@ from kdrag.contrib.wasm._compile import (
     MAX_CHAR,
     _constant,
     _is_heap,
+    _parts,
     _sort_key,
     _struct,
     _type_name,
@@ -55,10 +57,8 @@ def _codec(sort: smt.SortRef, codecs: Codecs) -> tuple[Dump, Load]:
         return _sequence(sort, codecs)
     if isinstance(sort, smt.DatatypeSortRef):
         return _datatype(sort, codecs)
-    if _is_heap(sort):
-        raise NotImplementedError(
-            f"{sort} values cannot cross the wasm boundary: they are functions"
-        )
+    if isinstance(sort, smt.ArraySortRef):
+        return _dict(sort, codecs)
     encode, decode = _scalar(sort)
     return lambda v, out: out.append(encode(v)), lambda word: decode(word())
 
@@ -125,6 +125,61 @@ def _datatype(sort: smt.DatatypeSortRef, codecs: Codecs) -> tuple[Dump, Load]:
         i = word()
         parts = [load_field(word) for _, load_field in fields[i]]
         return tuple(parts) if is_tuple else classes[i](*parts)
+
+    return dump, load
+
+
+def _is_key(sort: smt.SortRef, seen: tuple[smt.SortRef, ...] = ()) -> bool:
+    """Whether a Python dict tells keys of ``sort`` apart as z3 does. It can't hold
+    lists or functions, and ``0.0 == -0.0``."""
+    if isinstance(sort, smt.DatatypeSortRef) and sort not in seen:
+        return all(_is_key(part, (*seen, sort)) for part in _parts(sort))
+    if isinstance(sort, smt.SeqSortRef):
+        return sort.is_string()
+    return not isinstance(sort, (smt.ArraySortRef, smt.FPSortRef))
+
+
+def _dict(sort: smt.ArraySortRef, codecs: Codecs) -> tuple[Dump, Load]:
+    """A dict is an array to options, made by ``Store`` over a constant ``None_``."""
+    option = smt._option(sort.range())
+    if option is None or len(smt.domains(sort)) != 1:
+        raise NotImplementedError(
+            f"{sort} values cannot cross the wasm boundary: they are functions"
+        )
+    if not _is_key(sort.domain()):
+        raise NotImplementedError(
+            f"{sort} values cannot cross the wasm boundary: {sort.domain()} cannot be the key of a dict"
+        )
+    dump_key, load_key = codec(sort.domain(), codecs)
+    dump_value, load_value = codec(option.constructor(1).domain(0), codecs)
+    codec(option, codecs)  # which Wasm reads and writes
+
+    def dump(v: Any, out: list[int]) -> None:
+        if type(v) is not dict:  # a defaultdict has values at all keys
+            raise TypeError(f"{v!r} is not a dict, for {sort}")
+        out.append(len(v))
+        for k, x in v.items():
+            dump_key(k, out)
+            out.append(1)
+            dump_value(x, out)
+
+    def load(word: Callable[[], int]) -> Any:
+        n = word()
+        if n < 0:
+            raise NotImplementedError(
+                f"this {sort} cannot cross the wasm boundary: it is made with a lambda, so its keys are not known"
+            )
+        # The last `Store` comes first. A `Store` of `None_` deletes
+        entries = [
+            (load_key(word), [load_value(word)] if word() else []) for _ in range(n)
+        ]
+        d: dict[Any, Any] = {}
+        for k, value in reversed(entries):
+            if value:
+                d[k] = value[0]
+            else:
+                d.pop(k, None)
+        return d
 
     return dump, load
 
@@ -240,7 +295,7 @@ def _put(sort: smt.SortRef, code: str, tail: bool = False) -> str:
 
 
 def _functions(sort: smt.SortRef) -> str:
-    """The functions that read and write a datatype or sequence."""
+    """The functions that read and write a datatype, sequence or dict."""
     key, name, typ = _sort_key(sort), _type_name(sort), wasm_type(sort)
     if isinstance(sort, smt.SeqSortRef):
         element = _get(sort.basis())
@@ -263,6 +318,43 @@ def _functions(sort: smt.SortRef) -> str:
         {put}
         (local.set $i (i32.add (local.get $i) (i32.const 1)))
         (br $next)))))"""
+    if isinstance(sort, smt.ArraySortRef):
+        const, store = f"{name}.K", f"{name}.Store"
+        none = _constant(0)
+        old, k, v = (
+            f"(struct.get {store} {i} (ref.cast (ref {store}) (local.get $d)))"
+            for i in range(3)
+        )
+        return f"""
+  (func $get.{key} (result {typ}) (local $n i32) (local $d {typ})
+    (local.set $n (i32.wrap_i64 (call $io.get)))
+    (local.set $d (struct.new {const} {none}))
+    (loop $next
+      (if (local.get $n) (then
+        (local.set $d (struct.new {store} (local.get $d) {_get(sort.domain())} {_get(sort.range())}))
+        (local.set $n (i32.sub (local.get $n) (i32.const 1)))
+        (br $next))))
+    (local.get $d))
+  (func $put.{key} (param $top {typ}) (local $n i64) (local $d {typ})
+    (local.set $d (local.get $top))
+    (loop $next
+      (if (ref.test (ref {store}) (local.get $d)) (then
+        (local.set $n (i64.add (local.get $n) (i64.const 1)))
+        (local.set $d {old})
+        (br $next))))
+    (if (ref.test (ref {const}) (local.get $d))
+      (then (if (ref.eq (struct.get {const} 0 (ref.cast (ref {const}) (local.get $d))) {none})
+        (then
+          (call $io.put (local.get $n))
+          (local.set $d (local.get $top))
+          (loop $next
+            (if (ref.test (ref {store}) (local.get $d)) (then
+              {_put(sort.domain(), k)}
+              {_put(sort.range(), v)}
+              (local.set $d {old})
+              (br $next))))
+          (return)))))
+    (call $io.put (i64.const -1)))"""
     assert isinstance(sort, smt.DatatypeSortRef)
     gets = puts = "(unreachable)"
     for i in range(sort.num_constructors()):
