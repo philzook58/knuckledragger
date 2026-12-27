@@ -49,8 +49,14 @@ Representation:
   type per way of building one (``K``, ``Store``, and each lambda in the
   program, holding the variables it captures), and ``Select`` is a generated
   ``$apply`` that dispatches on it. A lambda's body is a wasm function.
+- A lazy value ``kd.Lazy(A)``, the functions from ``kd.LazyUnit``, is a cell
+  holding a value and the closure that computes it, or null once it has run.
+  ``Select`` runs the closure the first time and stores its value. The body is
+  pure, so this changes the running time and not the answer. A cell forced
+  inside another uses the stack, so a long chain of them traps.
 - ``==`` on a datatype or sequence is structural equality; on a function value
-  it returns true on the same reference and traps otherwise. ``Contains``
+  it returns true on the same reference and traps otherwise, except that lazy
+  values are forced and compared. ``Contains``
   compares elements with it, so it can trap if they contain functions. Heap
   values cannot be passed to or from Python.
 - A function symbol with a ``kd.define`` definition becomes a wasm function.
@@ -112,6 +118,25 @@ def _is_heap(sort: smt.SortRef) -> bool:
 def _has_constant(sort: smt.DatatypeSortRef) -> bool:
     """Whether some constructor of ``sort`` has no fields, so is an ``i31``."""
     return any(sort.constructor(i).arity() == 0 for i in range(sort.num_constructors()))
+
+
+def _is_lazy(sort: smt.SortRef) -> bool:
+    """Whether ``sort`` is ``kd.Lazy(A)``, which has one index."""
+    if not isinstance(sort, smt.ArraySortRef) or sort.ctx != kd.LazyUnit.ctx:
+        return False
+    return smt.domains(sort) == [kd.LazyUnit]
+
+
+def _nullable(typ: str) -> str:
+    """``typ``, or if it is a reference, one that may be null."""
+    return typ.replace("(ref ", "(ref null ")
+
+
+def _cell(sort: smt.ArraySortRef, code: str) -> str:
+    """A lazy value that ``code``, a closure, will compute."""
+    typ = wasm_type(sort.range())
+    empty = "(ref.null none)" if _is_heap(sort.range()) else f"({typ}.const 0)"
+    return f"(struct.new {_type_name(sort)} {empty} {code})"
 
 
 def _constant(i: int) -> str:
@@ -406,9 +431,45 @@ def _apply(sort: smt.ArraySortRef, lambdas: list["_Lambda"]) -> str:
     )
 
 
+def _force(sort: smt.ArraySortRef, lambdas: list["_Lambda"]) -> str:
+    """``Select`` on a lazy ``sort``: run the closure unless it has run already.
+
+    A cell only refers to older ones, so a closure cannot force its own cell. If
+    it traps, the whole call does, and no one sees the cell again.
+    """
+    name, result = _type_name(sort), wasm_type(sort.range())
+    code = "unreachable"
+    for lam in reversed(lambdas):
+        closure = f"(ref.cast (ref {lam.struct}) (local.get $c))"
+        fields = " ".join(
+            f"(struct.get {lam.struct} {j} {closure})" for j in range(len(lam.captured))
+        )
+        call = f"(call {lam.function} {fields} (local.get $a0))"
+        code = f"(if (result {result}) (ref.test (ref {lam.struct}) (local.get $c)) (then {call}) (else {code}))"
+    value = f"(struct.get {name} 0 (local.get $f))"
+    if _is_heap(sort.range()):
+        value = f"(ref.as_non_null {value})"
+    return f"""  (func {_apply_name(sort)} (param $f (ref {name})) (param $a0 {wasm_type(kd.LazyUnit)}) (result {result}) (local $c (ref null {name}.closure))
+    (local.set $c (struct.get {name} 1 (local.get $f)))
+    (if (i32.eqz (ref.is_null (local.get $c))) (then
+      (struct.set {name} 0 (local.get $f) {code})
+      (struct.set {name} 1 (local.get $f) (ref.null {name}.closure))))
+    {value})"""
+
+
 def _function_equality(sort: smt.ArraySortRef) -> str:
-    """Equality of function values: equal if the same reference, otherwise traps."""
+    """Equality of function values: equal if the same reference, otherwise traps.
+    Lazy values are equal if what they hold is."""
     typ = wasm_type(sort)
+    if _is_lazy(sort):
+        x, y = (
+            f"(call {_apply_name(sort)} (local.get {v}) {_constant(0)})"
+            for v in ("$x", "$y")
+        )
+        return (
+            f"  (func {_eq_name(sort)} (param $x {typ}) (param $y {typ}) (result i32)\n"
+            f"    {_same(sort.range(), x, y, tail=True)})"
+        )
     return (
         f"  (func {_eq_name(sort)} (param $x {typ}) (param $y {typ}) (result i32)\n"
         "    (if (result i32) (ref.eq (local.get $x) (local.get $y))"
@@ -435,18 +496,27 @@ def _datatype_types(sort: smt.DatatypeSortRef) -> list[str]:
 
 
 def _array_types(sort: smt.ArraySortRef, lambdas: list["_Lambda"]) -> list[str]:
-    """An abstract struct type for a function sort; subtypes for K, Store and each lambda."""
-    name = _type_name(sort)
-    lines = [
-        f"(type {name} (sub (struct)))",
-        f"(type {name}.K (sub final {name} (struct (field {wasm_type(sort.range())}))))",
-        f"(type {name}.Store (sub final {name} (struct (field (ref {name}))"
-        + "".join(f" (field {wasm_type(d)})" for d in smt.domains(sort))
-        + f" (field {wasm_type(sort.range())}))))",
-    ]
+    """An abstract struct type for a function sort; subtypes for K, Store and each lambda.
+    For a lazy sort, the cell and an abstract closure with a subtype for each lambda."""
+    name, value = _type_name(sort), wasm_type(sort.range())
+    parent = name
+    if _is_lazy(sort):
+        parent = f"{name}.closure"
+        lines = [
+            f"(type {parent} (sub (struct)))",
+            f"(type {name} (struct (field (mut {_nullable(value)})) (field (mut (ref null {parent})))))",
+        ]
+    else:
+        lines = [
+            f"(type {name} (sub (struct)))",
+            f"(type {name}.K (sub final {name} (struct (field {value}))))",
+            f"(type {name}.Store (sub final {name} (struct (field (ref {name}))"
+            + "".join(f" (field {wasm_type(d)})" for d in smt.domains(sort))
+            + f" (field {value}))))",
+        ]
     for lam in lambdas:
         fields = "".join(f" (field {wasm_type(c.sort())})" for c in lam.captured)
-        lines.append(f"(type {lam.struct} (sub final {name} (struct{fields})))")
+        lines.append(f"(type {lam.struct} (sub final {parent} (struct{fields})))")
     return lines
 
 
@@ -601,7 +671,8 @@ class _Module:
             elif isinstance(sort, smt.ArraySortRef):
                 lams = [lam for lam in self.lambdas.values() if lam.term.sort() == sort]
                 types += _array_types(sort, lams)
-                functions += [_apply(sort, lams), _function_equality(sort)]
+                select = _force if _is_lazy(sort) else _apply
+                functions += [select(sort, lams), _function_equality(sort)]
         # One recursive group, so heap types may mention each other.
         rec = "\n  (rec\n    " + "\n    ".join(types) + ")" if types else ""
         functions += self.sequence_loops.values()
@@ -741,6 +812,9 @@ class _Function:
             codes = " ".join(self.expr(arg) for arg in args)
             return f"({op} {_apply_name(args[0].sort())} {codes})"
         if kind in (z3.Z3_OP_STORE, z3.Z3_OP_CONST_ARRAY):
+            if _is_lazy(term.sort()):  # one index: the last argument is the value
+                name = _type_name(term.sort())
+                return f"(struct.new {name} {self.expr(args[-1])} (ref.null {name}.closure))"
             struct = "Store" if kind == z3.Z3_OP_STORE else "K"
             codes = " ".join(self.expr(arg) for arg in args)
             return f"(struct.new {_type_name(term.sort())}.{struct} {codes})"
@@ -870,7 +944,8 @@ class _Function:
         """A closure: a struct of the variables ``lam`` mentions that are bound here."""
         captured = [c for c in kd.utils.consts(lam) if c.get_id() in self.env]
         lam_ = self.module.lambda_(lam, captured)
-        return f"(struct.new {lam_.struct} {' '.join(self.expr(c) for c in captured)})"
+        code = f"(struct.new {lam_.struct} {' '.join(self.expr(c) for c in captured)})"
+        return _cell(lam.sort(), code) if _is_lazy(lam.sort()) else code
 
     def datatype(self, term: smt.ExprRef, kind: int, args: list[smt.ExprRef]) -> str:
         """Compile a constructor, recognizer, accessor or field update. A wrong-constructor access traps."""

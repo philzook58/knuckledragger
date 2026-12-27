@@ -191,6 +191,43 @@ def UnitSort() -> smt.DatatypeSortRef:
     return Unit
 
 
+LazyUnit = Inductive("LazyUnit")
+LazyUnit.declare("lz")
+LazyUnit = LazyUnit.create()
+_lazy = smt.Const("_lazy", LazyUnit)
+
+
+def Lazy(A: smt.SortRef) -> smt.ArraySortRef:
+    """
+    The sort of delayed values of ``A``, like OCaml's ``'a Lazy.t``.
+
+    They are the functions from ``LazyUnit``, a sort with one value, so to z3
+    a delayed value is as good as the value. ``kdrag.contrib.wasm`` computes it the
+    first time it is forced and remembers it.
+
+    >>> x = smt.Int("x")
+    >>> force(delay(x + 1))
+    Lambda(_lazy, x + 1)[lz]
+    >>> prove(smt.ForAll([x], force(delay(x)) == x))
+    |= ForAll(x, Lambda(_lazy, x)[lz] == x)
+    >>> t = smt.Const("t", Lazy(smt.IntSort()))
+    >>> prove(smt.ForAll([t], delay(force(t)) == t))
+    |= ForAll(t, (Lambda(_lazy, t[lz])) == t)
+    """
+    return smt.ArraySort(LazyUnit, A)
+
+
+def delay(e: smt.ExprRef) -> smt.QuantifierRef:
+    """The delayed value of ``e``. See ``Lazy``."""
+    return smt.Lambda(_lazy, e)
+
+
+def force(t: smt.ArrayRef) -> smt.ExprRef:
+    """The value of a delayed value. See ``Lazy``."""
+    assert isinstance(LazyUnit, smt.DatatypeSortRef)
+    return t[LazyUnit.lz]
+
+
 def Pf(p: smt.BoolRef) -> smt.QuantifierRef:
     """
     >>> Pf(smt.Int("x") > 0)

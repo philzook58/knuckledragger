@@ -1379,3 +1379,67 @@ def test_constant_constructors():
     with pytest.raises(WasmTrap):  # a field of a constant
         WasmFunction([x], shape.w)(0)
     assert "struct.new" not in WasmFunction([x], smt.If(x == 0, dot, gap).is_Dot).wat
+
+
+def test_lazy_runs_at_most_once():
+    n, k = smt.Ints("n k")
+    t = smt.Const("t", kd.Lazy(smt.IntSort()))
+    assert WasmFunction([n], kd.force(kd.delay(n + 1)))(4) == 5
+    # Not at all if nothing forces it: 1 / n traps at 0
+    first = kd.define("lazy_first", [n, t], smt.If(n > 0, n, kd.force(t)))
+    f = WasmFunction([n, k], first(n, kd.delay(1 / k)))
+    assert f(3, 0) == 3
+    with pytest.raises(WasmTrap):
+        f(0, 0)
+    # Once, however often it is forced: otherwise this takes 2**60 steps. The call to
+    # `again` keeps z3 from sharing the two.
+    again = kd.define("lazy_again", [t], kd.force(t))
+    double = smt.Function("lazy_double", k.sort(), t.sort(), k.sort())
+    double = kd.define(
+        "lazy_double",
+        [k, t],
+        smt.If(k <= 0, again(t), double(k - 1, kd.delay(kd.force(t) + again(t)))),
+    )
+    assert WasmFunction([k, n], double(k, kd.delay(n)))(60, 1) == 2**60
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        smt.BoolVal(True),
+        smt.BitVecVal(5, 8),
+        smt.BitVecVal(5, 64),
+        smt.FPVal(1.5, smt.Float32()),
+        smt.Unit(smt.IntVal(3)),
+        kd.OptionSort(smt.IntSort()).Some(3),
+        kd.delay(smt.IntVal(3)),
+    ],
+    ids=lambda v: str(v.sort()),
+)
+def test_lazy_values(value):
+    """At each representation, made by a lambda, K and Store, and compared by value."""
+    lazy, n = kd.Lazy(value.sort()), smt.Int("n")
+    s, t = smt.Consts("s t", lazy)
+    eq = kd.define(f"lazy_eq_{value.sort()}", [s, t], s == t)
+    const = smt.K(kd.LazyUnit, value)
+    for made in [const, smt.Store(const, kd.LazyUnit.lz, value)]:
+        assert WasmFunction([], eq(kd.delay(value), made))()
+        assert WasmFunction([], kd.force(made) == value)()
+    assert native_decide(eq(kd.delay(value), kd.delay(value)))
+    # in a sequence
+    held = smt.Unit(kd.delay(value)) + smt.Unit(const)
+    assert WasmFunction([n], kd.force(held[n]) == value)(1)
+
+
+def test_lazy_equality_forces():
+    n = smt.Int("n")
+    assert not WasmFunction([n], kd.delay(n) == kd.delay(n + 1))(3)
+    with pytest.raises(WasmTrap):
+        WasmFunction([n], kd.delay(1 / n) == kd.delay(n))(0)
+
+
+def test_unit_functions_are_not_lazy():
+    """Only ``LazyUnit`` remembers: other functions are compared by reference."""
+    n, u = smt.Int("n"), smt.Const("u", kd.UnitSort())
+    with pytest.raises(WasmTrap):
+        WasmFunction([n], smt.Lambda(u, n) == smt.Lambda(u, n + 0 * n))(3)
