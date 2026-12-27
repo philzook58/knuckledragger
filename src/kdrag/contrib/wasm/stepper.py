@@ -1,5 +1,8 @@
 """Run a transition system in wasm, writing its arrays in place: ``Stepper``."""
 
+from functools import cache
+from itertools import zip_longest
+
 import wasmtime
 import z3
 
@@ -14,6 +17,7 @@ MAX_TABLE_BITS = 20  # the most cases a dispatch table spans
 MAX_DIRECT_BITS = 40  # the most bytes, as bits, of an array held unpaged
 MAX_FILL_BITS = 24  # the most index bits of an array whose init is not K(c)
 PAGE_BITS = 12
+WORDS = CHAIN = True
 PAGE_SLOTS = 1 << 24  # of a paged array's hash table, at most half used: 32 GiB
 
 
@@ -45,9 +49,13 @@ class Stepper:
     Writing in place is safe because only the stepper's wasm globals hold the
     arrays, and code reads them only as ``a[i]``: a read of a value being
     written, ``Store(a, j, v)[i]``, is first rewritten to ``If(i == j, v, a[i])``.
-    Each step calls one pure function computing every write's guard, index and
+    Each case is one function, which first computes every write's guard, index and
     value and every scalar's next value from the old values, then writes. The
-    branches of an ``If`` share write ports: the k-th write of each.
+    branches of an ``If`` share write ports: the k-th write of each. It ends by
+    calling the next case, if ``on`` is then a constant or an ``If`` of two.
+
+    A definition that reads or writes 2, 4 or 8 consecutive bytes, little-endian, is
+    one load or store: see ``_word``.
 
     >>> a, i = smt.Array("a", smt.BitVecSort(4), smt.IntSort()), smt.BitVec("i", 4)
     >>> m = Stepper({a: smt.K(smt.BitVecSort(4), smt.IntVal(0)), i: smt.BitVecVal(0, 4)},
@@ -99,29 +107,27 @@ class Stepper:
                 raise TypeError(f"on={on}: not a BitVec variable")
         self.init, self.halt = init, halt
 
-        # The results of each case's $next: per write port its guard, index and
-        # value, then each scalar's next value
-        ports = [
-            {a.get_id(): _writes(a, st[a.get_id()]) for a in arrays if a.get_id() in st}
-            for st in steps
-        ]
-        width = {
-            a.get_id(): max(len(p.get(a.get_id(), [])) for p in ports) for a in arrays
-        }
-        stepped = [v for v in scalars if any(v.get_id() in st for st in steps)]
-        results = []
-        for st, p in zip(steps, ports):
-            rs: list[smt.ExprRef] = []
-            for a in arrays:
-                unused = _unused(a)
-                ws = p.get(a.get_id(), [])
-                for guard, i, x in ws + [unused] * (width[a.get_id()] - len(ws)):
-                    rs += [guard, i, x]
-            rs += [st.get(v.get_id(), v) for v in stepped]
-            rs = _reads(rs, ids)
-            # The safety argument: $next cannot return a reference
-            assert not any(_is_heap(r.sort()) for r in rs)
-            results.append(rs)
+        # Each case's writes, and the scalars it changes: arrays only read
+        actions: list[tuple[list[tuple[int, _Port]], list[smt.ExprRef]]] = []
+        for st in steps:
+            ports = [
+                (a.get_id(), port)
+                for a in arrays
+                if a.get_id() in st
+                for port in _writes(a, st[a.get_id()])
+            ]
+            changed = [v for v in scalars if not st.get(v.get_id(), v).eq(v)]
+            terms = [t for _, port in ports for t in port]
+            terms = _reads(terms + [st[v.get_id()] for v in changed], ids)
+            # The safety argument: what is computed before writing is not a reference
+            assert not any(_is_heap(t.sort()) for t in terms)
+            n = 3 * len(ports)
+            ports = [
+                (a, (terms[3 * k], terms[3 * k + 1], terms[3 * k + 2]))
+                for k, (a, _) in enumerate(ports)
+            ]
+            actions.append((ports, changed))
+            st.update((v.get_id(), t) for v, t in zip(changed, terms[n:]))
 
         module = _Module()
         g = {v.get_id(): f"$var{k}" for k, v in enumerate(self.vars)}
@@ -149,7 +155,9 @@ class Stepper:
                 module.functions.append(
                     f"  (global $var{k} (mut {typ}) ({typ}.const 0))"
                 )
-        state = " ".join(f"(global.get {g[v.get_id()]})" for v in scalars)
+                module.state_scalars[v.get_id()] = f"(global.get $var{k})"
+        # the steps still to take
+        module.functions.append("  (global $fuel (mut i64) (i64.const 0))")
 
         def unpack(prefix: str, terms: list[smt.ExprRef]) -> tuple[list[str], str, str]:
             """Locals for the results of a call, their declarations, and the code
@@ -196,48 +204,67 @@ class Stepper:
             reset.append(f"(call {init_fn}) {pop} " + " ".join(sets))
         init_at = len(module.functions)
 
-        fns = []
-        for rs in results:
-            fns.append(module.fresh_name("stepper.case"))
-            module.add_function(fns[-1], scalars, rs)
-        stop = ""
-        next_call = None
-        run_locals = ""
-        if on is None:
-            next_fn = fns[0]
-        else:
-            # $next: a balanced tree over the cases' values of `on`, to the case
-            typ = wasm_type(on.sort())
-            keys = [int(k) % (1 << on.sort().size()) for k in cases]  # type: ignore
+        if halt is not None:
+            (halt,) = _reads([halt], ids)  # type: ignore
+            self._use_loads(module, halt, pos)  # type: ignore
+        fns = [module.fresh_name("stepper.case") for _ in steps]
+        case_of: dict[int, str] = {}
+        if on is not None:
+            assert cases is not None
+            keys = [int(k) % (1 << on.sort().size()) for k in cases]
             if len(set(keys)) != len(keys):
                 raise ValueError("two cases for one value of on")
-            fn = dict(zip(keys, fns))
-            keys.sort()
-            q = {v.get_id(): f"$q{k}" for k, v in enumerate(scalars)}
-            params = " ".join(
-                f"(param {q[v.get_id()]} {wasm_type(v.sort())})" for v in scalars
-            )
-            args = " ".join(f"(local.get {q[v.get_id()]})" for v in scalars)
+            case_of = dict(zip(keys, fns))
+        for fn, st, (ports, changed) in zip(fns, steps, actions):
+            terms = [t for _, port in ports for t in port]
+            terms += [st[v.get_id()] for v in changed]
+            for t in terms:
+                self._use_loads(module, t, pos)
+            on_next = None if on is None else st.get(on.get_id(), on)
+            chain_if = None
+            if CHAIN and halt is None and on_next is not None:
+                chain_if = _targets(on_next, case_of)
+            if chain_if is not None:
+                terms.append(chain_if[0])
 
-            def tree(ks: list[int], x: str, leaf) -> str:
-                if len(ks) == 1:
-                    return leaf(ks[0])
-                mid = len(ks) // 2
-                return (
-                    f"(if{leaf(None)} ({typ}.lt_u {x} ({typ}.const {ks[mid]}))"
-                    f" (then {tree(ks[:mid], x, leaf)}) (else {tree(ks[mid:], x, leaf)}))"
+            def then(
+                held: list[str], ports=ports, changed=changed, chain_if=chain_if
+            ) -> str:
+                it = iter(f"(local.get {x})" for x in held)
+                code = []
+                for a, port in ports:
+                    cond, i, x = next(it), next(it), next(it)
+                    write = self._mems[pos[a]].write(i, x, port[2].sort())
+                    code.append(f"(if {cond} (then {write}))")
+                code += [f"(global.set {g[v.get_id()]} {next(it)})" for v in changed]
+                code.append(
+                    "(global.set $fuel (i64.sub (global.get $fuel) (i64.const 1)))"
                 )
+                if chain_if is not None:
+                    c, yes, no = chain_if
+                    code.append(
+                        "(if (i64.eqz (global.get $fuel)) (then (return)))"
+                        f" (if {next(it)} (then {yes}) (else {no}))"
+                    )
+                return "\n    ".join(code)
 
-            types = " ".join(wasm_type(r.sort()) for r in results[0])
+            module.add_function(fn, [], terms, then=then)
+        stop = ""
+        run_locals = ""
+        if on is None:
+            next_call = f"(call {fns[0]})"
+        else:
+            typ = wasm_type(on.sort())
+            keys = sorted(case_of)
             on_get = f"(global.get {g[on.get_id()]})"
             lo, span = keys[0], keys[-1] - keys[0] + 1
             if span <= 1 << MAX_TABLE_BITS:
                 # a table of the cases, indexed by `on` - lo
                 module.functions.append(
-                    f"  (type $case (func {params} (result {types})))\n"
+                    "  (type $case (func))\n"
                     f"  (table $cases {span} funcref)\n"
                     + "\n".join(
-                        f"  (elem (table $cases) (i32.const {k - lo}) func {fn[k]})"
+                        f"  (elem (table $cases) (i32.const {k - lo}) func {case_of[k]})"
                         for k in keys
                     )
                 )
@@ -246,7 +273,7 @@ class Stepper:
                     if typ == "i32"
                     else "(i32.wrap_i64 (local.get $at))"
                 )
-                next_call = f"(call_indirect $cases (type $case) {state} {at})"
+                next_call = f"(call_indirect $cases (type $case) {at})"
                 run_locals = f"(local $at {typ})"
                 # wasmtime fills a fresh instance's table lazily, a slow path
                 # on each entry's first use: take it in init, not in run
@@ -262,21 +289,23 @@ class Stepper:
                     f"\n      (br_if $done (ref.is_null (table.get $cases {at})))"
                 )
             else:
-                next_fn = module.fresh_name("stepper.next")
-                dispatch = tree(
-                    keys,
-                    f"(local.get {q[on.get_id()]})",
-                    lambda k: "" if k is None else f"(return_call {fn[k]} {args})",
-                )
-                module.functions.append(
-                    f"  (func {next_fn} {params} (result {types})\n    {dispatch}\n    (unreachable))"
-                )
+
+                def tree(ks: list[int], result: str, leaf) -> str:
+                    """A balanced tree over the values of `on`."""
+                    if len(ks) == 1:
+                        return leaf(ks[0])
+                    mid = len(ks) // 2
+                    return (
+                        f"(if{result} ({typ}.lt_u {on_get} ({typ}.const {ks[mid]}))"
+                        f" (then {tree(ks[:mid], result, leaf)})"
+                        f" (else {tree(ks[mid:], result, leaf)}))"
+                    )
+
+                next_call = tree(keys, "", lambda k: f"(call {case_of[k]})")
                 known = tree(
                     keys,
-                    on_get,
-                    lambda k: " (result i32)"
-                    if k is None
-                    else f"({typ}.eq {on_get} ({typ}.const {k}))",
+                    " (result i32)",
+                    lambda k: f"({typ}.eq {on_get} ({typ}.const {k}))",
                 )
                 stop += f"\n      (br_if $done (i32.eqz {known}))"
         module.functions.insert(
@@ -285,31 +314,17 @@ class Stepper:
             + "\n    ".join(reset)
             + ")",
         )
-        locs, decls, pop = unpack("r", results[0])
-        it = iter(locs)
-        body = []
-        for a in arrays:
-            mem = self._mems[pos[a.get_id()]]
-            for _ in range(width[a.get_id()]):
-                cond, i, x = next(it), next(it), next(it)
-                write = mem.write(f"(local.get {i})", f"(local.get {x})")
-                body.append(f"(if (local.get {cond}) (then {write}))")
-        body += [
-            f"(global.set {g[v.get_id()]} (local.get {next(it)}))" for v in stepped
-        ]
         if halt is not None:
             halt_fn = module.fresh_name("stepper.halt")
-            module.add_function(halt_fn, scalars, _reads([halt], ids)[0])
-            stop += f"\n      (br_if $done (call {halt_fn} {state}))"
-        # All of $next's reads happen before any write
+            module.add_function(halt_fn, [], halt)
+            stop += f"\n      (br_if $done (call {halt_fn}))"
         module.functions.append(
-            f'  (func (export "run") (param $n i64) (result i64) (local $k i64) {run_locals} {decls}\n'
+            f'  (func (export "run") (param $n i64) (result i64) {run_locals}\n'
+            f"    (global.set $fuel (local.get $n))\n"
             f"    (block $done (loop $step\n"
-            f"      (br_if $done (i64.ge_u (local.get $k) (local.get $n))){stop}\n"
-            f"      {next_call or f'(call {next_fn} {state})'} {pop}"
-            + "".join("\n      " + b for b in body)
-            + "\n      (local.set $k (i64.add (local.get $k) (i64.const 1)))\n"
-            "      (br $step)))\n    (local.get $k))"
+            f"      (br_if $done (i64.eqz (global.get $fuel))){stop}\n"
+            f"      {next_call}\n"
+            "      (br $step)))\n    (i64.sub (local.get $n) (global.get $fuel)))"
         )
         for k, v in enumerate(self.vars):
             sort = v.sort()
@@ -332,6 +347,16 @@ class Stepper:
         self._engine = new_engine()
         self._module = wasmtime.Module(self._engine, self.wat)
         self.reset()
+
+    def _use_loads(self, module: _Module, t: smt.ExprRef, pos: dict[int, int]) -> None:
+        """Tell the compiler about the loads of words in ``t``."""
+        for u in kd.utils.subterms(t):
+            if not smt.is_app(u) or u.num_args() != 2 or u.arg(0).get_id() not in pos:
+                continue
+            word = _word(u.decl())
+            if word is not None:
+                a = u.arg(0).get_id()
+                module.state_loads[a, u.decl()] = f"$load{pos[a]}_{word[1]}"
 
     def _export(self, name: str) -> wasmtime.Func:
         func = self._exports[name]
@@ -482,6 +507,7 @@ class _Mem:
         self.paged = bits > MAX_DIRECT_BITS
         self.atype = "i64" if bits > 32 else "i32"
         self.pages = 1 << max(0, min(bits, MAX_DIRECT_BITS) - 16)
+        self.words = sort.range() == smt.BitVecSort(8, sort.ctx)
 
     def xor(self, x: str) -> str:
         return (
@@ -505,7 +531,10 @@ class _Mem:
             return f"(call $load{self.k} {i})"
         return self.xor(f"({self.load_op} $mem{self.k} {self.addr(i)})")
 
-    def write(self, i: str, x: str) -> str:
+    def write(self, i: str, x: str, sort: smt.SortRef | None = None) -> str:
+        """Set entry ``i``, or the bytes from ``i`` on if ``sort`` is a word's."""
+        if isinstance(sort, smt.BitVecSortRef) and self.words and sort.size() > 8:
+            return f"(call $store{self.k}_{sort.size() // 8} {i} {x})"
         if self.paged:
             return f"(call $store{self.k} {i} {x})"
         return f"({self.store_op} $mem{self.k} {self.addr(i)} {self.xor(x)})"
@@ -513,8 +542,9 @@ class _Mem:
     def decls(self) -> str:
         k, typ = self.k, "i64 " if self.atype == "i64" else ""
         memory = f'  (memory $mem{k} (export "mem{k}") {typ}{self.pages})'
+        words = "".join(self.word(n) for n in (2, 4, 8)) if self.words else ""
         if not self.paged:
-            return memory
+            return memory + words
         per_page = PAGE_BITS - self.shift
         offset = (
             f"(i64.shl (i64.and (local.get $i) (i64.const {(1 << per_page) - 1}))"
@@ -565,9 +595,113 @@ class _Mem:
       (then ({self.vtype}.const {self.default}))
       (else {self.xor(f"({self.load_op} $mem{k} (i64.or (local.get $f) {offset}))")})))
   (func $store{k} (param $i i64) (param $x {self.vtype})
-    ({self.store_op} $mem{k} (i64.or (call $frame{k} {page} (i32.const 1)) {offset}) {self.xor("(local.get $x)")}))"""
+    ({self.store_op} $mem{k} (i64.or (call $frame{k} {page} (i32.const 1)) {offset}) {self.xor("(local.get $x)")})){words}"""
+
+    def word(self, n: int) -> str:
+        """Load and store ``n`` bytes, one by one where they are not adjacent: at the
+        end of a page, or of the index range."""
+        k, bits = self.k, self.index_bits
+        typ, suffix = ("i64", "") if n == 8 else ("i32", "16" if n == 2 else "")
+        load, store = f"{typ}.load{suffix and '16_u'}", f"{typ}.store{suffix}"
+        default = int.from_bytes(bytes([self.default]) * n, "little")
+
+        def xor(x: str) -> str:
+            return f"({typ}.xor {x} ({typ}.const {default}))" if default else x
+
+        def at(j: int) -> str:
+            i = f"({self.itype}.add (local.get $i) ({self.itype}.const {j}))"
+            if bits == (64 if self.itype == "i64" else 32):
+                return i
+            return f"({self.itype}.and {i} ({self.itype}.const {(1 << bits) - 1}))"
+
+        def byte(j: int) -> str:
+            x = self.read(at(j))
+            x = f"(i64.extend_i32_u {x})" if n == 8 else x
+            return f"({typ}.shl {x} ({typ}.const {8 * j}))"
+
+        apart = byte(0)
+        for j in range(1, n):
+            apart = f"({typ}.or {apart} {byte(j)})"
+        stores = []
+        for j in range(n):
+            x = f"({typ}.shr_u (local.get $x) ({typ}.const {8 * j}))"
+            x = f"(i32.wrap_i64 {x})" if n == 8 else x
+            stores.append(self.write(at(j), f"(i32.and {x} (i32.const 255))"))
+        i, it = "(local.get $i)", self.itype
+        if self.paged:
+            low = f"(i64.and {i} (i64.const {(1 << PAGE_BITS) - 1}))"
+            split = f"(i64.gt_u {low} (i64.const {(1 << PAGE_BITS) - n}))"
+            page = f"(i64.shr_u {i} (i64.const {PAGE_BITS}))"
+            found = f"(local.set $f (call $frame{k} {page} (i32.const 0)))"
+            missing = f"(if (i64.lt_s (local.get $f) (i64.const 0)) (then (return ({typ}.const {default}))))"
+            read = f"{found} {missing} {xor(f'({load} $mem{k} (i64.or (local.get $f) {low}))')}"
+            addr = f"(i64.or (call $frame{k} {page} (i32.const 1)) {low})"
+        else:
+            split = f"({it}.gt_u {i} ({it}.const {(1 << bits) - n}))"
+            addr = self.addr(i)
+            read = xor(f"({load} $mem{k} {addr})")
+        return f"""
+  (func $load{k}_{n} (param $i {it}) (result {typ}) (local $f i64)
+    (if {split} (then (return {apart})))
+    {read})
+  (func $store{k}_{n} (param $i {it}) (param $x {typ})
+    (if {split} (then {" ".join(stores)} (return)))
+    ({store} $mem{k} {addr} {xor("(local.get $x)")}))"""
 
 
+@cache
+def _word(decl: smt.FuncDeclRef) -> tuple[str, int] | None:
+    """``("load", n)`` if ``decl(a, i)`` is defined as the ``n`` bytes of ``a`` from ``i``
+    on as one number, little-endian, and ``("store", n)`` if ``decl(a, i, x)`` is ``a``
+    with ``x`` there. Only if the definition is this term, not an equal one."""
+    defn = kd.kernel.defns.get(decl)
+    if defn is None or not WORDS or decl.arity() not in (2, 3):
+        return None
+    a, i, *rest = defn.args
+    x = rest[0] if rest else defn.body
+    sort = a.sort()
+    if not (
+        isinstance(sort, smt.ArraySortRef)
+        and isinstance(sort.domain(), smt.BitVecSortRef)
+        and sort.range() == smt.BitVecSort(8, sort.ctx)
+        and i.sort() == sort.domain()
+        and isinstance(x, smt.BitVecRef)
+        and x.size() in (16, 32, 64)
+    ):
+        return None
+    n = x.size() // 8
+    at = [i + j if j else i for j in range(n)]
+    if not rest:
+        same = smt.Concat(*(smt.Select(a, j) for j in reversed(at))).eq(defn.body)
+        return ("load", n) if same else None
+    body = a
+    for k, j in enumerate(at):
+        body = smt.Store(body, j, smt.Extract(8 * k + 7, 8 * k, x))
+    return ("store", n) if body.eq(defn.body) else None
+
+
+def _targets(
+    on: smt.ExprRef, case_of: dict[int, str]
+) -> tuple[smt.BoolRef, str, str] | None:
+    """How to call the next case from the next value of ``on``: a condition, and
+    the code if it holds and if not. None if that is not known."""
+
+    def call(t: smt.ExprRef) -> str | None:
+        if not isinstance(t, smt.BitVecNumRef):
+            return None
+        fn = case_of.get(t.as_long())
+        return f"(return_call {fn})" if fn else ""  # without a case, run stops
+
+    if smt.is_if(on):
+        c, x, y = on.children()
+        yes, no = call(x), call(y)
+    else:
+        c, yes = smt.BoolVal(True, on.ctx), call(on)
+        no = yes
+    return None if yes is None or no is None else (c, yes, no)
+
+
+@cache
 def _is_record(sort: smt.SortRef) -> bool:
     return (
         isinstance(sort, smt.DatatypeSortRef)
@@ -604,6 +738,13 @@ def _split_records(
         def split(t: smt.ExprRef) -> smt.ExprRef:
             return _reduce(smt.substitute(t, (v, record)))
 
+        def split_fields(t: smt.ExprRef) -> list[smt.ExprRef]:
+            """The fields of a record: of the reduced one, to reduce it only once."""
+            t = split(t)
+            if smt.is_app(t) and t.decl() == sort.constructor(0):
+                return t.children()
+            return [_reduce(acc(t)) for acc in accessors]
+
         t0 = init_.pop(v.get_id())
         t1s = [step_.pop(v.get_id(), None) for step_ in steps_]
         init_ = {k: split(t) for k, t in init_.items()}
@@ -611,11 +752,12 @@ def _split_records(
         halt = None if halt is None else split(halt)
         at = next(k for k, w in enumerate(vars_) if w.eq(v))
         vars_[at : at + 1] = parts
+        for part, t in zip(parts, split_fields(t0)):
+            init_[part.get_id()] = t
+        for step_, t1 in zip(steps_, t1s):
+            if t1 is not None:
+                step_.update((p.get_id(), t) for p, t in zip(parts, split_fields(t1)))
         for acc, part in zip(accessors, parts):
-            init_[part.get_id()] = _reduce(acc(t0))
-            for step_, t1 in zip(steps_, t1s):
-                if t1 is not None:
-                    step_[part.get_id()] = _reduce(acc(split(t1)))
             fields[(v.get_id(), acc.name())] = (v, part)
             if _is_record(part.sort()):
                 todo.append(part)
@@ -726,10 +868,42 @@ def _reads(terms: list[smt.ExprRef], arrays: set[int]) -> list[smt.ExprRef]:
         if smt.is_select(t):
             a, i = t.children()
             return read(a, go(i))
+        word = _word(t.decl())
+        if word is not None and word[0] == "load":
+            return read_word(t.arg(0), go(t.arg(1)), t.decl(), word[1])
         body = _unfold(t)
         if body is not None:
             return go(body)
         return _rebuild(t, [go(c) for c in t.children()])
+
+    def read_word(
+        a: smt.ExprRef, i: smt.ExprRef, load: smt.FuncDeclRef, n: int
+    ) -> smt.ExprRef:
+        """``load(a, i)``, of ``n`` bytes, by the lemmas of ``pcode2.memory``: a store
+        there gives its value, and one of other bytes does not matter."""
+        if a.get_id() in arrays or not has(a):
+            return load(a, i)
+        if smt.is_if(a):
+            c, x, y = a.children()
+            return smt.If(go(c), read_word(x, i, load, n), read_word(y, i, load, n))
+        word = _word(a.decl()) if smt.is_app(a) else None
+        if smt.is_store(a) or word is not None:
+            m, j, v = a.children()
+            j, k = go(j), 1 if word is None else word[1]
+            after, before = smt.simplify(j - i), smt.simplify(i - j)
+            if k == n and smt.is_bv_value(after) and after.as_long() == 0:
+                return go(v)
+            apart = smt.simplify(smt.And(smt.UGE(after, n), smt.UGE(before, k)))
+            if smt.is_true(apart):
+                return read_word(m, i, load, n)
+            each = [read(a, i + q if q else i) for q in reversed(range(n))]
+            if smt.is_false(apart):
+                return smt.Concat(*each)
+            return smt.If(apart, read_word(m, i, load, n), smt.Concat(*each))
+        body = _unfold(a)
+        if body is None:
+            raise ValueError(f"cannot read a word of {a}")
+        return read_word(body, i, load, n)
 
     def read(a: smt.ExprRef, i: smt.ExprRef) -> smt.ExprRef:
         if a.get_id() in arrays:
@@ -748,37 +922,41 @@ def _reads(terms: list[smt.ExprRef], arrays: set[int]) -> list[smt.ExprRef]:
     return [go(t) for t in terms]
 
 
-Port = tuple[smt.ExprRef, smt.ExprRef, smt.ExprRef]
+_Port = tuple[smt.ExprRef, smt.ExprRef, smt.ExprRef]
 
 
-def _unused(a: smt.ExprRef) -> Port:
-    """A write port of array ``a`` that writes nothing."""
-    sort = a.sort()
-    assert isinstance(sort, smt.ArraySortRef)
-    return smt.BoolVal(False, a.ctx), _zero(sort.domain()), _zero(sort.range())
-
-
-def _writes(a: smt.ExprRef, t: smt.ExprRef) -> list[Port]:
+def _writes(a: smt.ExprRef, t: smt.ExprRef) -> list[_Port]:
     """The next value ``t`` of array ``a`` as write ports ``(guard, index, value)``,
-    in order. The branches of an ``If`` share ports: the k-th write of each."""
+    in order. The value is an entry, or a word: see ``_word``. The branches of an
+    ``If`` share ports: the k-th write of each."""
     if t.eq(a):
         return []
-    if smt.is_store(t):
+    word = _word(t.decl()) if smt.is_app(t) else None
+    if smt.is_store(t) or word is not None:
         base, i, x = t.children()
         return _writes(a, base) + [(smt.BoolVal(True, t.ctx), i, x)]
     if smt.is_if(t):
         c, x, y = t.children()
-        then, else_ = _writes(a, x), _writes(a, y)
-        then += [_unused(a)] * (len(else_) - len(then))
-        else_ += [_unused(a)] * (len(then) - len(else_))
-        return [
-            (_if(c, w[0], v[0]), _if(c, w[1], v[1]), _if(c, w[2], v[2]))
-            for w, v in zip(then, else_)
-        ]
+        ports: list[_Port] = []
+        for w, v in zip_longest(_writes(a, x), _writes(a, y)):
+            if w is not None and v is not None and w[2].sort() == v[2].sort():
+                ports.append(
+                    (_if(c, w[0], v[0]), _if(c, w[1], v[1]), _if(c, w[2], v[2]))
+                )
+                continue
+            if w is not None:
+                ports.append((_and(c, w[0]), w[1], w[2]))
+            if v is not None:
+                ports.append((_and(smt.Not(c), v[0]), v[1], v[2]))
+        return ports
     body = _unfold(t)
     if body is not None:
         return _writes(a, body)
     raise ValueError(f"the next value of {a} is not writes to {a}: {t}")
+
+
+def _and(c: smt.BoolRef, guard: smt.ExprRef) -> smt.BoolRef:
+    return c if smt.is_true(guard) else smt.And(c, guard)
 
 
 def _if(c: smt.BoolRef, x: smt.ExprRef, y: smt.ExprRef) -> smt.ExprRef:
@@ -788,13 +966,3 @@ def _if(c: smt.BoolRef, x: smt.ExprRef, y: smt.ExprRef) -> smt.ExprRef:
     if smt.is_true(x) and smt.is_false(y):
         return c
     return smt.If(c, x, y)
-
-
-def _zero(sort: smt.SortRef) -> smt.ExprRef:
-    """Some value of a scalar sort, for an unused port."""
-    if sort == smt.BoolSort(sort.ctx):
-        return smt.BoolVal(False, sort.ctx)
-    if sort == smt.IntSort(sort.ctx):
-        return smt.IntVal(0, sort.ctx)
-    assert isinstance(sort, smt.BitVecSortRef)
-    return smt.BitVecVal(0, sort.size(), sort.ctx)

@@ -40,6 +40,7 @@ Representation:
 """
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import z3
@@ -328,6 +329,10 @@ class _Module:
         self.functions: list[str] = []
         # A Stepper's array variables: id -> the code reading index $i of it
         self.state_arrays: dict[int, str] = {}
+        # its other variables: id -> the code reading it
+        self.state_scalars: dict[int, str] = {}
+        # and definitions that read several entries: name -> the function doing it
+        self.state_loads: dict[tuple[int, smt.FuncDeclRef], str] = {}
         self.used_names: set[str] = set()
         self.definitions: list[kd.kernel.Unfolding] = []
         self.heap_sorts: dict[str, smt.SortRef] = {}
@@ -400,10 +405,13 @@ class _Module:
         params: list[smt.ExprRef],
         body: smt.ExprRef | list[smt.ExprRef],
         export: str | None = None,
+        then: Callable[[list[str]], str] | None = None,
     ) -> None:
         """Compile ``params |-> body`` into the wasm function ``name``. A list of
-        bodies is a function with several results, sharing their common subterms."""
-        self.functions.append(_Function(self, params).compile(name, body, export))
+        bodies is a function with several results, sharing their common subterms.
+        With ``then`` it has none, and runs the code ``then`` makes of locals that
+        hold them."""
+        self.functions.append(_Function(self, params).compile(name, body, export, then))
 
     def finish(self) -> str:
         """Compile every queued definition and lambda, and return the module text."""
@@ -463,15 +471,25 @@ class _Function:
             )
 
     def compile(
-        self, name: str, body: smt.ExprRef | list[smt.ExprRef], export: str | None
+        self,
+        name: str,
+        body: smt.ExprRef | list[smt.ExprRef],
+        export: str | None,
+        then: Callable[[list[str]], str] | None = None,
     ) -> str:
         """The text of the whole function."""
         bodies = body if isinstance(body, list) else [body]
         for b in bodies:
             self.count_uses(b)
         # Computed in order, so a subterm shared between results is computed once
-        result = " ".join(self.expr(b, tail=len(bodies) == 1) for b in bodies)
-        results = " ".join(wasm_type(b.sort()) for b in bodies)
+        if then is None:
+            result = " ".join(self.expr(b, tail=len(bodies) == 1) for b in bodies)
+            results = " ".join(wasm_type(b.sort()) for b in bodies)
+        else:
+            held = [f"$r{k}" for k in range(len(bodies))]
+            sets = [f"(local.set {x} {self.expr(b)})" for x, b in zip(held, bodies)]
+            self.locals += [(x, wasm_type(b.sort())) for x, b in zip(held, bodies)]
+            result, results = "\n    ".join([*sets, then(held)]), ""
         params = " ".join(
             f"(param {self.env[param.get_id()]} {wasm_type(param.sort())})"
             for param in self.params
@@ -540,6 +558,8 @@ class _Function:
         key = term.get_id()
         if key in self.env:
             return f"(local.get {self.env[key]})"
+        if key in self.module.state_scalars:
+            return self.module.state_scalars[key]
         code = self.compute(term, tail)
         # A shared lambda gets a local too: one closure, so == sees one reference.
         shareable = isinstance(term, smt.QuantifierRef) or term.num_args() > 0
@@ -556,6 +576,9 @@ class _Function:
         if not smt.is_app(term):
             raise NotImplementedError(f"cannot compile {term}")
         decl, kind, args = term.decl(), term.decl().kind(), term.children()
+        if args and (args[0].get_id(), decl) in self.module.state_loads:
+            load = self.module.state_loads[args[0].get_id(), decl]
+            return f"(call {load} {self.expr(args[1])})"
         if kind == z3.Z3_OP_UNINTERPRETED:
             if decl not in kd.kernel.defns:
                 raise NotImplementedError(

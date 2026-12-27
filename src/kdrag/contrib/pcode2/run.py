@@ -5,6 +5,8 @@ from __future__ import annotations
 from functools import cache
 from operator import add, sub
 
+import z3
+
 import kdrag as kd
 from kdrag import smt
 from kdrag.contrib.wasm.stepper import Stepper
@@ -19,11 +21,14 @@ def stepper(
 
     ``init`` is a closed term, by default zeros. ``run`` stops where ``p.halted`` would.
     """
-    faulting = [b for b in p.blocks.values() if b.fault is not None]
     halt = None
-    if faulting:
-        at = [smt.And(p.pc(state) == b.address, b.fault(state)) for b in faulting]
-        halt = narrow(smt.Or(*at))
+    faults = [
+        smt.And(p.pc(state) == b.address, b.fault(state))
+        for b in p.blocks.values()
+        if b.fault is not None
+    ]
+    if faults:
+        halt = faster(smt.Or(*faults))
     return Stepper(
         {state: p.state() if init is None else init},
         halt=halt,
@@ -47,7 +52,7 @@ def effect(
         if after.eq(s):  # every path faults, so this never runs
             break
         values = after.children()
-    return narrow(make(*values))
+    return faster(make(*values))
 
 
 @cache
@@ -60,32 +65,51 @@ def _overflow(op, bits: int) -> kd.Proof:
     return kd.prove(smt.ForAll([x, y], wide == (signs < 0)))
 
 
-def narrow(t: smt.ExprRef) -> smt.ExprRef:
-    """``t`` with signed overflow computed by the equations ``_overflow``."""
-    changes = []
-    for u in kd.utils.subterms(t):
-        if not smt.is_distinct(u) or not isinstance(u.arg(0), smt.BitVecRef):
-            continue
-        wide = u.arg(0)
-        op = add if smt.is_app_of(wide, smt.Z3_OP_BADD) else sub
-        if wide.num_args() != 2 or wide.arg(0).num_args() != 1:
-            continue
-        x, y = (a.arg(0) for a in wide.children())
-        if not isinstance(x, smt.BitVecRef) or not isinstance(y, smt.BitVecRef):
-            continue
-        equation = _overflow(op, x.size())(x, y).thm
-        if equation.arg(0).eq(u):
-            changes.append((u, equation.arg(1)))
-    # inside out, since the operands can have overflows in them too
+@cache
+def _parity(popcount: smt.FuncDeclRef) -> kd.Proof:
+    """The parity of the low byte, which x86 computes in every comparison, without
+    adding up all the bits."""
+    x = smt.BitVec("x", popcount.domain(0).size())
+    out = popcount.range().size()
+    odd = smt.LShR(smt.BitVecVal(0x6996, x.size()), (x ^ smt.LShR(x, 4)) & 15)
+    return kd.prove(
+        smt.ForAll(x, popcount(x & 0xFF) & 1 == smt.Extract(out - 1, 0, odd) & 1),
+        by=popcount.defn,
+    )
+
+
+def _equation(t: smt.ExprRef) -> smt.BoolRef | None:
+    """A proved equation from ``t`` to a term that runs faster, or at all."""
+    if smt.is_distinct(t) and isinstance(wide := t.arg(0), smt.BitVecRef):
+        op = {z3.Z3_OP_BADD: add, z3.Z3_OP_BSUB: sub}.get(wide.decl().kind())
+        if op is not None and all(a.num_args() == 1 for a in wide.children()):
+            x, y = (a.arg(0) for a in wide.children())
+            if x.sort() == y.sort() and isinstance(x, smt.BitVecRef):
+                return _overflow(op, x.size())(x, y).thm
+    if smt.is_app_of(t, z3.Z3_OP_BAND):
+        count = t.arg(0)
+        if (
+            smt.is_app(count)
+            and count.decl().name() == "popcount"
+            and smt.is_app_of(count.arg(0), z3.Z3_OP_BAND)
+            and count.arg(0).arg(0).size() >= 16
+        ):
+            return _parity(count.decl())(count.arg(0).arg(0)).thm
+    return None
+
+
+def faster(t: smt.ExprRef) -> smt.ExprRef:
+    """``t`` rewritten by the equations of ``_equation``."""
     memo: dict[int, tuple[smt.ExprRef, smt.ExprRef]] = {}
-    table = {u.get_id(): (u, v) for u, v in changes}
 
     def worker(t: smt.ExprRef) -> smt.ExprRef:
         if t.get_id() not in memo:
-            new = table[t.get_id()][1] if t.get_id() in table else t
+            equation, new = _equation(t), t
+            if equation is not None and equation.arg(0).eq(t):
+                new = equation.arg(1)
             if smt.is_app(new) and new.num_args():
                 new = new.decl()(*map(worker, new.children()))
             memo[t.get_id()] = (t, new)
         return memo[t.get_id()][1]
 
-    return worker(t) if changes else t
+    return worker(t)
