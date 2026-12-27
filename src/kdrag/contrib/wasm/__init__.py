@@ -162,6 +162,11 @@ class WasmFunction:
     recursive. ``Int`` keys, and those over 24 bits, use a hash table with ``2**16``
     slots that traps when it is full. ``mutable={sort: 20}`` gives it ``2**20``.
 
+    Writing to an old version is slow, since it copies the whole array. This can happen
+    without two writes in the source: an ``if`` that sets two variables is two terms, so
+    in reflect2 ``if b: d, n = push(d, 3)`` runs ``push`` twice. Unpack after it instead,
+    as in ``t = (d, 0)``, ``if b: t = push(d, 3)`` and then ``d, n = t``.
+
     >>> BV16 = smt.BitVecSort(16)
     >>> i, n = smt.BitVecs("i n", 16)
     >>> a = smt.K(BV16, smt.BitVecVal(7, 16))
