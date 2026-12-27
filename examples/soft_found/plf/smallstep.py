@@ -7,6 +7,7 @@ from dataclasses import dataclass
 
 import kdrag as kd
 import kdrag.smt as smt
+from kdrag import Theorem
 from kdrag.contrib.reflect2 import reflect
 from kdrag.contrib.relation import relation
 from kdrag.smt import And, Exists, ForAll, Not, Or
@@ -66,7 +67,7 @@ d = smt.Const("d", step.evidence)
 # A step keeps the value
 
 
-@kd.Theorem(ForAll([d], ForAll([e, e1], step(d, e, e1), evaluate(e) == evaluate(e1))))
+@Theorem(ForAll([d], ForAll([e, e1], step(d, e, e1), evaluate(e) == evaluate(e1))))
 def step_evaluate(l):
     l.induct(l.fix())
     l.auto(by=[step.defn, evaluate.defn])  # ST_Add
@@ -77,7 +78,7 @@ def step_evaluate(l):
 # A term is a value or has a step
 
 
-@kd.Theorem(ForAll([e], Or(value(e), Exists([e1], step(e, e1)))))
+@Theorem(ForAll([e], Or(value(e), Exists([e1], step(e, e1)))))
 def strong_progress(l):
     l.induct(l.fix())
     l.auto(by=[value.defn])  # Num
@@ -98,7 +99,7 @@ def strong_progress(l):
 # A value has no step: no rule has one on the left
 
 
-@kd.Theorem(ForAll([e, e1], step(e, e1), Not(value(e))))
+@Theorem(ForAll([e, e1], step(e, e1), Not(value(e))))
 def value_not_step(l):
     e, e1 = l.fixes()
     l.auto(by=[step.inversion(e, e1), value.defn])
@@ -107,7 +108,7 @@ def value_not_step(l):
 # There is only one step
 
 
-@kd.Theorem(ForAll([d], ForAll([e, e1, e2], step(d, e, e1), step(e, e2), e1 == e2)))
+@Theorem(ForAll([d], ForAll([e, e1, e2], step(d, e, e1), step(e, e2), e1 == e2)))
 def step_deterministic(l):
     l.induct(l.fix())
     for _ in range(3):  # the rule for the first step, and inversion for the second
