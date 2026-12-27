@@ -851,6 +851,14 @@ def test_array_equality():
     def union2(a, b):  # with a Map to Bool below it
         return smt.Map(builtin, smt.Map(IntOption.is_Some, b), b, a)
 
+    k = smt.Int("k")
+
+    def inline(a, b):
+        return smt.Lambda(k, smt.If(IntOption.is_Some(b[k]), b[k], a[k]))
+
+    c, d = smt.Consts("c d", smt.ArraySort(smt.IntSort(), IntOption))
+    union3 = kd.define("union3_wasm", [c, d], inline(c, d))  # Map takes no lambda
+
     def random_dict(r, depth):
         """A dict, as an array to options and in Python."""
         if depth == 0:
@@ -862,7 +870,7 @@ def test_array_equality():
                 return smt.Store(a, k, IntOption.None_), {i: d[i] for i in d if i != k}
             case 1:
                 b, e = random_dict(r, depth - 1)
-                return r.choice([union, union2])(a, b), d | e
+                return r.choice([union, union2, union3])(a, b), d | e
             case _:
                 return smt.Store(a, k, IntOption.Some(v)), d | {k: v}
 
@@ -875,6 +883,14 @@ def test_array_equality():
     assert 20 < sum(results) < 80
 
     i, j = smt.Ints("i j")
+
+    # Lambdas that read arrays built in their bodies, also by other lambdas
+    empty, some = smt.K(smt.IntSort(), IntOption.None_), IntOption.Some
+    ab = inline(smt.Store(empty, 1, some(1)), smt.Store(empty, 2, some(2)))
+    ba = inline(smt.Store(empty, 2, some(2)), smt.Store(empty, 1, some(1)))
+    assert native_decide(ab == ba)
+    assert native_decide(inline(ab, ba) == inline(ba, ab))
+    assert native_decide(ab != inline(ba, smt.Store(empty, 1, some(3))))
 
     # The default counts. For small key sorts, the stored keys may be all keys.
     def const(sort, v):
@@ -895,18 +911,49 @@ def test_array_equality():
     assert native_decide(less == smt.Store(smt.K(smt.IntSort(), False), 1, True))
 
     # Two indices, and arrays as values of arrays.
-    grid = smt.Lambda([i, j], smt.IntVal(0)).sort()
-    a = smt.Const("a", grid)
+    zero = smt.Lambda([i, j], smt.IntVal(0))
+    a = smt.Const("a", zero.sort())
     ij = smt.Store(smt.Store(a, 1, 2, 5), 2, 1, 6)
     ji = smt.Store(smt.Store(a, 2, 1, 6), 1, 2, 5)
-    zero = smt.Store(smt.Lambda([i, j], smt.IntVal(0)), 0, 0, 0)
-    with pytest.raises(WasmTrap):
-        WasmFunction([], smt.substitute(ij == ji, (a, zero)))()
+    assert native_decide(smt.substitute(ij == ji, (a, zero)))
     assert native_decide(smt.substitute(ij, (a, zero)) != zero)
+    # Not a read at the lambda's own key
+    transposed = smt.Lambda([i, j], smt.substitute(ij, (a, zero))[j, i])
+    by_row = smt.Lambda([i, j], zeros[i])
+    for lam in [transposed, by_row]:
+        with pytest.raises(WasmTrap):
+            WasmFunction([], lam == zero)()
     row = smt.Store(const(smt.IntSort(), 0), 1, 7)
     row2 = smt.Store(smt.Store(const(smt.IntSort(), 0), 1, 3), 1, 7)
     rows = smt.K(smt.IntSort(), const(smt.IntSort(), 0))
     assert native_decide(smt.Store(rows, 4, row) == smt.Store(rows, 4, row2))
+
+
+def test_nested_lambda_equality():
+    # Each lambda reads the one before twice: the work must not double each time.
+    n, k = smt.Ints("n k")
+    a = smt.Const("a", IntFun)
+    zero = smt.K(smt.IntSort(), smt.IntVal(0))
+    nest = smt.Function("nest_wasm", smt.IntSort(), IntFun, IntFun)
+    nest = kd.define(
+        "nest_wasm",
+        [n, a],
+        smt.If(n <= 0, a, nest(n - 1, smt.Lambda(k, smt.If(a[k] > 0, a[k], -a[k])))),
+    )
+    f = WasmFunction([n], nest(n, smt.Store(zero, 1, -7)) == smt.Store(zero, 1, 7))
+    assert f(200) is True
+    assert f(0) is False
+
+
+def test_lambda_equality_does_not_change_evaluation():
+    # Only == runs the array in a lambda apart from its body.
+    k, n = smt.Ints("k n")
+    traps = smt.K(smt.IntSort(), smt.Empty(smt.SeqSort(smt.IntSort()))[0])
+    lam = smt.Lambda(k, smt.If(n > 0, traps[k], 5))
+    assert WasmFunction([n], lam[3])(0) == 5
+    assert WasmFunction([n], smt.If(n > 0, lam, smt.K(smt.IntSort(), n))[3])(0) == 0
+    with pytest.raises(WasmTrap):
+        WasmFunction([n], lam == smt.K(smt.IntSort(), n))(0)
 
 
 def test_long_array_equality():

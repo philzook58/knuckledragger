@@ -58,8 +58,14 @@ default values are. So the order of the stores does not matter.
 >>> native_decide(b == smt.Store(smt.Store(smt.Store(a, 2, 20), 1, 5), 1, 10)).reason[0]
 'native_decide'
 
-A lambda has no default value, so equality of distinct lambdas traps. This also
-applies when a lookup compares its key against a stored function key. Here Z3
+A lambda that uses its variable only to read other arrays can be compared too.
+
+>>> k = smt.Int("k")
+>>> double = smt.Lambda(k, 2 * b[k])
+>>> native_decide(double == smt.Store(smt.Store(a, 1, 20), 2, 40)).reason[0]
+'native_decide'
+
+Other lambdas have no default value, so their equality traps. This also applies when a lookup compares its key against a stored function key. Here Z3
 can determine that the keys differ and returns the default value, while Wasm
 traps during the comparison.
 

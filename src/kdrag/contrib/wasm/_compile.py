@@ -52,8 +52,10 @@ Representation:
   function.
 - ``==`` on a datatype or sequence is structural equality. On function values it
   compares them at the keys of the ``Store``s they are built from, and then
-  their defaults: the values at all other keys. It traps if it needs the default
-  of a lambda, or if the defaults differ and the keys may be all there are.
+  their defaults: the values at all other keys. A lambda that uses its variable
+  ``k`` only to read other arrays, as in ``a[k]``, is like a ``Map`` of them.
+  Other lambdas have no default, so ``==`` traps if it needs one. It also traps
+  if the defaults differ and the keys may be all there are.
   ``Contains`` compares elements with ``==``, so it can trap too. Heap values
   cannot be passed to or from Python.
 - A function symbol with a ``kd.define`` definition becomes a wasm function.
@@ -386,8 +388,7 @@ def _apply(sort: smt.ArraySortRef, lambdas: list["_Lambda"], maps: list["_Map"])
         code = _if_built_by(lam.struct, result, call, code)
     for m in maps:
         args = " ".join(
-            f"(call {_apply_name(a)} {_field(m.struct, j)} {indices})"
-            for j, a in enumerate(m.args)
+            f"(call {_apply_name(a)} {code_a} {indices})" for a, code_a in m.args
         )
         call = f"(return_call {m.function} {args})"
         code = _if_built_by(m.struct, result, call, code)
@@ -425,14 +426,11 @@ def _if_built_by(struct: str, result: str, then: str, else_: str) -> str:
 
 
 def _default(sort: smt.ArraySortRef, maps: list["_Map"]) -> str:
-    """The value of ``$f`` at every key that no ``Store`` in it has. Traps on a lambda."""
+    """The value of ``$f`` at every key that no ``Store`` in it has. Traps if there is none."""
     name, result = _type_name(sort), wasm_type(sort.range())
     code = "unreachable"
     for m in maps:
-        args = " ".join(
-            f"(call $default.{_sort_key(a)} {_field(m.struct, j)})"
-            for j, a in enumerate(m.args)
-        )
+        args = " ".join(f"(call $default.{_sort_key(a)} {f})" for a, f in m.args)
         code = _if_built_by(m.struct, result, f"(call {m.function} {args})", code)
     call = f"(return_call $default.{_sort_key(sort)} {_field(f'{name}.Store', 0)})"
     code = _if_built_by(f"{name}.Store", result, call, code)
@@ -443,7 +441,8 @@ def _default(sort: smt.ArraySortRef, maps: list["_Map"]) -> str:
 def _agree(part: smt.ArraySortRef, sort: smt.ArraySortRef, maps: list["_Map"]) -> str:
     """Are ``$x`` and ``$y`` of ``sort`` equal at every key of the ``Store``s in ``$f``?
 
-    ``$f`` is a part of ``$x`` or ``$y``, of the sort ``part``. Traps on a lambda.
+    ``$f`` is a part of ``$x`` or ``$y``, of the sort ``part``. Traps on a lambda
+    that is not in ``maps``.
     """
     name, typ, domains = _type_name(part), wasm_type(sort), smt.domains(sort)
 
@@ -455,9 +454,8 @@ def _agree(part: smt.ArraySortRef, sort: smt.ArraySortRef, maps: list["_Map"]) -
     code = "unreachable"
     for m in maps:
         same = "(i32.const 1)"
-        for j, a in reversed(list(enumerate(m.args))):
-            call = f"(call {agree(a, _field(m.struct, j))})"
-            same = f"(if (result i32) {call} (then {same}) (else (i32.const 0)))"
+        for a, f in reversed(m.args):
+            same = f"(if (result i32) (call {agree(a, f)}) (then {same}) (else (i32.const 0)))"
         code = _if_built_by(m.struct, "i32", same, code)
     store = f"{name}.Store"
     keys = " ".join(_field(store, 1 + k) for k in range(len(domains)))
@@ -485,7 +483,7 @@ def _function_equality(sort: smt.ArraySortRef, maps: list["_Map"]) -> list[str]:
     parts = [sort]
     for part in parts:
         for m in maps:
-            for a in m.args if m.sort == part else []:
+            for a, _ in m.args if m.sort == part else []:
                 if not any(a == p for p in parts):
                     parts.append(a)
     x, y = "(local.get $x)", "(local.get $y)"
@@ -541,7 +539,7 @@ def _array_types(
         fields = "".join(f" (field {wasm_type(c.sort())})" for c in lam.captured)
         lines.append(f"(type {lam.struct} (sub final {name} (struct{fields})))")
     for m in maps:
-        fields = "".join(f" (field {wasm_type(a)})" for a in m.args)
+        fields = "".join(f" (field {wasm_type(a)})" for a, _ in m.args)
         lines.append(f"(type {m.struct} (sub final {name} (struct{fields})))")
     return lines
 
@@ -573,12 +571,12 @@ class _Lambda:
 
 @dataclass
 class _Map:
-    """``Map(f, a, b)`` for one ``f``: its values are ``struct``, ``f`` is ``function``."""
+    """A function value ``$f`` that is ``g(a[k], b[k])`` at ``k``: ``Map(g, a, b)`` or a lambda."""
 
     sort: smt.ArraySortRef
-    args: list[smt.ArraySortRef]
     struct: str
-    function: str
+    function: str  # g, followed by the variables it takes from a lambda
+    args: list[tuple[smt.ArraySortRef, str]]  # sorts of a and b, and code for them
 
 
 class _Module:
@@ -595,6 +593,7 @@ class _Module:
         self.lambdas: dict[tuple[int, tuple[int, ...]], _Lambda] = {}
         self.pending_lambdas: list[_Lambda] = []
         self.maps: dict[smt.FuncDeclRef, _Map] = {}
+        self.lambda_maps: list[_Map] = []
         self.strings: dict[tuple[int, ...], str] = {}  # contents -> data segment
         self.sequence_loops: dict[str, str] = {}  # name -> code
         self.datatype_positions: dict[
@@ -670,16 +669,56 @@ class _Module:
         return self.lambdas[key]
 
     def map_(self, term: smt.ExprRef) -> _Map:
-        """The ``_Map`` of ``term``, which is ``Map(f, a, b)``."""
-        f = z3.get_map_func(term)
-        if f not in self.maps:
-            sort, args = term.sort(), [a.sort() for a in term.children()]
-            n = len(self.maps)
-            m = _Map(sort, args, f"{_type_name(sort)}.map{n}", f"$map.f{n}")
-            self.maps[f] = m
-            xs = [smt.FreshConst(a.range()) for a in args]
-            self.add_function(m.function, xs, f(*xs))
-        return self.maps[f]
+        """The ``_Map`` of ``term``, which is ``Map(g, a, b)``."""
+        g = z3.get_map_func(term)
+        if g not in self.maps:
+            sort, n = term.sort(), len(self.maps)
+            struct = f"{_type_name(sort)}.map{n}"
+            args = [
+                (a.sort(), _field(struct, j)) for j, a in enumerate(term.children())
+            ]
+            self.maps[g] = _Map(sort, struct, f"$map.g{n}", args)
+            xs = [smt.FreshConst(a.range()) for a, _ in args]
+            self.add_function(f"$map.g{n}", xs, g(*xs))
+        return self.maps[g]
+
+    def lambda_map(
+        self, lam: _Lambda, variables: list[smt.ExprRef], body: smt.ExprRef
+    ) -> None:
+        """Record ``lam`` as a ``_Map`` if ``variables`` are only used to read arrays.
+
+        The arrays can be terms, like ``Store(a, i, x)[k]``. ``==`` computes them from
+        the captured variables when it needs them, so creating and calling ``lam`` do
+        not run anything else than its body.
+        """
+
+        ids = [v.get_id() for v in variables]
+
+        def uses_variable(t: smt.ExprRef) -> bool:
+            return any(c.get_id() in ids for c in kd.utils.consts(t))
+
+        found = {
+            t.get_id(): t
+            for t in kd.utils.subterms(body)
+            if smt.is_select(t)
+            and [k.get_id() for k in t.children()[1:]] == ids
+            and not uses_variable(t.arg(0))
+        }
+        reads = list(found.values())
+        xs = [smt.FreshConst(t.sort()) for t in reads]
+        value = smt.substitute(body, *zip(reads, xs))
+        if uses_variable(value):
+            return
+        name = lam.function
+        fields = "".join(f" {_field(lam.struct, j)}" for j in range(len(lam.captured)))
+        args = []
+        for n, t in enumerate(reads):
+            self.add_function(f"{name}.array{n}", lam.captured, t.arg(0))
+            args.append((t.arg(0).sort(), f"(call {name}.array{n}{fields})"))
+        self.add_function(f"{name}.value", lam.captured + xs, value)
+        self.lambda_maps.append(
+            _Map(lam.term.sort(), lam.struct, f"{name}.value{fields}", args)
+        )
 
     def add_function(
         self,
@@ -703,6 +742,7 @@ class _Module:
                 lam = self.pending_lambdas.pop()
                 variables, body = kd.utils.open_binder(lam.term)
                 self.add_function(lam.function, lam.captured + variables, body)
+                self.lambda_map(lam, variables, body)
         runtime = _runtime("i32") + _runtime("i64") + _INT_RUNTIME
         runtime += "".join(_float_runtime(typ) for typ in sorted(self.floats))
         types: list[str] = []
@@ -721,8 +761,12 @@ class _Module:
                 lams = [lam for lam in self.lambdas.values() if lam.term.sort() == sort]
                 maps = [m for m in self.maps.values() if m.sort == sort]
                 types += _array_types(sort, lams, maps)
-                functions += [_apply(sort, lams, maps), _default(sort, maps)]
-                functions += _function_equality(sort, list(self.maps.values()))
+                functions.append(_apply(sort, lams, maps))
+                all_maps = [*self.maps.values(), *self.lambda_maps]
+                functions.append(
+                    _default(sort, [m for m in all_maps if m.sort == sort])
+                )
+                functions += _function_equality(sort, all_maps)
         # One recursive group, so heap types may mention each other.
         rec = "\n  (rec\n    " + "\n    ".join(types) + ")" if types else ""
         functions += self.sequence_loops.values()
