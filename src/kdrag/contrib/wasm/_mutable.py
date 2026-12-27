@@ -18,9 +18,11 @@ page on, linear memory has the array's current handle, the default (the argument
 After Kumar, Blelloch and Harper, "Parallel Functional Arrays" (POPL 2017). They copy
 the array when the log fills, so nothing is lost.
 
-Keys of up to 24 bits are the index of their element. Wider ones, and ``Int``, use a
-hash table with linear probing, which traps when it is full. A slot keeps its key for
-good, also when an older version is read, so only elements need the log.
+Keys of up to 24 bits are the index of their element. Others use a hash table with
+linear probing, which traps when it is full. A slot keeps its key for good, also when an
+older version is read, so only elements need the log. A key can be a datatype, stored by
+value too. Keys are compared scalar by scalar, which is z3's equality since fields of the
+other constructors are zero. That fails for the many NaNs, so floats can't be in keys.
 
 Elements are stored by value, as the scalars in them: a datatype is the number of its
 constructor, if it has several, and then the fields of every constructor. They are
@@ -28,7 +30,7 @@ XORed with the default, so memory that was never written, which is zero, holds t
 default. The operating system only provides the pages that are used.
 
 Reading a field, as in ``d[k].val.left``, only loads the scalars (``read_part``), and
-storing ``Some(Node(a, b))`` only computes them (``element``). Neither builds a struct.
+storing ``Some(Node(a, b))`` only computes them (``flatten``). Neither builds a struct.
 
 Nothing is freed during a call, so many copies of a big array run out of memory, which
 traps too. A version has 44 bits: they would wrap after hours of writing to one array.
@@ -70,15 +72,15 @@ def using(
     """Hold these sorts in place, after checking that this is possible."""
     sizes = {}
     for sort in mutable:
-        if not (isinstance(sort, smt.ArraySortRef) and _has_scalar_key(sort)):
+        if not (isinstance(sort, smt.ArraySortRef) and _has_flat_key(sort)):
             raise NotImplementedError(
-                f"mutable: {sort} is not an array from one Bool, BitVec, Int or Char"
+                f"mutable: {sort} is not an array from one Bool, BitVec, Int or Char, or a datatype of them"
             )
         if not _is_flat(sort.range()):
             raise NotImplementedError(
                 f"mutable: {sort.range()} does not have a fixed size, so {sort} can't store it in place"
             )
-        width = _compile.bit_width(sort.domain())
+        width = _key_width(sort.domain())
         bits = width if width <= DIRECT_BITS else HASH_BITS
         if isinstance(mutable, Mapping):
             bits = min(width, mutable[sort])
@@ -90,13 +92,21 @@ def using(
         _sorts.reset(token)
 
 
-def _has_scalar_key(sort: smt.ArraySortRef) -> bool:
+def _has_flat_key(sort: smt.ArraySortRef) -> bool:
     domains = smt.domains(sort)
-    return (
-        len(domains) == 1
-        and not isinstance(domains[0], smt.FPSortRef)
-        and not _compile._is_heap(domains[0])
-    )
+    return len(domains) == 1 and _is_flat(domains[0]) and not _has_float(domains[0])
+
+
+def _has_float(sort: smt.SortRef) -> bool:
+    """Is there a float in the flat ``sort``?"""
+    if isinstance(sort, smt.DatatypeSortRef):
+        return any(_has_float(part) for part in _compile._parts(sort))
+    return isinstance(sort, smt.FPSortRef)
+
+
+def _key_width(sort: smt.SortRef) -> int:
+    """How many bits a key has. Datatypes always use a hash table."""
+    return 64 if isinstance(sort, smt.DatatypeSortRef) else _compile.bit_width(sort)
 
 
 def _is_flat(sort: smt.SortRef, inside: tuple[smt.SortRef, ...] = ()) -> bool:
@@ -171,8 +181,10 @@ def _value(sort: smt.SortRef, scalars: Iterator[str]) -> str:
 def read_part(function: _compile._Function, term: smt.ExprRef) -> str | None:
     """Code for accessors and recognizers applied to an element, without building it.
 
-    None if ``term`` is something else, or if a value on the way was already built.
+    Or for a constructor that ``flatten`` evaluated before, from its scalars. None if ``term`` is something else, or if a value on the way was already built.
     """
+    if (term.get_id(), 0) in function.env and _is_constructor(term):
+        return _value(term.sort(), iter(_locals(function, term)))
     path, read = [], term
     while smt.is_app(read) and read.decl().kind() in _PARTS:
         path.append(read.decl())
@@ -186,16 +198,11 @@ def read_part(function: _compile._Function, term: smt.ExprRef) -> str | None:
         return None
 
     # The scalars of the element are in locals from its first read on.
-    key, scalars = read.get_id(), _scalars(sort, "")
     load = ""
-    if (key, 0) not in function.env:
-        codes = " ".join(function.expr(arg) for arg in read.children())
-        load = f"(call {_compile._type_name(array)}.load {codes})"
-        for n, (typ, _, _) in enumerate(scalars):
-            function.env[key, n] = function.fresh_local(typ)
-        for n in reversed(range(len(scalars))):
-            load += f" (local.set {function.env[key, n]})"
-    values = [f"(local.get {function.env[key, n]})" for n in range(len(scalars))]
+    if (read.get_id(), 0) not in function.env:
+        code = f"(call {_compile._type_name(array)}.load {_place(function, read)})"
+        load = _to_locals(function, read, code)
+    values = _locals(function, read)
 
     # Follow the path. An accessor of another constructor's field traps.
     checks, code = [], None
@@ -231,28 +238,93 @@ def read_part(function: _compile._Function, term: smt.ExprRef) -> str | None:
 _PARTS = {z3.Z3_OP_DT_ACCESSOR, z3.Z3_OP_DT_IS, z3.Z3_OP_DT_RECOGNISER}
 
 
-def element(
-    function: _compile._Function, array: smt.ArraySortRef, term: smt.ExprRef
-) -> str:
-    """Code that leaves the scalars of ``term`` on the stack, to store them."""
+def select(function: _compile._Function, term: smt.ExprRef) -> str:
+    """Code for ``a[k]``."""
+    return (
+        f"(call {_compile._type_name(term.arg(0).sort())}.get {_place(function, term)})"
+    )
+
+
+def store(function: _compile._Function, term: smt.ExprRef) -> str:
+    """Code for ``Store(a, k, x)`` or ``K(sort, x)``."""
+    name = _compile._type_name(term.sort())
+    # In the order they run, since a later one reads the locals that an earlier one sets.
+    place = _place(function, term) if term.num_args() > 1 else ""
+    x = flatten(function, term.arg(term.num_args() - 1), f"{name}.split")
+    return f"(call {name}.{'Store' if place else 'K'} {place} {x})"
+
+
+def _place(function: _compile._Function, term: smt.ExprRef) -> str:
+    """The array and the scalars of the key of a ``Select`` or ``Store``."""
+    array, key = term.arg(0), term.arg(1)
+    split = f"{_compile._type_name(array.sort())}.split_key"
+    return f"{function.expr(array)} {flatten(function, key, split)}"
+
+
+def flatten(function: _compile._Function, term: smt.ExprRef, split: str) -> str:
+    """Code that leaves the scalars of ``term`` on the stack.
+
+    ``split`` is the function for values of a datatype that have to be built.
+    """
     if not isinstance(term.sort(), smt.DatatypeSortRef):
         return " ".join(
             code for _, _, code in _scalars(term.sort(), function.expr(term))
         )
-    if _is_built(function, term):
-        return " ".join(_built(function, term))
-    return f"(call {_compile._type_name(array)}.split {function.expr(term)})"
+    if (term.get_id(), 0) in function.env:
+        return " ".join(_locals(function, term))
+    if not _is_built(function, term):
+        return f"(call {split} {function.expr(term)})"
+    code = " ".join(_built(function, term))
+    if function.uses.get(term.get_id(), 0) < 2:
+        return code
+    return " ".join([_to_locals(function, term, code), *_locals(function, term)])
+
+
+def _to_locals(function: _compile._Function, term: smt.ExprRef, code: str) -> str:
+    """Set new locals to the scalars of ``term``, which ``code`` leaves on the stack."""
+    types = [typ for typ, _, _ in _scalars(term.sort(), "")]
+    for n, typ in enumerate(types):
+        function.env[term.get_id(), n] = function.fresh_local(typ)
+    sets = [
+        f"(local.set {function.env[term.get_id(), n]})"
+        for n in reversed(range(len(types)))
+    ]
+    return " ".join([code, *sets])
+
+
+def _locals(function: _compile._Function, term: smt.ExprRef) -> list[str]:
+    """The scalars of ``term`` after ``_to_locals``."""
+    return [
+        f"(local.get {function.env[term.get_id(), n]})"
+        for n in range(len(_scalars(term.sort(), "")))
+    ]
+
+
+def _is_constructor(term: smt.ExprRef) -> bool:
+    return smt.is_app(term) and term.decl().kind() == z3.Z3_OP_DT_CONSTRUCTOR
 
 
 def _is_built(function: _compile._Function, term: smt.ExprRef) -> bool:
-    """Is ``term`` constructors applied to scalars, and used only here?"""
+    """Is ``term`` constructors applied to scalars, and not in a local as a value?
+
+    A constructor inside must not be used elsewhere, unless it is in locals already:
+    what it is applied to would run again there.
+    """
     if not isinstance(term.sort(), smt.DatatypeSortRef):
         return True
     return (
-        term.decl().kind() == z3.Z3_OP_DT_CONSTRUCTOR
+        _is_constructor(term)
         and term.get_id() not in function.env
-        and (function.uses.get(term.get_id(), 0) < 2 or term.num_args() == 0)
-        and all(_is_built(function, arg) for arg in term.children())
+        and all(
+            _is_built(function, arg)
+            and (
+                not isinstance(arg.sort(), smt.DatatypeSortRef)
+                or arg.num_args() == 0
+                or function.uses.get(arg.get_id(), 0) < 2
+                or (arg.get_id(), 0) in function.env
+            )
+            for arg in term.children()
+        )
     )
 
 
@@ -261,6 +333,8 @@ def _built(function: _compile._Function, term: smt.ExprRef) -> list[str]:
     sort = term.sort()
     if not isinstance(sort, smt.DatatypeSortRef):
         return [code for _, _, code in _scalars(sort, function.expr(term))]
+    if (term.get_id(), 0) in function.env:
+        return _locals(function, term)
     i, _ = function.module.positions(sort)[term.decl()]
     codes = [f"(i32.const {i})"] if sort.num_constructors() > 1 else []
     for a in range(sort.num_constructors()):
@@ -290,16 +364,25 @@ def functions(sort: smt.ArraySortRef) -> list[str]:
     name, apply = _compile._type_name(sort), _compile._apply_name(sort)
     key, value = _compile.wasm_type(sort.domain()), _compile.wasm_type(sort.range())
     bits = _sorts.get()[_compile._sort_key(sort)]
-    hashed = bits < _compile.bit_width(sort.domain())
+    hashed = bits < _key_width(sort.domain())
+    keys = _scalars(sort.domain(), "(local.get $k)")
+    k = " ".join(f"(param $k{n} {typ})" for n, (typ, _, _) in enumerate(keys))
+    get_k = " ".join(f"(local.get $k{n})" for n in range(len(keys)))
     scalars = _scalars(sort.range(), "(local.get $x)")
     types = [typ for typ, _, _ in scalars]
     x = " ".join(f"(param $x{n} {typ})" for n, typ in enumerate(types))
 
-    # Sizes in bytes. An element in a hash table comes after its key.
+    # Sizes in bytes. An element in a hash table comes after its key, and a datatype
+    # after a mark that the slot is used.
+    marked = isinstance(sort.domain(), smt.DatatypeSortRef)
+    key_offsets = [
+        4 * marked + sum(width for _, width, _ in keys[:n]) for n in range(len(keys))
+    ]
+    key_size = 4 + sum(width for _, width, _ in keys) if marked else 8
     offsets = [sum(width for _, width, _ in scalars[:n]) for n in range(len(scalars))]
     element = sum(width for _, width, _ in scalars)
     padded = -(-element // 8) * 8
-    entry, stride = 8 + padded, element + (8 if hashed else 0)
+    entry, stride = 8 + padded, element + (key_size if hashed else 0)
     default, log = 16, 16 + padded
     data = log + LOG * entry
     pages = -(-(data + (stride << bits)) // PAGE)
@@ -348,33 +431,84 @@ def functions(sort: smt.ArraySortRef) -> list[str]:
     )
     is_old = "(i64.ne (i64.load $mutable (local.get $b)) (local.get $h))"
 
-    slot = "(local.get $k)" if key == "i32" else "(i32.wrap_i64 (local.get $k))"
+    slot = "(local.get $k0)" if key == "i32" else "(i32.wrap_i64 (local.get $k0))"
     keep_key = ""
     code = []
     if hashed:
-        wide = "(local.get $k)" if key == "i64" else "(i64.extend_i32_u (local.get $k))"
-        slot = f"(call {name}.slot (local.get $b) {wide})"
-        # A free slot has key 0, so keys are stored with the top bit flipped. That
-        # leaves one key that cannot be stored, 2**63.
-        flipped = f"(i64.xor {wide} (i64.const {hex(1 << 63)}))"
-        keep_key = (
-            f"(if (i64.eqz {flipped}) (then unreachable))"
-            f"\n    (i64.store $mutable (i32.sub (local.get $a) (i32.const 8)) {flipped})"
-        )
-        # Hash only the bits above the index, so keys next to each other stay together.
+        slot = f"(call {name}.slot (local.get $b) {get_k})"
+        wide = [
+            f"(local.get $k{n})"
+            if typ == "i64"
+            else f"(i64.extend_i32_u (local.get $k{n}))"
+            for n, (typ, _, _) in enumerate(keys)
+        ]
+        at = f"(i32.sub {address('$b', '(local.get $s)')} (i32.const {key_size}))"
+
+        def key_op(op: str, n: int, where: str, code: str = "") -> str:
+            """Load or store scalar ``n`` of the key in a slot."""
+            typ, width, _ = keys[n]
+            part = "" if 8 * width == int(typ[1:]) else str(8 * width)
+            part += "_u" if part and op == "load" else ""
+            return f"({typ}.{op}{part} $mutable offset={key_offsets[n]} {where} {code})"
+
+        slot_at = f"(i32.sub (local.get $a) (i32.const {key_size}))"
+        if marked:
+            is_free = "(i32.eqz (i32.load $mutable (local.get $at)))"
+            is_found = "(i32.const 1)"
+            for n, (typ, _, _) in enumerate(keys):
+                same = f"({typ}.eq {key_op('load', n, '(local.get $at)')} (local.get $k{n}))"
+                is_found = same if n == 0 else f"(i32.and {is_found} {same})"
+            keep_key = "\n    ".join(
+                [
+                    f"(i32.store $mutable {slot_at} (i32.const 1))",
+                    *(
+                        key_op("store", n, slot_at, f"(local.get $k{n})")
+                        for n in range(len(keys))
+                    ),
+                ]
+            )
+        else:
+            # A free slot has key 0, so keys are stored with the top bit flipped. That
+            # leaves one key that cannot be stored, 2**63.
+            flipped = f"(i64.xor {wide[0]} (i64.const {hex(1 << 63)}))"
+            is_free = "(i64.eqz (i64.load $mutable (local.get $at)))"
+            is_found = f"(i64.eq (i64.load $mutable (local.get $at)) {flipped})"
+            keep_key = (
+                f"(if (i64.eqz {flipped}) (then unreachable))"
+                f"\n    (i64.store $mutable {slot_at} {flipped})"
+            )
+        # Add the last scalar to a hash of the rest, and of the bits of it above the
+        # index, so keys next to each other stay together.
+        golden = "(i64.const 0x9E3779B97F4A7C15)"
+        last = wide[-1] if wide else "(i64.const 0)"
+        hashes = "(i64.const 0)"
+        for scalar in wide[:-1]:
+            hashes = f"(i64.mul (i64.xor {hashes} {scalar}) {golden})"
+        hashes = f"(i64.mul (i64.xor {hashes} (i64.shr_u {last} (i64.const {bits}))) {golden})"
         code.append(
-            f"""  (func {name}.slot (param $b i32) (param $k i64) (result i32) (local $s i32) (local $first i32) (local $found i64)
-    (local.set $s (i32.and (i32.const {(1 << bits) - 1}) (i32.add (i32.wrap_i64 (local.get $k))
-      (i32.wrap_i64 (i64.shr_u (i64.mul (i64.shr_u (local.get $k) (i64.const {bits})) (i64.const 0x9E3779B97F4A7C15)) (i64.const {64 - bits}))))))
+            f"""  (func {name}.slot (param $b i32) {k} (result i32) (local $s i32) (local $first i32) (local $at i32)
+    (local.set $s (i32.and (i32.const {(1 << bits) - 1}) (i32.add (i32.wrap_i64 {last})
+      (i32.wrap_i64 (i64.shr_u {hashes} (i64.const {64 - bits}))))))
     (local.set $first (local.get $s))
-    (local.set $k (i64.xor (local.get $k) (i64.const {hex(1 << 63)})))
     (loop $next
-      (local.set $found (i64.load $mutable (i32.sub {address("$b", "(local.get $s)")} (i32.const 8))))
-      (if (i32.or (i64.eqz (local.get $found)) (i64.eq (local.get $found) (local.get $k))) (then (return (local.get $s))))
+      (local.set $at {at})
+      (if (i32.or {is_free} {is_found}) (then (return (local.get $s))))
       (local.set $s (i32.and (i32.add (local.get $s) (i32.const 1)) (i32.const {(1 << bits) - 1})))
       (br_if $next (i32.ne (local.get $s) (local.get $first))))
     unreachable)"""
         )
+    if marked:
+        splits = "\n    ".join(code for _, _, code in keys)
+        results = " ".join(typ for typ, _, _ in keys)
+        code.append(
+            f"""  (func {name}.split_key (param $k {key}) (result {results})
+    {splits})"""
+        )
+    split_k = f"(call {name}.split_key (local.get $k))" if marked else "(local.get $k)"
+    code.append(
+        f"""  (func {apply} (param $h i64) (param $k {key}) (result {value})
+    (call {name}.get (local.get $h) {split_k}))"""
+    )
     if isinstance(sort.range(), smt.DatatypeSortRef):
         # Select loads the scalars and builds the element.
         got = " ".join(f"(local $w{n} {typ})" for n, typ in enumerate(types))
@@ -383,8 +517,8 @@ def functions(sort: smt.ArraySortRef) -> list[str]:
             sort.range(), iter(f"(local.get $w{n})" for n in range(len(types)))
         )
         code.append(
-            f"""  (func {apply} (param $h i64) (param $k {key}) (result {value}) {got}
-    (call {name}.load (local.get $h) (local.get $k)) {sets}
+            f"""  (func {name}.get (param $h i64) {k} (result {value}) {got}
+    (call {name}.load (local.get $h) {get_k}) {sets}
     {built})"""
         )
         splits = "\n    ".join(code for _, _, code in scalars)
@@ -394,7 +528,7 @@ def functions(sort: smt.ArraySortRef) -> list[str]:
         )
         select, result = f"{name}.load", f"(result {' '.join(types)})"
     else:
-        select, result = apply, f"(result {value})"
+        select, result = f"{name}.get", f"(result {value})"
 
     def decode(scalar: str) -> str:
         """Only a float is not its scalar."""
@@ -408,7 +542,7 @@ def functions(sort: smt.ArraySortRef) -> list[str]:
     (local.set $b {base("$h")})
     {each(lambda n: store(n, "$b", f"(local.get $x{n})", default))}
     (local.get $h))""",
-        f"""  (func {select} (param $h i64) (param $k {key}) {result} (local $b i32) (local $s i32) (local $a i32)
+        f"""  (func {select} (param $h i64) {k} {result} (local $b i32) (local $s i32) (local $a i32)
     (local.set $b {base("$h")})
     (local.set $s {slot})
     (local.set $a {address("$b", "(local.get $s)")})
@@ -423,7 +557,7 @@ def functions(sort: smt.ArraySortRef) -> list[str]:
         (then (return (i32.add {logged} (i32.const 8)))))
       (br_if $next (i64.ne (local.tee $h (i64.add (local.get $h) {one})) (local.get $now))))
     (local.get $a))""",
-        f"""  (func {name}.Store (param $h i64) (param $k {key}) {x} (result i64) (local $b i32) (local $s i32) (local $a i32) (local $e i32)
+        f"""  (func {name}.Store (param $h i64) {k} {x} (result i64) (local $b i32) (local $s i32) (local $a i32) (local $e i32)
     (local.set $b {base("$h")})
     (if {is_old}
       (then

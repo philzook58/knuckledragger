@@ -1435,6 +1435,17 @@ def _literal(sort: smt.SortRef, n: int) -> smt.ExprRef:
     return smt.IntVal(-n) if sort == Z else smt.BitVecVal(n, sort)
 
 
+def _key(sort: smt.SortRef, n: smt.ExprRef) -> smt.ExprRef:
+    """A key made from an Int, by each of the constructors."""
+    byte = smt.Int2BV(n, 8)
+    if sort != MutableNode:
+        return smt.If(n == 0, sort.None_, sort.Some(byte))
+    child = kd.OptionSort(BV16)
+    some = smt.If(n % 2 == 0, child.Some(smt.Int2BV(n, 16)), child.None_)
+    app = sort.App(n / 8, some)
+    return smt.If(n % 4 == 0, sort.Var(byte), smt.If(n == -1, sort.Empty, app))
+
+
 @pytest.mark.parametrize(
     "domain, range_, bits",
     [
@@ -1449,6 +1460,9 @@ def _literal(sort: smt.SortRef, n: int) -> smt.ExprRef:
         (Z, MutableNode, 4),
         (smt.BitVecSort(32), Z, 4),
         (BV8, BV8, 4),
+        (MutableNode, BV16, 4),
+        (MutableNode, MutableNode, None),
+        (kd.OptionSort(BV8), Z, 4),
     ],
     ids=str,
 )
@@ -1456,15 +1470,22 @@ def test_mutable_arrays_match_z3(domain, range_, bits):
     # z3 shares versions, so old ones are read and written after newer ones.
     rng = random.Random(0)
     j = smt.Const("j", domain)
-    width = 64 if domain == Z else domain.size()
+    is_datatype = isinstance(domain, smt.DatatypeSortRef)
+    width = 64 if is_datatype or domain == Z else domain.size()
     # a few keys far apart, a few next to each other, and some never stored
     numbers = {-1, 0, 1, *(rng.randrange(1 << width) for _ in range(6))}
     numbers |= {n + 1 for n in numbers}
     keys = [(n + (1 << width - 1)) % (1 << width) - (1 << width - 1) for n in numbers]
     stored = keys[:-2]
-    literals = [
-        smt.IntVal(n) if domain == Z else smt.BitVecVal(n, domain) for n in keys
-    ]
+    if is_datatype:
+        j = smt.Int("j")  # the key is made from it, since only scalars can be passed
+        stored = keys = keys[:9]
+        literals = [_key(domain, smt.IntVal(n)) for n in keys]
+    else:
+        literals = [
+            smt.IntVal(n) if domain == Z else smt.BitVecVal(n, domain) for n in keys
+        ]
+    var = _key(domain, j) if is_datatype else j
     sort = smt.ArraySort(domain, range_)
 
     for _ in range(10):
@@ -1475,12 +1496,13 @@ def test_mutable_arrays_match_z3(domain, range_, bits):
         total = smt.BitVecVal(0, 64)  # of every read
         for _ in range(30):
             old = versions[-1] if rng.random() < 0.6 else rng.choice(versions)
-            key = rng.choice([j, *literals[: len(stored)]])
+            key = rng.choice([var, *literals[: len(stored)]])
             versions.append(smt.Store(old, key, _literal(range_, rng.getrandbits(40))))
-            read = rng.choice(versions)[rng.choice([j, *literals])]
+            read = rng.choice(versions)[rng.choice([var, *literals])]
             total = 3 * total + _bits(read)
         f = WasmFunction([j], total, mutable=[sort] if bits is None else {sort: bits})
         for n, literal in zip(stored[:4], literals):
+            literal = smt.IntVal(n) if is_datatype else literal
             want = smt.simplify(smt.substitute(total, (j, literal)))
             assert f(n) == want.as_signed_long()
 
@@ -1623,6 +1645,8 @@ def test_mutable_rejects_what_it_cannot_hold():
         BV8,
         smt.ArraySort(BV8, BV8, BV8),
         smt.ArraySort(smt.Float32(), BV8),
+        smt.ArraySort(kd.OptionSort(smt.Float32()), BV8),
+        smt.ArraySort(smt.sort_of(list[int]), BV8),
         smt.ArraySort(BV8, smt.SeqSort(BV8)),
         smt.ArraySort(BV8, kd.OptionSort(smt.StringSort())),
         smt.ArraySort(BV8, smt.sort_of(list[int])),

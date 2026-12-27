@@ -157,10 +157,11 @@ class WasmFunction:
     """``params |-> body`` compiled to WebAssembly and callable from Python.
 
     Arrays of the sorts in ``mutable`` are written in place. The answers are the
-    same, but reading or writing a version more than 256 writes old traps. Keys are
-    scalars. Elements have a fixed size: scalars, or datatypes of them that are not
-    recursive. ``Int`` keys, and those over 24 bits, use a hash table with ``2**16``
-    slots that traps when it is full. ``mutable={sort: 20}`` gives it ``2**20``.
+    same, but reading or writing a version more than 256 writes old traps. Keys and
+    elements have a fixed size: scalars, or datatypes of them that are not recursive.
+    Keys can't have floats in them. A key that is not a scalar of up to 24 bits needs a
+    hash table. It has ``2**16`` slots, or ``2**20`` with ``mutable={sort: 20}``, and
+    traps when it is full.
 
     Writing to an old version is slow, since it copies the whole array. This can happen
     without two writes in the source: an ``if`` that sets two variables is two terms, so

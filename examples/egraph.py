@@ -33,7 +33,7 @@ class Node:
 class EGraph:
     parent: dict[int, int]  # the union-find. A node's number is also its class
     nodes: dict[int, Node]
-    ids: dict[int, int]  # the hashcons: the node with this key
+    ids: dict[Node, int]  # the hashcons
     size: int  # how many nodes were ever made
     live: dict[int, int]  # the nodes that are not copies of another, from 0
     count: int  # how many those are
@@ -125,25 +125,19 @@ def find(parent: dict[int, int], x: int) -> int:
 
 
 @reflect
-def key(op: int, left: int, right: int) -> int:
-    """Different for different nodes, if there are fewer than 2**21."""
-    return (op * 2097152 + left + 1) * 2097152 + right + 1
-
-
-@reflect
 def add(g: EGraph, op: int, left: int, right: int) -> tuple[EGraph, int]:
     """The node, new if there is none."""
     a = left if left < 0 else find(g.parent, left)
     b = right if right < 0 else find(g.parent, right)
-    k = key(op, a, b)
-    if k in g.ids:
-        return g, g.ids[k]
+    node = Node(op, a, b)
+    if node in g.ids:
+        return g, g.ids[node]
     n = g.size
     new = replace(
         g,
         parent=g.parent | {n: n},
-        nodes=g.nodes | {n: Node(op, a, b)},
-        ids=g.ids | {k: n},
+        nodes=g.nodes | {n: node},
+        ids=g.ids | {node: n},
         size=n + 1,
         live=g.live | {g.count: n},
         count=g.count + 1,
@@ -167,16 +161,16 @@ def rebuild(g: EGraph) -> EGraph:
             node = nodes[n]
             a = node.left if node.left < 0 else find(parent, node.left)
             b = node.right if node.right < 0 else find(parent, node.right)
-            k = key(node.op, a, b)
-            if k in ids and ids[k] != n:  # a copy: drop it
+            node = Node(node.op, a, b)
+            if node in ids and ids[node] != n:  # a copy: drop it
                 c = find(parent, n)
-                d = find(parent, ids[k])
+                d = find(parent, ids[node])
                 if c != d:
                     parent = parent | {max(c, d): min(c, d)}
                     changed = True
             else:
-                ids = ids | {k: n}
-                nodes = nodes | {n: Node(node.op, a, b)}
+                ids = ids | {node: n}
+                nodes = nodes | {n: node}
                 live = live | {kept: n}
                 kept += 1
         count = kept
@@ -320,7 +314,8 @@ def expected_aci(n: int) -> int:
 
 
 # The hash tables have 2**20 slots.
-DICTS = {smt.sort_of(t): 20 for t in (dict[int, int], dict[int, Node])}
+TYPES = (dict[int, int], dict[int, Node], dict[Node, int])
+DICTS = {smt.sort_of(t): 20 for t in TYPES}
 
 
 if __name__ == "__main__":

@@ -632,8 +632,8 @@ class _Function:
     def __init__(self, module: _Module, params: list[smt.ExprRef]) -> None:
         self.module = module
         self.params = params
-        # Term id -> the local holding its value. (id, n) -> scalar n of a mutable
-        # array's element that is not built: see _mutable.read_part.
+        # Term id -> the local holding its value. (id, n) -> scalar n of an element or
+        # key of a mutable array that is not built: see _mutable.read_part and flatten.
         self.env: dict[int | tuple[int, int], str] = {}
         self.uses: dict[int, int] = {}  # term id -> number of parents
         self.locals: list[tuple[str, str]] = []
@@ -755,15 +755,15 @@ class _Function:
         if kind == z3.Z3_OP_INTERNAL and decl.name() == "seq.nth_u":
             return "(unreachable)"
         if kind == z3.Z3_OP_SELECT:
+            if _mutable.is_mutable(args[0].sort()):
+                return _mutable.select(self, term)
             op = "return_call" if tail else "call"
             codes = " ".join(self.expr(arg) for arg in args)
             return f"({op} {_apply_name(args[0].sort())} {codes})"
         if kind in (z3.Z3_OP_STORE, z3.Z3_OP_CONST_ARRAY):
             struct = "Store" if kind == z3.Z3_OP_STORE else "K"
             if _mutable.is_mutable(term.sort()):
-                codes = " ".join(self.expr(arg) for arg in args[:-1])
-                codes += " " + _mutable.element(self, term.sort(), args[-1])
-                return f"(call {_type_name(term.sort())}.{struct} {codes})"
+                return _mutable.store(self, term)
             codes = " ".join(self.expr(arg) for arg in args)
             return f"(struct.new {_type_name(term.sort())}.{struct} {codes})"
         sort = term.sort()
