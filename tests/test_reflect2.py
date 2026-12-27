@@ -1938,6 +1938,35 @@ def test_strings():
     assert rename(t, {"x": "z"}) == Ap(Ap(Sym("f"), Sym("z")), Sym("y"))
 
 
+def test_string_index():
+    def at(s: str, i: int) -> str:
+        return s[i]
+
+    def slices(s: str, i: int, j: int) -> tuple[str, str, str]:
+        return s[i:j], s[i:], s[:j]
+
+    texts = ["", "a", "é\\\n", "\\u0041"]
+    agree(at, [(s, i) for s in texts for i in range(-len(s), len(s))])
+    fun = reflect(slices)
+    ends = range(-4, 5)
+    for args in itertools.product(texts, ends, ends):
+        assert fun.agrees(*args)
+
+    @reflect
+    def r2_reverse(s: str) -> str:
+        return "" if s == "" else r2_reverse(s[1:]) + s[0]
+
+    assert r2_reverse.agrees("abc")
+
+    @reflect
+    def r2_starts_with(s: str, c: str) -> bool:
+        return len(s) > 0 and s[0] == c
+
+    s, t = smt.Strings("s t")
+    thm = smt.Implies(r2_starts_with(s, "a"), r2_starts_with(s + t, "a"))
+    kd.prove(thm, by=[r2_starts_with.defn])
+
+
 def test_string_errors():
     def big() -> str:
         return "\U00030000"
@@ -1952,18 +1981,14 @@ def test_string_errors():
     with pytest.raises(TypeError, match="no characters above"):
         same.term("\U00030000")
 
-    def index(s: str) -> str:
-        return s[0]
-
     def loop(s: str) -> int:
         n = 0
         for _ in s:
             n += 1
         return n
 
-    for f in (index, loop):
-        with pytest.raises(SyntaxError):
-            reflect(f)
+    with pytest.raises(SyntaxError, match="cannot loop over String"):
+        reflect(loop)
 
 
 def test_floats():
