@@ -4,6 +4,7 @@ import pytest
 
 import kdrag as kd
 import kdrag.smt as smt
+from kdrag.contrib.reflect2 import reflect
 from kdrag.contrib.relation import relation
 from kdrag.smt import Exists, ForAll, Not
 
@@ -71,6 +72,50 @@ def test_evidence_proves_the_relation():
 
 
 # The rules
+
+
+def test_prove_from_evidence():
+    two, three = ev.SS(0, ev.Zero()), Plus(Num(1), Num(2))
+    assert ev.prove(two, 2).thm.eq(ev(2))
+    # `value(Num(3))` is computed, and the evidence is for the right side
+    d, e, e1 = step.ST_Plus2(step.ST_Add()), Plus(Num(3), three), Plus(Num(3), Num(3))
+    assert step.prove(d, e, e1).thm.eq(step(e, e1))
+    # Terms can have variables
+    assert leq.prove(leq.Refl(), m, m).thm.eq(leq(m, m))
+
+
+def test_prove_computes_the_conclusion():
+    @reflect
+    def total(n: int) -> int:
+        return 0 if n <= 0 else n + total(n - 1)
+
+    @relation
+    def is_total(d, n: int, t: int) -> bool:
+        match d:
+            case d.Total() if t == total(n):
+                return True
+            case _:
+                return False
+
+    assert is_total.prove(is_total.Total(), 3, 6).thm.eq(is_total(3, 6))
+
+
+def test_prove_deep_evidence():
+    d = ev.Zero()
+    for k in range(0, 200, 2):
+        d = ev.SS(k, d)
+    assert ev.prove(d, 200).thm.eq(ev(200))
+
+
+def test_prove_names_the_wrong_rule():
+    wrong = step.ST_Plus1(step.ST_Plus2(step.ST_Add()))
+    three = Plus(Num(1), Num(2))
+    with pytest.raises(kd.kernel.LemmaError, match="`ST_Plus2` does not prove"):
+        step.prove(wrong, Plus(three, Num(4)), Plus(Num(3), Num(4)))
+    with pytest.raises(kd.kernel.LemmaError, match=r"`SS` .* since it needs"):
+        ev.prove(ev.SS(0, ev.Zero()), 3)
+    with pytest.raises(TypeError, match="d is not evidence"):
+        ev.prove(smt.Const("d", ev.evidence), 2)
 
 
 def test_rules_are_named_like_the_patterns():

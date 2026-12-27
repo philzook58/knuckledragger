@@ -32,6 +32,11 @@ variables are in the order of the conclusion.
 >>> le.intro.Step
 |= ForAll([m, k], Implies(le.holds(m, k), le.holds(m, 1 + k)))
 
+`prove` turns evidence into a proof. It applies the theorem of each rule.
+
+>>> le.prove(le.Step(3, le.Refl()), 3, 4)
+|= le.holds(3, 4)
+
 To use that `le(m, n)` holds, give z3 the definitions. It looks at which rule the evidence can be from.
 
 >>> m, n = smt.Ints("m n")
@@ -250,6 +255,31 @@ class Relation(Reflected):
             return self.holds(*args)
         return super().__call__(*args)
 
+    def prove(self, d, *args) -> kd.Proof:
+        """The proof of `self(*args)` that the evidence `d` describes, by the theorem of each rule."""
+        d, *args = self.term(d, *args).children()
+        rule = next(
+            (r for r in self._rules if r.label.__name__ == d.decl().name()), None
+        )
+        if rule is None:
+            raise TypeError(f"{d} is not evidence from a rule of `{self}`")
+        goal = self.holds(*args)
+        inst = [*zip(rule.fields, d.children()), *zip(rule.xs, args)]
+        pf = getattr(self.intro, d.decl().name())
+        if rule.vars:
+            pf = pf(*[smt.simplify(smt.substitute(t, *inst)) for t in rule.values])
+        *premises, head = _steps(pf.thm)
+        eqs = [smt.Eq(x, y) for x, y in zip(args, head.children()) if not x.eq(y)]
+        same = [_evaluate(eq, d, goal) for eq in eqs]
+        children = iter(rule.children)
+        for p in premises:
+            if (R := _relation(p)) is not None:
+                _, d1, _ = next(children)
+                pf = pf(R.prove(smt.substitute(d1, *inst), *p.children()))
+            else:
+                pf = pf(_evaluate(p, d, goal))
+        return kd.prove(goal, by=[pf, *same]) if same else pf
+
     def _rule(self, i: int, label: type, case: _Case) -> _Rule:
         T = self.domain(0)
         assert isinstance(T, smt.DatatypeSortRef)
@@ -329,6 +359,31 @@ def _conjuncts(e) -> list[smt.BoolRef]:
     if smt.is_and(e):
         return [x for c in e.children() for x in _conjuncts(c)]
     return [e if isinstance(e, smt.ExprRef) else smt.BoolVal(e)]
+
+
+def _steps(p: smt.BoolRef) -> list[smt.BoolRef]:
+    """The premises and the conclusion"""
+    steps = []
+    while smt.is_implies(p):
+        q, p = p.children()
+        steps.append(q)
+    return [*steps, p]
+
+
+def _evaluate(p: smt.BoolRef, d: smt.ExprRef, goal: smt.BoolRef) -> kd.Proof:
+    """Prove what the rule of `d` needs for `goal`, from the definitions of the functions in it."""
+    defns, todo = {}, [p]
+    while todo:
+        for f in kd.utils.defined_decls(todo.pop()):
+            if f not in defns:
+                defns[f] = kd.definitions.defns[f]
+                todo.append(defns[f].body)
+    try:
+        return kd.kernel.prove(p, by=[defn.ax for defn in defns.values()])
+    except kd.kernel.LemmaError as e:
+        raise kd.kernel.LemmaError(
+            f"`{d.decl()}` does not prove {goal}, since it needs {p}"
+        ) from e
 
 
 def _consts(e: smt.ExprRef) -> list[smt.ExprRef]:
