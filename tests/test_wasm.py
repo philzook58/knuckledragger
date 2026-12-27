@@ -20,7 +20,7 @@ import z3
 
 import kdrag as kd
 import kdrag.smt as smt
-from kdrag.contrib.wasm import _hamt
+from kdrag.contrib.wasm import _baker
 from kdrag.contrib.wasm import (
     WasmFunction,
     WasmTrap,
@@ -1437,9 +1437,9 @@ def _hash_key(sort: smt.SortRef, n: smt.ArithRef) -> smt.ExprRef:
 def test_stores_match_z3(domains, weak_hash, monkeypatch):
     # Versions are shared, and some have a lambda underneath.
     if weak_hash:  # so that most keys collide
-        fold = _hamt.fold_hash
+        fold = _baker.fold_hash
         monkeypatch.setattr(
-            _hamt,
+            _baker,
             "fold_hash",
             lambda sort,
             x,
@@ -1481,17 +1481,17 @@ def test_many_stores():
     # Written twice and read back, with keys next to each other and far apart.
     n, step = smt.Ints("n step")
     a = smt.Array("a", Z, Z)
-    fill = smt.Function("hamt_fill", a.sort(), Z, Z, a.sort())
+    fill = smt.Function("baker_fill", a.sort(), Z, Z, a.sort())
     fill = kd.define(
-        "hamt_fill",
+        "baker_fill",
         [a, n, step],
         smt.If(n <= 0, a, fill(smt.Store(a, n * step, n + a[n * step]), n - 1, step)),
         decreases=n,
     )
-    total = smt.Function("hamt_total", a.sort(), Z, Z, Z, Z)
+    total = smt.Function("baker_total", a.sort(), Z, Z, Z, Z)
     acc = smt.Int("acc")
     total = kd.define(
-        "hamt_total",
+        "baker_total",
         [a, n, step, acc],
         smt.If(n <= 0, acc, total(a, n - 1, step, acc + a[n * step])),
         decreases=n,
@@ -1500,3 +1500,56 @@ def test_many_stores():
     f = WasmFunction([n, step], total(fill(once, n, step), n, step, 0))
     for size, by in [(3000, 1), (3000, -1), (2000, 2**44)]:
         assert f(size, by) == size * (size + 1) + size
+
+
+def test_store_function_keys():
+    # Comparing the two keys would trap, and is not needed to find the newest.
+    F = smt.ArraySort(Z, Z)
+    x, i = smt.Ints("x i")
+    table = smt.K(F, smt.IntVal(0))
+    for k in range(2):
+        table = smt.Store(table, smt.Lambda(x, x + i + k), k + 5)
+    assert WasmFunction([i], table[smt.Lambda(x, x + i + 1)])(3) == 6
+    with pytest.raises(WasmTrap):
+        WasmFunction([i], table[smt.Lambda(x, x + i)])(3)
+
+
+def test_old_versions():
+    # Undo and redo enough inserts for the table to grow on the way.
+    n, m = smt.Ints("n m")
+    a = smt.Array("a", Z, Z)
+    grow = smt.Function("baker_grow", a.sort(), Z, a.sort())
+    grow = kd.define(
+        "baker_grow",
+        [a, n],
+        smt.If(n <= 0, a, grow(smt.Store(a, n, a[n] + n), n - 1)),
+        decreases=n,
+    )
+    count = smt.Function("baker_count", a.sort(), Z, Z, Z)
+    acc = smt.Int("acc")
+    count = kd.define(
+        "baker_count",
+        [a, n, acc],
+        smt.If(n <= 0, acc, count(a, n - 1, acc + a[n])),
+        decreases=n,
+    )
+    old = grow(smt.K(Z, smt.IntVal(1)), m)
+    left = grow(old, n)
+    right = grow(smt.Store(old, 1, 50), n)
+    parts = [count(v, 200, 0) for v in [left, old, right, left, old]]
+    f = WasmFunction([m, n], sum((3**k * p for k, p in enumerate(parts)), 0))
+
+    def total(n):
+        return n * (n + 1) // 2
+
+    for m_, n_ in [(3, 100), (0, 150), (100, 3), (60, 60)]:
+        base = 200 + total(m_)
+        old_at_1 = 2 if m_ else 1
+        sums = [
+            base + total(n_),
+            base,
+            base + total(n_) + 50 - old_at_1,
+            base + total(n_),
+            base,
+        ]
+        assert f(m_, n_) == sum(3**k * s for k, s in enumerate(sums))

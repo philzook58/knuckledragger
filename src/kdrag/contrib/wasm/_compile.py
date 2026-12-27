@@ -49,7 +49,7 @@ Representation:
   type per way of building one (``K``, ``Store``, and each lambda in the
   program, holding the variables it captures), and ``Select`` is a generated
   ``$apply`` that dispatches on it. A lambda's body is a wasm function. What
-  ``Store`` builds is a persistent hash map over a ``K`` or lambda: see ``_hamt``.
+  ``Store`` builds is a hash table over a ``K`` or lambda: see ``_baker``.
 - ``==`` on a datatype or sequence is structural equality; on a function value
   it returns true on the same reference and traps otherwise. ``Contains``
   compares elements with it, so it can trap if they contain functions. Heap
@@ -72,7 +72,7 @@ import z3
 
 import kdrag as kd
 import kdrag.smt as smt
-from kdrag.contrib.wasm import _hamt
+from kdrag.contrib.wasm import _baker
 
 
 def wasm_type(sort: smt.SortRef) -> str:
@@ -369,8 +369,8 @@ def _foldl(sort: smt.ArraySortRef) -> str:
 def _apply(sort: smt.ArraySortRef, lambdas: list["_Lambda"]) -> str:
     """``Select`` on ``sort``: dispatch on how the function value was built.
 
-    ``K(v)`` is ``v`` everywhere; ``Store`` builds a map; a lambda calls its body with the variables it captured. A
-    multi-index array takes one parameter per index.
+    ``K(v)`` is ``v`` everywhere; ``Store`` builds a map; a lambda calls its body with
+    the variables it captured. A multi-index array takes one parameter per index.
     """
     name, result = _type_name(sort), wasm_type(sort.range())
     domains = smt.domains(sort)
@@ -431,7 +431,7 @@ def _array_types(sort: smt.ArraySortRef, lambdas: list["_Lambda"]) -> list[str]:
     lines = [
         f"(type {name} (sub (struct)))",
         f"(type {name}.K (sub final {name} (struct (field {wasm_type(sort.range())}))))",
-        *_hamt.types(sort),
+        *_baker.types(sort),
     ]
     for lam in lambdas:
         fields = "".join(f" (field {wasm_type(c.sort())})" for c in lam.captured)
@@ -592,13 +592,13 @@ class _Module:
                 types += _array_types(sort, lams)
                 functions += [
                     _apply(sort, lams),
-                    *_hamt.functions(sort),
+                    *_baker.functions(sort),
                     _function_equality(sort),
                 ]
         if any(isinstance(s, smt.ArraySortRef) for s in self.heap_sorts.values()):
-            types.append(_hamt.BRANCH_TYPE)
-            hashed = _hamt.hashed_sorts(list(self.heap_sorts.values()))
-            functions += [_hamt.hash_function(sort) for sort in hashed]
+            types.append(_baker.STATES_TYPE)
+            hashed = _baker.hashed_sorts(list(self.heap_sorts.values()))
+            functions += [_baker.hash_function(sort) for sort in hashed]
         # One recursive group, so heap types may mention each other.
         rec = "\n  (rec\n    " + "\n    ".join(types) + ")" if types else ""
         functions += self.sequence_loops.values()
