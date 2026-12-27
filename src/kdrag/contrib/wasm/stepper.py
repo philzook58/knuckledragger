@@ -622,12 +622,29 @@ def _split_records(
     return vars_, init_, steps_, halt, fields
 
 
-def _unfold(t: smt.ExprRef, unfolding: tuple) -> smt.ExprRef | None:
-    """The body of the definition applied in ``t``, if it is one not being unfolded."""
+def _is_recursive(decl: smt.FuncDeclRef) -> bool:
+    """Whether unfolding ``decl``, and what its body uses, gets back to ``decl``."""
+    seen: set[smt.FuncDeclRef] = set()
+    todo = [decl]
+    while todo:
+        defn = kd.kernel.defns.get(todo.pop())
+        if defn is None:
+            continue
+        for t in kd.utils.subterms(defn.body, into_binder=True):
+            if smt.is_app(t) and t.num_args() and t.decl() not in seen:
+                if t.decl() == decl:
+                    return True
+                seen.add(t.decl())
+                todo.append(t.decl())
+    return False
+
+
+def _unfold(t: smt.ExprRef) -> smt.ExprRef | None:
+    """The body of the definition applied in ``t``, if it is one."""
     decl = t.decl() if smt.is_app(t) else None
     if decl is None or decl not in kd.kernel.defns:
         return None
-    if decl in unfolding:
+    if _is_recursive(decl):
         raise ValueError(f"cannot unfold the recursive {decl} over the state")
     defn = kd.kernel.defns[decl]
     return smt.substitute(defn.body, *zip(defn.args, t.children()))
@@ -640,7 +657,7 @@ def _rebuild(t: smt.ExprRef, children: list[smt.ExprRef]) -> smt.ExprRef:
     return t.decl()(*children)
 
 
-def _reduce(t: smt.ExprRef, unfolding: tuple = ()) -> smt.ExprRef:
+def _reduce(t: smt.ExprRef) -> smt.ExprRef:
     """Take the fields of records built in ``t`` directly, unfolding definitions
     of records."""
     # keyed by id, holding the term: a collected term's id is reused
@@ -655,9 +672,9 @@ def _reduce(t: smt.ExprRef, unfolding: tuple = ()) -> smt.ExprRef:
         if not smt.is_app(t) or t.num_args() == 0:
             return t
         if any(_is_record(c.sort()) for c in t.children()) or _is_record(t.sort()):
-            body = _unfold(t, unfolding)
+            body = _unfold(t)
             if body is not None:
-                return _reduce(body, unfolding + (t.decl(),))
+                return _reduce(body)
         t = _rebuild(t, [go(c) for c in t.children()])
         kind = t.decl().kind()
         if kind == z3.Z3_OP_DT_ACCESSOR:
@@ -694,12 +711,12 @@ def _reads(terms: list[smt.ExprRef], arrays: set[int]) -> list[smt.ExprRef]:
             mentions[t.get_id()] = (t, t.get_id() in arrays or any(map(has, below)))
         return mentions[t.get_id()][1]
 
-    def go(t: smt.ExprRef, unfolding: tuple = ()) -> smt.ExprRef:
+    def go(t: smt.ExprRef) -> smt.ExprRef:
         if t.get_id() not in memo:
-            memo[t.get_id()] = (t, rewrite(t, unfolding))
+            memo[t.get_id()] = (t, rewrite(t))
         return memo[t.get_id()][1]
 
-    def rewrite(t: smt.ExprRef, unfolding: tuple) -> smt.ExprRef:
+    def rewrite(t: smt.ExprRef) -> smt.ExprRef:
         if t.get_id() in arrays:
             raise ValueError(f"array {t} is used other than as {t}[i]")
         if not has(t):
@@ -708,29 +725,25 @@ def _reads(terms: list[smt.ExprRef], arrays: set[int]) -> list[smt.ExprRef]:
             raise ValueError(f"a state array occurs under a binder: {t}")
         if smt.is_select(t):
             a, i = t.children()
-            return read(a, go(i, unfolding), unfolding)
-        body = _unfold(t, unfolding)
+            return read(a, go(i))
+        body = _unfold(t)
         if body is not None:
-            return go(body, unfolding + (t.decl(),))
-        return _rebuild(t, [go(c, unfolding) for c in t.children()])
+            return go(body)
+        return _rebuild(t, [go(c) for c in t.children()])
 
-    def read(a: smt.ExprRef, i: smt.ExprRef, unfolding: tuple) -> smt.ExprRef:
+    def read(a: smt.ExprRef, i: smt.ExprRef) -> smt.ExprRef:
         if a.get_id() in arrays:
             return smt.Select(a, i)
         if smt.is_store(a):
             m, j, v = a.children()
-            return smt.If(
-                i == go(j, unfolding), go(v, unfolding), read(m, i, unfolding)
-            )
+            return smt.If(i == go(j), go(v), read(m, i))
         if smt.is_if(a):
             c, x, y = a.children()
-            return smt.If(
-                go(c, unfolding), read(x, i, unfolding), read(y, i, unfolding)
-            )
-        body = _unfold(a, unfolding) if has(a) else None
+            return smt.If(go(c), read(x, i), read(y, i))
+        body = _unfold(a) if has(a) else None
         if body is not None:
-            return read(body, i, unfolding + (a.decl(),))
-        return smt.Select(go(a, unfolding), i)
+            return read(body, i)
+        return smt.Select(go(a), i)
 
     return [go(t) for t in terms]
 
@@ -745,26 +758,26 @@ def _unused(a: smt.ExprRef) -> Port:
     return smt.BoolVal(False, a.ctx), _zero(sort.domain()), _zero(sort.range())
 
 
-def _writes(a: smt.ExprRef, t: smt.ExprRef, unfolding: tuple = ()) -> list[Port]:
+def _writes(a: smt.ExprRef, t: smt.ExprRef) -> list[Port]:
     """The next value ``t`` of array ``a`` as write ports ``(guard, index, value)``,
     in order. The branches of an ``If`` share ports: the k-th write of each."""
     if t.eq(a):
         return []
     if smt.is_store(t):
         base, i, x = t.children()
-        return _writes(a, base, unfolding) + [(smt.BoolVal(True, t.ctx), i, x)]
+        return _writes(a, base) + [(smt.BoolVal(True, t.ctx), i, x)]
     if smt.is_if(t):
         c, x, y = t.children()
-        then, else_ = _writes(a, x, unfolding), _writes(a, y, unfolding)
+        then, else_ = _writes(a, x), _writes(a, y)
         then += [_unused(a)] * (len(else_) - len(then))
         else_ += [_unused(a)] * (len(then) - len(else_))
         return [
             (_if(c, w[0], v[0]), _if(c, w[1], v[1]), _if(c, w[2], v[2]))
             for w, v in zip(then, else_)
         ]
-    body = _unfold(t, unfolding)
+    body = _unfold(t)
     if body is not None:
-        return _writes(a, body, unfolding + (t.decl(),))
+        return _writes(a, body)
     raise ValueError(f"the next value of {a} is not writes to {a}: {t}")
 
 
