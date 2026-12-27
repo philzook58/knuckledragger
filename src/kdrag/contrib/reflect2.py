@@ -29,8 +29,8 @@ The end of a `range` is a parameter too, since Python evaluates it once.
 [acc, i!stop, i]
 
 A reflected function runs the Python on Python values and builds a term from terms. It also runs in
-WebAssembly, if `kdrag.contrib.wasm` supports its sorts, so the three can be compared. Only Int, Bool
-and BitVec can be passed to `wasm`. `agrees` takes lists, tuples and reflected functions too.
+WebAssembly, if `kdrag.contrib.wasm` supports its sorts, so the three can be compared. Dicts and
+functions can't be passed to `wasm`, but `agrees` takes them too.
 
 >>> fact(5), fact(smt.Int("n") + 1), fact.wasm(5)
 (120, fact(n + 1), 120)
@@ -385,8 +385,23 @@ class Reflected(smt.FuncDeclRef):
         """
         from kdrag.contrib.wasm import WasmFunction
 
-        value = _lower(self.__wrapped__(*args), self.range())  # type: ignore[ty:missing-attribute]
-        return bool(WasmFunction([], smt.Eq(self.term(*args), value))())
+        value = self.__wrapped__(*args)  # type: ignore[ty:missing-attribute]
+        try:
+            same = self._same
+        except NotImplementedError:
+            # Dicts and functions have to be part of the term
+            value = _lower(value, self.range())
+            return bool(WasmFunction([], smt.Eq(self.term(*args), value))())
+        return same(*args, value)
+
+    @functools.cached_property
+    def _same(self):
+        """The `WasmFunction` for `f(*args) == value`, which compares as z3 does."""
+        from kdrag.contrib.wasm import WasmFunction
+
+        params = [smt.Const(f"x{i}", self.domain(i)) for i in range(self.arity())]
+        value = smt.Const("value", self.range())
+        return WasmFunction([*params, value], smt.Eq(self.decl(*params), value))
 
 
 def reflect(f: types.FunctionType) -> Reflected:
