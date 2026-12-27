@@ -101,8 +101,8 @@ def strong_progress(l):
 
 @Theorem(ForAll([e, e1], step(e, e1), Not(value(e))))
 def value_not_step(l):
-    e, e1 = l.fixes()
-    l.auto(by=[step.inversion(e, e1), value.defn])
+    l.fixes()
+    l.auto(by=[step.holds.defn, step.defn, value.defn])
 
 
 # There is only one step
@@ -111,5 +111,8 @@ def value_not_step(l):
 @Theorem(ForAll([d], ForAll([e, e1, e2], step(d, e, e1), step(e, e2), e1 == e2)))
 def step_deterministic(l):
     l.induct(l.fix())
-    for _ in range(3):  # the rule for the first step, and inversion for the second
-        l.auto(by=[step.defn, step.inversion, value_not_step, value.defn])
+    defns = [step.defn, step.holds.defn, step.holds_intro, value.defn]
+    for _ in range(
+        3
+    ):  # one for each rule of the first step. z3 looks at those of the second
+        l.auto(by=[*defns, value_not_step])

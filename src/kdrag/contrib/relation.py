@@ -32,18 +32,15 @@ variables are in the order of the conclusion.
 >>> le.intro.Step
 |= ForAll([m, k], Implies(le.holds(m, k), le.holds(m, 1 + k)))
 
-`inversion` goes the other way: if `le(m, n)` holds, it is because of one of the rules. Use it at the terms
-in question.
+To use that `le(m, n)` holds, give z3 the definitions. It looks at which rule the evidence can be from.
 
->>> le.inversion
-|= ForAll([m, n],
-       Implies(le.holds(m, n),
-               Or(n == m,
-                  Exists(k, And(n == 1 + k, le.holds(m, k))))))
+>>> m, n = smt.Ints("m n")
+>>> kd.prove(smt.ForAll([n], le(0, n), smt.Or(n == 0, le(0, n - 1))), by=[le.holds.defn, le.defn])
+|= ForAll(n, Implies(le.holds(0, n), Or(n == 0, le.holds(0, n - 1))))
 
 For induction, state what is to be proved about the evidence, and use `l.induct`.
 
->>> d, (m, n) = smt.Const("d", le.evidence), smt.Ints("m n")
+>>> d = smt.Const("d", le.evidence)
 >>> l = kd.Lemma(smt.ForAll([d], smt.ForAll([m, n], le(d, m, n), m <= n)))
 >>> _ = l.induct(l.fix())
 >>> _ = l.auto(by=[le.defn])  # Refl
@@ -246,8 +243,6 @@ class Relation(Reflected):
             **{r.label.__name__: self._prove_intro(r) for r in self._rules}
         )
         """The theorem for each rule."""
-        self.inversion = self._prove_inversion()
-        """If the relation holds, then one of the rules has that conclusion, and its premises hold."""
 
     def __call__(self, *args):
         if len(args) == self.arity() - 1:
@@ -320,49 +315,6 @@ class Relation(Reflected):
         eq = r.eq(*[smt.substitute(v, *inst) for v in [*r.fields, *r.xs]])
         l.auto(by=[eq, self.holds_intro(*eq.thm.arg(0).children()), *by])
         return l.qed()
-
-    def _prove_inversion(self) -> kd.Proof:
-        d, *xs = kd.kernel.fresh_const(self.decl.defn.thm)
-        cases = [self._inverted(r, xs) for r in self._rules]
-        goal = smt.Or(*[_quantify(smt.Exists, vs, body) for vs, _, body in cases])
-        l = kd.Lemma(smt.ForAll([d], _forall(xs, [self.decl(d, *xs), goal])))
-        l.induct(l.fix())
-        for i, (r, (_, values, _)) in enumerate(zip(self._rules, cases)):
-            fields = list(l.fixes()) if r.fields else []
-            l.intros()  # the induction hypotheses are not needed
-            ys = l.fixes()
-            l.intro()
-            inst = [*zip(r.fields, fields), *zip([*r.xs, *xs], [*ys, *ys])]
-            by = [r.eq(*fields, *ys)]
-            for R, d1, args in r.children:
-                by.append(
-                    R.holds_intro(*[smt.substitute(e, *inst) for e in (d1, *args)])
-                )
-            if len(cases) > 1:
-                l.left(i)
-            if values:
-                l.exists(*[smt.substitute(e, *inst) for e in values])
-            l.auto(by=by)
-        checked = l.qed()
-        return kd.prove(
-            _forall(xs, [self.holds(*xs), goal]), by=[checked, self.holds.defn]
-        )
-
-    def _inverted(self, r: _Rule, xs):
-        """The variables, their values, and what they satisfy if `r` is the rule for `self(*xs)`."""
-        inst, eqs = [], []
-        for x, e in zip(xs, r.head.children()):  # `x` itself can be the variable
-            if any(e.eq(v) for v in r.vars) and not any(e.eq(v) for v, _ in inst):
-                inst.append((e, x))
-            else:
-                eqs.append(smt.Eq(x, e))
-        left = [
-            (v, t)
-            for v, t in zip(r.vars, r.values)
-            if not any(v.eq(w) for w, _ in inst)
-        ]
-        body = smt.substitute(smt.And(*eqs, *r.premises), *inst)
-        return [v for v, _ in left], [t for _, t in left], body
 
 
 _relations: dict[smt.FuncDeclRef, Relation] = {}

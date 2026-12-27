@@ -83,18 +83,16 @@ def test_rules_are_named_like_the_patterns():
         leq.Stepp
 
 
-def test_inversion():
-    k = smt.Int("k")
+def test_which_rule_it_was():
+    """z3 finds the rules that can have a conclusion from the definitions"""
+    k, e1 = smt.Int("k"), smt.Const("e1", Tm)
+    kd.prove(ForAll([n, e1], Not(step(E.Num(n), e1))), by=[step.holds.defn, step.defn])
+    by = [leq.holds.defn, leq.defn]
     step_rule = Exists([k], n == 1 + k, leq(m, k))
-    assert leq.inversion.thm.eq(ForAll([m, n], leq(m, n), smt.Or(n == m, step_rule)))
-    # No rule has a number on the left
-    e1 = smt.Const("e1", Tm)
-    kd.prove(ForAll([n, e1], Not(step(E.Num(n), e1))), by=[step.inversion])
-    with pytest.raises(kd.kernel.LemmaError):
-        kd.prove(Not(leq(2, 3)), by=[leq.inversion(2, 3)])
+    kd.prove(ForAll([m, n], leq(m, n), smt.Or(m == n, step_rule)), by=by)
 
 
-def test_inversion_with_one_rule_of_another_relation():
+def test_premise_of_another_relation():
     @relation
     def doubled(d, n: int) -> bool:
         match d:
@@ -105,9 +103,7 @@ def test_inversion_with_one_rule_of_another_relation():
 
     assert doubled(doubled.Double(2, ev.SS(0, ev.Zero())), 4)
     k = smt.Int("k")
-    assert doubled.inversion.thm.eq(
-        ForAll([n], doubled(n), Exists([k], n == 2 * k, ev(k)))
-    )
+    assert doubled.intro.Double.thm.eq(ForAll([k], ev(k), doubled(2 * k)))
 
 
 def test_variable_that_is_in_no_premise():
@@ -123,7 +119,8 @@ def test_variable_that_is_in_no_premise():
     assert square(square.Sq(3), 9) and not square(square.Sq(3), 8)
     kd.prove(square(9), by=[square.intro.Sq(3)])
 
-    assert square.inversion.thm.eq(ForAll([n], square(n), Exists([m], n == m * m)))
+    by = [square.holds.defn, square.defn]
+    kd.prove(ForAll([n], square(n), Exists([m], n == m * m)), by=by)
 
 
 def test_evidence_only_in_its_own_premise():
