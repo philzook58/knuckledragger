@@ -72,8 +72,8 @@ type Ctx = dict[str, Ty]
 def sub(d, s: Ty, t: Ty) -> bool:
     """s <: t"""
     match d, s, t:
-        case d.S_Refl(), _, _:
-            return s == t
+        case d.S_Refl(), _, _ if s == t:
+            return True
         case d.S_Trans(u, d1, d2), _, _:
             return sub(d1, s, u) and sub(d2, u, t)
         case d.S_Top(), _, Top():
@@ -90,8 +90,8 @@ def has(d, g: Ctx, e: Tm, t: Ty) -> bool:
     match d, e, t:
         case d.T_Var(), Var(x), _:
             return g.get(x) == t
-        case d.T_Abs(d1), Abs(x, a, b), Arrow(a1, t1):
-            return a == a1 and has(d1, g | {x: a}, b, t1)
+        case d.T_Abs(d1), Abs(x, a, b), Arrow(a1, t1) if a == a1:
+            return has(d1, g | {x: a}, b, t1)
         case d.T_App(s, d1, d2), App(f, a), _:
             return has(d1, g, f, Arrow(s, t)) and has(d2, g, a, s)
         case d.T_Tru(), Tru(), TBool():
@@ -141,18 +141,18 @@ def subst(e: Tm, x: str, v: Tm) -> Tm:
 def step(d, e: Tm, e1: Tm) -> bool:
     """e --> e1"""
     match d, e, e1:
-        case d.ST_Beta(), App(Abs(x, _, b), v), _:
-            return value(v) and e1 == subst(b, x, v)
-        case d.ST_App1(d1), App(f, a), App(f1, a1):
-            return a == a1 and step(d1, f, f1)
-        case d.ST_App2(d1), App(f, a), App(f1, a1):
-            return f == f1 and value(f) and step(d1, a, a1)
-        case d.ST_IfTru(), Ite(Tru(), a, _), _:
-            return e1 == a
-        case d.ST_IfFls(), Ite(Fls(), _, b), _:
-            return e1 == b
-        case d.ST_If(d1), Ite(c, a, b), Ite(c1, a1, b1):
-            return a == a1 and b == b1 and step(d1, c, c1)
+        case d.ST_Beta(), App(Abs(x, _, b), v), _ if e1 == subst(b, x, v):
+            return value(v)
+        case d.ST_App1(d1), App(f, a), App(f1, a1) if a == a1:
+            return step(d1, f, f1)
+        case d.ST_App2(d1), App(f, a), App(f1, a1) if f == f1:
+            return value(f) and step(d1, a, a1)
+        case d.ST_IfTru(), Ite(Tru(), a, _), _ if e1 == a:
+            return True
+        case d.ST_IfFls(), Ite(Fls(), _, b), _ if e1 == b:
+            return True
+        case d.ST_If(d1), Ite(c, a, b), Ite(c1, a1, b1) if (a, b) == (a1, b1):
+            return step(d1, c, c1)
         case _:
             return False
 

@@ -3,15 +3,15 @@ Inductive relations, written as Python functions that check evidence.
 
 The first parameter is the evidence, and the function starts with a `match` on it. Each case is a rule. The
 patterns name the evidence of its premises and the values it needs, and the other parameters can be matched
-along with it.
+along with it. A guard can hold what else the conclusion says, so that the premises are what is returned.
 
 >>> @relation
 ... def le(d, m: int, n: int) -> bool:
 ...     match d:
-...         case d.Refl():
-...             return m == n
-...         case d.Step(k, d1):
-...             return n == k + 1 and le(d1, m, k)
+...         case d.Refl() if m == n:
+...             return True
+...         case d.Step(k, d1) if n == k + 1:
+...             return le(d1, m, k)
 ...         case _:
 ...             return False
 
@@ -58,10 +58,10 @@ a premise of its own. `not le(d1, m, k)` would hold for any `d1` that is wrong.
 >>> @relation
 ... def odd(d, n: int) -> bool:
 ...     match d:
-...         case d.Next(k, d1):
-...             return n == k + 1 and not odd(d1, k)
-...         case d.One():
-...             return n == 1
+...         case d.Next(k, d1) if n == k + 1:
+...             return not odd(d1, k)
+...         case d.One() if n == 1:
+...             return True
 ...         case _:
 ...             return False
 Traceback (most recent call last):
@@ -160,7 +160,7 @@ def _cases(f: types.FunctionType) -> dict[str, _Case]:
             match stmt:
                 case ast.AnnAssign(ast.Name(x), t, None):
                     types[x] = eval(ast.unparse(t), scope)
-        for call in (e for stmt in case.body for e in ast.walk(stmt)):
+        for call in ast.walk(case):
             match call:
                 case ast.Call(ast.Name(g), args):
                     params = own if g == f.__name__ else _hints(scope.get(g), scope)
