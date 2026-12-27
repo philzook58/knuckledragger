@@ -11,7 +11,8 @@ page on, linear memory has the array's current handle, the default (the argument
   the next version.
 - ``Select`` on the current version is a load. On an older one it searches the writes
   made since: the first to that slot logged what the version held.
-- ``Store`` on an older version copies the array first.
+- ``Store`` on an older version copies the array first. Version 0 has only the default,
+  so there is nothing to copy: ``{}`` can start many dicts.
 - A version more than ``LOG`` writes old is lost: using it traps.
 
 After Kumar, Blelloch and Harper, "Parallel Functional Arrays" (POPL 2017). They copy
@@ -22,17 +23,24 @@ hash table with linear probing, which traps when it is full. A slot keeps its ke
 good, also when an older version is read, so only elements need the log.
 
 Elements are stored by value, as the scalars in them: a datatype is the number of its
-constructor and then the fields of every constructor. They are XORed with the default,
-so memory that was never written, which is zero, holds the default. The operating
-system only provides the pages that are used.
+constructor, if it has several, and then the fields of every constructor. They are
+XORed with the default, so memory that was never written, which is zero, holds the
+default. The operating system only provides the pages that are used.
+
+Reading a field, as in ``d[k].val.left``, only loads the scalars (``read_part``), and
+storing ``Some(Node(a, b))`` only computes them (``element``). Neither builds a struct.
 
 Nothing is freed during a call, so many copies of a big array run out of memory, which
 traps too. A version has 44 bits: they would wrap after hours of writing to one array.
 """
 
+from __future__ import annotations
+
 from collections.abc import Generator, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
+
+import z3
 
 import kdrag.smt as smt
 from kdrag.contrib.wasm import _compile  # it imports this module: use only in functions
@@ -129,6 +137,8 @@ def _scalars(sort: smt.SortRef, x: str) -> list[Scalar]:
                     f"(if (result {typ}) {built} (then {code}) (else ({typ}.const 0)))"
                 )
                 fields.append((typ, width, code))
+    if sort.num_constructors() == 1:
+        return fields
     return [("i32", 4, number), *fields]
 
 
@@ -139,7 +149,8 @@ def _value(sort: smt.SortRef, scalars: Iterator[str]) -> str:
         return f"({typ}.reinterpret_{_compile._bits_type(typ)} {next(scalars)})"
     if not isinstance(sort, smt.DatatypeSortRef):
         return next(scalars)
-    number, values = next(scalars), []
+    number = next(scalars) if sort.num_constructors() > 1 else ""
+    values = []
     for i in range(sort.num_constructors()):
         constructor = sort.constructor(i)
         fields = [
@@ -155,6 +166,111 @@ def _value(sort: smt.SortRef, scalars: Iterator[str]) -> str:
     for i, value in enumerate(values[1:], 1):
         code = f"(if (result {typ}) (i32.eq {number} (i32.const {i})) (then {value}) (else {code}))"
     return code
+
+
+def read_part(function: _compile._Function, term: smt.ExprRef) -> str | None:
+    """Code for accessors and recognizers applied to an element, without building it.
+
+    None if ``term`` is something else, or if a value on the way was already built.
+    """
+    path, read = [], term
+    while smt.is_app(read) and read.decl().kind() in _PARTS:
+        path.append(read.decl())
+        read = read.arg(0)
+        if read.get_id() in function.env:
+            return None
+    if not path or not (smt.is_app(read) and read.decl().kind() == z3.Z3_OP_SELECT):
+        return None
+    array, sort = read.arg(0).sort(), read.sort()
+    if not is_mutable(array):
+        return None
+
+    # The scalars of the element are in locals from its first read on.
+    key, scalars = read.get_id(), _scalars(sort, "")
+    load = ""
+    if (key, 0) not in function.env:
+        codes = " ".join(function.expr(arg) for arg in read.children())
+        load = f"(call {_compile._type_name(array)}.load {codes})"
+        for n, (typ, _, _) in enumerate(scalars):
+            function.env[key, n] = function.fresh_local(typ)
+        for n in reversed(range(len(scalars))):
+            load += f" (local.set {function.env[key, n]})"
+    values = [f"(local.get {function.env[key, n]})" for n in range(len(scalars))]
+
+    # Follow the path. An accessor of another constructor's field traps.
+    checks, code = [], None
+    for decl in reversed(path):
+        assert isinstance(sort, smt.DatatypeSortRef)
+        i, j = function.module.positions(sort)[decl]
+        several = sort.num_constructors() > 1
+        is_i = f"(i32.eq {values[0]} (i32.const {i}))" if several else "(i32.const 1)"
+        if j < 0:
+            code = is_i
+            continue
+        if several:
+            checks.append(is_i)
+        fields = [
+            (a, b)
+            for a in range(sort.num_constructors())
+            for b in range(sort.constructor(a).arity())
+        ]
+        sizes = [len(_scalars(sort.constructor(a).domain(b), "")) for a, b in fields]
+        n = fields.index((i, j))
+        start = int(several) + sum(sizes[:n])
+        values = values[start : start + sizes[n]]
+        sort = sort.constructor(i).domain(j)
+    if code is None:
+        code = _value(sort, iter(values))
+    typ = _compile.wasm_type(term.sort())
+    for check in reversed(checks):
+        code = f"(if (result {typ}) {check} (then {code}) (else unreachable))"
+    # Not in a block: a reference set in one counts as unset after it.
+    return f"{load} {code}"
+
+
+_PARTS = {z3.Z3_OP_DT_ACCESSOR, z3.Z3_OP_DT_IS, z3.Z3_OP_DT_RECOGNISER}
+
+
+def element(
+    function: _compile._Function, array: smt.ArraySortRef, term: smt.ExprRef
+) -> str:
+    """Code that leaves the scalars of ``term`` on the stack, to store them."""
+    if not isinstance(term.sort(), smt.DatatypeSortRef):
+        return " ".join(
+            code for _, _, code in _scalars(term.sort(), function.expr(term))
+        )
+    if _is_built(function, term):
+        return " ".join(_built(function, term))
+    return f"(call {_compile._type_name(array)}.split {function.expr(term)})"
+
+
+def _is_built(function: _compile._Function, term: smt.ExprRef) -> bool:
+    """Is ``term`` constructors applied to scalars, and used only here?"""
+    if not isinstance(term.sort(), smt.DatatypeSortRef):
+        return True
+    return (
+        term.decl().kind() == z3.Z3_OP_DT_CONSTRUCTOR
+        and term.get_id() not in function.env
+        and (function.uses.get(term.get_id(), 0) < 2 or term.num_args() == 0)
+        and all(_is_built(function, arg) for arg in term.children())
+    )
+
+
+def _built(function: _compile._Function, term: smt.ExprRef) -> list[str]:
+    """The scalars of a ``term`` that ``_is_built``."""
+    sort = term.sort()
+    if not isinstance(sort, smt.DatatypeSortRef):
+        return [code for _, _, code in _scalars(sort, function.expr(term))]
+    i, _ = function.module.positions(sort)[term.decl()]
+    codes = [f"(i32.const {i})"] if sort.num_constructors() > 1 else []
+    for a in range(sort.num_constructors()):
+        for b in range(sort.constructor(a).arity()):
+            if a == i:
+                codes += _built(function, term.arg(b))
+            else:
+                other = _scalars(sort.constructor(a).domain(b), "")
+                codes += [f"({typ}.const 0)" for typ, _, _ in other]
+    return codes
 
 
 RUNTIME = f"""
@@ -176,6 +292,8 @@ def functions(sort: smt.ArraySortRef) -> list[str]:
     bits = _sorts.get()[_compile._sort_key(sort)]
     hashed = bits < _compile.bit_width(sort.domain())
     scalars = _scalars(sort.range(), "(local.get $x)")
+    types = [typ for typ, _, _ in scalars]
+    x = " ".join(f"(param $x{n} {typ})" for n, typ in enumerate(types))
 
     # Sizes in bytes. An element in a hash table comes after its key.
     offsets = [sum(width for _, width, _ in scalars[:n]) for n in range(len(scalars))]
@@ -257,23 +375,45 @@ def functions(sort: smt.ArraySortRef) -> list[str]:
       (br_if $next (i32.ne (local.get $s) (local.get $first))))
     unreachable)"""
         )
-    locals_ = " ".join(f"(local $w{n} {typ})" for n, (typ, _, _) in enumerate(scalars))
-    result = _value(
-        sort.range(), iter(f"(local.get $w{n})" for n in range(len(scalars)))
-    )
+    if isinstance(sort.range(), smt.DatatypeSortRef):
+        # Select loads the scalars and builds the element.
+        got = " ".join(f"(local $w{n} {typ})" for n, typ in enumerate(types))
+        sets = " ".join(f"(local.set $w{n})" for n in reversed(range(len(types))))
+        built = _value(
+            sort.range(), iter(f"(local.get $w{n})" for n in range(len(types)))
+        )
+        code.append(
+            f"""  (func {apply} (param $h i64) (param $k {key}) (result {value}) {got}
+    (call {name}.load (local.get $h) (local.get $k)) {sets}
+    {built})"""
+        )
+        splits = "\n    ".join(code for _, _, code in scalars)
+        code.append(
+            f"""  (func {name}.split (param $x {value}) (result {" ".join(types)})
+    {splits})"""
+        )
+        select, result = f"{name}.load", f"(result {' '.join(types)})"
+    else:
+        select, result = apply, f"(result {value})"
+
+    def decode(scalar: str) -> str:
+        """Only a float is not its scalar."""
+        if isinstance(sort.range(), smt.FPSortRef):
+            return _value(sort.range(), iter([scalar]))
+        return scalar
+
     return code + [
-        f"""  (func {name}.K (param $x {value}) (result i64) (local $h i64) (local $b i32)
+        f"""  (func {name}.K {x} (result i64) (local $h i64) (local $b i32)
     (local.set $h (call $mutable.new (i32.const {pages})))
     (local.set $b {base("$h")})
-    {each(lambda n: store(n, "$b", scalars[n][2], default))}
+    {each(lambda n: store(n, "$b", f"(local.get $x{n})", default))}
     (local.get $h))""",
-        f"""  (func {apply} (param $h i64) (param $k {key}) (result {value}) (local $b i32) (local $s i32) (local $a i32) {locals_}
+        f"""  (func {select} (param $h i64) (param $k {key}) {result} (local $b i32) (local $s i32) (local $a i32)
     (local.set $b {base("$h")})
     (local.set $s {slot})
     (local.set $a {address("$b", "(local.get $s)")})
     (if {is_old} (then (local.set $a (call {name}.old (local.get $h) (local.get $s) (local.get $a)))))
-    {each(lambda n: f"(local.set $w{n} {xor(n, load(n, '$a'))})")}
-    {result})""",
+    {each(lambda n: decode(xor(n, load(n, "$a"))))})""",
         f"""  ;; where to find what version $h has in slot $s, whose address is $a
   (func {name}.old (param $h i64) (param $s i32) (param $a i32) (result i32) (local $b i32) (local $now i64)
     (local.set $now (i64.load $mutable (local.tee $b {base("$h")})))
@@ -283,7 +423,7 @@ def functions(sort: smt.ArraySortRef) -> list[str]:
         (then (return (i32.add {logged} (i32.const 8)))))
       (br_if $next (i64.ne (local.tee $h (i64.add (local.get $h) {one})) (local.get $now))))
     (local.get $a))""",
-        f"""  (func {name}.Store (param $h i64) (param $k {key}) (param $x {value}) (result i64) (local $b i32) (local $s i32) (local $a i32) (local $e i32)
+        f"""  (func {name}.Store (param $h i64) (param $k {key}) {x} (result i64) (local $b i32) (local $s i32) (local $a i32) (local $e i32)
     (local.set $b {base("$h")})
     (if {is_old}
       (then
@@ -295,17 +435,19 @@ def functions(sort: smt.ArraySortRef) -> list[str]:
     (local.set $e {logged})
     (i32.store $mutable (local.get $e) (local.get $s))
     {each(lambda n: store(n, "$e", load(n, "$a"), 8))}
-    {each(lambda n: store(n, "$a", xor(n, scalars[n][2])))}
+    {each(lambda n: store(n, "$a", xor(n, f"(local.get $x{n})")))}
     (local.set $h (i64.add (local.get $h) {one}))
     (i64.store $mutable (local.get $b) (local.get $h))
     (local.get $h))""",
         f"""  (func {name}.copy (param $old i64) (result i64) (local $h i64) (local $now i64) (local $b i32) (local $c i32) (local $new i64) (local $a i32) (local $e i32)
     (local.set $h (local.get $old))
     (local.set $now (i64.load $mutable (local.tee $b {base("$old")})))
-    (if {lost} (then unreachable))
     (local.set $new (call $mutable.new (i32.const {pages})))
     (local.set $c {base("$new")})
     (memory.copy $mutable $mutable (i32.add (local.get $c) (i32.const {default})) (i32.add (local.get $b) (i32.const {default})) (i32.const {padded}))
+    ;; version 0 is always from K: Store writes to a copy before anyone sees it
+    (if (i64.lt_u (local.get $old) {one}) (then (return (local.get $new))))
+    (if {lost} (then unreachable))
     (memory.copy $mutable $mutable (i32.add (local.get $c) (i32.const {data})) (i32.add (local.get $b) (i32.const {data})) (i32.const {stride << bits}))
     ;; undo the writes since, newest first
     (local.set $h (local.get $now))

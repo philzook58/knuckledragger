@@ -1485,6 +1485,49 @@ def test_mutable_arrays_match_z3(domain, range_, bits):
             assert f(n) == want.as_signed_long()
 
 
+def test_mutable_elements_are_read_in_parts():
+    k, x = smt.Ints("k x")
+    App = MutableNode.App(x, kd.OptionSort(BV16).Some(9))
+    a = smt.Store(smt.Store(smt.K(Z, MutableNode.Empty), 1, App), 2, MutableNode.Var(5))
+    a = smt.Store(
+        a, 3, smt.If(x > 0, App, MutableNode.App(8, kd.OptionSort(BV16).None_))
+    )
+    e = a[k]
+    terms = [
+        e.op,
+        e.child.val,
+        smt.ZeroExt(8, e.v),
+        smt.If(e.is_App, e.op, smt.If(e.is_Var, smt.BV2Int(e.v), -1)),
+        # the element is overwritten between two reads of it
+        smt.If(e.is_App, smt.Store(a, k, MutableNode.Empty)[k].op + e.op, 0),
+        smt.If(
+            e.is_App, smt.If(smt.Store(a, k, MutableNode.Empty)[k].is_App, 0, e.op), 0
+        ),
+        # part of it is built, or all of it, before or after reading a field
+        smt.If(smt.And(e.is_App, e.child == kd.OptionSort(BV16).Some(9)), e.op, 7),
+        smt.If(e == App, e.op, smt.If(e.is_App, e.op + 1, 3)),
+        smt.If(smt.And(e.is_App, e == App), smt.Store(a, 4, e)[4].op, 3),
+    ]
+    for term in terms:
+        f = WasmFunction([k, x], term, mutable=[a.sort()])
+        for i, n in itertools.product(range(5), [-2, 6]):
+            want = smt.simplify(
+                smt.substitute(term, (k, smt.IntVal(i)), (x, smt.IntVal(n)))
+            )
+            if smt.is_int_value(want) or smt.is_bv_value(want):
+                want = want.as_long() if smt.is_int(want) else want.as_signed_long()
+                assert f(i, n) == want, (term, i, n)
+            else:  # an accessor of another constructor: z3 leaves it unspecified
+                with pytest.raises(WasmTrap):
+                    f(i, n)
+    # no struct is built to store a constructor or read a field
+    empty = smt.K(Z, MutableNode.Empty)
+    v = smt.Store(empty, k, MutableNode.Var(5))[x].v
+    f = WasmFunction([k, x], v, mutable=[a.sort()])
+    assert f(3, 3) == 5
+    assert "struct.new" not in f.wat[f.wat.index("(func $entry_main") :]
+
+
 def test_mutable_hash_table_traps_only_when_full():
     n = smt.Int("n")
     a = smt.Array("a", Z, Z)
@@ -1533,6 +1576,28 @@ def test_mutable_array_versions_are_kept_for_256_writes():
         assert f(256) == 1 << 16 | 6
         with pytest.raises(WasmTrap):
             f(257)
+
+
+def test_mutable_empty_arrays_can_be_shared():
+    # {} is one term, so many dicts start as the same array. It is never lost.
+    empty = smt.K(Z, smt.IntVal(7))
+    a, k, n = smt.Array("a", Z, Z), *smt.Ints("k n")
+    count = smt.Function("mutable_count", a.sort(), Z, a.sort())
+    count = kd.define(
+        "mutable_count",
+        [a, n],
+        smt.If(n <= 0, a, count(smt.Store(a, n, n), n - 1)),
+        decreases=n,
+    )
+    b = smt.Store(empty, 5, count(empty, n)[k])
+    c = smt.Store(b, 6, 60)  # b is a copy, so this one copies what b has written
+    d = smt.Store(b, 8, 80)
+    f = WasmFunction([n, k], d[k] * 10**8 + c[k] * 10**4 + b[k], mutable=[a.sort()])
+    for size, key in itertools.product([3, 1000], [3, 5, 6, 8, 2000]):
+        in_b = {5: key if key <= size else 7}
+        want = [in_b | {8: 80}, in_b | {6: 60}, in_b]
+        x, y, z = (array.get(key, 7) for array in want)
+        assert f(size, key) == x * 10**8 + y * 10**4 + z
 
 
 def test_mutable_arrays_inside_other_values():

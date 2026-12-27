@@ -632,7 +632,9 @@ class _Function:
     def __init__(self, module: _Module, params: list[smt.ExprRef]) -> None:
         self.module = module
         self.params = params
-        self.env: dict[int, str] = {}  # term id -> the local holding its value
+        # Term id -> the local holding its value. (id, n) -> scalar n of a mutable
+        # array's element that is not built: see _mutable.read_part.
+        self.env: dict[int | tuple[int, int], str] = {}
         self.uses: dict[int, int] = {}  # term id -> number of parents
         self.locals: list[tuple[str, str]] = []
         self.counter = 0
@@ -758,9 +760,12 @@ class _Function:
             return f"({op} {_apply_name(args[0].sort())} {codes})"
         if kind in (z3.Z3_OP_STORE, z3.Z3_OP_CONST_ARRAY):
             struct = "Store" if kind == z3.Z3_OP_STORE else "K"
+            if _mutable.is_mutable(term.sort()):
+                codes = " ".join(self.expr(arg) for arg in args[:-1])
+                codes += " " + _mutable.element(self, term.sort(), args[-1])
+                return f"(call {_type_name(term.sort())}.{struct} {codes})"
             codes = " ".join(self.expr(arg) for arg in args)
-            op = "call" if _mutable.is_mutable(term.sort()) else "struct.new"
-            return f"({op} {_type_name(term.sort())}.{struct} {codes})"
+            return f"(struct.new {_type_name(term.sort())}.{struct} {codes})"
         sort = term.sort()
         if sort == smt.BoolSort(sort.ctx):
             return self.boolean(term, kind, args, tail)
@@ -891,6 +896,9 @@ class _Function:
 
     def datatype(self, term: smt.ExprRef, kind: int, args: list[smt.ExprRef]) -> str:
         """Compile a constructor, recognizer, accessor or field update. A wrong-constructor access traps."""
+        part = _mutable.read_part(self, term)
+        if part is not None:
+            return part
         decl = term.decl()
         if kind == z3.Z3_OP_DT_CONSTRUCTOR:
             if not args:
