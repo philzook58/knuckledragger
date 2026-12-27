@@ -469,6 +469,53 @@ def test_match():
     agree(zeros, on=itertools.product(INTS, INTS))
 
 
+def test_guards():
+    def sign(xs: list[int]) -> int:
+        match xs:
+            case [x, *_] if x > 0:
+                return x
+            case [x, y, *_] if x < y and y > 2:
+                return y
+            case []:
+                return -1
+            case [x, *_]:
+                return x - 10
+
+    def goes_on(x: int, y: int) -> int:
+        """No case may apply. Assigns in one, instead of a return"""
+        match x, y:
+            case (1, b) if b > 1:
+                y = b + 5
+            case (a, _) if a == y:
+                y = 7
+        return y
+
+    def none_with_guard(n: int | None, b: bool) -> int:
+        """After `case None if b`, `n` can still be None"""
+        match n:
+            case None if b:
+                return 1
+            case None:
+                return 2
+            case m if b:
+                return m
+            case m:
+                return m + 10
+
+    def narrows(n: int | None, x: int) -> int:
+        match x:
+            case 0 if n is not None:
+                return n
+            case _:
+                return x
+
+    agree(sign, on=[(xs,) for xs in LISTS])
+    agree(goes_on, on=itertools.product(INTS, INTS))
+    f, g = reflect(none_with_guard), reflect(narrows)
+    assert all(f.agrees(n, b) for n in NONE_OR_INT for b in (True, False))
+    assert all(g.agrees(n, x) for n in NONE_OR_INT for x in INTS)
+
+
 def test_branches_merge(tmp_path):
     def signs(x: int, y: int) -> int:
         a = b = 0
@@ -891,12 +938,29 @@ def returned_empty(x: int) -> int:
     return xs
 
 
-def guarded(x: int) -> int:
+def only_guards(x: int) -> int:
     match x:
         case y if y > 2:
             return y
-        case _:
+        case y if y <= 2:
             return 0
+
+
+def guarded_constructor(xs: list[int]) -> int:
+    match xs:
+        case []:
+            return 0
+        case [x, *_] if x > 2:
+            return x
+
+
+def guard_changes(x: int) -> int:
+    y = 0
+    match x:
+        case y if y > 2:
+            return 1
+        case _:
+            return y  # x in Python
 
 
 def missing_case(x: int) -> int:
@@ -1233,7 +1297,9 @@ def return_in_loop(x: int) -> int:
         (read_in_loop, "`y` may be unbound here"),
         (undeclared_member, "`undeclared` is not defined"),
         (bare_empty, "annotate"),
-        (guarded, "guards are not supported"),
+        (only_guards, "the others must cover all values"),
+        (guarded_constructor, "the others must cover all values"),
+        (guard_changes, "if the guard fails, `y` has already changed"),
         (missing_case, "may reach its end"),
         (returned_empty, "annotate"),
         (equal_float_lists, "floats can only be compared directly"),
