@@ -635,3 +635,51 @@ def test_intrinsics_are_reasons():
     pf = native_decide(simd.i32x4_add(one, one) == smt.BitVecVal(2, 128))
     axioms = [r.thm for r in pf.reason if isinstance(r, kd.Proof)]
     assert any(simd.i32x4_add.defn.thm.eq(thm) for thm in axioms)
+
+
+def test_sequences_share_buffers():
+    # Random programs that reuse old versions, so that appends to one buffer branch.
+    rng = random.Random(0)
+    sort = smt.SeqSort(smt.IntSort())
+    for _ in range(60):
+        terms, lists = [smt.Empty(sort), smt.Unit(smt.IntVal(7))], [[], [7]]
+        for _ in range(14):
+            # half the time one of the last versions, so that chains get long
+            recent = rng.random() < 0.5
+            a = len(terms) - 1 - rng.randrange(2) if recent else rng.randrange(len(terms))
+            b = rng.randrange(len(terms))
+            match rng.choice(["push", "push", "concat", "extract"]):
+                case "push":
+                    x = rng.randrange(9)
+                    new = smt.Concat(terms[a], smt.Unit(smt.IntVal(x))), lists[a] + [x]
+                case "concat":
+                    new = smt.Concat(terms[a], terms[b]), lists[a] + lists[b]
+                case _:
+                    i, n = rng.randrange(4), rng.randrange(6)
+                    new = smt.SubSeq(terms[a], i, n), lists[a][i : i + n]
+            if len(new[1]) <= 40:
+                terms.append(new[0])
+                lists.append(new[1])
+        # Compared only after every version was built.
+        expected = [
+            smt.Concat(*[smt.Empty(sort)] * 2, *[smt.Unit(smt.IntVal(x)) for x in xs])
+            for xs in lists
+        ]
+        checks = [t == e for t, e in zip(terms, expected)]
+        checks += [smt.Length(t) == len(xs) for t, xs in zip(terms, lists)]
+        assert WasmFunction([], smt.And(*checks))()
+
+
+def test_appending_is_linear():
+    n, i, acc = smt.Int("n"), smt.Int("i"), smt.Const("acc", smt.SeqSort(smt.IntSort()))
+    squares = smt.Function("squares", n.sort(), n.sort(), acc.sort(), acc.sort())
+    squares = kd.define(
+        "squares",
+        [n, i, acc],
+        smt.If(i >= n, acc, squares(n, i + 1, acc + smt.Unit(i * i))),
+    )
+    f = WasmFunction([n, i], squares(n, 0, smt.Empty(acc.sort()))[i])
+    # 8 minutes if each append copied the sequence
+    assert f(300_000, 299_999, timeout=10) == 299_999**2
+    with pytest.raises(WasmTrap):  # past the end, though the buffer goes on
+        f(3, 3)

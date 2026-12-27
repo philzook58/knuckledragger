@@ -12,6 +12,10 @@ In the compiler (more to trust):
 - Emit only the helpers a module calls (#325). Small modules build about 2x faster.
 - A sequence literal is one ``array.new_fixed`` (#302). Building one is linear
   instead of quadratic: 50 elements took 5400 ns, now 140 ns.
+- A sequence is a slice of a buffer with room to grow. Building one by appending is
+  linear instead of quadratic: 20,000 appends of one element took 9,900 ns each, now
+  80 ns. ``Extract`` copies nothing, but keeps the whole buffer alive. Costs: a tiny
+  sequence is two allocations (30 to 90 ns), and scanning a ``String`` is 12% slower.
 - Cache the wasm types and names of sorts (#261). About 10% off WAT generation.
 - A one-field datatype is held as its field (#326). A loop carrying one goes from
   33 to 3 ns per step.
@@ -106,9 +110,14 @@ Representation:
   ``struct.new`` copying the other fields, or the value itself if another
   constructor built it. A datatype with one constructor of one field is held as
   that field.
-- A sequence is a Wasm GC array: ``Length`` is ``array.len``, ``Nth`` is
-  ``array.get`` (trapping out of range, which z3 leaves unspecified), and
-  ``Concat``, ``At`` and ``Extract`` are helpers that copy into a new array.
+- A sequence is a slice, as in Go: a struct of a buffer (a Wasm GC array), an offset
+  and a length. ``Nth`` traps out of range, which z3 leaves unspecified. ``At`` and
+  ``Extract`` are slices of the same buffer. ``Concat(a, b)`` writes ``b`` in place
+  after ``a`` if nothing has been written there: ``$.mark``, shared by the slices of
+  a buffer, holds how much of it is used, and must be where ``a`` ends. Otherwise it
+  copies both into a new buffer twice as long. No slice reaches past the mark, so no
+  write is visible in an older value. ``Concat(a, Unit(x))`` does the same without
+  building ``Unit(x)``. A buffer without a mark (null) is full.
   ``Contains``, ``SeqMap`` and ``SeqFoldLeft`` are loops. The last two call
   their function on every element, so they trap if it traps on any.
   A literal, i.e. a ``Concat`` of only ``Unit``s, is one ``array.new_fixed``.
@@ -368,55 +377,135 @@ def _equality(sort: smt.DatatypeSortRef) -> str:
     return f"  (func {_eq_name(sort)} (param $x {typ}) (param $y {typ}) (result i32)\n    {code})"
 
 
+MARK_TYPE = "(type $.mark (struct (field $used (mut i32))))"
+
+
+def _buffer(sort: smt.SeqSortRef) -> str:
+    """The array type behind ``sort``."""
+    return f"{_type_name(sort)}.buffer"
+
+
+def _slice(sort: smt.SeqSortRef, buffer: str, length: int | str) -> str:
+    """The sequence of all ``length`` elements of a new, full ``buffer``."""
+    size = f"(i32.const {length})" if isinstance(length, int) else length
+    return f"(struct.new {_type_name(sort)} {buffer} (i32.const 0) {size} (ref.null $.mark))"
+
+
+def _field(sort: smt.SeqSortRef, s: str, field: str) -> str:
+    """A field of the sequence in the local ``s``."""
+    return f"(struct.get {_type_name(sort)} ${field} (local.get {s}))"
+
+
+def _element(sort: smt.SeqSortRef, s: str, i: str) -> str:
+    """Element ``i``, an ``i32`` already known to be in range, of the local ``s``."""
+    index = f"(i32.add {_field(sort, s, 'offset')} {i})"
+    return f"(array.get {_buffer(sort)} {_field(sort, s, 'buffer')} {index})"
+
+
+def _sequence_types(sort: smt.SeqSortRef) -> list[str]:
+    """The buffer of ``sort`` and the slice of it that is a value."""
+    name, buffer = _type_name(sort), _buffer(sort)
+    return [
+        f"(type {buffer} (array (mut {wasm_type(sort.basis())})))",
+        f"(type {name} (struct (field $buffer (ref {buffer})) (field $offset i32) (field $length i32) (field $mark (ref null $.mark))))",
+    ]
+
+
+def _append(sort: smt.SeqSortRef, name: str, param: str, count: str, write) -> str:
+    """A helper that appends ``count`` elements to ``$a``, in place if the space after
+    it is unused. ``write(buffer, index)`` is the code that writes them."""
+    typ, seq, buffer = wasm_type(sort), _type_name(sort), _buffer(sort)
+    a_buffer, a_offset, a_length = (
+        _field(sort, "$a", field) for field in ("buffer", "offset", "length")
+    )
+    # array.new needs an initial element: the first one of a.
+    return f"""  (func {name} (param $a {typ}) {param} (result {typ}) (local $length i32) (local $end i32) (local $mark (ref $.mark)) (local $new (ref {buffer}))
+    (local.set $length (i32.add {a_length} {count}))
+    (local.set $end (i32.add {a_offset} {a_length}))
+    (block $copy
+      (local.set $mark (br_on_null $copy {_field(sort, "$a", "mark")}))
+      (br_if $copy (i32.ne (struct.get $.mark $used (local.get $mark)) (local.get $end)))
+      (br_if $copy (i32.gt_u (i32.add {a_offset} (local.get $length)) (array.len {a_buffer})))
+      (struct.set $.mark $used (local.get $mark) (i32.add {a_offset} (local.get $length)))
+      {write(a_buffer, "(local.get $end)")}
+      (return (struct.new {seq} {a_buffer} {a_offset} (local.get $length) (local.get $mark))))
+    (local.set $new (array.new {buffer} {_element(sort, "$a", "(i32.const 0)")} (i32.mul (local.get $length) (i32.const 2))))
+    (array.copy {buffer} {buffer} (local.get $new) (i32.const 0) {a_buffer} {a_offset} {a_length})
+    {write("(local.get $new)", a_length)}
+    (struct.new {seq} (local.get $new) (i32.const 0) (local.get $length) (struct.new $.mark (local.get $length))))"""
+
+
 def _sequence_functions(sort: smt.SeqSortRef) -> list[str]:
-    """Structural equality on ``sort``, and the helpers that copy into new arrays."""
-    name, typ, key = _type_name(sort), wasm_type(sort), _sort_key(sort)
-    x, y = (f"(array.get {name} (local.get {v}) (local.get $i))" for v in ("$x", "$y"))
+    """Structural equality on ``sort``, ``Nth``, ``Extract`` and ``Concat``."""
+    typ, key, buffer = wasm_type(sort), _sort_key(sort), _buffer(sort)
+    x, y = (_element(sort, s, "(local.get $i)") for s in ("$x", "$y"))
     same = _same(sort.basis(), x, y)
+    empty = _slice(sort, f"(array.new_fixed {buffer} 0)", 0)
+    a_length, b_length = (_field(sort, s, "length") for s in ("$a", "$b"))
+    concat = _append(
+        sort,
+        f"$concat_nonempty.{key}",
+        f"(param $b {typ})",
+        b_length,
+        lambda to, i: (
+            f"(array.copy {buffer} {buffer} {to} {i} {_field(sort, '$b', 'buffer')} {_field(sort, '$b', 'offset')} {b_length})"
+        ),
+    )
+    push = _append(
+        sort,
+        f"$push_nonempty.{key}",
+        f"(param $x {wasm_type(sort.basis())})",
+        "(i32.const 1)",
+        lambda to, i: f"(array.set {buffer} {to} {i} (local.get $x))",
+    )
+    unit = _slice(sort, f"(array.new_fixed {buffer} 1 (local.get $x))", 1)
     return [
         # Values never change, so a reference is equal to itself.
         f"""  (func {_eq_name(sort)} (param $x {typ}) (param $y {typ}) (result i32) (local $i i32)
     (if (ref.eq (local.get $x) (local.get $y)) (then (return (i32.const 1))))
-    (if (i32.ne (array.len (local.get $x)) (array.len (local.get $y))) (then (return (i32.const 0))))
+    (if (i32.ne {_field(sort, "$x", "length")} {_field(sort, "$y", "length")}) (then (return (i32.const 0))))
     (block $done (loop $next
-      (br_if $done (i32.ge_u (local.get $i) (array.len (local.get $x))))
+      (br_if $done (i32.ge_u (local.get $i) {_field(sort, "$x", "length")}))
       (if (i32.eqz {same}) (then (return (i32.const 0))))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br $next)))
     (i32.const 1))""",
+        f"""  (func $nth.{key} (param $s {typ}) (param $i i64) (result {wasm_type(sort.basis())})
+    (if (i64.ge_u (local.get $i) (i64.extend_i32_u {_field(sort, "$s", "length")})) (then unreachable))
+    {_element(sort, "$s", "(i32.wrap_i64 (local.get $i))")})""",
         # z3's seq.extract: empty unless 0 <= i < |s| and 0 < n; at most |s| - i long.
-        f"""  (func $extract.{key} (param $s {typ}) (param $i i64) (param $n i64) (result {typ}) (local $r {typ}) (local $len i64)
-    (local.set $len (i64.extend_i32_u (array.len (local.get $s))))
+        f"""  (func $extract.{key} (param $s {typ}) (param $i i64) (param $n i64) (result {typ}) (local $len i64)
+    (local.set $len (i64.extend_i32_u {_field(sort, "$s", "length")}))
     (if (i32.or (i32.or (i64.lt_s (local.get $i) (i64.const 0)) (i64.ge_s (local.get $i) (local.get $len))) (i64.le_s (local.get $n) (i64.const 0)))
-      (then (return (array.new_fixed {name} 0))))
+      (then (return {empty})))
     (if (i64.gt_s (local.get $n) (i64.sub (local.get $len) (local.get $i)))
       (then (local.set $n (i64.sub (local.get $len) (local.get $i)))))
-    (local.set $r (array.new {name} (array.get {name} (local.get $s) (i32.wrap_i64 (local.get $i))) (i32.wrap_i64 (local.get $n))))
-    (array.copy {name} {name} (local.get $r) (i32.const 0) (local.get $s) (i32.wrap_i64 (local.get $i)) (i32.wrap_i64 (local.get $n)))
-    (local.get $r))""",
-        # array.new needs an initial element: the first one of a.
-        f"""  (func $concat.{key} (param $a {typ}) (param $b {typ}) (result {typ}) (local $r {typ})
-    (if (i32.eqz (array.len (local.get $a))) (then (return (local.get $b))))
-    (if (i32.eqz (array.len (local.get $b))) (then (return (local.get $a))))
-    (local.set $r (array.new {name} (array.get {name} (local.get $a) (i32.const 0)) (i32.add (array.len (local.get $a)) (array.len (local.get $b)))))
-    (array.copy {name} {name} (local.get $r) (i32.const 0) (local.get $a) (i32.const 0) (array.len (local.get $a)))
-    (array.copy {name} {name} (local.get $r) (array.len (local.get $a)) (local.get $b) (i32.const 0) (array.len (local.get $b)))
-    (local.get $r))""",
+    (struct.new {_type_name(sort)} {_field(sort, "$s", "buffer")} (i32.add {_field(sort, "$s", "offset")} (i32.wrap_i64 (local.get $i))) (i32.wrap_i64 (local.get $n)) {_field(sort, "$s", "mark")}))""",
+        f"""  (func $concat.{key} (param $a {typ}) (param $b {typ}) (result {typ})
+    (if (i32.eqz {a_length}) (then (return (local.get $b))))
+    (if (i32.eqz {b_length}) (then (return (local.get $a))))
+    (return_call $concat_nonempty.{key} (local.get $a) (local.get $b)))""",
+        concat,
+        f"""  (func $push.{key} (param $a {typ}) (param $x {wasm_type(sort.basis())}) (result {typ})
+    (if (i32.eqz {a_length}) (then (return {unit})))
+    (return_call $push_nonempty.{key} (local.get $a) (local.get $x)))""",
+        push,
     ]
 
 
 def _contains(sort: smt.SeqSortRef) -> str:
     """``Contains`` on ``sort``: is ``t`` equal to the elements of ``s`` from some ``i`` on?"""
-    name, typ = _type_name(sort), wasm_type(sort)
-    x = f"(array.get {name} (local.get $s) (i32.add (local.get $i) (local.get $j)))"
-    y = f"(array.get {name} (local.get $t) (local.get $j))"
+    typ = wasm_type(sort)
+    x = _element(sort, "$s", "(i32.add (local.get $i) (local.get $j))")
+    y = _element(sort, "$t", "(local.get $j)")
+    s_length, t_length = (_field(sort, s, "length") for s in ("$s", "$t"))
     return f"""  (func $contains.{_sort_key(sort)} (param $s {typ}) (param $t {typ}) (result i32) (local $i i32) (local $j i32)
     (loop $next
-      (if (i32.gt_u (i32.add (local.get $i) (array.len (local.get $t))) (array.len (local.get $s)))
+      (if (i32.gt_u (i32.add (local.get $i) {t_length}) {s_length})
         (then (return (i32.const 0))))
       (local.set $j (i32.const 0))
       (block $differ (loop $same
-        (if (i32.ge_u (local.get $j) (array.len (local.get $t))) (then (return (i32.const 1))))
+        (if (i32.ge_u (local.get $j) {t_length}) (then (return (i32.const 1))))
         (br_if $differ (i32.eqz {_same(sort.basis(), x, y)}))
         (local.set $j (i32.add (local.get $j) (i32.const 1)))
         (br $same)))
@@ -428,15 +517,15 @@ def _contains(sort: smt.SeqSortRef) -> str:
 def _map(sort: smt.ArraySortRef) -> str:
     """``SeqMap`` of a function of ``sort``."""
     domain, result = smt.SeqSort(sort.domain()), smt.SeqSort(sort.range())
-    s, r = _type_name(domain), _type_name(result)
-    f_s_i = f"(call {_apply_name(sort)} (local.get $f) (array.get {s} (local.get $s) (local.get $i)))"
+    r, length = _buffer(result), _field(domain, "$s", "length")
+    f_s_i = f"(call {_apply_name(sort)} (local.get $f) {_element(domain, '$s', '(local.get $i)')})"
     # array.new needs an initial element: the first one of the result.
-    return f"""  (func $map.{_sort_key(sort)} (param $f {wasm_type(sort)}) (param $s {wasm_type(domain)}) (result {wasm_type(result)}) (local $r {wasm_type(result)}) (local $i i32)
-    (if (i32.eqz (array.len (local.get $s))) (then (return (array.new_fixed {r} 0))))
-    (local.set $r (array.new {r} {f_s_i} (array.len (local.get $s))))
+    return f"""  (func $map.{_sort_key(sort)} (param $f {wasm_type(sort)}) (param $s {wasm_type(domain)}) (result {wasm_type(result)}) (local $r (ref {r})) (local $i i32)
+    (if (i32.eqz {length}) (then (return {_slice(result, f"(array.new_fixed {r} 0)", 0)})))
+    (local.set $r (array.new {r} {f_s_i} {length}))
     (loop $next
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
-      (if (i32.ge_u (local.get $i) (array.len (local.get $s))) (then (return (local.get $r))))
+      (if (i32.ge_u (local.get $i) {length}) (then (return {_slice(result, "(local.get $r)", length)})))
       (array.set {r} (local.get $r) (local.get $i) {f_s_i})
       (br $next))
     unreachable)"""
@@ -445,11 +534,10 @@ def _map(sort: smt.ArraySortRef) -> str:
 def _foldl(sort: smt.ArraySortRef) -> str:
     """``SeqFoldLeft`` with a function of ``sort``, from accumulator and element to accumulator."""
     domain = smt.SeqSort(smt.domains(sort)[1])
-    s, acc = _type_name(domain), wasm_type(sort.range())
-    s_i = f"(array.get {s} (local.get $s) (local.get $i))"
+    acc, s_i = wasm_type(sort.range()), _element(domain, "$s", "(local.get $i)")
     return f"""  (func $foldl.{_sort_key(sort)} (param $f {wasm_type(sort)}) (param $a {acc}) (param $s {wasm_type(domain)}) (result {acc}) (local $i i32)
     (loop $next
-      (if (i32.ge_u (local.get $i) (array.len (local.get $s))) (then (return (local.get $a))))
+      (if (i32.ge_u (local.get $i) {_field(domain, "$s", "length")}) (then (return (local.get $a))))
       (local.set $a (call {_apply_name(sort)} (local.get $f) (local.get $a) {s_i}))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br $next))
@@ -779,15 +867,14 @@ class _Module:
                 types += _datatype_types(sort)
                 functions.append(_equality(sort))
             elif isinstance(sort, smt.SeqSortRef):
-                # Mutable only so the helpers can fill new arrays: no value changes after.
-                types.append(
-                    f"(type {_type_name(sort)} (array (mut {wasm_type(sort.basis())})))"
-                )
+                types += _sequence_types(sort)
                 functions += _sequence_functions(sort)
             elif isinstance(sort, smt.ArraySortRef):
                 lams = [lam for lam in self.lambdas.values() if lam.term.sort() == sort]
                 types += _array_types(sort, lams)
                 functions += [_apply(sort, lams), _function_equality(sort)]
+        if any(isinstance(sort, smt.SeqSortRef) for sort in self.heap_sorts.values()):
+            types.append(MARK_TYPE)
         # One recursive group, so heap types may mention each other.
         rec = "\n  (rec\n    " + "\n    ".join(types) + ")" if types else ""
         functions += self.sequence_loops.values()
@@ -938,7 +1025,9 @@ class _Function:
             if max(chars, default=0) > MAX_CHAR:
                 raise NotImplementedError(f"{term} has a character that is not a Char")
             segment = self.module.string(chars)
-            return f"(array.new_data {_type_name(term.sort())} {segment} (i32.const 0) (i32.const {len(chars)}))"
+            size = f"(i32.const {len(chars)})"
+            data = f"(array.new_data {_buffer(term.sort())} {segment} (i32.const 0) {size})"
+            return _slice(term.sort(), data, len(chars))
         # simplify turns s[i] into If(in range, seq.nth_i(s, i), seq.nth_u(s, i)).
         if kind == z3.Z3_OP_INTERNAL and decl.name() == "seq.nth_i":
             return self.sequence(term, z3.Z3_OP_SEQ_NTH, args)
@@ -1158,28 +1247,33 @@ class _Function:
             elements = self.literal(term)
             if elements is not None:
                 values = " ".join(self.expr(element) for element in elements)
-                return f"(array.new_fixed {_type_name(term.sort())} {len(elements)} {values})"
+                array = (
+                    f"(array.new_fixed {_buffer(term.sort())} {len(elements)} {values})"
+                )
+                return _slice(term.sort(), array, len(elements))
+            key, code = _sort_key(term.sort()), self.expr(args[0])
+            for arg in args[1:]:
+                unshared = self.uses.get(arg.get_id(), 0) < 2
+                if smt.is_app_of(arg, z3.Z3_OP_SEQ_UNIT) and unshared:
+                    code = f"(call $push.{key} {code} {self.expr(arg.arg(0))})"
+                else:
+                    code = f"(call $concat.{key} {code} {self.expr(arg)})"
+            return code
         codes = [self.expr(arg) for arg in args]
         if kind == z3.Z3_OP_SEQ_LENGTH:
-            return f"(i64.extend_i32_u (array.len {codes[0]}))"
+            return f"(i64.extend_i32_u (struct.get {_type_name(args[0].sort())} $length {codes[0]}))"
         if kind == z3.Z3_OP_SEQ_NTH:
-            seq = _type_name(args[0].sort())
-            return f"(array.get {seq} {codes[0]} (call $seq.index {codes[1]}))"
+            return f"(call $nth.{_sort_key(args[0].sort())} {codes[0]} {codes[1]})"
         if kind in _SEQUENCE_LOOPS:
             op, function = _SEQUENCE_LOOPS[kind]
             name = f"${op}.{_sort_key(args[0].sort())}"
             self.module.sequence_loops[name] = function(args[0].sort())
             return f"(call {name} {' '.join(codes)})"
-        seq, key = _type_name(term.sort()), _sort_key(term.sort())
+        sort, key = term.sort(), _sort_key(term.sort())
         if kind == z3.Z3_OP_SEQ_EMPTY:
-            return f"(array.new_fixed {seq} 0)"
+            return _slice(sort, f"(array.new_fixed {_buffer(sort)} 0)", 0)
         if kind == z3.Z3_OP_SEQ_UNIT:
-            return f"(array.new_fixed {seq} 1 {codes[0]})"
-        if kind == z3.Z3_OP_SEQ_CONCAT:
-            code = codes[0]
-            for arg in codes[1:]:
-                code = f"(call $concat.{key} {code} {arg})"
-            return code
+            return _slice(sort, f"(array.new_fixed {_buffer(sort)} 1 {codes[0]})", 1)
         if kind == z3.Z3_OP_SEQ_AT:
             return f"(call $extract.{key} {codes[0]} {codes[1]} (i64.const 1))"
         if kind == z3.Z3_OP_SEQ_EXTRACT:
@@ -1581,9 +1675,6 @@ _INT_RUNTIME = """
               (then (i64.add (local.get $r) (local.get $b)))
               (else (i64.sub (local.get $r) (local.get $b)))))
       (else (local.get $r))))
-  (func $seq.index (param $i i64) (result i32)
-    (if (i64.ge_u (local.get $i) (i64.const 0x100000000)) (then unreachable))
-    (i32.wrap_i64 (local.get $i)))
   (func $char.from_bv (param $x i32) (result i32)
     (if (i32.gt_u (local.get $x) (i32.const 0x2FFFF)) (then unreachable))
     (local.get $x))
