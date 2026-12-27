@@ -12,8 +12,8 @@ In the compiler (more to trust):
 - Emit only the helpers a module calls (#325). Small modules build about 2x faster.
 - A sequence literal is one ``array.new_fixed`` (#302). Building one is linear
   instead of quadratic: 50 elements took 5400 ns, now 140 ns.
-- A sequence is a slice of a buffer with room to grow. Building one by appending is
-  linear instead of quadratic: 20,000 appends of one element took 9,900 ns each, now
+- A sequence is a slice of a buffer with room to grow. Building one from either
+  end is linear instead of quadratic: 20,000 appends of one element took 9,900 ns each, now
   80 ns. ``Extract`` copies nothing, but keeps the whole buffer alive. Costs: a tiny
   sequence is two allocations (30 to 90 ns), and scanning a ``String`` is 12% slower.
 - Cache the wasm types and names of sorts (#261). About 10% off WAT generation.
@@ -113,10 +113,11 @@ Representation:
 - A sequence is a slice, as in Go: a struct of a buffer (a Wasm GC array), an offset
   and a length. ``Nth`` traps out of range, which z3 leaves unspecified. ``At`` and
   ``Extract`` are slices of the same buffer. ``Concat(a, b)`` writes ``b`` in place
-  after ``a`` if nothing has been written there: ``$.mark``, shared by the slices of
-  a buffer, holds how much of it is used, and must be where ``a`` ends. Otherwise it
-  copies both into a new buffer twice as long. No slice reaches past the mark, so no
-  write is visible in an older value. ``Concat(a, Unit(x))`` does the same without
+  after ``a``, or ``a`` before ``b``, if nothing has been written there: ``$.mark``,
+  shared by the slices of a buffer, holds which part of it is used, and that must end
+  where ``a`` does, or start where ``b`` does. Otherwise it copies both into a new
+  buffer with room to grow. No slice reaches outside the used part, so no write is
+  visible in an older value. ``Concat`` with ``Unit(x)`` does the same without
   building ``Unit(x)``. A buffer without a mark (null) is full.
   ``Contains``, ``SeqMap`` and ``SeqFoldLeft`` are loops. The last two call
   their function on every element, so they trap if it traps on any.
@@ -377,7 +378,20 @@ def _equality(sort: smt.DatatypeSortRef) -> str:
     return f"  (func {_eq_name(sort)} (param $x {typ}) (param $y {typ}) (result i32)\n    {code})"
 
 
-MARK_TYPE = "(type $.mark (struct (field $used (mut i32))))"
+MARK_TYPE = "(type $.mark (struct (field $front (mut i32)) (field $back (mut i32))))"
+
+# Can count elements go in the buffer, right after a slice ending at $end, or right
+# before one starting at $start? Only if the slice reaches the used part's edge.
+_MARK_RUNTIME = """  (func $fits_after (param $mark (ref null $.mark)) (param $end i32) (param $count i32) (param $size i32) (result i32)
+    (if (ref.is_null (local.get $mark)) (then (return (i32.const 0))))
+    (i32.and (i32.eq (struct.get $.mark $back (local.get $mark)) (local.get $end))
+             (i32.le_u (i32.add (local.get $end) (local.get $count)) (local.get $size))))
+  (func $fits_before (param $mark (ref null $.mark)) (param $start i32) (param $count i32) (result i32)
+    (if (ref.is_null (local.get $mark)) (then (return (i32.const 0))))
+    (i32.and (i32.eq (struct.get $.mark $front (local.get $mark)) (local.get $start))
+             (i32.le_u (local.get $count) (local.get $start))))
+  (func $min.u32 (param $x i32) (param $y i32) (result i32)
+    (select (local.get $x) (local.get $y) (i32.lt_u (local.get $x) (local.get $y))))"""
 
 
 def _buffer(sort: smt.SeqSortRef) -> str:
@@ -411,28 +425,81 @@ def _sequence_types(sort: smt.SeqSortRef) -> list[str]:
     ]
 
 
-def _append(sort: smt.SeqSortRef, name: str, param: str, count: str, write) -> str:
-    """A helper that appends ``count`` elements to ``$a``, in place if the space after
-    it is unused. ``write(buffer, index)`` is the code that writes them."""
+def _concat(sort: smt.SeqSortRef) -> str:
+    """``Concat``: in place next to the longer part if its buffer has room there, else
+    in a new buffer, with as much room again on the side of the shorter part."""
     typ, seq, buffer = wasm_type(sort), _type_name(sort), _buffer(sort)
-    a_buffer, a_offset, a_length = (
-        _field(sort, "$a", field) for field in ("buffer", "offset", "length")
+    a_buffer, a_offset, a_length, a_mark = (
+        _field(sort, "$a", f) for f in ("buffer", "offset", "length", "mark")
     )
-    # array.new needs an initial element: the first one of a.
-    return f"""  (func {name} (param $a {typ}) {param} (result {typ}) (local $length i32) (local $end i32) (local $mark (ref $.mark)) (local $new (ref {buffer}))
-    (local.set $length (i32.add {a_length} {count}))
+    b_buffer, b_offset, b_length, b_mark = (
+        _field(sort, "$b", f) for f in ("buffer", "offset", "length", "mark")
+    )
+    copy = f"array.copy {buffer} {buffer}"
+    return f"""  (func $concat.{_sort_key(sort)} (param $a {typ}) (param $b {typ}) (result {typ}) (local $length i32) (local $end i32) (local $start i32) (local $before i32) (local $front i32) (local $back i32) (local $new (ref {buffer}))
+    (if (i32.eqz {a_length}) (then (return (local.get $b))))
+    (if (i32.eqz {b_length}) (then (return (local.get $a))))
+    (local.set $length (i32.add {a_length} {b_length}))
     (local.set $end (i32.add {a_offset} {a_length}))
-    (block $copy
-      (local.set $mark (br_on_null $copy {_field(sort, "$a", "mark")}))
-      (br_if $copy (i32.ne (struct.get $.mark $used (local.get $mark)) (local.get $end)))
-      (br_if $copy (i32.gt_u (i32.add {a_offset} (local.get $length)) (array.len {a_buffer})))
-      (struct.set $.mark $used (local.get $mark) (i32.add {a_offset} (local.get $length)))
-      {write(a_buffer, "(local.get $end)")}
-      (return (struct.new {seq} {a_buffer} {a_offset} (local.get $length) (local.get $mark))))
-    (local.set $new (array.new {buffer} {_element(sort, "$a", "(i32.const 0)")} (i32.mul (local.get $length) (i32.const 2))))
-    (array.copy {buffer} {buffer} (local.get $new) (i32.const 0) {a_buffer} {a_offset} {a_length})
-    {write("(local.get $new)", a_length)}
-    (struct.new {seq} (local.get $new) (i32.const 0) (local.get $length) (struct.new $.mark (local.get $length))))"""
+    (local.set $before (call $fits_before {b_mark} {b_offset} {a_length}))
+    (if (i32.and (i32.or (i32.eqz (local.get $before)) (i32.le_u {b_length} {a_length}))
+                 (call $fits_after {a_mark} (local.get $end) {b_length} (array.len {a_buffer})))
+      (then
+        (struct.set $.mark $back {a_mark} (i32.add (local.get $end) {b_length}))
+        ({copy} {a_buffer} (local.get $end) {b_buffer} {b_offset} {b_length})
+        (return (struct.new {seq} {a_buffer} {a_offset} (local.get $length) {a_mark}))))
+    (if (local.get $before)
+      (then
+        (local.set $start (i32.sub {b_offset} {a_length}))
+        (struct.set $.mark $front {b_mark} (local.get $start))
+        ({copy} {b_buffer} (local.get $start) {a_buffer} {a_offset} {a_length})
+        (return (struct.new {seq} {b_buffer} (local.get $start) (local.get $length) {b_mark}))))
+    ;; Keep room that is already there, so pushing on both sides in turn stays linear.
+    (if (call $fits_before {a_mark} {a_offset} (i32.const 0))
+      (then (local.set $front (call $min.u32 {a_offset} (local.get $length)))))
+    (if (call $fits_after {b_mark} (i32.add {b_offset} {b_length}) (i32.const 0) (array.len {b_buffer}))
+      (then (local.set $back (call $min.u32 (i32.sub (array.len {b_buffer}) (i32.add {b_offset} {b_length})) (local.get $length)))))
+    (if (i32.le_u {b_length} {a_length})
+      (then (local.set $back (local.get $length)))
+      (else (local.set $front (local.get $length))))
+    ;; array.new needs an initial element: the first one of a.
+    (local.set $new (array.new {buffer} {_element(sort, "$a", "(i32.const 0)")} (i32.add (i32.add (local.get $front) (local.get $length)) (local.get $back))))
+    ({copy} (local.get $new) (local.get $front) {a_buffer} {a_offset} {a_length})
+    ({copy} (local.get $new) (i32.add (local.get $front) {a_length}) {b_buffer} {b_offset} {b_length})
+    (struct.new {seq} (local.get $new) (local.get $front) (local.get $length)
+      (struct.new $.mark (local.get $front) (i32.add (local.get $front) (local.get $length)))))"""
+
+
+def _pushes(sort: smt.SeqSortRef) -> list[str]:
+    """``Concat(a, Unit(x))`` and ``Concat(Unit(x), a)``, building the ``Unit`` only
+    when the buffer has no room for ``x``."""
+    typ, key, seq, buffer = (
+        wasm_type(sort),
+        _sort_key(sort),
+        _type_name(sort),
+        _buffer(sort),
+    )
+    elem = wasm_type(sort.basis())
+    a_buffer, offset, length, mark = (
+        _field(sort, "$a", f) for f in ("buffer", "offset", "length", "mark")
+    )
+    unit = _slice(sort, f"(array.new_fixed {buffer} 1 (local.get $x))", 1)
+    return [
+        f"""  (func $push.{key} (param $a {typ}) (param $x {elem}) (result {typ}) (local $end i32)
+    (local.set $end (i32.add {offset} {length}))
+    (if (i32.eqz (call $fits_after {mark} (local.get $end) (i32.const 1) (array.len {a_buffer})))
+      (then (return_call $concat.{key} (local.get $a) {unit})))
+    (struct.set $.mark $back {mark} (i32.add (local.get $end) (i32.const 1)))
+    (array.set {buffer} {a_buffer} (local.get $end) (local.get $x))
+    (struct.new {seq} {a_buffer} {offset} (i32.add {length} (i32.const 1)) {mark}))""",
+        f"""  (func $push_front.{key} (param $x {elem}) (param $a {typ}) (result {typ}) (local $start i32)
+    (if (i32.eqz (call $fits_before {mark} {offset} (i32.const 1)))
+      (then (return_call $concat.{key} {unit} (local.get $a))))
+    (local.set $start (i32.sub {offset} (i32.const 1)))
+    (struct.set $.mark $front {mark} (local.get $start))
+    (array.set {buffer} {a_buffer} (local.get $start) (local.get $x))
+    (struct.new {seq} {a_buffer} (local.get $start) (i32.add {length} (i32.const 1)) {mark}))""",
+    ]
 
 
 def _sequence_functions(sort: smt.SeqSortRef) -> list[str]:
@@ -441,24 +508,6 @@ def _sequence_functions(sort: smt.SeqSortRef) -> list[str]:
     x, y = (_element(sort, s, "(local.get $i)") for s in ("$x", "$y"))
     same = _same(sort.basis(), x, y)
     empty = _slice(sort, f"(array.new_fixed {buffer} 0)", 0)
-    a_length, b_length = (_field(sort, s, "length") for s in ("$a", "$b"))
-    concat = _append(
-        sort,
-        f"$concat_nonempty.{key}",
-        f"(param $b {typ})",
-        b_length,
-        lambda to, i: (
-            f"(array.copy {buffer} {buffer} {to} {i} {_field(sort, '$b', 'buffer')} {_field(sort, '$b', 'offset')} {b_length})"
-        ),
-    )
-    push = _append(
-        sort,
-        f"$push_nonempty.{key}",
-        f"(param $x {wasm_type(sort.basis())})",
-        "(i32.const 1)",
-        lambda to, i: f"(array.set {buffer} {to} {i} (local.get $x))",
-    )
-    unit = _slice(sort, f"(array.new_fixed {buffer} 1 (local.get $x))", 1)
     return [
         # Values never change, so a reference is equal to itself.
         f"""  (func {_eq_name(sort)} (param $x {typ}) (param $y {typ}) (result i32) (local $i i32)
@@ -481,15 +530,8 @@ def _sequence_functions(sort: smt.SeqSortRef) -> list[str]:
     (if (i64.gt_s (local.get $n) (i64.sub (local.get $len) (local.get $i)))
       (then (local.set $n (i64.sub (local.get $len) (local.get $i)))))
     (struct.new {_type_name(sort)} {_field(sort, "$s", "buffer")} (i32.add {_field(sort, "$s", "offset")} (i32.wrap_i64 (local.get $i))) (i32.wrap_i64 (local.get $n)) {_field(sort, "$s", "mark")}))""",
-        f"""  (func $concat.{key} (param $a {typ}) (param $b {typ}) (result {typ})
-    (if (i32.eqz {a_length}) (then (return (local.get $b))))
-    (if (i32.eqz {b_length}) (then (return (local.get $a))))
-    (return_call $concat_nonempty.{key} (local.get $a) (local.get $b)))""",
-        concat,
-        f"""  (func $push.{key} (param $a {typ}) (param $x {wasm_type(sort.basis())}) (result {typ})
-    (if (i32.eqz {a_length}) (then (return {unit})))
-    (return_call $push_nonempty.{key} (local.get $a) (local.get $x)))""",
-        push,
+        _concat(sort),
+        *_pushes(sort),
     ]
 
 
@@ -875,6 +917,7 @@ class _Module:
                 functions += [_apply(sort, lams), _function_equality(sort)]
         if any(isinstance(sort, smt.SeqSortRef) for sort in self.heap_sorts.values()):
             types.append(MARK_TYPE)
+            functions.append(_MARK_RUNTIME)
         # One recursive group, so heap types may mention each other.
         rec = "\n  (rec\n    " + "\n    ".join(types) + ")" if types else ""
         functions += self.sequence_loops.values()
@@ -1251,10 +1294,22 @@ class _Function:
                     f"(array.new_fixed {_buffer(term.sort())} {len(elements)} {values})"
                 )
                 return _slice(term.sort(), array, len(elements))
-            key, code = _sort_key(term.sort()), self.expr(args[0])
-            for arg in args[1:]:
-                unshared = self.uses.get(arg.get_id(), 0) < 2
-                if smt.is_app_of(arg, z3.Z3_OP_SEQ_UNIT) and unshared:
+
+            def unit(arg: smt.ExprRef) -> bool:
+                """Is ``arg`` a ``Unit`` with no other use?"""
+                return (
+                    smt.is_app_of(arg, z3.Z3_OP_SEQ_UNIT)
+                    and self.uses[arg.get_id()] < 2
+                )
+
+            key, rest = _sort_key(term.sort()), args[1:]
+            if unit(args[0]):
+                code = f"(call $push_front.{key} {self.expr(args[0].arg(0))} {self.expr(args[1])})"
+                rest = args[2:]
+            else:
+                code = self.expr(args[0])
+            for arg in rest:
+                if unit(arg):
                     code = f"(call $push.{key} {code} {self.expr(arg.arg(0))})"
                 else:
                     code = f"(call $concat.{key} {code} {self.expr(arg)})"

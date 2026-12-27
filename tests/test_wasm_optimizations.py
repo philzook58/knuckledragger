@@ -648,10 +648,13 @@ def test_sequences_share_buffers():
             recent = rng.random() < 0.5
             a = len(terms) - 1 - rng.randrange(2) if recent else rng.randrange(len(terms))
             b = rng.randrange(len(terms))
-            match rng.choice(["push", "push", "concat", "extract"]):
+            match rng.choice(["push", "push_front", "push", "concat", "extract"]):
                 case "push":
                     x = rng.randrange(9)
                     new = smt.Concat(terms[a], smt.Unit(smt.IntVal(x))), lists[a] + [x]
+                case "push_front":
+                    x = rng.randrange(9)
+                    new = smt.Concat(smt.Unit(smt.IntVal(x)), terms[a]), [x] + lists[a]
                 case "concat":
                     new = smt.Concat(terms[a], terms[b]), lists[a] + lists[b]
                 case _:
@@ -683,3 +686,25 @@ def test_appending_is_linear():
     assert f(300_000, 299_999, timeout=10) == 299_999**2
     with pytest.raises(WasmTrap):  # past the end, though the buffer goes on
         f(3, 3)
+
+
+def test_prepending_is_linear():
+    n, i, acc = smt.Int("n"), smt.Int("i"), smt.Const("acc", smt.SeqSort(smt.IntSort()))
+    count = smt.Function("count", n.sort(), acc.sort(), acc.sort())
+    down = kd.define(
+        "count", [n, acc], smt.If(n <= 0, acc, count(n - 1, smt.Unit(n) + acc))
+    )
+    f = WasmFunction([n, i], down(n, smt.Empty(acc.sort()))[i])
+    assert f(300_000, 299_999, timeout=10) == 300_000
+    # Both ends in turn: n, ..., 2, 1, -1, -2, ..., -n
+    both = smt.Function("both", n.sort(), n.sort(), acc.sort(), acc.sort())
+    step = smt.Unit(i) + acc + smt.Unit(-i)
+    both = kd.define(
+        "both",
+        [n, i, acc],
+        smt.If(i > n, acc, both(n, i + 1, step)),
+        decreases=smt.If(i > n, smt.IntVal(0), n + 1 - i),
+    )
+    f = WasmFunction([n, i], both(n, 1, smt.Empty(acc.sort()))[i])
+    assert f(200_000, 0, timeout=10) == 200_000
+    assert f(200_000, 200_000, timeout=10) == -1
