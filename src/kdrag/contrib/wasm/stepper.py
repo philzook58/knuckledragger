@@ -1,14 +1,23 @@
 """Run a transition system in wasm, writing its arrays in place: ``Stepper``."""
 
 from functools import cache, partial
+from graphlib import CycleError, TopologicalSorter
 from itertools import zip_longest
+from time import perf_counter
 
 import wasmtime
 import z3
 
 import kdrag as kd
 import kdrag.smt as smt
-from kdrag.contrib.wasm import _call, _new_store, _of_wasm, _to_wasm, new_engine
+from kdrag.contrib.wasm import (
+    WasmTrap,
+    _call,
+    _new_store,
+    _of_wasm,
+    _to_wasm,
+    new_engine,
+)
 from kdrag.contrib.wasm._compile import _is_heap, _Module, bit_width, wasm_type
 
 __all__ = ["Stepper"]
@@ -17,6 +26,7 @@ MAX_TABLE_BITS = 20  # the most cases a dispatch table spans
 MAX_DIRECT_BITS = 40  # the most bytes, as bits, of an array held unpaged
 MAX_FILL_BITS = 24  # the most index bits of an array whose init is not K(c)
 PAGE_BITS = 12
+SLICE_SECONDS = 0.01  # between looks at the clock in run
 WORDS = CHAIN = True
 PAGE_SLOTS = 1 << 24  # of a paged array's hash table, at most half used: 32 GiB
 
@@ -58,6 +68,11 @@ class Stepper:
     one load or store: see ``_word``. Where such a word wraps around the end of an
     array held directly, with an index of at least 16 bits, the step traps, though
     the term has a value. After a trap the state may be part of a step: ``reset``.
+
+    ``timeout`` raises ``WasmTrap``. Where every step ends by itself, ``run`` looks
+    at the clock only between slices of steps, so the state is then a whole number
+    of steps on, and ``run`` can go on from it. Otherwise, see ``_steps_end``, wasm
+    checks for the timeout at each call, which can cost a third of the speed.
 
     >>> a, i = smt.Array("a", smt.BitVecSort(4), smt.IntSort()), smt.BitVec("i", 4)
     >>> m = Stepper({a: smt.K(smt.BitVecSort(4), smt.IntVal(0)), i: smt.BitVecVal(0, 4)},
@@ -346,7 +361,9 @@ class Stepper:
                 )
         self.wat = module.finish()
         self.definitions = module.definitions
-        self._engine = new_engine()
+        self._sliced = _steps_end(module)
+        self._slice = 1024
+        self._engine = new_engine(epochs=not self._sliced)
         self._module = wasmtime.Module(self._engine, self.wat)
         self.reset()
 
@@ -361,6 +378,11 @@ class Stepper:
                 mem = self._mems[pos[a]]
                 module.state_loads[a, u.decl()] = partial(mem.read_word, word[1])
 
+    def _run_export(self, name: str, args: list[int], timeout: float):
+        """Call an export. One that ends by itself is not timed."""
+        limit = None if self._sliced else timeout
+        return _call(self._engine, self._store, self._export(name), args, limit)
+
     def _export(self, name: str) -> wasmtime.Func:
         func = self._exports[name]
         assert isinstance(func, wasmtime.Func)
@@ -374,13 +396,27 @@ class Stepper:
         self._store.set_epoch_deadline(1)
         instance = wasmtime.Instance(self._store, self._module, [])
         self._exports = instance.exports(self._store)
-        _call(self._engine, self._store, self._export("init"), [], timeout)
+        self._run_export("init", [], timeout)
 
     def run(self, n: int, timeout: float = 60.0) -> int:
         """Take up to ``n`` steps, stopping where ``halt`` holds; the number taken."""
-        result = _call(self._engine, self._store, self._export("run"), [n], timeout)
-        assert isinstance(result, int)
-        return result
+        if not self._sliced:
+            return self._run_export("run", [n], timeout)
+        start = now = perf_counter()
+        done = 0
+        while done < n:
+            if now - start >= timeout:
+                raise WasmTrap(f"timeout after {done} steps")
+            size = min(n - done, self._slice)
+            taken = self._run_export("run", [size], timeout)
+            done += taken
+            if taken < size:
+                break
+            before, now = now, perf_counter()
+            if size == self._slice:
+                growth = min(2, SLICE_SECONDS / max(now - before, 1e-9))
+                self._slice = max(1, int(size * growth))
+        return done
 
     def load(self, var: smt.ExprRef, start: int, values: bytes | list[int]) -> None:
         """Write ``values`` into array variable ``var`` from index ``start``, as
@@ -442,9 +478,7 @@ class Stepper:
         """The value of a scalar variable, or of an array variable at ``index``."""
         k, sorts = self._var(var)
         args = [_to_wasm(i, s) for i, s in zip(index, sorts)]
-        result = _call(
-            self._engine, self._store, self._export(f"read{k}"), args, timeout
-        )
+        result = self._run_export(f"read{k}", args, timeout)
         assert isinstance(result, int)
         return _of_wasm(result, sorts[-1])
 
@@ -454,7 +488,25 @@ class Stepper:
         if len(args) != len(sorts):
             raise TypeError(f"write({var}, ...) takes {len(sorts)} arguments")
         wasm_args = [_to_wasm(x, s) for x, s in zip(args, sorts)]
-        _call(self._engine, self._store, self._export(f"write{k}"), wasm_args, timeout)
+        self._run_export(f"write{k}", wasm_args, timeout)
+
+
+def _steps_end(module: _Module) -> bool:
+    """Whether no step can run forever: no definition it calls is recursive. Values on
+    the heap count as if they were, since comparing them can take exponential time.
+    Arrays do not, without lambdas: a step makes only the few stores in its terms."""
+    heap = module.heap_sorts.values()
+    if module.lambdas or not all(isinstance(s, smt.ArraySortRef) for s in heap):
+        return False
+    calls = {
+        d.decl: [u.decl() for u in kd.utils.subterms(d.body) if smt.is_app(u)]
+        for d in module.definitions
+    }
+    try:
+        TopologicalSorter(calls).prepare()
+    except CycleError:
+        return False
+    return True
 
 
 def _is_scalar(sort: smt.SortRef) -> bool:

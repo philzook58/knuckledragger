@@ -67,9 +67,9 @@ from kdrag.contrib.wasm._compile import _is_heap, bit_width, compile_module, was
 __all__ = ["WasmFunction", "WasmTrap", "native_decide"]
 
 
-def new_engine() -> wasmtime.Engine:
+def new_engine(epochs: bool = True) -> wasmtime.Engine:
     """A wasmtime engine with tail calls, GC and 64-bit and multiple memories
-    on, interruptible by epoch.
+    on, interruptible by epoch unless ``epochs`` is false.
 
     Each function gets its own (a few microseconds), because the epoch that
     times out a call belongs to the engine.
@@ -80,7 +80,7 @@ def new_engine() -> wasmtime.Engine:
     config.wasm_gc = True
     config.wasm_memory64 = True
     config.wasm_multi_memory = True
-    config.epoch_interruption = True
+    config.epoch_interruption = epochs
     engine = wasmtime.Engine(config)
     _engines.add(engine)
     return engine
@@ -154,18 +154,22 @@ def _call(
     store: wasmtime.Store,
     func: wasmtime.Func,
     args: list[int],
-    timeout: float,
+    timeout: float | None,
 ):
-    """Call ``func``, trapping after ``timeout`` seconds."""
-    store.set_epoch_deadline(1)
-    timer = threading.Timer(timeout, engine.increment_epoch)
-    timer.start()
+    """Call ``func``, trapping after ``timeout`` seconds if there is one, which
+    needs an engine with epochs."""
+    timer = None
+    if timeout is not None:
+        store.set_epoch_deadline(1)
+        timer = threading.Timer(timeout, engine.increment_epoch)
+        timer.start()
     try:
         return func(store, *args)
     except (wasmtime.Trap, wasmtime.WasmtimeError) as error:
         raise WasmTrap(str(error).splitlines()[0]) from error
     finally:
-        timer.cancel()
+        if timer is not None:
+            timer.cancel()
 
 
 def _to_wasm(value: int | bool, sort: smt.SortRef) -> int:

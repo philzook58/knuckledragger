@@ -1187,6 +1187,63 @@ def test_stepper_word_is_exact():
     assert _word(big_endian) is None and _word(gap) is None
 
 
+def test_stepper_slices():
+    # Stopping after n steps or at halt is the same wherever the slices end.
+    n = smt.BitVec("n", 64)
+    s = Stepper({n: smt.BitVecVal(0, 64)}, {n: n + 1}, halt=n == 5000)
+    assert s._sliced
+    for size in (1, 7, 1000, 1024, 5000):
+        s.reset()
+        total = 0
+        for k in (0, 1, 1023, 1024, 1025, 0, 900):
+            s._slice = size
+            assert s.run(k) == k
+            total += k
+            assert s.read(n) == total
+        assert s.run(1 << 70) == 5000 - total and s.read(n) == 5000
+        assert s.run(3) == 0
+
+
+def test_stepper_timeout():
+    n, stuck = smt.BitVec("n", 64), smt.Function("stuck64", *[smt.BitVecSort(64)] * 2)
+    zero = smt.BitVecVal(0, 64)
+    s = Stepper({n: zero}, {n: n + 1})
+    start = time.perf_counter()
+    with pytest.raises(WasmTrap, match="timeout after") as trap:
+        s.run(1 << 62, timeout=0.2)
+    assert 0.2 <= time.perf_counter() - start < 2
+    # whole steps were taken, and it goes on from there
+    done = int(str(trap.value).split()[2])
+    assert s.read(n) == done > 0
+    assert s.run(10) == 10 and s.read(n) == done + 10
+    # a step that never ends is still stopped, also through another definition
+    stuck = kd.define("stuck64", [n], stuck(n))
+    calls = kd.define("calls_stuck64", [n], stuck(n) + 1)
+    for f in (stuck, calls):
+        s = Stepper({n: zero}, {n: smt.If(n == 3, f(n), n + 1)})
+        assert not s._sliced and s.run(3) == 3
+        with pytest.raises(WasmTrap):
+            s.run(1, timeout=0.2)
+    # comparing trees may take long, and lambdas may be anything
+    P = kd.Inductive("TimedTree")
+    P.declare("tip")
+    P.declare("bin", ("left", P), ("right", P))
+    P = P.create()
+    t = smt.Const("t", P)
+    size = kd.define("root64", [t], smt.If(t.is_tip, zero, zero + 1))
+    s = Stepper({n: zero}, {n: n + size(P.bin(P.tip, P.tip))})
+    assert not s._sliced and s.run(2) == 2 and s.read(n) == 2
+    # arrays, and a definition that is not recursive, need no check
+    a = smt.Array("a", smt.BitVecSort(64), smt.BitVecSort(8))
+    s = Stepper(
+        {a: smt.K(n.sort(), smt.BitVecVal(0, 8)), n: zero}, {a: smt.Store(a, n, 1)}
+    )
+    assert s._sliced
+    twice = kd.define("twice64", [n], n + n)
+    s = Stepper({n: zero + 1}, {n: twice(twice(n))})
+    assert s._sliced and s.run(5) == 5 and s.read(n) == 4**5
+
+
 def test_stepper_chained_cases():
     # Cases call each other, but run still stops after n steps, or without a case.
     pc, n = smt.BitVec("pc", 8), smt.BitVec("n", 32)
