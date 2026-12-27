@@ -1092,3 +1092,90 @@ def test_stepper_table_offset():
     for stop in (base + 5, base + 7):
         m.write(pc, stop)
         assert m.run(100) == 0
+
+
+@pytest.mark.parametrize("bits", [12, 32, 64])
+def test_stepper_words(bits):
+    # Loads and stores of several bytes, against a model of the memory in Python.
+    # They overlap in most steps, and some wrap around or are on two pages.
+    from kdrag.contrib.pcode2 import memory
+
+    A, B64 = smt.BitVecSort(bits), smt.BitVecSort(64)
+    m = smt.Array("m", A, smt.BitVecSort(8))
+    at = [smt.Const(f"at{k}", A) for k in range(5)]
+    x, y, out, late = (smt.Const(v, B64) for v in ("x", "y", "out", "late"))
+    flag = smt.Bool("flag")
+
+    def low(v, n):
+        return smt.Extract(8 * n - 1, 0, v)
+
+    def wide(v):
+        return smt.ZeroExt(64 - v.size(), v) if v.size() < 64 else v
+
+    rng = random.Random(bits)
+    sizes = [(8, 8, 8), (8, 4, 2), (4, 8, 1), (2, 1, 8), (1, 2, 4), (4, 4, 4)]
+    for n0, n1, n2 in sizes:
+        both = memory.write(memory.write(m, at[0], low(x, n0)), at[1], low(y, n1))
+        after = smt.If(flag, both, memory.write(m, at[2], low(x, n2)))
+        step = {
+            m: after,
+            out: wide(memory.read(m, at[3], n0)),
+            late: wide(memory.read(after, at[4], n2)),
+        }
+        init = {v: smt.BitVecVal(0, v.size()) for v in (*at, x, y, out, late)}
+        init |= {m: smt.K(A, smt.BitVecVal(0x5A, 8)), flag: smt.BoolVal(False)}
+        s = Stepper(init, step)
+        model = {}
+
+        def load(a, n):
+            each = [model.get((a + k) % 2**bits, 0x5A) for k in range(n)]
+            return int.from_bytes(bytes(each), "little")
+
+        def store(a, v, n):
+            for k, b in enumerate((v % 2 ** (8 * n)).to_bytes(n, "little")):
+                model[(a + k) % 2**bits] = b
+
+        for _ in range(60):
+            near = rng.choice([0, 4096, 2 ** (bits - 1), 2**bits - 4096])
+            a = [(near + rng.randrange(-9, 9)) % 2**bits for _ in at]
+            v, w, b = rng.getrandbits(64), rng.getrandbits(64), rng.random() < 0.7
+            for var, value in [*zip(at, a), (x, v), (y, w), (flag, b)]:
+                s.write(var, value)
+            want = load(a[3], n0)
+            if b:
+                store(a[0], v, n0)
+                store(a[1], w, n1)
+            else:
+                store(a[2], v, n2)
+            assert s.run(1) == 1
+            assert s.read(out) % 2**64 == want
+            assert s.read(late) % 2**64 == load(a[4], n2)
+            for k in range(-20, 20):
+                assert s.read(m, (near + k) % 2**bits) % 256 == load(near + k, 1)
+
+
+def test_stepper_word_is_exact():
+    # Only a definition that is the bytes in order is one load.
+    from kdrag.contrib.pcode2 import memory
+    from kdrag.contrib.wasm.stepper import _word
+
+    A = smt.BitVecSort(64)
+    m, a = smt.Array("m", A, smt.BitVecSort(8)), smt.Const("a", A)
+    big_endian = kd.define("big_endian16", [m, a], smt.Concat(m[a], m[a + 1]))
+    gap = kd.define("gap16", [m, a], smt.Concat(m[a + 2], m[a]))
+    assert _word(memory.load(64, 2)) == ("load", 2)
+    assert _word(memory.store(64, 8)) == ("store", 8)
+    assert _word(big_endian) is None and _word(gap) is None
+
+
+def test_stepper_chained_cases():
+    # Cases call each other, but run still stops after n steps, or without a case.
+    pc, n = smt.BitVec("pc", 8), smt.BitVec("n", 32)
+    cases = {
+        0: {n: n + 1, pc: smt.If(n == 7, smt.BitVecVal(9, 8), smt.BitVecVal(1, 8))},
+        1: {n: n + 2, pc: smt.BitVecVal(0, 8)},
+    }
+    s = Stepper({pc: smt.BitVecVal(0, 8), n: smt.BitVecVal(1, 32)}, on=pc, cases=cases)
+    assert [s.run(k) for k in (0, 1, 2, 100)] == [0, 1, 2, 2]
+    assert (s.read(pc), s.read(n)) == (9, 8)
+    assert s.run(5) == 0

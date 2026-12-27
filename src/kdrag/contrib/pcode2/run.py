@@ -31,7 +31,7 @@ def stepper(
         halt = faster(smt.Or(*faults))
     return Stepper(
         {state: p.state() if init is None else init},
-        halt=halt,
+        halt=halt,  # type: ignore
         on=p.pc(state),
         cases={a: {state: effect(p, state, b)} for a, b in p.blocks.items()},
     )
@@ -52,7 +52,7 @@ def effect(
         if after.eq(s):  # every path faults, so this never runs
             break
         values = after.children()
-    return faster(make(*values))
+    return faster(make(*values))  # type: ignore
 
 
 @cache

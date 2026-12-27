@@ -511,3 +511,98 @@ def test_fill_u64_spec_on_a_buffer(n):
         RBX=7,  # a callee-saved register, to see it kept
     )
     holds_on(p, contract(p, "fill_u64", requires, ensures), s0)
+
+
+# No 64-bit division or widening multiply: they take 128 bits, which wasm lacks.
+MIXED = """
+#include <stdint.h>
+#include <string.h>
+__attribute__((noinline)) static uint32_t crc(uint32_t c, uint8_t b) {
+  c ^= b;
+  for (int k = 0; k < 8; k++) c = (c >> 1) ^ (-(c & 1) & 0xEDB88320u);
+  return c;
+}
+uint64_t mixed(uint8_t *p, uint64_t n) {
+  uint32_t c = ~0u; int16_t s = 5; int64_t t = -1; uint64_t u, h = n;
+  for (uint64_t i = 0; i + 8 <= n; i++) {
+    memcpy(&u, p + i, 8);
+    s = (int16_t)(s * 31 + (int8_t)p[i]);
+    t = (t >> 3) + s - (int64_t)((uint32_t)(u >> 9) % (c | 7));
+    c = crc(c, p[i]);
+    h = (h << 7 | h >> 57) + (u ^ c);
+    if (t < s) p[i] ^= (uint8_t)(h >> 13);
+    else { uint32_t w = (uint32_t)h / (c | 1); memcpy(p + i + 3, &w, 4); }
+    if ((int32_t)c < 0 && s > 100) h -= (uint16_t)t;
+  }
+  return h ^ (uint64_t)t;
+}
+"""
+
+
+@pytest.mark.skipif(shutil.which("gcc") is None, reason="needs gcc")
+@pytest.mark.skipif(platform.machine() != "x86_64", reason="runs the native code")
+@pytest.mark.parametrize("opt", ["-O0", "-O1", "-O2", "-Os"])
+def test_stepper_matches_native(tmp_path, opt):
+    from kdrag.contrib.pcode2.run import stepper
+
+    src, obj, lib = (tmp_path / f"mixed.{x}" for x in ("c", "o", "so"))
+    src.write_text(MIXED)
+    flags = [opt, "-fPIC", "-mgeneral-regs-only", "-fcf-protection=none"]
+    subprocess.run(["gcc", *flags, "-c", src, "-o", obj], check=True)
+    subprocess.run(["gcc", "-shared", obj, "-o", lib], check=True)
+    native = ctypes.CDLL(str(lib)).mixed
+    native.argtypes = [ctypes.c_char_p, ctypes.c_uint64]
+    native.restype = ctypes.c_uint64
+
+    p = load_binary(str(obj), ["mixed"], name=f"mixed{opt}")
+    s = smt.Const("s", p.State)
+    machine = stepper(p, s)
+    buffer, stack, ret = 0x7F0000000FF0, 0x7FFFF000, 0xDEAD0000
+    rng = random.Random(opt)
+    for n in (0, 7, 8, 9, 300):
+        data = rng.randbytes(n)
+        machine.reset()
+        machine.load(p.mem(s), buffer, data)
+        machine.load(p.mem(s), stack, ret.to_bytes(8, "little"))
+        entry = {"RIP": p.address("mixed"), "RSP": stack, "RDI": buffer, "RSI": n}
+        for reg, x in entry.items():
+            machine.write(p[reg](s), x)
+        machine.run(10**6)
+        assert machine.read(p.pc(s)) == ret
+        c = ctypes.create_string_buffer(data, max(n, 1))
+        assert machine.read(p["RAX"](s)) % 2**64 == native(c, n)
+        after = bytes(machine.read(p.mem(s), buffer + k) % 256 for k in range(n))
+        assert after == c.raw[:n]
+
+
+def test_stepper_stops_at_a_fault():
+    from kdrag.contrib.pcode2.run import stepper
+
+    # mov eax, edi; xor edx, edx; div esi; ret
+    code = bytes.fromhex("89f831d2f7f6c3")
+    p = reflect(code, X86, [BASE], base=BASE, name="x86.div32")
+    s = smt.Const("s", p.State)
+    for divisor in (7, 0):
+        machine = stepper(p, s, p.state(RIP=BASE, RDI=100, RSI=divisor))
+        assert machine.run(10) == (1 if divisor else 0)
+        assert machine.read(p.pc(s)) == (0 if divisor else BASE)
+        if divisor:
+            assert machine.read(p["RAX"](s)) == 100 // divisor
+
+
+def test_faster_is_proved_equal():
+    """The blocks a stepper runs are those of ``p.exec``, not only on tested inputs."""
+    from kdrag.contrib.pcode2.run import effect
+
+    p = x86("count64")
+    s = smt.Const("s", p.State)
+    for block in p.blocks.values():
+        run, spec = effect(p, s, block), block.exec(s)
+        defs = [block.exec.defn, *(i.exec.defn for i in block.instructions)]
+        counts = {
+            t.decl().get_id(): t.decl()
+            for i in block.instructions
+            for t in kd.utils.subterms(kd.kernel.defns[i.exec].body)
+            if smt.is_app(t) and t.decl().name() == "popcount"
+        }
+        kd.prove(run == spec, by=[*defs, *(c.defn for c in counts.values())])

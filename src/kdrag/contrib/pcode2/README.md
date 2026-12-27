@@ -47,6 +47,9 @@ block 0x40100e:
   definitions in `memory`.
 - `p.execute(p.state(RIP=..., RDI=..., mem={addr: data}))` runs a concrete
   state by unfolding definitions until it halts.
+- `run.stepper(p, s)` compiles the blocks to wasm, for long runs: hundreds of
+  millions of instructions per second. It has no numbers over 64 bits, so
+  no SSE, 64-bit division, or widening multiply.
 
 ## Specifications
 
