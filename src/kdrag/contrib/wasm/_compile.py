@@ -48,7 +48,8 @@ Representation:
 - A function value ``Array(A, B)`` is defunctionalized, as in MLton: a struct
   type per way of building one (``K``, ``Store``, and each lambda in the
   program, holding the variables it captures), and ``Select`` is a generated
-  ``$apply`` that dispatches on it. A lambda's body is a wasm function.
+  ``$apply`` that dispatches on it. A lambda's body is a wasm function. What
+  ``Store`` builds is a persistent hash map over a ``K`` or lambda: see ``_hamt``.
 - ``==`` on a datatype or sequence is structural equality; on a function value
   it returns true on the same reference and traps otherwise. ``Contains``
   compares elements with it, so it can trap if they contain functions. Heap
@@ -71,6 +72,7 @@ import z3
 
 import kdrag as kd
 import kdrag.smt as smt
+from kdrag.contrib.wasm import _hamt
 
 
 def wasm_type(sort: smt.SortRef) -> str:
@@ -367,8 +369,7 @@ def _foldl(sort: smt.ArraySortRef) -> str:
 def _apply(sort: smt.ArraySortRef, lambdas: list["_Lambda"]) -> str:
     """``Select`` on ``sort``: dispatch on how the function value was built.
 
-    ``K(v)`` is ``v`` everywhere; ``Store(f, k, v)`` is ``v`` at ``k`` and ``f``
-    elsewhere; a lambda calls its body with the variables it captured. A
+    ``K(v)`` is ``v`` everywhere; ``Store`` builds a map; a lambda calls its body with the variables it captured. A
     multi-index array takes one parameter per index.
     """
     name, result = _type_name(sort), wasm_type(sort.range())
@@ -383,20 +384,10 @@ def _apply(sort: smt.ArraySortRef, lambdas: list["_Lambda"]) -> str:
         fields = " ".join(field(lam.struct, j) for j in range(len(lam.captured)))
         call = f"(return_call {lam.function} {fields} {indices})"
         code = f"(if (result {result}) (ref.test (ref {lam.struct}) (local.get $f)) (then {call}) (else {code}))"
-    # A Store's fields: the base, one key per index, then the value.
-    store = f"{name}.Store"
-    base, value = field(store, 0), field(store, 1 + len(domains))
-    # Compare keys left to right and stop at the first that differs: _same
-    # may be a call (datatypes, floats) or trap (functions).
-    key_is_a = "(i32.const 1)"
-    for k, domain in reversed(list(enumerate(domains))):
-        same = _same(domain, field(store, 1 + k), f"(local.get $a{k})")
-        key_is_a = f"(if (result i32) {same} (then {key_is_a}) (else (i32.const 0)))"
-    at_store = (
-        f"(if (result {result}) {key_is_a} (then {value})"
-        f" (else (return_call {_apply_name(sort)} {base} {indices})))"
+    get = (
+        f"(return_call {name}.get (ref.cast (ref {name}.Map) (local.get $f)) {indices})"
     )
-    code = f"(if (result {result}) (ref.test (ref {store}) (local.get $f)) (then {at_store}) (else {code}))"
+    code = f"(if (result {result}) (ref.test (ref {name}.Map) (local.get $f)) (then {get}) (else {code}))"
     const = f"{name}.K"
     code = f"(if (result {result}) (ref.test (ref {const}) (local.get $f)) (then {field(const, 0)}) (else {code}))"
     params = "".join(f" (param $a{k} {wasm_type(d)})" for k, d in enumerate(domains))
@@ -440,9 +431,7 @@ def _array_types(sort: smt.ArraySortRef, lambdas: list["_Lambda"]) -> list[str]:
     lines = [
         f"(type {name} (sub (struct)))",
         f"(type {name}.K (sub final {name} (struct (field {wasm_type(sort.range())}))))",
-        f"(type {name}.Store (sub final {name} (struct (field (ref {name}))"
-        + "".join(f" (field {wasm_type(d)})" for d in smt.domains(sort))
-        + f" (field {wasm_type(sort.range())}))))",
+        *_hamt.types(sort),
     ]
     for lam in lambdas:
         fields = "".join(f" (field {wasm_type(c.sort())})" for c in lam.captured)
@@ -601,7 +590,15 @@ class _Module:
             elif isinstance(sort, smt.ArraySortRef):
                 lams = [lam for lam in self.lambdas.values() if lam.term.sort() == sort]
                 types += _array_types(sort, lams)
-                functions += [_apply(sort, lams), _function_equality(sort)]
+                functions += [
+                    _apply(sort, lams),
+                    *_hamt.functions(sort),
+                    _function_equality(sort),
+                ]
+        if any(isinstance(s, smt.ArraySortRef) for s in self.heap_sorts.values()):
+            types.append(_hamt.BRANCH_TYPE)
+            hashed = _hamt.hashed_sorts(list(self.heap_sorts.values()))
+            functions += [_hamt.hash_function(sort) for sort in hashed]
         # One recursive group, so heap types may mention each other.
         rec = "\n  (rec\n    " + "\n    ".join(types) + ")" if types else ""
         functions += self.sequence_loops.values()
@@ -741,9 +738,10 @@ class _Function:
             codes = " ".join(self.expr(arg) for arg in args)
             return f"({op} {_apply_name(args[0].sort())} {codes})"
         if kind in (z3.Z3_OP_STORE, z3.Z3_OP_CONST_ARRAY):
+            op = "call" if kind == z3.Z3_OP_STORE else "struct.new"
             struct = "Store" if kind == z3.Z3_OP_STORE else "K"
             codes = " ".join(self.expr(arg) for arg in args)
-            return f"(struct.new {_type_name(term.sort())}.{struct} {codes})"
+            return f"({op} {_type_name(term.sort())}.{struct} {codes})"
         sort = term.sort()
         if sort == smt.BoolSort(sort.ctx):
             return self.boolean(term, kind, args, tail)

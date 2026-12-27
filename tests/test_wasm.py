@@ -20,6 +20,7 @@ import z3
 
 import kdrag as kd
 import kdrag.smt as smt
+from kdrag.contrib.wasm import _hamt
 from kdrag.contrib.wasm import (
     WasmFunction,
     WasmTrap,
@@ -1390,3 +1391,112 @@ def test_constant_constructors():
     with pytest.raises(WasmTrap):  # a field of a constant
         WasmFunction([x], shape.w)(0)
     assert "struct.new" not in WasmFunction([x], smt.If(x == 0, dot, gap).is_Dot).wat
+
+
+Z, BV8 = smt.IntSort(), smt.BitVecSort(8)
+HashNode = kd.Inductive("WasmHashNode")
+HashNode.declare("Var", ("v", BV8))
+HashNode.declare("Empty")
+HashNode.declare("App", ("op", Z), ("child", HashNode))
+HashNode = HashNode.create()
+
+
+def _hash_key(sort: smt.SortRef, n: smt.ArithRef) -> smt.ExprRef:
+    """A key made from an Int."""
+    byte = smt.Int2BV(n, 8)
+    if sort == Z:
+        return n * 2**40
+    if sort == BV8:
+        return byte
+    if sort == smt.Float64():
+        nan = smt.fpNaN(sort)
+        zero = smt.If(n == 1, smt.fpMinusZero(sort), smt.fpPlusZero(sort))
+        return smt.If(n > 4, nan, smt.If(n < 2, zero, smt.FPVal(0.5, sort)))
+    if sort == smt.SeqSort(Z):
+        return smt.If(n < 3, smt.Unit(n), smt.Concat(smt.Unit(n / 2), smt.Unit(n % 2)))
+    if sort == smt.StringSort():
+        return smt.If(n < 3, smt.StringVal("a"), smt.StringVal("ab"))
+    child = smt.If(n % 2 == 0, sort.Empty, sort.Var(byte))
+    return smt.If(n % 3 == 0, child, sort.App(n / 4, sort.App(n % 2, child)))
+
+
+@pytest.mark.parametrize("weak_hash", [False, True])
+@pytest.mark.parametrize(
+    "domains",
+    [
+        [Z],
+        [BV8],
+        [smt.Float64()],
+        [smt.SeqSort(Z)],
+        [smt.StringSort()],
+        [HashNode],
+        [HashNode, BV8],
+    ],
+    ids=str,
+)
+def test_stores_match_z3(domains, weak_hash, monkeypatch):
+    # Versions are shared, and some have a lambda underneath.
+    if weak_hash:  # so that most keys collide
+        fold = _hamt.fold_hash
+        monkeypatch.setattr(
+            _hamt,
+            "fold_hash",
+            lambda sort,
+            x,
+            h,
+            tail=False: f"(i64.and {fold(sort, x, h)} (i64.const 17))",
+        )
+    rng = random.Random(1)
+    i = smt.Int("i")
+    vs = [smt.Const(f"v{k}", d) for k, d in enumerate(domains)]
+
+    def key(n):
+        return [_hash_key(d, n + k) for k, d in enumerate(domains)]
+
+    is_key = smt.And([v == x for v, x in zip(vs, key(smt.IntVal(5)))])
+    for _ in range(4):
+        versions = [
+            smt.K(domains[0], smt.IntVal(7)) if len(vs) == 1 else smt.Lambda(vs, i),
+            smt.Lambda(vs, smt.If(is_key, i, -1)),
+        ]
+        total = smt.IntVal(0)
+        for step in range(25):
+            old = versions[-1] if rng.random() < 0.7 else rng.choice(versions)
+            at = rng.choice([i, i + 1, *map(smt.IntVal, range(12))])
+            versions.append(smt.Store(old, *key(at), step + 100))
+            for _ in range(2):
+                read = rng.choice(versions)[
+                    tuple(key(rng.choice([i, *map(smt.IntVal, range(12))])))
+                    if len(vs) > 1
+                    else key(rng.choice([i, *map(smt.IntVal, range(12))]))[0]
+                ]
+                total = (3 * total + read) % 1000003
+        f = WasmFunction([i], total)
+        for n in range(8):
+            want = smt.simplify(smt.substitute(total, (i, smt.IntVal(n))))
+            assert f(n) == want.as_long()
+
+
+def test_many_stores():
+    # Written twice and read back, with keys next to each other and far apart.
+    n, step = smt.Ints("n step")
+    a = smt.Array("a", Z, Z)
+    fill = smt.Function("hamt_fill", a.sort(), Z, Z, a.sort())
+    fill = kd.define(
+        "hamt_fill",
+        [a, n, step],
+        smt.If(n <= 0, a, fill(smt.Store(a, n * step, n + a[n * step]), n - 1, step)),
+        decreases=n,
+    )
+    total = smt.Function("hamt_total", a.sort(), Z, Z, Z, Z)
+    acc = smt.Int("acc")
+    total = kd.define(
+        "hamt_total",
+        [a, n, step, acc],
+        smt.If(n <= 0, acc, total(a, n - 1, step, acc + a[n * step])),
+        decreases=n,
+    )
+    once = fill(smt.K(Z, smt.IntVal(1)), n, step)
+    f = WasmFunction([n, step], total(fill(once, n, step), n, step, 0))
+    for size, by in [(3000, 1), (3000, -1), (2000, 2**44)]:
+        assert f(size, by) == size * (size + 1) + size
