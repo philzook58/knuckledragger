@@ -4,7 +4,7 @@ Terms over ``Bool``, ``BitVec(w <= 64)``, ``Int``, ``Char``, ``Float32`` and
 ``Float64`` compile, along with algebraic datatypes, sequences (including
 ``String``), function values (``Array``), and calls to functions introduced with
 ``kd.define``. Arguments and results are Python values, of the types that
-``smt.sort_of`` knows, except dicts and functions.
+``smt.sort_of`` knows, except functions.
 
 >>> import kdrag as kd
 >>> from kdrag import smt
@@ -29,11 +29,14 @@ Traceback (most recent call last):
 ...
 kdrag.contrib.wasm.WasmTrap: ...
 
-Lists, strings, tuples, dataclasses and ``T | None`` can be passed and returned:
+Lists, strings, dicts, tuples, dataclasses and ``T | None`` can be passed and returned:
 
 >>> xs = smt.Const("xs", list[int])
 >>> WasmFunction([xs], xs + smt.Unit(smt.Length(xs)))([5, 6])
 [5, 6, 2]
+>>> d = smt.Const("d", dict[int, int])
+>>> WasmFunction([d], smt.Store(d, 1, d[2]))({2: 7})
+{2: 7, 1: 7}
 
 A ``Char`` is a one-character ``str`` in Python:
 

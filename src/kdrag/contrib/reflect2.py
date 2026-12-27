@@ -186,7 +186,10 @@ True
 >>> bump.defn
 |= ForAll([d, k], bump(d, k) == Store(d, k, Some(val(d[k]) + 1)))
 
-Dicts can't be compared, iterated over or measured with `len`. So `agrees` needs a result without one.
+>>> bump.wasm({1: 5}, 1), bump.agrees({1: 5}, 1)
+({1: 6}, True)
+
+Dicts can't be compared, iterated over or measured with `len`.
 Any array to options counts as a dict. If it is really a function, read it with `f(i)`.
 
 `T | None` is `kd.OptionSort`. To use a variable as a `T`, test it with `x is None` or `x is not None`, also
@@ -387,18 +390,26 @@ class Reflected(smt.FuncDeclRef):
 
         value = self.__wrapped__(*args)  # type: ignore[ty:missing-attribute]
         try:
-            same = self._same
+            # Some functions have the sort of a dict
+            same = None if any(map(callable, [*args, value])) else self._same
         except NotImplementedError:
-            # Dicts and functions have to be part of the term
+            same = None
+        if same is None:  # Functions have to be part of the term
             value = _lower(value, self.range())
             return bool(WasmFunction([], smt.Eq(self.term(*args), value))())
         return same(*args, value)
 
     @functools.cached_property
     def _same(self):
-        """The `WasmFunction` for `f(*args) == value`, which compares as z3 does."""
+        """
+        `f(*args) == value`, run in WebAssembly, which compares as z3 does.
+        It can't compare dicts, so Python compares results with one, and takes `0.0` for `-0.0`.
+        """
         from kdrag.contrib.wasm import WasmFunction
 
+        if _contains(self.range(), smt.ArraySortRef):
+            f = self.wasm
+            return lambda *args: f(*args[:-1]) == args[-1]
         params = [smt.Const(f"x{i}", self.domain(i)) for i in range(self.arity())]
         value = smt.Const("value", self.range())
         return WasmFunction([*params, value], smt.Eq(self.decl(*params), value))
@@ -556,7 +567,7 @@ def _has_function(s: smt.SortRef) -> bool:
     return isinstance(s, smt.ArraySortRef)
 
 
-def _has_float(s: smt.SortRef, seen: tuple[smt.SortRef, ...] = ()) -> bool:
+def _has_float(s: smt.SortRef) -> bool:
     """
     Is a value of this sort a float, or something with one in it?
 
@@ -564,6 +575,15 @@ def _has_float(s: smt.SortRef, seen: tuple[smt.SortRef, ...] = ()) -> bool:
     for which `0.0` is not `-0.0` and NaN equals itself. So `[0.0] == [-0.0]` would be false, and in Python
     it is true. This finds such comparisons, and keys of dicts, so that they are errors.
     """
+    return _contains(s, smt.FPSortRef)
+
+
+def _contains(
+    s: smt.SortRef, kind: type[smt.SortRef], seen: tuple[smt.SortRef, ...] = ()
+) -> bool:
+    """Is this sort, or one it is built from, a `kind`?"""
+    if isinstance(s, kind):
+        return True
     if isinstance(s, smt.SeqSortRef):
         parts = [s.basis()]
     elif isinstance(s, smt.ArraySortRef):
@@ -573,8 +593,8 @@ def _has_float(s: smt.SortRef, seen: tuple[smt.SortRef, ...] = ()) -> bool:
         mks = [s.constructor(i) for i in range(s.num_constructors())]
         parts = [mk.domain(i) for mk in mks for i in range(mk.arity())]
     else:
-        return isinstance(s, smt.FPSortRef)
-    return any(_has_float(part, seen) for part in parts)
+        return False
+    return any(_contains(part, kind, seen) for part in parts)
 
 
 def _drop(s, n: int):

@@ -1955,6 +1955,51 @@ def test_optional_dicts():
 
 
 @dataclass(frozen=True)
+class R2Counts:
+    counts: dict[int, int]
+
+
+def test_dict_results_agree():
+    @reflect
+    def tally(xs: list[int]) -> dict[int, int]:
+        counts: dict[int, int] = {}
+        for x in xs:
+            counts = counts | {x: counts.get(x, 0) + 1}
+        return counts
+
+    assert tally.wasm([3, 1, 3]) == {3: 2, 1: 1}
+    assert tally.agrees([]) and tally.agrees([3, 1, 3])
+
+    @reflect
+    def tally_in(xs: list[int]) -> R2Counts:
+        return R2Counts(tally(xs))
+
+    assert tally_in.agrees([3, 1, 3])
+
+    # Python and the definition differ
+    @reflect
+    def wrong(d: dict[int, int]) -> dict[int, int]:
+        return d | {1: 2}
+
+    wrong.__wrapped__ = lambda d: d | {1: 3}
+    assert not wrong.agrees({})
+
+
+def test_function_to_option_agrees():
+    """It has the sort of a dict, but is a function."""
+
+    @reflect
+    def positive(n: int) -> int | None:
+        return n if n > 0 else None
+
+    @reflect
+    def at(f: Callable[[int], int | None], n: int) -> int | None:
+        return f(n)
+
+    assert at.agrees(positive, 3) and at.agrees(positive, -3)
+
+
+@dataclass(frozen=True)
 class R2Only:
     only: int
 
