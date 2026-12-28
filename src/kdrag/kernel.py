@@ -490,6 +490,34 @@ def _symbols(t: smt.ExprRef) -> set[smt.FuncDeclRef]:
     return seen
 
 
+_wrappers: dict[smt.SortRef, list[smt.DatatypeSortRef]] = {}
+"""The datatypes that were created together with an `Inductive`, like the `OptionSort` of it"""
+
+
+def _parts(
+    t: smt.ExprRef, S: smt.SortRef, seen: tuple[smt.SortRef, ...] = ()
+) -> list[tuple[smt.BoolRef, smt.ExprRef]]:
+    """
+    The values of sort `S` in a field `t` of `S`, each with the condition that it is there: `t` itself,
+    or what is inside `t` if it is a wrapper, like `val(t)` if `is_Some(t)`.
+
+    Only for wrappers created together with `S`. z3 checked that those are well-founded, but it does
+    not look inside a datatype that was created earlier from a forward reference to `S`.
+    """
+    T = t.sort()
+    if T == S:
+        return [(smt.BoolVal(True), t)]
+    if T in seen or T not in _wrappers.get(S, []):
+        return []
+    assert isinstance(T, smt.DatatypeSortRef)
+    return [
+        (T.recognizer(i)(t) if smt.is_true(c) else smt.And(T.recognizer(i)(t), c), y)
+        for i in range(T.num_constructors())
+        for j in range(T.constructor(i).arity())
+        for c, y in _parts(T.accessor(i, j)(t), S, (*seen, T))
+    ]
+
+
 def _below(y: smt.ExprRef, x: smt.ExprRef) -> smt.BoolRef:
     """
     `y` is below `x` in a well-founded order: nothing descends forever.
@@ -506,10 +534,10 @@ def _below(y: smt.ExprRef, x: smt.ExprRef) -> smt.BoolRef:
         S = x.sort()
         fields = [
             # not `==`, which can be overloaded
-            smt.And(S.recognizer(i)(x), smt.Eq(y, S.accessor(i, j)(x)))
+            smt.And(S.recognizer(i)(x), c, smt.Eq(y, part))
             for i in range(S.num_constructors())
             for j in range(S.constructor(i).arity())
-            if S.accessor(i, j).range() == S
+            for c, part in _parts(S.accessor(i, j)(x), S)
         ]
         if fields:
             return smt.Or(fields)
@@ -966,7 +994,22 @@ def compose(ab: Proof, bc: Proof) -> Proof:
 
 
 def induct_inductive(x: smt.DatatypeRef, P: smt.QuantifierRef) -> Proof:
-    """Build a basic induction principle for an algebraic datatype"""
+    """
+    Build a basic induction principle for an algebraic datatype.
+
+    There is also a hypothesis for a value inside a wrapper that was created with it, like an option.
+
+    >>> T = Inductive("Chain907")
+    >>> T.declare("Link", ("next", kd.OptionSort(T)))
+    >>> T = T.create()
+    >>> t, P = smt.Const("t", T), smt.Function("P", T, smt.BoolSort())
+    >>> induct_inductive(t, smt.Lambda([t], P(t)))
+    |= Implies(ForAll(next!...,
+                   Implies(Implies(is(Some, next!...),
+                                   P(val(next!...))),
+                           P(Link(next!...)))),
+            P(t))
+    """
     DT = x.sort()
     assert isinstance(DT, smt.DatatypeSortRef)
     """assert (
@@ -981,8 +1024,9 @@ def induct_inductive(x: smt.DatatypeRef, P: smt.QuantifierRef) -> Proof:
         )
         head = P(constructor(*args))
         for arg in reversed(args):
-            if arg.sort() == DT:
-                head = smt.Implies(P(arg), head)
+            for c, part in reversed(_parts(arg, DT)):
+                hyp = P(part) if smt.is_true(c) else smt.Implies(c, P(part))
+                head = smt.Implies(hyp, head)
         # Raw, because a hypothesis added about `args` may not hold in `x`
         hyps.append(smt.RawForAll(args, head) if args else head)
     conc = P(x)
@@ -1004,6 +1048,9 @@ def Inductive(name: str, ctx=None, auto_fresh=False) -> smt.Datatype:
     >>> Nat = Nat.create()
     >>> Nat.succ(Nat.zero)
     succ(zero)
+
+    A field can be another `Inductive` that is not created yet, like `kd.OptionSort` of this one.
+    `create` makes them together and returns this one.
     """
     counter = 0
     n = name
@@ -1020,26 +1067,38 @@ def Inductive(name: str, ctx=None, auto_fresh=False) -> smt.Datatype:
     name = n
     assert name not in _datatypes
     dt = smt.Datatype(name, ctx=ctx)
-    oldcreate = dt.create
 
     def create() -> smt.DatatypeSortRef:
-        dt = oldcreate()
-        # Sanity check no duplicate names. Causes confusion.
-        names = set()
-        for i in range(dt.num_constructors()):
-            cons = dt.constructor(i)
-            n = cons.name()
-            if n in names:
-                raise Exception("Duplicate constructor name", n)
-            names.add(n)
-            for j in range(cons.arity()):
-                n = dt.accessor(i, j).name()
+        group = [dt]
+        for d in group:  # grows
+            for _, _, fields in d.constructors:
+                for _, s in fields:
+                    if isinstance(s, smt.Datatype) and s not in group:
+                        group.append(s)
+        # z3 would silently make two of the same name the same sort
+        names = [d.name for d in group]
+        if len(set(names)) < len(names) or any(n in _datatypes for n in names[1:]):
+            raise ValueError("Duplicate Inductive names", names)
+        sorts = smt.CreateDatatypes(group)
+        for sort in sorts:
+            # Sanity check no duplicate names. Causes confusion.
+            names = set()
+            for i in range(sort.num_constructors()):
+                cons = sort.constructor(i)
+                n = cons.name()
                 if n in names:
-                    raise Exception("Duplicate field name", n)
+                    raise Exception("Duplicate constructor name", n)
                 names.add(n)
-        kd.notation.induct.register(dt, induct_inductive)
-        _datatypes[name] = dt
-        return dt
+                for j in range(cons.arity()):
+                    n = sort.accessor(i, j).name()
+                    if n in names:
+                        raise Exception("Duplicate field name", n)
+                    names.add(n)
+        for d, sort in zip(group, sorts):
+            kd.notation.induct.register(sort, induct_inductive)
+            _datatypes[d.name] = sort
+        _wrappers[sorts[0]] = list(sorts[1:])
+        return sorts[0]
 
     old_declare = dt.declare
 

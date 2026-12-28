@@ -271,7 +271,7 @@ def list(*args: smt.ExprRef) -> smt.DatatypeRef:
 
 
 @functools.cache
-def OptionSort(T: smt.SortRef) -> smt.DatatypeSortRef:
+def OptionSort(T: smt.SortRef | smt.Datatype) -> smt.DatatypeSortRef:
     """
     Define an Option type for a given type T
 
@@ -282,11 +282,27 @@ def OptionSort(T: smt.SortRef) -> smt.DatatypeSortRef:
     None_
     >>> OInt.Some(1).val
     val(Some(1))
+
+    For an `Inductive` that is not created yet, this is a sort for its fields, created together with it.
+
+    >>> Tree = Inductive("OptionTree")
+    >>> Tree.declare("Node", ("left", OptionSort(Tree)), ("right", OptionSort(Tree)))
+    >>> Tree = Tree.create()
+    >>> OptionSort(Tree) == Tree.left.range()
+    True
     """
-    Option = Inductive("Option_" + _sort_name(T))
-    Option.declare("None_")
-    Option.declare("Some", ("val", T))
-    O = Option.create()
+    S = smt.DatatypeSort(T.name) if isinstance(T, smt.Datatype) else T  # type: ignore
+    name = "Option_" + _sort_name(S)
+    made = [O for O in kernel._wrappers.get(S, []) if O.name() == name]
+    if made:
+        O = made[0]
+    else:
+        Option = Inductive(name)
+        Option.declare("None_")
+        Option.declare("Some", ("val", T))
+        if isinstance(T, smt.Datatype):
+            return Option  # type: ignore
+        O = Option.create()
     smt._options[O] = O
     return O
 

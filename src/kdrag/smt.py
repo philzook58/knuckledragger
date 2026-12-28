@@ -668,6 +668,19 @@ def sort_of(
     >>> sort_of(Shape).Circle(1)
     Circle(1)
 
+    A union can contain itself, also in a field `T | None`. A dataclass by itself cannot.
+
+    >>> @dataclasses.dataclass(frozen=True)
+    ... class Return:
+    ...     value: int
+    >>> @dataclasses.dataclass(frozen=True)
+    ... class IfThen:
+    ...     then: "Stmt"
+    ...     orelse: "Stmt | None"
+    >>> type Stmt = Return | IfThen
+    >>> sort_of(Stmt).IfThen.domain(1) == sort_of(Stmt | None)
+    True
+
     The functions of this module that take sorts also take types.
 
     >>> f = Function("f", Shape, list[bool], bool)
@@ -704,8 +717,8 @@ def sort_of(
                     del _sorts[t]
         elif _sorts[t] is None:
             raise NotImplementedError(
-                f"`{t}` contains itself other than as a field. Instead of a field `T | None`,"
-                " use a union with a dataclass for the empty case, like `type List = Nil | Cons`"
+                f"`{t.__name__}` contains itself. Only a union can, like `type List = Nil | Cons`,"
+                " in a field of type `T` or `T | None`"
             )
         return _sorts[t]
     origin, args = typing.get_origin(t), typing.get_args(t)
@@ -762,6 +775,17 @@ def _struct(cls: type) -> SortRef:
     return sort
 
 
+def _field(h: typing.Any, t: typing.TypeAliasType, T: Datatype) -> SortRef | Datatype:
+    """The sort of a field of type `h` in the union `t`, whose sort `T` is not created yet."""
+    import kdrag as kd
+
+    if h is t:
+        return T
+    if h == t | None:
+        return kd.OptionSort(T)
+    return sort_of(h)
+
+
 def _alias(t: typing.TypeAliasType) -> SortRef:
     """The datatype of a named union of dataclasses, or the sort of any other named type."""
     import kdrag as kd
@@ -779,12 +803,14 @@ def _alias(t: typing.TypeAliasType) -> SortRef:
         # z3py sets these on the sort, where a field `name` would hide `sort.name()`
         T.declare(
             c.__name__,
-            *[(f"{c.__name__}_{x}", T if h is t else sort_of(h)) for x, h in fields],
+            *[(f"{c.__name__}_{x}", _field(h, t, T)) for x, h in fields],
         )
     # After making the sorts of the fields, which may be structs of these classes
     if used := [c.__name__ for c in classes if c in _constructors]:
         raise TypeError(f"{used} of `{t}` are already structs, or in another union")
     sort = T.create()
+    if kd.kernel._wrappers[sort]:
+        kd.OptionSort(sort)  # so that `_option` knows it
     _constructors.update((c, sort.constructor(i)) for i, c in enumerate(classes))
     return sort
 

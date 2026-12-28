@@ -2532,3 +2532,66 @@ def test_pattern_matching_sound():
         smt.Implies(matched, smt.And(pbound(p, result), psubst(p, result) == t)),
         [pmatch.defn, psubst.defn, pbound.defn, grows, stable],
     )
+
+
+@dataclass(frozen=True)
+class R2Skip:
+    n: int
+
+
+@dataclass(frozen=True)
+class R2IfThen:
+    then: "R2Stmt"
+    orelse: "R2Stmt | None"
+
+
+type R2Stmt = R2Skip | R2IfThen
+
+
+@dataclass(frozen=True)
+class R2Linked:
+    next: "R2Linked | None"
+
+
+def test_option_of_itself():
+    @reflect
+    def r2_size(s: R2Stmt) -> int:
+        match s:
+            case R2Skip(_):
+                return 1
+            case R2IfThen(a, b):
+                return r2_size(a) + (0 if b is None else r2_size(b))
+
+    @reflect
+    def r2_flip(s: R2Stmt) -> R2Stmt:
+        match s:
+            case R2Skip(_):
+                return s
+            case R2IfThen(a, b):
+                if b is None:
+                    return R2IfThen(r2_flip(a), None)
+                return R2IfThen(r2_flip(b), r2_flip(a))
+
+    t = R2IfThen(R2IfThen(R2Skip(1), None), R2Skip(2))
+    assert r2_size(t) == 2 and r2_size.agrees(t)
+    assert r2_flip(t) == R2IfThen(R2Skip(2), R2IfThen(R2Skip(1), None))
+    assert r2_flip.agrees(t)
+
+    S = smt.sort_of(R2Stmt)
+    assert S.R2IfThen.domain(1) == smt.sort_of(R2Stmt | None) == kd.OptionSort(S)
+    size, flip = r2_size.decl, r2_flip.decl
+    s = smt.Const("s", S)
+
+    @kd.Theorem(smt.ForAll([s], size(flip(s)) == size(s)))
+    def size_flip(l):
+        s = l.fix()
+        l.induct(s)
+        n = l.fix()
+        l.rw(flip.defn(S.R2Skip(n)))
+        l.auto(by=size.defn)
+        a, b = l.fixes()
+        l.rw(flip.defn(S.R2IfThen(a, b)))
+        l.auto(by=size.defn)
+
+    with pytest.raises(NotImplementedError, match="Only a union can"):
+        smt.sort_of(R2Linked)
