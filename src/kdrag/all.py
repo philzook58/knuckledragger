@@ -20,4 +20,6 @@ import kdrag.contrib.junk_drawer.theories.set as set_
 import kdrag.contrib.junk_drawer.theories.seq as seq_
 import kdrag.printers.latex as latex
 
+from kdrag.contrib.reflect2 import reflect
+
 config.strict_define = False
