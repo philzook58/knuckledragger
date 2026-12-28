@@ -42,6 +42,8 @@ from kdrag.contrib.rust._compile import OWN, Program, _bare, _braces, _Printer, 
 class _Step(_Printer):
     """Prints ``state(new values)`` as writing the registers and returning the arrays."""
 
+    written: list[str]  # the registers that get a new value, in order
+
     def call(self, t, kind, live, tail):
         if t.decl().name() != "machine_state":
             return super().call(t, kind, live, tail)
