@@ -5,8 +5,6 @@ from kdrag.smt import (
     BoolSort,
     BoolVal,
     Bools,
-    Consts,
-    DeclareTypeVar,
     ForAll,
     If,
     Implies,
@@ -58,12 +56,6 @@ xor_true = prove(ForAll([p], p ^ BoolVal(True) == ~p))
 xor_false = prove(ForAll([p], p ^ BoolVal(False) == p))
 
 
-T = DeclareTypeVar("T")
-a, b = Consts("a b", T)
-if_true = prove(ForAll([a, b], If(True, a, b) == a))
-if_false = prove(ForAll([a, b], If(False, a, b) == b))
-
-
 rws = [
     or_true,
     or_false,
@@ -84,8 +76,6 @@ rws = [
     xor_idem,
     xor_true,
     xor_false,
-    if_true,
-    if_false,
 ]
 
 P = Array("P", B, B)

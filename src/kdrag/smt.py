@@ -699,11 +699,7 @@ class Datatype(RawDatatype):
     def create(self) -> DatatypeSortRef:
         return CreateDatatypes(self)[0]
 
-    def create_polymorphic(self, type_params) -> DatatypeSortRef:
-        _name_builders([self])
-        sort = super().create_polymorphic(type_params)
-        _datatype_names.add(self.name)
-        return sort
+    create_polymorphic = None  # see `DeclareTypeVar`
 
 
 def CreateDatatypes(*ds) -> tuple[DatatypeSortRef, ...]:
@@ -716,8 +712,10 @@ def CreateDatatypes(*ds) -> tuple[DatatypeSortRef, ...]:
     return sorts
 
 
-def CreatePolymorphicDatatype(d: Datatype, type_params) -> DatatypeSortRef:
-    return d.create_polymorphic(type_params)
+# No type variables. z3 takes an assertion to hold for every value of its type variables. The negation
+# of a goal then says that the goal is false at every type, so `prove` could prove `False`.
+DeclareTypeVar = None
+CreatePolymorphicDatatype = None
 
 
 def _checks_name(f):

@@ -78,12 +78,6 @@ MAKERS = {
     "EnumSort": lambda name: smt.EnumSort(name, ["a", "b"])[0],
     "TupleSort": lambda name: smt.TupleSort(name, [smt.IntSort()])[0],
     "DisjointSum": lambda name: smt.DisjointSum(name, [smt.IntSort()] * 2)[0],
-    "create_polymorphic": lambda name: _enum(name, "a", "b").create_polymorphic(
-        [smt.DeclareTypeVar("A")]
-    ),
-    "CreatePolymorphicDatatype": lambda name: smt.CreatePolymorphicDatatype(
-        _enum(name, "a", "b"), [smt.DeclareTypeVar("A")]
-    ),
 }
 
 

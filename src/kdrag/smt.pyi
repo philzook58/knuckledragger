@@ -398,14 +398,6 @@ class TypeVarRef(SortRef):
         ...
     def cast(self, val): ...
 
-def DeclareTypeVar(name, ctx=...):  # -> TypeVarRef:
-    """Create a new type variable named `name`.
-
-    If `ctx=None`, then the new sort is declared in the global Z3Py context.
-
-    """
-    ...
-
 class FuncDeclRef(AstRef):
     """Function declaration. Every constant and function have an associated declaration.
 
