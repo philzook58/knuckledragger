@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `smt.sort_of` and `kdrag.contrib.reflect2` support dataclasses and unions that contain themselves in a field that is a list or a dict, like `args: list[Term]` and `kids: dict[int, Trie]`.
+- `smt.sort_of` and `kdrag.contrib.reflect2` support named unions of dataclasses that contain themselves in a field that is a list or a dict, like `args: list[Term]` and `kids: dict[int, Trie]`.
 - `kdrag.contrib.reflect2` supports list comprehensions with one `for` over a list, and `any` and `all` of a list. They become the functions of `kdrag.contrib.seq`.
 - `kdrag.contrib.reflect2` supports string literals, and strings as arguments of `agrees` and `term`.
 - Add `kdrag.contrib.seq`: `map`, `filter`, `foldl`, `any`, `all` and `range` on sequences, and lemmas about them for each element sort, like `filter_append(T)`. Some of them time out at z3's `RoundingMode` (#353).

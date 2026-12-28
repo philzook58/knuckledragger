@@ -285,8 +285,8 @@ WebAssembly has no `<` for them.
 >>> arity("mul"), arity.agrees("mul")
 (2, True)
 
-A dataclass or union can contain itself in a field that is a list or a dict, one level down. A function
-can call itself on the elements.
+A union can contain itself in a field that is a list or a dict, one level down. A function can call
+itself on the elements.
 
 >>> @dataclass(frozen=True)
 ... class Var:
