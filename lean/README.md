@@ -6,7 +6,7 @@ A second opinion on theorems that z3 proved. CI runs it. The Python package does
 python tools/lean_statements.py
 ```
 
-- `Statements.lean` is printed from the Python and not committed. It has the definitions and, for a theorem
+- `Statements.lean` is printed from the Python by `kdrag.contrib.lean` and not committed. It has the definitions and, for a theorem
   like `kdrag.int.add_comm`, a proposition `kdrag.int.add_comm.Statement`.
 - `Proofs/` has the Lean proofs, written by hand. `theorem kdrag.int.add_comm` must prove the statement
   that Python prints now, or the check fails. Mark helper lemmas `private`.

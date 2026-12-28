@@ -6,8 +6,10 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import z3
 
 import kdrag as kd
+import kdrag.contrib.lean as lean_printer
 import kdrag.smt as smt
 
 ROOT = Path(__file__).parent.parent
@@ -46,10 +48,10 @@ def understood(tmp_path):
     (lean / "Proofs/Int.lean").write_text("import Statements\n")
 
     def run():
-        out = tool.Statements()
+        out = lean_printer.Statements()
         for name, thm in STATEMENTS.items():
-            out.statement(f"kdrag.test.{name}", thm)
-        (lean / "Statements.lean").write_text(out.source())
+            out.statement(f"test.{name}", thm)
+        (lean / "Statements.lean").write_text(tool.source(out))
         subprocess.run(["lake", "build", "-q"], cwd=lean, check=True)
         done = subprocess.run(
             ["lake", "env", "lean", "Check.lean"],
@@ -64,7 +66,9 @@ def understood(tmp_path):
             if k == "READ"
         }
         return {
-            n.split(".")[-2] for n in out.meanings if out.understood(n, read.get(n, ""))
+            n.split(".")[-2]
+            for n, meaning in out.meanings.items()
+            if tool.understood(out, meaning, read.get(f"kdrag.{n}", ""))
         }
 
     return run
@@ -77,10 +81,10 @@ def test_statements_read_back(understood):
 def test_printer_bugs_are_noticed(understood, monkeypatch):
     # Two variables with one name, `x - (y - z)` without parentheses, and `>=` for `>`
     monkeypatch.setattr(
-        tool.Statements,
+        lean_printer.Statements,
         "fresh",
         lambda self, names, env: env + [n.split("!")[0] for n in names],
     )
-    monkeypatch.setitem(tool.INFIX, tool.z3.Z3_OP_SUB, ("-", 65, 65, 65))
-    monkeypatch.setitem(tool.INFIX, tool.z3.Z3_OP_GT, ("≥", 50, 51, 51))
+    monkeypatch.setitem(lean_printer.INFIX, z3.Z3_OP_SUB, ("-", 65, 65, 65))
+    monkeypatch.setitem(lean_printer.INFIX, z3.Z3_OP_GT, ("≥", 50, 51, 51))
     assert understood() == {"booleans"}  # it has no `-` or `>`
