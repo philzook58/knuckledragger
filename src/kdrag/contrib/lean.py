@@ -208,7 +208,7 @@ class Statements:
             head, scope = self.binder(t, env)
             body = (self.term if t.is_lambda() else self.prop)(t.body(), scope)
             return paren(head + body, 0, outer)
-        if smt.is_int_value(t):
+        if isinstance(t, smt.IntNumRef):
             return str(t) if t.as_long() >= 0 else paren(str(t), 75, outer)
         kind, args = t.decl().kind(), t.children()
         if smt.is_if(t):
