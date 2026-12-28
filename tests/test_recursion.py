@@ -383,3 +383,56 @@ def test_ackermann():
         l.induct(_n, using=int_.induct_nat)
         l.auto(by=[ack.defn])
         l.auto(by=[ack.defn])
+
+
+def test_wrapper_field():
+    """Recursion and induction look through datatypes created together, but not through earlier ones."""
+    T, O = kd.Inductive("OptChain"), kd.Inductive("OptChainOpt")
+    O.declare("none")
+    O.declare("some", ("val", T))
+    T.declare("node", ("next", O))
+    T, O = kd.kernel.create_inductives([T, O])
+    x = smt.Const("x", T)
+    size = smt.Function("opt_chain_size", T, smt.IntSort())
+    rest = 1 + size(O.val(x.next))
+    for body in [rest, 1 + size(x), smt.If(O.is_some(x.next), 0, rest)]:
+        with pytest.raises(kd.kernel.LemmaError, match="must decrease"):
+            kd.define("opt_chain_size", [x], body)
+    size = kd.define("opt_chain_size", [x], smt.If(O.is_none(x.next), 0, rest))
+
+    @kd.Theorem(smt.ForAll([x], size(x) >= 0))
+    def size_nonneg(l):
+        x = l.fix()
+        l.induct(x)
+        n = l.fix()
+        l.auto(by=size.defn(T.node(n)))
+
+    # This type is empty. z3 refuses it if both are created together, but not like this
+    W = kd.Inductive("EarlyWrap")
+    W.declare("wrap", ("unwrap", smt.DatatypeSort("EarlyNode")))
+    T = kd.Inductive("EarlyNode")
+    T.declare("node", ("w", W.create()))
+    T = T.create()
+    x = smt.Const("x", T)
+    # A hypothesis for the value in `W` would make this prove False
+    induct_false = kd.kernel.induct_inductive(x, smt.Lambda([x], smt.BoolVal(False)))
+    with pytest.raises(LemmaError):
+        kd.prove(smt.BoolVal(False), by=induct_false)
+    f = smt.Function("early_f", T, smt.IntSort())
+    with pytest.raises(ValueError, match="Cannot recurse"):
+        kd.define("early_f", [x], 1 + f(x.w.unwrap))
+
+
+def test_wrapper_that_is_recursive():
+    """There is a hypothesis only for the first element of a list that was created with its elements."""
+    T, L = kd.Inductive("RoseTree"), kd.Inductive("RoseList")
+    L.declare("nil")
+    L.declare("cons", ("head", T), ("tail", L))
+    T.declare("node", ("kids", L))
+    T, L = kd.kernel.create_inductives([T, L])
+    t, P = smt.Const("t", T), smt.Function("P", T, smt.BoolSort())
+    k = smt.Const("k", L)
+    first = smt.Implies(L.is_cons(k), P(L.head(k)))
+    step = smt.ForAll([k], smt.Implies(first, P(T.node(k))))
+    pf = kd.kernel.induct_inductive(t, smt.Lambda([t], P(t)))
+    kd.prove(smt.Implies(step, P(t)), by=pf)

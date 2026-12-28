@@ -490,6 +490,34 @@ def _symbols(t: smt.ExprRef) -> set[smt.FuncDeclRef]:
     return seen
 
 
+_created_with: dict[smt.SortRef, list[smt.DatatypeSortRef]] = {}
+"""The other datatypes that were created together with one by `create_inductives`"""
+
+
+def _parts(
+    t: smt.ExprRef, S: smt.SortRef, seen: tuple[smt.SortRef, ...] = ()
+) -> list[tuple[list[smt.BoolRef], smt.ExprRef]]:
+    """
+    The values of sort `S` in a field `t` of `S`, each with the conditions that it is there: `t` itself,
+    or what is inside `t` if it is a wrapper, like `val(t)` if `is_Some(t)`.
+
+    Only for wrappers created together with `S`. z3 checked that those are well-founded, but it does
+    not look inside a datatype that was created earlier from a forward reference to `S`.
+    """
+    T = t.sort()
+    if T == S:
+        return [([], t)]
+    if T in seen or T not in _created_with.get(S, []):
+        return []
+    assert isinstance(T, smt.DatatypeSortRef)
+    return [
+        ([T.recognizer(i)(t), *conds], y)
+        for i in range(T.num_constructors())
+        for j in range(T.constructor(i).arity())
+        for conds, y in _parts(T.accessor(i, j)(t), S, (*seen, T))
+    ]
+
+
 def _below(y: smt.ExprRef, x: smt.ExprRef) -> smt.BoolRef:
     """
     `y` is below `x` in a well-founded order: nothing descends forever.
@@ -506,10 +534,10 @@ def _below(y: smt.ExprRef, x: smt.ExprRef) -> smt.BoolRef:
         S = x.sort()
         fields = [
             # not `==`, which can be overloaded
-            smt.And(S.recognizer(i)(x), smt.Eq(y, S.accessor(i, j)(x)))
+            smt.And(S.recognizer(i)(x), *conds, smt.Eq(y, part))
             for i in range(S.num_constructors())
             for j in range(S.constructor(i).arity())
-            if S.accessor(i, j).range() == S
+            for conds, part in _parts(S.accessor(i, j)(x), S)
         ]
         if fields:
             return smt.Or(fields)
@@ -966,7 +994,24 @@ def compose(ab: Proof, bc: Proof) -> Proof:
 
 
 def induct_inductive(x: smt.DatatypeRef, P: smt.QuantifierRef) -> Proof:
-    """Build a basic induction principle for an algebraic datatype"""
+    """
+    Build a basic induction principle for an algebraic datatype.
+
+    There is also a hypothesis for a value inside a wrapper that was created with it, like an option.
+
+    >>> T, O = Inductive("Chain907"), Inductive("OptChain907")
+    >>> O.declare("None_")
+    >>> O.declare("Some", ("val", T))
+    >>> T.declare("Link", ("next", O))
+    >>> T, O = create_inductives([T, O])
+    >>> t, P = smt.Const("t", T), smt.Function("P", T, smt.BoolSort())
+    >>> induct_inductive(t, smt.Lambda([t], P(t)))
+    |= Implies(ForAll(next!...,
+                   Implies(Implies(is(Some, next!...),
+                                   P(val(next!...))),
+                           P(Link(next!...)))),
+            P(t))
+    """
     DT = x.sort()
     assert isinstance(DT, smt.DatatypeSortRef)
     """assert (
@@ -981,8 +1026,9 @@ def induct_inductive(x: smt.DatatypeRef, P: smt.QuantifierRef) -> Proof:
         )
         head = P(constructor(*args))
         for arg in reversed(args):
-            if arg.sort() == DT:
-                head = smt.Implies(P(arg), head)
+            for conds, part in reversed(_parts(arg, DT)):
+                hyp = smt.Implies(smt.And(conds), P(part)) if conds else P(part)
+                head = smt.Implies(hyp, head)
         # Raw, because a hypothesis added about `args` may not hold in `x`
         hyps.append(smt.RawForAll(args, head) if args else head)
     conc = P(x)
@@ -997,7 +1043,8 @@ def create_inductives(dts: Sequence[smt.Datatype]) -> list[smt.DatatypeSortRef]:
     """
     Create `Inductive`s that can have each other as fields.
 
-    `induct` has no hypothesis for a field that is another datatype.
+    `induct` is not mutual induction. It has hypotheses for the values of its own sort, also inside of
+    fields that are the other datatypes, but only one layer of those (see `_parts`).
 
     >>> Tree, Forest = Inductive("Tree908"), Inductive("Forest908")
     >>> Tree.declare("Node", ("kids", Forest))
@@ -1029,6 +1076,7 @@ def create_inductives(dts: Sequence[smt.Datatype]) -> list[smt.DatatypeSortRef]:
     for sort in sorts:
         kd.notation.induct.register(sort, induct_inductive)
         _datatypes[sort.name()] = sort
+        _created_with[sort] = [s for s in sorts if s != sort]
     return sorts
 
 

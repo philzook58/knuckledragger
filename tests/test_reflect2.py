@@ -2582,3 +2582,81 @@ def test_option_of_itself():
         y = T.accessor(i, 1)(x)
         kd.prove(smt.Not(smt.And(T.recognizer(i)(x), O.is_Some(y), O.val(y) == x)))
     assert smt.sort_of(R2Linked | None) == kd.OptionSort(smt.sort_of(R2Linked))
+
+
+def test_recursion_in_option():
+    @reflect
+    def r2_size(s: R2Stmt) -> int:
+        match s:
+            case R2Skip(_):
+                return 1
+            case R2IfThen(a, b):
+                return r2_size(a) + (0 if b is None else r2_size(b))
+
+    @reflect
+    def r2_flip(s: R2Stmt) -> R2Stmt:
+        match s:
+            case R2Skip(_):
+                return s
+            case R2IfThen(a, b):
+                if b is None:
+                    return R2IfThen(r2_flip(a), None)
+                return R2IfThen(r2_flip(b), r2_flip(a))
+
+    t = R2IfThen(R2IfThen(R2Skip(1), None), R2Skip(2))
+    assert r2_size(t) == 2 and r2_size.agrees(t)
+    assert r2_flip(t) == R2IfThen(R2Skip(2), R2IfThen(R2Skip(1), None))
+    assert r2_flip.agrees(t)
+
+    S = smt.sort_of(R2Stmt)
+    size, flip = r2_size.decl, r2_flip.decl
+    s = smt.Const("s", S)
+
+    @kd.Theorem(smt.ForAll([s], size(flip(s)) == size(s)))
+    def size_flip(l):
+        s = l.fix()
+        l.induct(s)
+        n = l.fix()
+        l.rw(flip.defn(S.R2Skip(n)))
+        l.auto(by=size.defn)
+        a, b = l.fixes()
+        l.rw(flip.defn(S.R2IfThen(a, b)))
+        l.auto(by=size.defn)
+
+
+def test_recursion_on_option():
+    @reflect
+    def r2_length(n: R2Linked | None) -> int:
+        return 0 if n is None else 1 + r2_length(n.next)
+
+    @reflect
+    def r2_append(n: R2Linked | None, m: R2Linked | None) -> R2Linked | None:
+        if n is None:
+            return m
+        return R2Linked(n.value, r2_append(n.next, m))
+
+    @reflect
+    def r2_last(n: R2Linked) -> int:
+        rest = n.next
+        return n.value if rest is None else r2_last(rest)
+
+    n = R2Linked(1, R2Linked(2, None))
+    assert r2_length(n) == 2 and r2_length.agrees(n) and r2_length.agrees(None)
+    assert r2_append(n, n) == R2Linked(1, R2Linked(2, n)) and r2_append.agrees(n, n)
+    assert r2_last(n) == 2 and r2_last.agrees(n)
+
+    O = smt.sort_of(R2Linked | None)
+    length, append = r2_length.decl, r2_append.decl
+    a, b = smt.Consts("a b", O)
+
+    @kd.Theorem(smt.ForAll([a, b], length(append(a, b)) == length(a) + length(b)))
+    def length_append(l):
+        a, b = l.fixes()
+        l.induct(a)
+        l.auto(by=[length.defn, append.defn(O.None_, b)])
+        n = l.fix()
+        l.auto(by=[length.defn, append.defn(O.Some(n), b)])
+
+    for bad in [lambda n: r2_length.decl(n), lambda n: r2_length.decl(O.Some(O.val(n)))]:
+        with pytest.raises(kd.kernel.LemmaError, match="must decrease"):
+            kd.kernel.check_recursion(length, [a], 1 + bad(a))
