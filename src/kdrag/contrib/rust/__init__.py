@@ -10,12 +10,11 @@
 #[inline]
 pub fn sum_to(mut n: Int, mut acc: Int) -> Int {
     loop {
-        return if n <= Int(0) {
-            acc
+        if n <= Int(0) {
+            return acc;
         } else {
             (n, acc) = (n - Int(1), acc + n);
-            continue;
-        };
+        }
     }
 }
 <BLANKLINE>

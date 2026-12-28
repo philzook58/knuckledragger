@@ -406,10 +406,11 @@ class Program:
                 printer.variable(p.decl().name(), p, REF if b else OWN)
                 for p, b in zip(f.params, f.borrows)
             ]
+            printer.loops = printer.jumps(f.body)
             body = printer.block(f.body, set(), tail=True)
             types = ["&" * b + self.rust(p.sort()) for p, b in zip(f.params, f.borrows)]
             if printer.loops:
-                body = f"{{ loop {{ return {_bare(body)}; }} }}"
+                body = f"{{ loop {_braces(body)} }}"
             mut = "mut " if printer.loops else ""
             head = ", ".join(f"{mut}{v.name}: {t}" for v, t in zip(params, types))
             self.code.append(
@@ -440,6 +441,12 @@ class _Printer:
         self.program.keep_alive.append(t)
         self.env[t.get_id()] = var = Var(name, t, kind)
         return var
+
+    def jumps(self, t: Term) -> bool:
+        """Is a call of the function itself in tail position?"""
+        if _kind(t) == z3.Z3_OP_ITE:
+            return any(map(self.jumps, t.children()[1:]))
+        return self.decl is not None and smt.is_app(t) and t.decl() == self.decl
 
     # What a block binds
 
@@ -562,6 +569,13 @@ class _Printer:
                 del self.env[x.term.get_id()]
 
         lines = [self.expr(t, live, OWN, tail)]
+        new = t.get_id() not in self.env
+        if (
+            tail
+            and self.loops
+            and not (new and (_kind(t) == z3.Z3_OP_ITE or self.jumps(t)))
+        ):
+            lines = [f"return {_bare(lines[0])}"]
         for x, fields in reversed(lets):
             if fields:
                 used = [f for f in fields if f.name in live]
@@ -810,7 +824,6 @@ class _Printer:
         self, f: Function, args: list[Term], modes: list[str], live: set[str]
     ) -> str:
         """A call of the function itself in tail position: give the parameters new values and go on."""
-        self.loops = True
         names = [self.env[p.get_id()].name for p in f.params]
         same = [a.eq(p) for a, p in zip(args, f.params)]
         live |= {n for n, s in zip(names, same) if s}
@@ -822,7 +835,7 @@ class _Printer:
         codes = self.args([args[i] for i in order], [modes[i] for i in order], live)
         if not order:
             return "continue"
-        return f"{{ ({', '.join(names[i] for i in order)},) = ({_list(codes)},); continue }}"
+        return f"{{ ({', '.join(names[i] for i in order)},) = ({_list(codes)},); }}"
 
     def operator(self, t: Term, kind: int, live: set[str]) -> str:
         args, sort = t.children(), t.sort()
