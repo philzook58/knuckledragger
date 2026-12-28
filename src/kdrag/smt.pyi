@@ -8424,4 +8424,7 @@ def sort_of(
     """The sort of a Python type."""
     ...
 
+_options: dict[SortRef, DatatypeSortRef]
+def _option(s: SortRef) -> DatatypeSortRef | None: ...
+
 _constructors: dict[type, FuncDeclRef]

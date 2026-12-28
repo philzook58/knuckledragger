@@ -155,6 +155,17 @@ def raw_matches_z3(raw: int, term: smt.ExprRef) -> bool:
 
 
 @pytest.mark.parametrize("width", WIDTHS)
+def test_bitvecs_are_signed_ints(width: int):
+    x, top = smt.BitVec("x", width), 1 << (width - 1)
+    same, negative = WasmFunction([x], x), WasmFunction([x], x < 0)
+    for v in (-top, -1, 0, top - 1):
+        assert same(v) == v and negative(v) == (v < 0)
+    for v in (-top - 1, top):
+        with pytest.raises(OverflowError, match="does not fit"):
+            same(v)
+
+
+@pytest.mark.parametrize("width", WIDTHS)
 def test_unary_ops_match_z3(width: int):
     x = smt.BitVec("x", width)
     terms = unary_ops(x)
@@ -718,9 +729,9 @@ def test_char_range():
     # z3 proves that no Char is above 0x2FFFF, yet accepts larger constants.
     x = smt.BitVec("x", 18)
     from_bv = WasmFunction([x], smt.CharFromBv(x))
-    assert from_bv(0x2FFFF) == "\U0002ffff"
+    assert from_bv(0x2FFFF - 2**18) == "\U0002ffff"
     with pytest.raises(WasmTrap):
-        from_bv(0x30000)
+        from_bv(0x30000 - 2**18)
     with pytest.raises(NotImplementedError):
         WasmFunction([], smt.CharVal(0x30000))
     c = smt.Const("c", smt.CharSort())
@@ -917,7 +928,7 @@ def test_multi_index_store_differs_in_second_index():
         (10, 1, 4),
         (10, 2, 2),
         (10, 2, 3),
-        (-4, 0, 255),
+        (-4, 0, -1),
     ]:
         values = [smt.IntVal(args[0]), smt.IntVal(args[1]), smt.BitVecVal(args[2], 8)]
         expected = smt.simplify(smt.substitute(function.body, *zip([m, i, b], values)))
@@ -1281,3 +1292,101 @@ def test_floats_in_heap_values():
     for goal in goals:
         assert smt.is_true(smt.simplify(goal)), goal
         assert native_decide(goal)
+
+
+def test_code_definition():
+    n = smt.Int("n")
+    Int = smt.IntSort()
+    f = smt.Function("code_f", Int, Int)
+    f = kd.define("code_f", [n], smt.If(n <= 0, 0, f(n - 1) + 1))
+    g = kd.define("code_g", [n], f(n) + 1)
+    assert native_decide(f(5) == 5).reason[3:] == [f.defn]
+    fast = kd.prove(
+        smt.ForAll([n], f(n) == smt.If(n <= 0, 0, f(n - 1) + 1 + 0)), by=[f.defn]
+    )
+    try:
+        kd.definitions.register_code_definition(kd.kernel.make_unfolding(fast))
+        # Also for a call inside another definition. The proof says what was used.
+        assert native_decide(g(5) == 6).reason[3:] == [g.defn, fast]
+        # An equation that says nothing runs forever, but never answers wrongly.
+        loop = kd.prove(smt.ForAll([n], f(n) == f(n)))
+        kd.definitions.register_code_definition(kd.kernel.make_unfolding(loop))
+        with pytest.raises(WasmTrap):
+            WasmFunction([n], f(n))(3, timeout=0.2)
+    finally:
+        kd.definitions._code_definitions.pop(f, None)
+    assert native_decide(f(5) == 5).reason[3:] == [f.defn]
+
+
+def test_unfolding_does_not_change_execution():
+    """What tactics unfold with can be impossible to compile."""
+    n, m = smt.Ints("n m")
+    even = kd.define("code_even", [n], n % 2 == 0)
+    pf = kd.prove(
+        smt.ForAll([n], even(n) == smt.Not(smt.ForAll([m], n != 2 * m))),
+        by=[even.defn],
+    )
+    definition = even.defn
+    kd.definitions.register_definition(kd.kernel.make_unfolding(pf))
+    assert even.defn is pf
+    assert native_decide(even(4)).reason[3:] == [definition]
+
+
+def test_redefinition_does_not_change_execution(monkeypatch):
+    monkeypatch.setattr(kd.config, "strict_define", False)
+    n = smt.Int("n")
+    f = kd.define("code_twice", [n], n + 1, admit=True)
+    checked = kd.define("code_twice", [n], n + 1).defn
+    assert not checked.admit
+    assert kd.define("code_twice", [n], n + 2).defn.admit
+    assert native_decide(f(1) == 2).reason[3:] == [checked]
+
+
+def test_code_definition_without_definition():
+    n, y = smt.Ints("n y")
+    (double,), chosen = kd.tactics.choose_fun([n], smt.Exists([y], y == 2 * n))
+    with pytest.raises(NotImplementedError, match="nor a defined function"):
+        WasmFunction([n], double(n))
+    pf = kd.prove(smt.ForAll([n], double(n) == n + n), by=[chosen])
+    kd.definitions.register_code_definition(kd.kernel.make_unfolding(pf))
+    assert WasmFunction([n], double(n))(21) == 42
+
+
+def test_constant_constructors():
+    """Constructors without fields are i31s: in lists, arrays, sequences and =."""
+    Color = kd.Enum("WasmI31Color", "Red Green Blue")
+    Shape = kd.Inductive("WasmI31Shape")
+    Shape.declare("Dot")
+    Shape.declare("Box", ("w", smt.IntSort()), ("inner", Shape))
+    Shape.declare("Tint", ("c", Color))
+    Shape.declare("Gap")
+    Shape = Shape.create()
+    x = smt.Int("x")
+    dot, gap, red = Shape.Dot, Shape.Gap, Shape.Tint(Color.Red)
+    shape = smt.If(
+        x == 0, dot, smt.If(x == 1, gap, smt.If(x == 2, red, Shape.Box(x, gap)))
+    )
+    values = [
+        dot,
+        gap,
+        red,
+        Shape.Tint(Color.Blue),
+        Shape.Box(3, gap),
+        Shape.Box(3, dot),
+    ]
+    tests = [shape == v for v in values]
+    tests += [shape.is_Dot, shape.is_Gap, shape.is_Box, shape.is_Tint]
+    tests += [
+        smt.Concat(smt.Unit(shape), smt.Unit(dot))
+        == smt.Concat(smt.Unit(gap), smt.Unit(dot)),
+        smt.Store(smt.K(Shape, 0), shape, 7)[gap] == 7,
+        smt.K(smt.IntSort(), shape)[5] == dot,
+        smt.And(shape.is_Tint, shape.c == Color.Red),
+    ]
+    for i in range(4):
+        for t in tests:
+            want = smt.is_true(smt.simplify(smt.substitute(t, (x, smt.IntVal(i)))))
+            assert WasmFunction([x], t)(i) == want, (i, t)
+    with pytest.raises(WasmTrap):  # a field of a constant
+        WasmFunction([x], shape.w)(0)
+    assert "struct.new" not in WasmFunction([x], smt.If(x == 0, dot, gap).is_Dot).wat

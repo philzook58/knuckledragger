@@ -14,7 +14,7 @@ def simp1(t: smt.ExprRef) -> smt.ExprRef:
     """simplify a term using z3 built in simplifier"""
     expr = smt.FreshConst(t.sort(), prefix="knuckle_goal")
     G = smt.Goal()
-    for v in kd.kernel.defns.values():
+    for v in kd.definitions.defns.values():
         G.add(v.ax.thm)
     G.add(expr == t)
     G2 = smt.Then(smt.Tactic("demodulator"), smt.Tactic("simplify")).apply(G)[0]
@@ -26,7 +26,7 @@ def simp2(t: smt.ExprRef) -> smt.ExprRef:
     """simplify a term using z3 built in simplifier"""
     expr = smt.FreshConst(t.sort(), prefix="knuckle_goal")
     G = smt.Goal()
-    for v in kd.kernel.defns.values():
+    for v in kd.definitions.defns.values():
         G.add(v.ax.thm)
     G.add(expr == t)
     G2 = smt.Tactic("elim-predicates").apply(G)[0]
@@ -38,7 +38,7 @@ def simp2(t: smt.ExprRef) -> smt.ExprRef:
 #    """factor a term using z3 built in tactic"""
 #    expr = smt.FreshConst(t.sort(), prefix="knuckle_goal")
 #    G = smt.Goal()
-#    for v in kd.kernel.defns.values():
+#    for v in kd.definitions.defns.values():
 #        G.add(v.ax.thm)
 #    G.add(expr == t)
 #    G2 = smt.Tactic("factor").apply(G)[0]
@@ -64,7 +64,7 @@ def unfold(
         decls = kd.utils.defined_decls(e)
     if len(decls) == 0:
         return e
-    e1, pf = kd.kernel.unfold(e, decls=decls)
+    e1, pf = kd.definitions.unfold(e, decls=decls)
     if trace is not None and not e1.eq(e):
         trace.append(pf)
     return e1
@@ -145,9 +145,10 @@ def beta(e: smt.ExprRef) -> smt.ExprRef:
     return worker(e)
 
 
-def full_simp(e: smt.ExprRef, trace=None) -> smt.ExprRef:
+def full_simp(e: smt.ExprRef, trace=None, max_iter=None) -> smt.ExprRef:
     """
     Fully simplify using definitions and built in z3 simplifier until no progress is made.
+    A recursive definition on a symbolic argument can unfold forever. `max_iter` bounds the passes.
 
     >>> import kdrag.contrib.junk_drawer.theories.nat as nat
     >>> full_simp(nat.one + nat.one + nat.S(nat.one))
@@ -156,14 +157,26 @@ def full_simp(e: smt.ExprRef, trace=None) -> smt.ExprRef:
     >>> p = smt.Bool("p")
     >>> full_simp(smt.If(p, 42, 3))
     If(p, 42, 3)
+
+    A pass that only unfolds is still progress.
+
+    >>> x, acc = smt.Ints("x acc")
+    >>> loop = smt.Function("full_simp_loop", smt.IntSort(), smt.IntSort(), smt.IntSort())
+    >>> loop = kd.define("full_simp_loop", [x, acc], smt.If(x <= 0, acc, loop(x - 1, acc + x)))
+    >>> sumto = kd.define("full_simp_sumto", [x], loop(x, 0))
+    >>> full_simp(sumto(4))
+    10
+    >>> full_simp(sumto(x), max_iter=1)
+    full_simp_loop(x, 0)
     """
-    while True:
-        e = unfold(e, trace=trace)
-        e1 = smt.simplify(e)
+    i = 0
+    while max_iter is None or i < max_iter:
+        i += 1
+        e1 = smt.simplify(unfold(e, trace=trace))
         if e1.eq(e):
             return e
-        else:
-            e = e1
+        e = e1
+    return e
 
 
 def simp(e: smt.ExprRef, trace=None, max_iter=3) -> smt.ExprRef:
@@ -185,6 +198,7 @@ def simp(e: smt.ExprRef, trace=None, max_iter=3) -> smt.ExprRef:
         i += 1
         if max_iter is not None and i > max_iter:
             return ebest
+        start = e
         e = unfold(e, trace=trace)
         if (newsize := len(e.sexpr())) < bestsize:
             ebest = e
@@ -194,12 +208,11 @@ def simp(e: smt.ExprRef, trace=None, max_iter=3) -> smt.ExprRef:
         if (newsize := len(e1.sexpr())) < bestsize:
             ebest = e1
             bestsize = newsize
-        if e1.eq(e):
+        if trace is not None and not e1.eq(e):
+            trace.append(kd.kernel.prove(smt.Eq(e, e1)))
+        if e1.eq(start):
             return ebest
-        else:
-            if trace is not None:
-                trace.append(kd.kernel.prove(smt.Eq(e, e1)))
-            e = e1
+        e = e1
 
 
 def esimp(vs: list[smt.ExprRef], goal: smt.BoolRef, max_iters=7, timeout=50):

@@ -1,5 +1,7 @@
 """
 Reflecting and reifying SMT expressions from/into Python values.
+
+This is the original `reflect`. Use `kdrag.contrib.reflect2` instead.
 """
 
 import kdrag.smt as smt
@@ -235,8 +237,8 @@ def eval_(e: smt.ExprRef, globals={}, locals={}, default=__default_error):
             # eval all children
             children = list(map(lambda x: worker(x, locals), e.children()))
             decl = e.decl()
-            if decl in kd.kernel.defns:
-                defn = kd.kernel.defns[e.decl()]
+            defn = kd.definitions.defns.get(decl)
+            if defn is not None:
                 # Fresh vars and add to context?
                 # e1 = z3.substitute(defn.body, *zip(defn.args, e.children()))
                 f = worker(smt.Lambda(defn.args, defn.body), locals)

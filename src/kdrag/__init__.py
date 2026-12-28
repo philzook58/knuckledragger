@@ -10,12 +10,12 @@ calculus, equational reasoning, and numerical bounds.
 
 from . import smt
 from . import kernel
+from . import definitions
 from . import notation
 from . import utils
 from . import datatype
 from . import rewrite
 from . import tactics
-from . import reflect
 import functools
 import re
 from .parsers import microlean
@@ -33,7 +33,7 @@ vprove = tactics.vprove
 axiom = kernel.axiom
 
 
-define = kernel.define
+define = definitions.define
 
 
 trigger = kernel.trigger
@@ -49,7 +49,7 @@ def define_const(name: str, body: smt.ExprRef) -> smt.ExprRef:
     >>> rewrite.unfold(x)
     42
     """
-    return kernel.define(name, [], body)()
+    return definitions.define(name, [], body)()
 
 
 
@@ -286,7 +286,9 @@ def OptionSort(T: smt.SortRef) -> smt.DatatypeSortRef:
     Option = Inductive("Option_" + _sort_name(T))
     Option.declare("None_")
     Option.declare("Some", ("val", T))
-    return Option.create()
+    O = Option.create()
+    smt._options[O] = O
+    return O
 
 
 # I guess I could make this a SortDispatch for regularity. I just don't see why I'd need to overload in any way but the default
@@ -591,8 +593,6 @@ def is_metavar(c: smt.ExprRef) -> bool:
     return smt.is_const(c) and c.decl().name().startswith("?")
 
 
-symdef = reflect.reflect
-struct = reflect.struct
 # Shortenings
 Expr = smt.ExprRef
 Sort = smt.SortRef
@@ -637,5 +637,4 @@ __all__ = [
     "simp",
     "search",
     "suggest",
-    "symdef",
 ]

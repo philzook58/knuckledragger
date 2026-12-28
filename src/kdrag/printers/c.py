@@ -210,7 +210,7 @@ def cstring(name, args, body):
 
 
 def of_defn(f: smt.FuncDeclRef):
-    defn = kd.kernel.defns[f]
+    defn = kd.definitions.defns[f]
     return cstring(defn.name, defn.args, defn.body)
 
 
@@ -267,5 +267,5 @@ def compile_and_link(name, args, body):
 
 
 def compile_and_link_defn(f: smt.FuncDeclRef):
-    defn = kd.kernel.defns[f]
+    defn = kd.definitions.defns[f]
     return compile_and_link(defn.name, defn.args, defn.body)

@@ -34,9 +34,14 @@ def test_define_single_argument():
 
 
 def test_define_nullary():
-    f = kd.kernel.define("nullary_definition", [], smt.IntVal(42))
+    body = smt.IntVal(42)
+    unfolding = kd.kernel.define("nullary_definition", [], body)
+    f = unfolding.decl
     assert isinstance(f, smt.FuncDeclRef)
     assert f.arity() == 0
+    assert not kd.definitions.is_defined(f())
+    assert kd.define(f.name(), [], body).eq(f)
+    assert f.defn is unfolding.ax
     kd.prove(f() == 42, by=[f.defn])
 
 

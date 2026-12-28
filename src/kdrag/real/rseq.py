@@ -165,9 +165,9 @@ def cumsum_succ(l):
     a, n = l.fixes()
     # Use the recurrence pointing toward zero on each side of the origin.
     l.cases(n >= 0, n < 0)
-    _, step = kd.kernel.unfold(cumsum(a)[n + 1], [cumsum])
+    _, step = kd.definitions.unfold(cumsum(a)[n + 1], [cumsum])
     l.auto(by=[step])
-    _, step = kd.kernel.unfold(cumsum(a)[n], [cumsum])
+    _, step = kd.definitions.unfold(cumsum(a)[n], [cumsum])
     l.auto(by=[step])
 
 

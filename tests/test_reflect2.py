@@ -6,6 +6,7 @@ import builtins
 import dataclasses
 import functools
 import itertools
+import re
 import linecache
 import math
 import runpy
@@ -15,7 +16,7 @@ from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from types import SimpleNamespace
-from typing import Annotated
+from typing import Annotated, Optional
 
 import pytest
 
@@ -37,6 +38,9 @@ def lower(v, sort):
     if isinstance(v, tuple):
         mk = sort.constructor(0)
         return mk(*[lower(x, mk.domain(i)) for i, x in enumerate(v)])
+    if isinstance(v, str):
+        # Not StringVal, which reads escapes
+        return sum([smt.Unit(smt.CharVal(ord(c))) for c in v], smt.StringVal(""))
     return kd.cast.cast(sort, v)
 
 
@@ -61,6 +65,118 @@ def agree(f, on):
         got = evaluate(t)
         assert smt.is_true(smt.simplify(got == lower(want, fun.range()))), (args, want)
     return fun
+
+
+def test_return_in_loop():
+    def after(xs: list[int], n: int) -> int:
+        """What follows the loop uses and changes variables, and loops again."""
+        k, unused = 10, 7  # noqa: F841
+        for x in xs:
+            if x == n:
+                return k
+            if x < 0:
+                k += 1
+                continue
+            if x > n:
+                break
+            k += x
+        k *= 2
+        for x in xs:
+            k += x
+        return k + n
+
+    def twice(xs: list[int], n: int) -> int:
+        seen = 0
+        for x in xs:
+            if x == n:
+                return seen
+            seen += 1
+        for x in xs:
+            if x > n:
+                return -x
+        return seen + 100
+
+    def branches(xs: list[int], n: int) -> int:
+        """The loop is reached twice, with different values."""
+        k = 0
+        if n > 0:
+            k = n
+        elif n < -2:
+            return -1
+        for x in xs:
+            match x:
+                case 0:
+                    return k
+                case _:
+                    k += x
+        return -k
+
+    def in_branch(xs: list[int], n: int) -> int:
+        if n > 0:
+            for x in xs:
+                if x == n:
+                    return 1
+        else:
+            n = -n
+        return n
+
+    def inner_loop(xs: list[int], n: int) -> int:
+        for x in xs:
+            t = 0
+            for y in xs:
+                t += y
+            if t + x > n:
+                return t
+        return n
+
+    def unbound_before(xs: list[int], n: int) -> int:
+        if n > 0:
+            tmp = 1
+            if n == 5:
+                return tmp
+        for x in xs:
+            if x == n:
+                return x
+        return 0
+
+    for f in (after, twice, branches, in_branch, inner_loop, unbound_before):
+        agree(f, on=itertools.product(LISTS, INTS))
+
+    def is_prime(n: int) -> bool:
+        for i in range(2, n):
+            if n % i == 0:
+                return False
+        return n > 1
+
+    assert agree(is_prime, on=[(n,) for n in range(12)]).agrees(11)
+
+
+def test_while_true():
+    """Only `break` and `return` leave it, so nothing need follow it, and what is bound before a `break` stays."""
+
+    def multiple(n: int) -> int:
+        while True:
+            if n % 5 == 0:
+                return n
+            n += 1
+
+    def at_once() -> int:
+        while True:
+            return 3
+
+    def bound_inside(n: int) -> int:
+        while True:
+            y = n * 2
+            if y > 10:
+                break
+            if n < -3:
+                return 0
+            n += 1
+        return y + n
+
+    agree(multiple, on=[(n,) for n in INTS])
+    agree(at_once, on=[()])
+    agree(bound_inside, on=[(n,) for n in INTS])
 
 
 def test_div_mod():
@@ -465,6 +581,53 @@ def test_match():
     agree(zeros, on=itertools.product(INTS, INTS))
 
 
+def test_guards():
+    def sign(xs: list[int]) -> int:
+        match xs:
+            case [x, *_] if x > 0:
+                return x
+            case [x, y, *_] if x < y and y > 2:
+                return y
+            case []:
+                return -1
+            case [x, *_]:
+                return x - 10
+
+    def goes_on(x: int, y: int) -> int:
+        """No case may apply. Assigns in one, instead of a return"""
+        match x, y:
+            case (1, b) if b > 1:
+                y = b + 5
+            case (a, _) if a == y:
+                y = 7
+        return y
+
+    def none_with_guard(n: int | None, b: bool) -> int:
+        """After `case None if b`, `n` can still be None"""
+        match n:
+            case None if b:
+                return 1
+            case None:
+                return 2
+            case m if b:
+                return m
+            case m:
+                return m + 10
+
+    def narrows(n: int | None, x: int) -> int:
+        match x:
+            case 0 if n is not None:
+                return n
+            case _:
+                return x
+
+    agree(sign, on=[(xs,) for xs in LISTS])
+    agree(goes_on, on=itertools.product(INTS, INTS))
+    f, g = reflect(none_with_guard), reflect(narrows)
+    assert all(f.agrees(n, b) for n in NONE_OR_INT for b in (True, False))
+    assert all(g.agrees(n, x) for n in NONE_OR_INT for x in INTS)
+
+
 def test_branches_merge(tmp_path):
     def signs(x: int, y: int) -> int:
         a = b = 0
@@ -757,11 +920,36 @@ def test_python_term_and_wasm_calls():
     def inc(x: Byte) -> Byte:
         return x + 1
 
-    # BitVec is where the definition and the Python can differ
-    assert less.agrees(1, 2) and not less.agrees(1, 200)
-    assert inc.wasm(255) == 0
-    with pytest.raises(OverflowError):
-        inc.agrees(255)
+    assert less.agrees(1, 2) and less.agrees(1, -100)
+    # Overflow is where the definition and the Python differ
+    assert inc.wasm(127) == -128
+    with pytest.raises(OverflowError, match="128 does not fit"):
+        inc.agrees(127)
+    for run in (inc.wasm, inc.term, inc.agrees):
+        with pytest.raises(TypeError, match="requires an int"):
+            run(1.5)
+        for x in (128, -129):
+            with pytest.raises(OverflowError, match="from -128 to 127"):
+                run(x)
+
+
+def test_bitvecs_are_signed():
+    """Where nothing overflows, a BitVec does what an int does."""
+
+    def bits(x: Byte, y: Byte) -> tuple[Byte, Byte, Byte, Byte, Byte]:
+        return ~x, x & y, x | y, x ^ y, x >> (y & 7)
+
+    def order(x: Byte, y: Byte) -> tuple[bool, bool, Byte, Byte, bool]:
+        return x < y, x >= y, min(x, y), max(x, y), x == -128
+
+    def magnitude(x: Byte) -> Byte:
+        return abs(x) if x != -128 else 0
+
+    edges = [-128, -127, -100, -1, 0, 1, 100, 127]
+    for f in (bits, order):
+        agree(f, on=list(itertools.product(edges, repeat=2)))
+    fun = agree(magnitude, on=[(x,) for x in edges])
+    assert [fun.wasm(x) for x in edges] == [magnitude(x) for x in edges]
 
 
 def test_loop_proof():
@@ -862,12 +1050,29 @@ def returned_empty(x: int) -> int:
     return xs
 
 
-def guarded(x: int) -> int:
+def only_guards(x: int) -> int:
     match x:
         case y if y > 2:
             return y
-        case _:
+        case y if y <= 2:
             return 0
+
+
+def guarded_constructor(xs: list[int]) -> int:
+    match xs:
+        case []:
+            return 0
+        case [x, *_] if x > 2:
+            return x
+
+
+def guard_changes(x: int) -> int:
+    y = 0
+    match x:
+        case y if y > 2:
+            return 1
+        case _:
+            return y  # x in Python
 
 
 def missing_case(x: int) -> int:
@@ -907,6 +1112,18 @@ def stores_at_float(f: Callable[[float], int], x: float) -> int:
 
 def equal_structs_of_floats(x: R2Sample, y: R2Sample) -> bool:
     return x == y
+
+
+def mask_of_sign(x: Byte) -> bool:
+    return x & 0x80 != 0
+
+
+def case_above_byte(x: Byte) -> int:
+    match x:
+        case 200:
+            return 1
+        case _:
+            return 0
 
 
 def adds_int_to_float(x: float) -> float:
@@ -1171,10 +1388,38 @@ def with_default(x: int) -> int:
     return f(x, x)
 
 
-def return_in_loop(x: int) -> int:
+def return_in_nested_loop(x: int) -> int:
     for i in range(x):
-        return i
+        while x > i:
+            return i
     return x
+
+
+def no_return_after_loop(x: int) -> int:
+    for i in range(x):
+        if i > 2:
+            return i
+
+
+def target_after_loop(x: int) -> int:
+    for i in range(x):
+        if i > 2:
+            return x
+    return i
+
+
+def recurses_in_loop(x: int) -> int:
+    t = 0
+    for i in range(x):
+        t += recurses_in_loop(i)
+    return t
+
+
+def recurses_after_loop(x: int) -> int:
+    for i in range(x):
+        if i * i == x:
+            return i
+    return recurses_after_loop(x - 1) if x > 0 else 0
 
 
 @pytest.mark.parametrize(
@@ -1192,7 +1437,9 @@ def return_in_loop(x: int) -> int:
         (read_in_loop, "`y` may be unbound here"),
         (undeclared_member, "`undeclared` is not defined"),
         (bare_empty, "annotate"),
-        (guarded, "guards are not supported"),
+        (only_guards, "the others must cover all values"),
+        (guarded_constructor, "the others must cover all values"),
+        (guard_changes, "if the guard fails, `y` has already changed"),
         (missing_case, "may reach its end"),
         (returned_empty, "annotate"),
         (equal_float_lists, "floats can only be compared directly"),
@@ -1201,6 +1448,8 @@ def return_in_loop(x: int) -> int:
         (float_key, "floats cannot be keys"),
         (stores_at_float, "floats can only be compared directly"),
         (equal_structs_of_floats, "floats can only be compared directly"),
+        (mask_of_sign, "128 does not fit in BitVec\\(8\\), from -128 to 127"),
+        (case_above_byte, "200 does not fit"),
         (adds_int_to_float, "has sort Int, expected FPSort"),
         (undefined_local, "define it at module level"),
         (sort_local, "not a Python type; use `Annotated`"),
@@ -1219,7 +1468,7 @@ def return_in_loop(x: int) -> int:
         (bare_empty_dict, "annotate"),
         (unpacks, r"`\*\*` is not supported"),
         (unions, "unsupported operator on Array"),
-        (get_or_none, "`get` needs a default"),
+        (get_or_none, "may be None"),
         (equal_dicts, "functions and dicts cannot be compared"),
         (function_key, "functions and floats cannot be keys"),
         (adds_entry_to_int, "cannot add entries to Int"),
@@ -1250,7 +1499,11 @@ def return_in_loop(x: int) -> int:
         (replaces_tuple, "`replace` needs a struct, not Tuple2"),
         (replaces_nothing, "unsupported arguments of `replace`"),
         (calls_by_keyword, "keyword arguments are not supported"),
-        (return_in_loop, "return inside a loop"),
+        (return_in_nested_loop, "return inside nested loops"),
+        (no_return_after_loop, "may reach its end"),
+        (target_after_loop, "`i` may be unbound"),
+        (recurses_in_loop, "cannot call itself in a loop"),
+        (recurses_after_loop, "cannot call itself in a loop, or after one"),
     ],
 )
 def test_errors_point_at_the_source(f, msg):
@@ -1632,6 +1885,87 @@ def r2_total(xs: list[float]) -> float:
     return total
 
 
+@dataclass(frozen=True)
+class Sym:
+    name: str
+
+
+@dataclass(frozen=True)
+class Ap:
+    fn: "SymTerm"
+    arg: "SymTerm"
+
+
+type SymTerm = Sym | Ap
+
+
+def test_strings():
+    # The third is six characters, which z3's StringVal would read as "A"
+    texts = ["", "A", "\\u0041", "\\u{41}", "\\", "AB", "é", "\n", "\U0001f600"]
+
+    def concat(s: str, t: str) -> tuple[str, int]:
+        return s + t + "\\u0041", len(s + "\\u{41}")
+
+    def compare(s: str, t: str) -> tuple[bool, bool, bool]:
+        return s == t, s < t, s >= t
+
+    def match(s: str, t: str) -> int:
+        match s:
+            case "A" | "\\":
+                return 1
+            case "\\u0041":
+                return 2
+            case _:
+                return 3 if t in ("AB", "é") else 4
+
+    pairs = list(itertools.product(texts, repeat=2))
+    for f in (concat, compare, match):
+        agree(f, pairs)
+    for f in (concat, match):
+        fun = reflect(f)
+        assert all(fun.agrees(*args) for args in pairs)
+
+    @reflect
+    def rename(t: SymTerm, names: dict[str, str]) -> SymTerm:
+        match t:
+            case Sym(name):
+                return Sym(names.get(name, name))
+            case Ap(f, x):
+                return Ap(rename(f, names), rename(x, names))
+
+    t = Ap(Ap(Sym("f"), Sym("x")), Sym("y"))
+    assert rename.agrees(t, {"x": "z"})
+    assert rename(t, {"x": "z"}) == Ap(Ap(Sym("f"), Sym("z")), Sym("y"))
+
+
+def test_string_errors():
+    def big() -> str:
+        return "\U00030000"
+
+    with pytest.raises(SyntaxError, match="no characters above"):
+        reflect(big)
+
+    @reflect
+    def same(s: str) -> str:
+        return s
+
+    with pytest.raises(TypeError, match="no characters above"):
+        same.term("\U00030000")
+
+    def index(s: str) -> str:
+        return s[0]
+
+    def loop(s: str) -> int:
+        n = 0
+        for _ in s:
+            n += 1
+        return n
+
+    for f in (index, loop):
+        with pytest.raises(SyntaxError):
+            reflect(f)
+
+
 def test_floats():
     xs = [0.0, -0.0, 0.1, -2.5, 5e-324, 1.7e308, math.inf, -math.inf, math.nan]
     for f in [r2_arith, r2_min, r2_max, r2_compare]:
@@ -1643,4 +1977,558 @@ def test_floats():
     kd.prove(
         smt.ForAll([x], r2_compare(x, x)._0 == smt.Not(smt.fpIsNaN(x))),
         by=[r2_compare.defn],
+    )
+
+
+NONE_OR_INT = [None, *INTS]
+
+
+def test_optional_values():
+    @reflect
+    def opt_equal(x: int | None, y: Optional[int]) -> int:
+        if x is None and y is not None:
+            return 1
+        return 2 if x == y else 3 if x == 2 else 4
+
+    @reflect
+    def opt_step(x: int | None, n: int) -> int | None:
+        match x:
+            case None:
+                x = n
+            case m:
+                x = m - 1 if m > n else None
+        return x
+
+    for x in NONE_OR_INT:
+        assert all(opt_equal.agrees(x, y) for y in NONE_OR_INT)
+        assert all(opt_step.agrees(x, n) for n in INTS)
+
+
+def test_optional_signed_bitvec():
+    @reflect
+    def minimum_or_none(x: Byte | None) -> Byte | None:
+        return -128 if x is not None and x < 0 else None
+
+    for x in (None, -128, -1, 0, 127):
+        assert minimum_or_none.agrees(x)
+    with pytest.raises(OverflowError, match="128 does not fit"):
+        minimum_or_none.term(128)
+
+
+def test_optional_loops():
+    @reflect
+    def opt_max(xs: list[int]) -> int | None:
+        best: int | None = None
+        for x in xs:
+            match best:
+                case None:
+                    best = x
+                case b:
+                    best = x if x > b else b
+        return best
+
+    @reflect
+    def opt_sum(xs: list[int | None]) -> int:
+        total = 0
+        for x in xs:
+            match x:
+                case None:
+                    continue
+                case 2:
+                    break
+                case n:
+                    total += n - 5
+        return total
+
+    @reflect
+    def opt_countdown(n: int | None) -> int:
+        steps = 0
+        while n is not None:
+            steps += 1
+            match n:
+                case None:
+                    pass
+                case m:
+                    n = m - 1 if m > 0 else None
+        return steps
+
+    assert all(opt_max.agrees(xs) for xs in LISTS)
+    for xs in itertools.product((None, 0, 2), repeat=3):
+        assert opt_sum.agrees(list(xs))
+    assert all(opt_countdown.agrees(n) for n in NONE_OR_INT)
+
+
+def test_optional_match():
+    @reflect
+    def opt_index(t: R2Term | None) -> int | None:
+        match t:
+            case None:
+                return -1
+            case R2Var(i):
+                return i
+            case R2App(R2Var(i), _):
+                return i + 10
+            case _:
+                return None
+
+    @reflect
+    def opt_pair(p: tuple[int | None, list[int] | None]) -> int:
+        match p:
+            case (None, None):
+                return 0
+            case (None, xs):
+                match xs:
+                    case None:
+                        return 1
+                    case ys:
+                        return len(ys)
+            case (3, _):
+                return 7
+        return 8
+
+    @reflect
+    def opt_list(n: int | None) -> list[int] | None:
+        match n:
+            case None:
+                return []
+            case 0:
+                return None
+            case n1:
+                return [n1, n1 + 1]
+
+    terms = [None, R2Var(4), R2Hole(), R2App(R2Var(1), R2Hole())]
+    assert all(opt_index.agrees(t) for t in terms)
+    for p in itertools.product((None, 3, 4), (None, [], [1, 2])):
+        assert opt_pair.agrees(p)
+    assert all(opt_list.agrees(n) for n in NONE_OR_INT)
+
+
+@dataclass(frozen=True)
+class R2Box:
+    val: int
+    next: R2Point | None
+
+
+def test_optional_fields():
+    @reflect
+    def opt_box(b: R2Box | None) -> int:
+        match b:
+            case None:
+                return 0
+            case box:
+                match box.next:
+                    case None:
+                        return box.val
+                    case p:
+                        return p.x
+
+    boxes = [None, R2Box(1, None), R2Box(1, R2Point(5, 6))]
+    assert all(opt_box.agrees(b) for b in boxes)
+
+
+def test_optional_dicts():
+    @reflect
+    def opt_get(d: dict[int, int], k: int) -> int:
+        match d.get(k):
+            case None:
+                return -1
+            case v:
+                return v + 1
+
+    for d, k in itertools.product([{}, {1: 5}], range(2)):
+        assert opt_get.agrees(d, k)
+
+    @reflect
+    def opt_get_flat(d: dict[int, int | None], k: int) -> int | None:
+        return d.get(k)
+
+    for d, k in itertools.product([{}, {1: None}, {1: 5}], range(2)):
+        assert opt_get_flat.agrees(d, k)
+
+
+@dataclass(frozen=True)
+class R2Only:
+    only: int
+
+
+def test_optional_either_order():
+    """A `str` meets a `str | None`, whichever comes first."""
+
+    @reflect
+    def opt_left(x: str | None) -> bool:
+        return "yes" == x and x == "yes"
+
+    @reflect
+    def opt_branches(x: str | None, b: bool) -> tuple[str | None, str | None]:
+        if b:
+            y = "yes"
+            z = x
+        else:
+            y = x
+            z = "yes"
+        return y, z
+
+    @reflect
+    def opt_ternary(x: str | None, b: bool) -> str | None:
+        y = "yes" if b else x
+        z = None if b else x
+        return y if b else z
+
+    for x in (None, "yes", "no"):
+        assert opt_left.agrees(x)
+        for b in (True, False):
+            assert opt_branches.agrees(x, b) and opt_ternary.agrees(x, b)
+
+
+def test_optional_narrowing():
+    @reflect
+    def opt_early(x: int | None, y: int | None) -> int:
+        if x is None or y is None:
+            return 0
+        return x + y
+
+    @reflect
+    def opt_both(x: int | None, y: int | None) -> bool:
+        return x is not None and not y is None and x > y
+
+    @reflect
+    def opt_default(x: int | None, y: int | None) -> int:
+        if x is None:
+            x = 5
+        return x + (1 if y is None else y)
+
+    @reflect
+    def opt_reset(x: int | None, y: int | None) -> int | None:
+        if x is None:
+            return y
+        x = x - 1 if x > 0 else None
+        return x
+
+    @reflect
+    def opt_count_to_none(x: int | None, y: int | None) -> int:
+        n = 0
+        while x is not None:
+            n += x
+            x = x - 1 if x > 0 else None
+        return n
+
+    for f in (opt_early, opt_both, opt_default, opt_reset, opt_count_to_none):
+        assert all(f.agrees(x, y) for x in NONE_OR_INT for y in NONE_OR_INT)
+
+    @reflect
+    def opt_largest(xs: list[int]) -> int | None:
+        best: int | None = None
+        for x in xs:
+            if best is None or x > best:
+                best = x
+        return best
+
+    assert all(opt_largest(xs) == max(xs, default=None) for xs in LISTS)
+    assert all(opt_largest.agrees(xs) for xs in LISTS)
+
+
+def test_optional_get_none():
+    @reflect
+    def opt_get_none(d: dict[int, int], k: int) -> int | None:
+        return d.get(k, None)
+
+    assert all(opt_get_none.agrees(d, 1) for d in ({}, {1: 5}))
+
+
+@dataclass(frozen=True)
+class Empty:
+    pass
+
+
+@dataclass(frozen=True)
+class Some:
+    val: R2Only
+
+
+type Option_R2Only = Empty | Some
+
+
+def test_optional_lookalike():
+    """A datatype with a constructor `Some` is not an option, even with the name of one."""
+
+    @reflect
+    def opt_lookalike(x: Option_R2Only) -> int:
+        match x:
+            case Empty():
+                return 0
+            case Some(p):
+                return p.only
+
+    assert opt_lookalike.agrees(Empty()) and opt_lookalike.agrees(Some(R2Only(1)))
+
+
+def opt_concat(xs: list[int | None] | None) -> list[int | None]:
+    return [None] + xs
+
+
+def opt_unchecked(x: int | None) -> int:
+    return 1 + x
+
+
+def opt_wrong_or(x: int | None, b: bool) -> int:
+    if x is None or b:
+        return x
+    return 0
+
+
+def opt_wrong_and(x: int | None, b: bool) -> int:
+    if x is None and b:
+        return 0
+    return x
+
+
+def opt_forgotten(x: int | None) -> int:
+    if x is not None:
+        pass
+    return x
+
+
+def opt_none_again(x: int | None) -> int:
+    if x is None:
+        return 0
+    x = None
+    return x
+
+
+def opt_negated(x: int | None) -> int:
+    return -x
+
+
+def opt_length(xs: list[int] | None) -> int:
+    return len(xs)
+
+
+def opt_item(xs: list[int | None]) -> int:
+    return xs[0] + 1
+
+
+def opt_field(b: R2Box) -> int:
+    return b.next.x
+
+
+def opt_less(x: int | None, y: int | None) -> bool:
+    return x < y
+
+
+def opt_min(x: int | None, y: int | None) -> int | None:
+    return min(x, y)
+
+
+def opt_abs(x: int | None) -> int | None:
+    return abs(x)
+
+
+def opt_invert(x: int | None) -> int | None:
+    return ~x
+
+
+def opt_power(x: int | None) -> int | None:
+    return x**2
+
+
+def opt_mod(x: int | None) -> int | None:
+    return x % 2
+
+
+def opt_slice(xs: list[int] | None) -> list[int]:
+    return xs[1:]
+
+
+def opt_in(xs: list[int] | None) -> bool:
+    return 1 in xs
+
+
+def opt_loop(xs: list[int] | None) -> int:
+    n = 0
+    for x in xs:
+        n += x
+    return n
+
+
+def opt_comprehension(xs: list[int] | None) -> list[int]:
+    return [x for x in xs]
+
+
+def opt_truthy(x: int | None) -> int:
+    return 1 if x else 0
+
+
+def opt_unannotated(x: int | None) -> int:
+    y = None
+    return 0
+
+
+def opt_none_last(x: int | None) -> int:
+    match x:
+        case int(n):
+            return n
+        case None:
+            return 0
+
+
+@pytest.mark.parametrize(
+    "f, msg",
+    [
+        (opt_unchecked, "`x` may be None; use `x is None` or `match`"),
+        (opt_wrong_or, "`x` may be None"),
+        (opt_wrong_and, "`x` may be None"),
+        (opt_forgotten, "`x` may be None"),
+        (opt_none_again, "`x` may be None"),
+        (opt_negated, "`x` may be None"),
+        (opt_length, "`xs` may be None"),
+        (opt_item, "`xs[0]` may be None"),
+        (opt_concat, "`xs` may be None"),
+        (opt_field, "`b.next` may be None"),
+        (opt_less, "`x` may be None"),
+        (opt_min, "`x` may be None"),
+        (opt_abs, "`x` may be None"),
+        (opt_invert, "`x` may be None"),
+        (opt_power, "`x` may be None"),
+        (opt_mod, "unsupported operator on Option_Int"),
+        (opt_slice, "cannot index Option"),
+        (opt_in, "not supported on Option"),
+        (opt_loop, "cannot loop over Option"),
+        (opt_comprehension, "cannot loop over Option"),
+        (opt_truthy, "`x` may be None"),
+        (opt_unannotated, "annotate the variable, like `x: int | None = None`"),
+        (opt_none_last, "not a constructor pattern of Option_Int"),
+    ],
+)
+def test_optional_errors(f, msg):
+    with pytest.raises(SyntaxError, match=re.escape(msg)):
+        reflect(f)
+
+
+def test_optional_sorts():
+    assert smt.sort_of(Optional[list[int]]).eq(
+        kd.OptionSort(smt.SeqSort(smt.IntSort()))
+    )
+    type MaybeInt = int | None
+    assert smt.sort_of(MaybeInt).eq(kd.OptionSort(Int))
+    with pytest.raises(TypeError, match="two ways to be None"):
+        smt.sort_of(MaybeInt | None)
+    with pytest.raises(NotImplementedError):
+        smt.sort_of(int | bool | None)
+
+
+@dataclass(frozen=True)
+class PSym:
+    name: str
+
+
+@dataclass(frozen=True)
+class PVar:
+    index: int
+
+
+@dataclass(frozen=True)
+class PAp:
+    fn: "SymPat"
+    arg: "SymPat"
+
+
+type SymPat = PSym | PVar | PAp
+type SymSubst = dict[int, SymTerm]
+
+
+@reflect
+def psubst(p: SymPat, s: SymSubst) -> SymTerm:
+    match p:
+        case PSym(name):
+            return Sym(name)
+        case PVar(i):
+            return s[i]
+        case PAp(f, x):
+            return Ap(psubst(f, s), psubst(x, s))
+
+
+@reflect
+def pmatch(p: SymPat, t: SymTerm, s: SymSubst) -> SymSubst | None:
+    """`s` with what the variables of `p` stand for in `t` added. A variable may occur twice."""
+    match p, t:
+        case PSym(a), Sym(b):
+            return s if a == b else None
+        case PVar(i), _:
+            if i in s:
+                return s if s[i] == t else None
+            return s | {i: t}
+        case PAp(f, x), Ap(g, y):
+            s1 = pmatch(f, g, s)
+            if s1 is None:
+                return None
+            return pmatch(x, y, s1)
+        case _:
+            return None
+
+
+@reflect
+def pbound(p: SymPat, s: SymSubst) -> bool:
+    match p:
+        case PSym(_):
+            return True
+        case PVar(i):
+            return i in s
+        case PAp(f, x):
+            return pbound(f, s) and pbound(x, s)
+
+
+@reflect
+def pmatches(p: SymPat, t: SymTerm) -> bool:
+    match pmatch(p, t, {}):
+        case None:
+            return False
+        case s:
+            return psubst(p, s) == t
+
+
+def test_pattern_matching():
+    a, b, x, y = Sym("a"), Sym("b"), PVar(0), PVar(1)
+    assert pmatch(PAp(x, y), Ap(a, b), {}) == {0: a, 1: b}
+    assert pmatch(PAp(x, x), Ap(a, b), {}) is None
+    terms = [a, b, Ap(a, a), Ap(a, b), Ap(Ap(a, b), Ap(a, b))]
+    pats = [x, PSym("a"), PAp(x, x), PAp(x, y), PAp(PAp(x, y), x)]
+    assert all(pmatches.agrees(p, t) for p in pats for t in terms)
+
+
+def test_pattern_matching_sound():
+    """If `p` matches `t`, substituting the result in `p` gives `t`."""
+    Subst = smt.sort_of(SymSubst)
+    p, t = smt.Const("p", SymPat), smt.Const("t", SymTerm)
+    s, s1 = smt.Consts("s s1", Subst)
+    i = smt.Int("i")
+    Entry, Result = kd.OptionSort(smt.sort_of(SymTerm)), kd.OptionSort(Subst)
+    matched, result = Result.is_Some(pmatch(p, t, s)), Result.val(pmatch(p, t, s))
+    entries_kept = smt.ForAll([i], smt.Implies(Entry.is_Some(s[i]), s1[i] == s[i]))
+    extends = kd.define("pmatch_extends", [s, s1], entries_kept)
+
+    def by_induction(vs, claim, by):
+        # The other variables stay quantified in the induction hypotheses
+        l = kd.Lemma(smt.ForAll([p], smt.ForAll(vs, claim)))
+        l.induct(l.fix())
+        for _ in range(p.sort().num_constructors()):
+            l.auto(by=by)
+        return l.qed()
+
+    grows = by_induction(
+        [t, s],
+        smt.Implies(matched, extends(s, result)),
+        [pmatch.defn, extends.defn],
+    )
+    stable = by_induction(
+        [s, s1],
+        smt.Implies(
+            smt.And(extends(s, s1), pbound(p, s)),
+            smt.And(pbound(p, s1), psubst(p, s1) == psubst(p, s)),
+        ),
+        [psubst.defn, pbound.defn, extends.defn],
+    )
+    by_induction(
+        [t, s],
+        smt.Implies(matched, smt.And(pbound(p, result), psubst(p, result) == t)),
+        [pmatch.defn, psubst.defn, pbound.defn, grows, stable],
     )

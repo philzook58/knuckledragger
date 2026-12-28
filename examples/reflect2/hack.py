@@ -1,8 +1,8 @@
 """
 The Hack CPU of nand2tetris as an interpreter written in Python.
 
-A word is a 16-bit bitvector, while a Python int neither wraps nor has a sign bit there. So the interpreter
-builds terms and runs in WebAssembly, but gives other answers as Python.
+A word is a signed 16-bit bitvector, and a Python int does not wrap. So the interpreter builds terms and
+runs in WebAssembly, but as Python it gives other answers where an instruction overflows.
 """
 
 from collections.abc import Callable
@@ -201,7 +201,7 @@ def run_max(r0: int, r1: int) -> int:
     The theorem needs its hypotheses. `D=D-M` overflows here, and the answer is -30000.
 
     >>> run_max(30000, -30000)
-    35536
+    -30000
     """
     zero = smt.BitVecVal(0, 16)
     memory = store(store(smt.K(smt.sort_of(Word), zero), 0, x), 1, y)

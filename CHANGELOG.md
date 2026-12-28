@@ -10,10 +10,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `kdrag.contrib.reflect2` supports list comprehensions with one `for` over a list, and `any` and `all` of a list. They become the functions of `kdrag.contrib.seq`.
+- `kdrag.contrib.reflect2` supports string literals, and strings as arguments of `agrees` and `term`.
 - Add `kdrag.contrib.seq`: `map`, `filter`, `foldl`, `any`, `all` and `range` on sequences, and lemmas about them for each element sort, like `filter_append(T)`. Some of them time out at z3's `RoundingMode` (#353).
+- Add `kdrag.definitions.register_code_definition`, which makes `kdrag.contrib.wasm` compile a function from a proved equation instead of its definition, like Isabelle's `[code]`. `kdrag.contrib.seq` registers one that makes a `range` by its two halves, so long ones no longer trap.
 - `kdrag.contrib.wasm` compiles `SeqMap`, `SeqMapI`, `SeqFoldLeft` and `Contains`.
 - `kdrag.contrib.wasm` compiles `Char` and string literals. `Char` terms compare with one-character Python strings (`"0" <= s[i]`).
 - `kdrag.contrib.reflect2.reflect` takes the sorts from the annotations of the function: `@reflect` on `def f(n: int) -> int`, not `@reflect(Int, Int)`. A named union of dataclasses, like `type Expr = Num | Add`, is a datatype. Any other dataclass is a struct. `sort_of` gives the sort of a type.
+- `kdrag.contrib.reflect2` supports `T | None`, as `kd.OptionSort`. `if x is None` and `match` with `case None` give the `T`, and `d.get(k)` on a dict is a `T | None`.
 - Add `kdrag.contrib.nitpick.nitpick(thm)`, which looks for a counterexample and proves it.
 - Add `kd.Fun(thm, lambda x, y, goal: ...)`, a term-style ∀-introduction like Lean's `fun`: each parameter but the last opens one binder, the last receives the remaining goal, and the lambda returns its proof. It replaces the unexported `tactics.forallI`.
 - Add term-style methods on statements: `thm.by(l1, l2)` for `prove(thm, by=[l1, l2])`, `thm.exact(pf)` for `exact(thm, pf)`, and `thm.fun(cb)` for `Fun(thm, cb)`, also usable as a decorator.
@@ -21,8 +24,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - `kd.Inductive` is now `smt.Datatype`, without the unused `auto_fresh=`. Every datatype refuses a name that is taken and has induction (`x.induct`, `l.induct(x)`), also those made with `smt.Datatype` and `smt.CreateDatatypes`. Reusing the name of an `smt.Datatype` could prove `False`, because z3 replaces the first datatype. `kdrag.kernel.Inductive` is gone.
-- `kd.define` checks recursive definitions: the first argument must decrease in recursive calls, or the new `decreases=` must, unless every call is a tail call. `admit=True` skips the check. A symbol can no longer be defined after another definition used it, and a definition can no longer use a `RecFunction`.
-- Certificates (`kdrag.contrib.cert`) load definitions in dependency order, and proofs with a single `by`. Admitted proofs and definitions with `decreases=` cannot be serialized.
+- Move the original `reflect` to `kdrag.contrib.junk_drawer.reflect`, and remove its aliases `kd.symdef` and `kd.struct`. Use `kdrag.contrib.reflect2`.
+- Move `kdrag.solvers.sympy` to `kdrag.contrib.junk_drawer.sympy`. The proof state methods `symp`, `esolve` and `solve` are now its functions `goal_simplify`, `goal_solve_exists` and `goal_solve`.
+- BitVecs are signed ints in `kdrag.contrib.reflect2` and `kdrag.contrib.wasm`, as `<` and `>>` already were. Arguments, results and literals are from `-2**(n-1)` to `2**(n-1) - 1`, and another int is an error instead of wrapping.
+- `kd.define` checks recursive definitions: the first argument must decrease in recursive calls, or the new `decreases=` must, unless every call is a tail call. `by=` gives lemmas for this check, and `admit=True` skips it. A symbol can no longer be defined after another definition used it, and a definition can no longer use a `RecFunction`.
+- Certificates (`kdrag.contrib.cert`) load definitions in dependency order, and proofs with a single `by`. Admitted proofs and definitions with `decreases=` or `by=` cannot be serialized.
 - `kd.define` refuses names that contain `!`, which are reserved for fresh symbols. Defining a constant that `herb` or `obtain` had returned could prove `False`.
 - `kernel.make_unfolding` requires the arguments of `f` to be exactly the binders. It accepted `ForAll([n], f(n, n) == 1)`, and unfolding `f(5, 3)` with it could prove `False`.
 - `kernel.ext` no longer uses an overloaded `==`, which could make it prove `False`.
@@ -36,6 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Induction over a datatype or sequence that contains a sort with a `wf` predicate could prove `False`. The cases assumed `wf` and the conclusion did not.
+- `kd.full_simp` and `kd.simp` stopped after a pass that unfolded a definition if z3 had nothing to simplify in the result, so `full_simp` sometimes had to be called twice. `full_simp` also takes `max_iter`, since a recursive definition on a symbolic argument can unfold forever.
 
 ### Removed
 

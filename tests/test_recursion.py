@@ -254,7 +254,7 @@ def test_identical_redefinition_after_registering(monkeypatch):
     f = kd.define("rec_same", [n], n + 1)
     first = f.defn
     other = kd.prove(smt.ForAll([n], f(n) == 1 + n), by=[first])
-    kd.kernel.register_definition(kd.kernel.make_unfolding(other))
+    kd.definitions.register_definition(kd.kernel.make_unfolding(other))
     assert f.defn is other
     assert kd.define("rec_same", [n], n + 1).defn is first
 
@@ -272,7 +272,7 @@ def test_registered_unfolding_is_not_a_definition(monkeypatch):
     monkeypatch.setattr(kd.config, "strict_define", True)
     f = smt.Function("rec_registered", Z, Z)
     registered = kd.axiom(smt.ForAll([n], f(n) == n))
-    kd.kernel.register_definition(kd.kernel.make_unfolding(registered))
+    kd.definitions.register_definition(kd.kernel.make_unfolding(registered))
     assert not kd.define("rec_registered", [n], n + 1).defn.admit
 
 
@@ -308,6 +308,27 @@ def test_certificates():
         serialize_proof(f.defn)
 
 
+def test_lemmas():
+    """`by` helps to prove that a call decreases, but cannot make a wrong one pass"""
+    half = kd.define("rec_half", [n], n / 2)
+    smaller = kd.prove(smt.ForAll([n], n > 0, half(n) < n), by=[half.defn])
+
+    def body(base):
+        return lambda f: smt.If(n <= base, 0, 1 + f(half(n)))
+
+    with pytest.raises(LemmaError, match="by="):
+        define("rec_log2", [n], Z, body(1))
+    f = define("rec_log2", [n], Z, body(1), by=smaller)
+    assert kd.prove(f(4) == 2, by=[f.defn(4), f.defn(2), f.defn(1), half.defn])
+    define("rec_log2_measure", [m, n], Z, lambda f: smt.If(n <= 1, 0, 1 + f(m, half(n))), decreases=n, by=[smaller])
+    # half(-1) is -1
+    with pytest.raises(LemmaError, match="must decrease"):
+        define("rec_log2_bad", [n], Z, body(-2), by=[smaller, half.defn])
+    # A certificate would have to record the lemma
+    with pytest.raises(ValueError, match="lemmas"):
+        serialize_proof(f.defn)
+
+
 def test_certificate_capture():
     """The free n is not the argument n"""
     st = """
@@ -322,12 +343,26 @@ def test_certificate_capture():
         deserialize_proof(st)
 
 
+def test_certificate_keeps_unfolding():
+    f = kd.define("rec_cert_unfolding", [n], n + 1)
+    first = f.defn
+    st = serialize_proof(kd.prove(f(0) == 1, by=[first]))
+    other = kd.prove(smt.ForAll([n], f(n) == 1 + n), by=[first])
+    kd.definitions.register_definition(kd.kernel.make_unfolding(other))
+    deserialize_proof(st)
+    assert f.defn is other
+
+
 def test_certificate_order():
     """In a new process nothing is defined yet, and g is listed before the f that it uses"""
     f = kd.define("rec_cert_f", [n], n + 1)
     g = kd.define("rec_cert_g", [n], f(n) + 1)
     st = serialize_proof(kd.prove(g(0) == 2, by=[g.defn, f.defn]))
-    code = "import sys; from kdrag.contrib.cert import deserialize_proof; deserialize_proof(sys.argv[1])"
+    # The new symbols can be unfolded afterwards
+    code = (
+        "import sys; from kdrag.contrib.cert import deserialize_proof; "
+        "pf = deserialize_proof(sys.argv[1]); pf.thm.arg(0).defn"
+    )
     subprocess.run([sys.executable, "-c", code, st], check=True)
 
 

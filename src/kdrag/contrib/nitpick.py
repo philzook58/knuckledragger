@@ -38,7 +38,7 @@ def _definitions(thm: smt.ExprRef) -> list[kd.kernel.Unfolding]:
     while todo:
         for decl in kd.utils.defined_decls(todo.pop()):
             if decl not in found:
-                found[decl] = kd.kernel.defns[decl]
+                found[decl] = kd.definitions.defns[decl]
                 todo.append(found[decl].body)
     return list(found.values())
 

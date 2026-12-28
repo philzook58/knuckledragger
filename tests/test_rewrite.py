@@ -2,6 +2,7 @@ import kdrag.contrib.junk_drawer.theories.nat as nat
 import kdrag as kd
 import kdrag.smt as smt
 import kdrag.rewrite as rw
+from kdrag.contrib.reflect2 import reflect
 def test_add():
     rules = [nat.add_Z, nat.add_S] # [rw.rewrite_of_expr(rule) for rule in [nat.add_Z, nat.add_S]]
     assert kd.rewrite.rewrite(nat.S(nat.Z) + nat.Z, rules).eq(nat.S(nat.Z))
@@ -52,3 +53,18 @@ def test_unfold_and_ext_beta_reduce():
     l.fix()
     l.auto()
     l.qed()
+
+
+def test_simp_continues_after_a_pass_that_only_unfolds():
+    @reflect
+    def sumn(x: int) -> int:
+        acc = 0
+        for i in range(x):
+            acc += i
+        return acc
+
+    # sumn(4) unfolds to a call of the loop function, which z3 cannot simplify.
+    assert rw.full_simp(sumn.term(4)).eq(smt.IntVal(6))
+    trace = []
+    assert rw.simp(sumn.term(4), trace=trace, max_iter=10).eq(smt.IntVal(6))
+    kd.prove(sumn.term(4) == 6, by=trace)

@@ -32,7 +32,9 @@ Representation:
   ``fp.to_real``, ``fp.roundToIntegral`` and numeric float-to-bitvector
   conversions are not compiled.
 - An algebraic datatype is a Wasm GC struct type with a final subtype per
-  constructor: constructors are ``struct.new``, recognizers ``ref.test``,
+  constructor. A constructor without fields is its number as an ``i31ref``,
+  which is not allocated, and its recognizer is ``ref.eq``. Other constructors
+  are ``struct.new``, their recognizers ``ref.test``, and
   accessors ``struct.get`` after a ``ref.cast`` that traps on the wrong
   constructor (z3 leaves that case unspecified). A field update is a
   ``struct.new`` copying the other fields, or the value itself if another
@@ -53,7 +55,13 @@ Representation:
   values cannot be passed to or from Python.
 - A function symbol with a ``kd.define`` definition becomes a wasm function.
   Recursive calls in tail position become ``return_call``, so tail recursion
-  runs as a loop.
+  runs as a loop. ``kd.definitions.register_code_definition`` gives another
+  equation to compile instead, or one for a symbol without a definition. What
+  ``unfold`` uses does not matter.
+  A code definition can call its own symbol: the code computes the least fixed
+  point of the equations, and the functions themselves are a total solution of
+  them, so an answer is always the right one. A useless equation like
+  ``f(x) == f(x)`` just runs forever.
 """
 
 import ctypes
@@ -81,6 +89,8 @@ def wasm_type(sort: smt.SortRef) -> str:
                 f"no wasm representation for {sort}: only Float32 and Float64"
             )
         return _FLOATS[sort.ebits(), sort.sbits()]
+    if isinstance(sort, smt.DatatypeSortRef) and _has_constant(sort):
+        return "(ref eq)"  # a struct or an i31, which only have eq in common
     if _is_heap(sort):
         return f"(ref {_type_name(sort)})"
     raise NotImplementedError(f"no wasm representation for sort {sort}")
@@ -97,6 +107,16 @@ def _bits_type(typ: str) -> str:
 def _is_heap(sort: smt.SortRef) -> bool:
     """Datatypes, sequences and functions live on the Wasm GC heap."""
     return isinstance(sort, (smt.DatatypeSortRef, smt.SeqSortRef, smt.ArraySortRef))
+
+
+def _has_constant(sort: smt.DatatypeSortRef) -> bool:
+    """Whether some constructor of ``sort`` has no fields, so is an ``i31``."""
+    return any(sort.constructor(i).arity() == 0 for i in range(sort.num_constructors()))
+
+
+def _constant(i: int) -> str:
+    """The ``i``-th constructor of a datatype, when it has no fields."""
+    return f"(ref.i31 (i32.const {i}))"
 
 
 def bit_width(sort: smt.SortRef) -> int:
@@ -215,9 +235,13 @@ def _equality(sort: smt.DatatypeSortRef) -> str:
     field is compared by a tail call, so equality of lists runs as a loop. Values
     are immutable, so one reference is equal to itself: shared parts are skipped.
     """
-    code = "unreachable"  # every value is built by one of the constructors
+    # Constants are equal only by ref.eq, below. Otherwise every value is built by
+    # one of the constructors with fields.
+    code = "(i32.const 0)" if _has_constant(sort) else "unreachable"
     for i in reversed(range(sort.num_constructors())):
         constructor = sort.constructor(i)
+        if constructor.arity() == 0:
+            continue
         struct = _struct(sort, constructor)
         fields = "(i32.const 1)"
         for j in reversed(range(constructor.arity())):
@@ -393,11 +417,13 @@ def _function_equality(sort: smt.ArraySortRef) -> str:
 
 
 def _datatype_types(sort: smt.DatatypeSortRef) -> list[str]:
-    """An abstract struct type for ``sort``, and a final subtype per constructor."""
+    """An abstract struct type for ``sort``, and a final subtype per constructor with fields."""
     name = _type_name(sort)
     lines = [f"(type {name} (sub (struct)))"]
     for i in range(sort.num_constructors()):
         constructor = sort.constructor(i)
+        if constructor.arity() == 0:
+            continue
         fields = "".join(
             f" (field {wasm_type(constructor.domain(j))})"
             for j in range(constructor.arity())
@@ -454,7 +480,7 @@ class _Module:
 
     def __init__(self) -> None:
         self.names: dict[smt.FuncDeclRef, str] = {}
-        self.pending: list[smt.FuncDeclRef] = []
+        self.pending: list[kd.kernel.Unfolding] = []
         self.functions: list[str] = []
         self.used_names: set[str] = set()
         self.definitions: list[kd.kernel.Unfolding] = []
@@ -471,12 +497,13 @@ class _Module:
     def positions(
         self, sort: smt.DatatypeSortRef
     ) -> dict[smt.FuncDeclRef, tuple[int, int]]:
-        """Cache the positions of recognizers and accessors for this compilation."""
+        """Cache the positions of constructors, recognizers and accessors for this compilation."""
         # Z3 AST IDs used by sort equality are local to a context.
         key = (id(sort.ctx), sort)
         if key not in self.datatype_positions:
             positions = {}
             for i in range(sort.num_constructors()):
+                positions[sort.constructor(i)] = (i, -1)
                 positions[sort.recognizer(i)] = (i, -1)
                 for j in range(sort.constructor(i).arity()):
                     positions[sort.accessor(i, j)] = (i, j)
@@ -493,11 +520,15 @@ class _Module:
         self.used_names.add(candidate)
         return candidate
 
-    def function_name(self, decl: smt.FuncDeclRef) -> str:
-        """The wasm name of a defined function symbol, queuing it for compilation."""
+    def function_name(self, decl: smt.FuncDeclRef) -> str | None:
+        """The wasm name of a function symbol, queuing it for compilation. None if
+        there is no equation to compile it from."""
         if decl not in self.names:
+            equation = kd.definitions.code_definition(decl)
+            if equation is None:
+                return None
             self.names[decl] = self.fresh_name(decl.name())
-            self.pending.append(decl)
+            self.pending.append(equation)
         return self.names[decl]
 
     def use_sort(self, sort: smt.SortRef) -> None:
@@ -545,10 +576,10 @@ class _Module:
         """Compile every queued definition and lambda, and return the module text."""
         while self.pending or self.pending_lambdas:
             if self.pending:
-                decl = self.pending.pop()
-                definition = kd.kernel.defns[decl]
+                definition = self.pending.pop()
                 self.definitions.append(definition)
-                self.add_function(self.names[decl], definition.args, definition.body)
+                name = self.names[definition.decl]
+                self.add_function(name, definition.args, definition.body)
             else:
                 lam = self.pending_lambdas.pop()
                 variables, body = kd.utils.open_binder(lam.term)
@@ -677,12 +708,12 @@ class _Function:
             raise NotImplementedError(f"cannot compile {term}")
         decl, kind, args = term.decl(), term.decl().kind(), term.children()
         if kind == z3.Z3_OP_UNINTERPRETED:
-            if decl not in kd.kernel.defns:
+            name = self.module.function_name(decl)
+            if name is None:
                 raise NotImplementedError(
                     f"{term} is neither a parameter nor a defined function"
                 )
             op = "return_call" if tail else "call"
-            name = self.module.function_name(decl)
             return f"({op} {name} {' '.join(self.expr(arg) for arg in args)})"
         if kind == z3.Z3_OP_ITE:
             cond, then, else_ = args
@@ -845,6 +876,8 @@ class _Function:
         """Compile a constructor, recognizer, accessor or field update. A wrong-constructor access traps."""
         decl = term.decl()
         if kind == z3.Z3_OP_DT_CONSTRUCTOR:
+            if not args:
+                return _constant(self.module.positions(term.sort())[decl][0])
             struct = _struct(term.sort(), decl)
             return f"(struct.new {struct} {' '.join(self.expr(arg) for arg in args)})"
         sort = args[0].sort()
@@ -869,6 +902,8 @@ class _Function:
             )
         i, j = self.module.positions(sort)[decl]
         struct = _struct(sort, sort.constructor(i))
+        if j < 0 and sort.constructor(i).arity() == 0:
+            return f"(ref.eq {self.expr(args[0])} {_constant(i)})"
         if j < 0:
             return f"(ref.test (ref {struct}) {self.expr(args[0])})"
         return (
@@ -1100,7 +1135,7 @@ def compile_module(
     entries: dict[str, tuple[list[smt.ExprRef], smt.ExprRef]],
 ) -> tuple[str, list[kd.kernel.Unfolding]]:
     """WAT for a module exporting ``name`` as ``params |-> body`` for each entry,
-    and the definitions whose bodies it compiled."""
+    and the definitions and code definitions whose bodies it compiled."""
     module = _Module()
     for export, (params, body) in entries.items():
         module.add_function(

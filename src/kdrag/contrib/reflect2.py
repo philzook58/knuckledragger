@@ -28,6 +28,19 @@ The end of a `range` is a parameter too, since Python evaluates it once.
 >>> sum_to.loop_params[0]
 [acc, i!stop, i]
 
+A loop with a `return` in it also runs the code after it, so it returns what the function returns.
+
+>>> @reflect
+... def find(xs: list[int], x: int) -> int:
+...     i = 0
+...     for y in xs:
+...         if x == y:
+...             return i
+...         i += 1
+...     return -1
+>>> find.defn
+|= ForAll([xs, x], find(xs, x) == find_loop0(x, 0, xs))
+
 A reflected function runs the Python on Python values and builds a term from terms. It also runs in
 WebAssembly, if `kdrag.contrib.wasm` supports its sorts, so the three can be compared. Only Int, Bool
 and BitVec can be passed to `wasm`. `agrees` takes lists, tuples and reflected functions too.
@@ -57,8 +70,14 @@ adds the sort when the type does not settle it, as for an int that should be a B
 ...     for _ in range(3):
 ...         total += x
 ...     return total
->>> triple.wasm(100)
-44
+>>> triple(-20), triple.wasm(-20), triple.agrees(-20)
+(-60, -60, True)
+
+A BitVec is a signed int, so a `Byte` is from -128 to 127, and any other int is an error. If a result does
+not fit, the definition wraps and the Python does not.
+
+>>> triple(100), triple.wasm(100)
+(300, 44)
 
 >>> from collections.abc import Callable
 >>> @reflect
@@ -109,7 +128,7 @@ Values are immutable, so `xs += [x]` on a list is an error, which says what to w
 can only use variables that are assigned once, outside of loops and comprehensions. In Python it would
 see later changes to the others.
 
-There are no guards in a `match`. It may do nothing, unless it ends in `case _` or has a case for each
+A `match` may do nothing, unless it ends in `case _` or has a case without a guard for each
 constructor. The constructors of a list are `[]` and `[x, *rest]`.
 
 A named union of dataclasses is a datatype with them as its constructors. `smt.sort_of` gives the sort of a type.
@@ -183,6 +202,38 @@ True
 Dicts can't be compared, iterated over or measured with `len`. So `agrees` needs a result without one.
 Any array to options counts as a dict. If it is really a function, read it with `f(i)`.
 
+`T | None` is `kd.OptionSort`. To use a variable as a `T`, test it with `x is None` or `x is not None`, also
+within `not`, `and` and `or`. As for a type checker, it is a `T` where that shows it is not None. For other
+expressions, like `p.next`, assign them to a variable first, or `match` on them, with `case None` first.
+
+>>> @reflect
+... def or_zero(n: int | None) -> int:
+...     if n is None:
+...         return 0
+...     return n
+>>> or_zero.defn
+|= ForAll(n, or_zero(n) == If(is(None_, n), 0, val(n)))
+
+>>> @reflect
+... def next_or_zero(n: int | None) -> int:
+...     match n:
+...         case None:
+...             return 0
+...         case m:
+...             return m + 1
+>>> next_or_zero.defn
+|= ForAll(n, next_or_zero(n) == If(is(None_, n), 0, val(n) + 1))
+>>> next_or_zero(None), next_or_zero(3), next_or_zero.agrees(None), next_or_zero.agrees(3)
+(0, 4, True, True)
+
+For a dict `d` with values in `T`, `d.get(k)` is a `T | None`.
+
+>>> @reflect
+... def lookup(d: dict[int, int], k: int) -> int | None:
+...     return d.get(k)
+>>> lookup.defn
+|= ForAll([d, k], lookup(d, k) == d[k])
+
 Calls can be to reflected functions, `kd.define`d functions, dataclasses, variables that are functions,
 and these intrinsics, which have a translation built in:
 
@@ -209,8 +260,8 @@ later changes what the Python does and not the definition.
 
 Where the Python returns a value, the definition returns the same value. In particular `//` and `%`
 round down and negative indices count from the end. Where the Python raises, the definition still has
-some value. This holds for Int, Bool, lists (Seq), tuples, datatypes and functions (arrays). Other sorts
-use their Knuckledragger operators: `<` on BitVec is signed, and `+` wraps.
+some value. This holds for Int, Bool, lists (Seq), tuples, datatypes and functions (arrays), and for BitVec
+as long as nothing overflows.
 
 A `float` is a Float64, with literals, `+`, `-`, `*`, `/`, comparisons, `abs`, `min` and `max` as in
 Python. There `==` is `fpEQ`, not z3's `==`, for which NaN equals itself and `0.0` is not `-0.0`. What
@@ -221,6 +272,18 @@ contains floats can't be compared. Ints are not converted, so write `x + 1.0`.
 ...     return x if x > 0.0 else 0.0
 >>> relu(-0.5), relu.wasm(0.1), relu.agrees(float("nan"))
 (0.0, 0.1, True)
+
+A `str` is a String, with literals, `+`, `len` and comparisons, but it can't be indexed or looped over.
+WebAssembly has no `<` for them.
+
+>>> @reflect
+... def arity(f: str) -> int:
+...     return 2 if f == "mul" else 1 if f == "inv" else 0
+>>> arity.defn
+|= ForAll(f,
+       arity(f) == If(f == "mul", 2, If(f == "inv", 1, 0)))
+>>> arity("mul"), arity.agrees("mul")
+(2, True)
 
 A recursive function is checked by `kd.define`: its first argument must decrease in recursive calls,
 unless they are all tail calls. Loops become tail calls, so whether they terminate is not checked.
@@ -249,7 +312,7 @@ import kdrag.smt as smt
 from kdrag.cast import cast
 from kdrag.contrib import seq
 from kdrag.datatype import accessor_num
-from kdrag.smt import _constructors, sort_of
+from kdrag.smt import _constructors, _option, sort_of
 
 __all__ = ["Reflected", "reflect", "store"]
 
@@ -362,6 +425,10 @@ def store(f, i, v):
 
 def _lower(v: object, sort: smt.SortRef) -> smt.ExprRef:
     """A Python value as a term."""
+    if (O := _option(sort)) is not None and not (
+        isinstance(v, smt.ExprRef) and v.sort().eq(O)
+    ):
+        return O.None_ if v is None else O.Some(_lower(v, O.val.range()))
     if isinstance(v, smt.ExprRef):
         return cast(sort, v)
     if type(v) in _constructors:
@@ -386,11 +453,28 @@ def _lower(v: object, sort: smt.SortRef) -> smt.ExprRef:
             raise TypeError(f"Reflect {v} to use it as a term")
         xs = [smt.FreshConst(s) for s in smt.domains(sort)]
         return smt.Lambda(xs, v.decl(*xs))
-    if isinstance(v, int) and isinstance(sort, smt.BitVecSortRef):
-        # cast would wrap, and Python does not
-        if not 0 <= v < 1 << sort.size():
-            raise OverflowError(f"{v} does not fit in {sort}")
+    if isinstance(sort, smt.BitVecSortRef):
+        if not isinstance(v, int):
+            raise TypeError(f"{sort} requires an int, got {type(v).__name__}")
+        return _bitvec(v, sort)
+    if isinstance(v, str) and sort.eq(smt.StringSort()):
+        return _string(v)
     return cast(sort, v)
+
+
+def _bitvec(v: int, sort: smt.BitVecSortRef) -> smt.BitVecRef:
+    """`BitVecVal` would wrap. The range is signed, since `<`, `>>`, `abs`, `min` and `max` are."""
+    top = 1 << (sort.size() - 1)
+    if not -top <= v < top:
+        raise OverflowError(f"{v} does not fit in {sort}, from {-top} to {top - 1}")
+    return smt.BitVecVal(v, sort)
+
+
+def _string(v: str) -> smt.ExprRef:
+    """`StringVal` would read `\\u0041` in `v` as an escape, and mangle a character z3 does not have (#292)."""
+    if any(ord(c) > 0x2FFFF for c in v):
+        raise TypeError(f"z3 has no characters above U+2FFFF, as in {v!a}")
+    return smt.StringVal(v.replace("\\", "\\u{5c}"))
 
 
 def _seq(elts: list[smt.ExprRef], sort: smt.SeqSortRef) -> smt.ExprRef:
@@ -399,6 +483,12 @@ def _seq(elts: list[smt.ExprRef], sort: smt.SeqSortRef) -> smt.ExprRef:
     # Balanced, since what traverses a term recursively fails on a deep one
     mid = len(elts) // 2
     return smt.Concat(_seq(elts[:mid], sort), _seq(elts[mid:], sort))
+
+
+def _present(t: smt.ExprRef) -> smt.ExprRef:
+    """`v` if `t` is `Some(v)`"""
+    O = _option(t.sort())
+    return t.arg(0) if O is not None and (smt.is_app(t) and t.decl().eq(O.Some)) else t
 
 
 def _numeral(t: smt.ExprRef) -> int | None:
@@ -436,24 +526,31 @@ def _dict_sorts(s: smt.SortRef) -> tuple[smt.SortRef, smt.DatatypeSortRef] | Non
     A dict is an array to options, with `None_` at the keys it does not have.
     """
     if isinstance(s, smt.ArraySortRef) and len(smt.domains(s)) == 1:
-        V = s.range()
-        if isinstance(V, smt.DatatypeSortRef) and V.num_constructors() == 2:
-            some = V.constructor(1)
-            if some.name() == "Some" and V.eq(kd.OptionSort(some.domain(0))):
-                if _has_function(s.domain()) or _has_float(s.domain()):
-                    raise TypeError("functions and floats cannot be keys of a dict")
-                # `V` itself lacks attributes like `Some`
-                return s.domain(), kd.OptionSort(some.domain(0))
+        if (V := _option(s.range())) is not None:
+            if _has_function(s.domain()) or _has_float(s.domain()):
+                raise TypeError("functions and floats cannot be keys of a dict")
+            return s.domain(), V
     return None
 
 
+_PUSHED = ast.IfExp, ast.Tuple, ast.Dict, ast.Lambda, ast.ListComp
+"""What `check` pushes a sort into, besides `_needs_sort`."""
+
+
+def _needs_sort(e: ast.expr) -> bool:
+    """Is this a list or None, which may not have a sort by itself?"""
+    return isinstance(e, ast.List) or (isinstance(e, ast.Constant) and e.value is None)
+
+
 def _has_function(s: smt.SortRef) -> bool:
-    """Is a value of this sort a function, or a list or tuple with one in it?"""
+    """Is a value of this sort a function, or a list, tuple or option with one in it?"""
     if _is_seq(s):
         return _has_function(s.basis())
     if isinstance(s, smt.DatatypeSortRef) and kd.is_tuple_sort(s):
         mk = s.constructor(0)
         return any(_has_function(mk.domain(i)) for i in range(mk.arity()))
+    if (O := _option(s)) is not None:
+        return _has_function(O.val.range())
     return isinstance(s, smt.ArraySortRef)
 
 
@@ -597,8 +694,12 @@ def _may_exit(stmt: ast.stmt) -> bool:
             return any(map(_may_exit, yes + no))
         case ast.Match(_, cases):
             return any(_may_exit(s) for case in cases for s in case.body)
-        case _:  # a loop catches its own exits
-            return False
+        case _:  # a loop catches its own `break` and `continue`
+            return _returns(stmt)
+
+
+def _returns(stmt: ast.stmt) -> bool:
+    return any(isinstance(n, ast.Return) for n in ast.walk(stmt))
 
 
 class _Exits(NamedTuple):
@@ -658,6 +759,8 @@ class _Reflector:
             x: cell.cell_contents for x, cell in cells if x != fun.name
         }
         self.loops: dict[ast.stmt, _Loop] = {}
+        # The variables that were declared `T | None`, and are a `T` where that is known
+        self.narrowed: set[str] = set()
         self.defns: list[tuple[str, list[smt.ExprRef], smt.ExprRef]] = []
         # Variables that are not bound on every way to a loop, so it cannot take them
         self.unbound: collections.defaultdict[ast.stmt, set[str]]
@@ -722,11 +825,16 @@ class _Reflector:
     def check(self, e: ast.expr, sort: smt.SortRef, env: Env) -> smt.ExprRef:
         match e:
             case ast.IfExp(test, yes, no):
+                t, env1, env2 = self.test(test, env)
                 return smt.If(
-                    self.check(test, BOOL, env),
-                    self.check(yes, sort, env),
-                    self.check(no, sort, env),
+                    t, self.check(yes, sort, env1), self.check(no, sort, env2)
                 )
+            case ast.Constant(None) if (O := _option(sort)) is not None:
+                return O.None_
+            case ast.List() | ast.Tuple() | ast.Dict() | ast.Lambda() if (
+                O := _option(sort)
+            ) is not None:
+                return O.Some(self.check(e, O.val.range(), env))
             case ast.List(elts) if _is_seq(sort):
                 return _seq([self.check(x, sort.basis(), env) for x in elts], sort)
             case ast.Tuple(elts) if _is_tuple(sort, len(elts)):
@@ -754,35 +862,91 @@ class _Reflector:
                 return self.coerce(e, self.infer(e, env), sort)
 
     def coerce(self, node, t: smt.ExprRef, sort: smt.SortRef, name=None):
-        """Int literals are also BitVecs."""
+        """Int literals are also BitVecs, and a `T` is also a `T | None`."""
         if t.sort().eq(sort):
             return t
+        if (O := _option(sort)) is not None and _option(t.sort()) is None:
+            return O.Some(self.coerce(node, t, O.val.range(), name))
         n = _numeral(t)
         if n is not None and isinstance(sort, smt.BitVecSortRef):
-            return smt.BitVecVal(n, sort)
+            try:
+                return _bitvec(n, sort)
+            except OverflowError as err:
+                raise self.error(node, str(err)) from err
+        if _option(t.sort()) is not None:
+            raise self.maybe_none(node, name)
         name = name or ast.unparse(node)
         raise self.error(node, f"`{name}` has sort {t.sort()}, expected {sort}")
 
-    def both(self, left: ast.expr, right: ast.expr, env: Env):
-        """Two operands at a common sort."""
-        if isinstance(left, ast.List) and not isinstance(right, ast.List):
-            y, x = self.both(right, left, env)
+    def test(self, e: ast.expr, env: Env) -> tuple[smt.ExprRef, Env, Env]:
+        """A condition, and the variables where it holds and where it does not. There `x is None` is known."""
+        match e:
+            case ast.Compare(ast.Name(x), [ast.Is()], [ast.Constant(None)]) if (
+                x in env and (O := _option(env[x].sort())) is not None
+            ):
+                self.narrowed.add(x)
+                return O.is_None_(env[x]), env, env | {x: O.val(env[x])}
+            case ast.Compare(x, [ast.IsNot()], none):
+                e = ast.copy_location(ast.Compare(x, [ast.Is()], none), e)
+                t, yes, no = self.test(e, env)
+                return smt.Not(t), no, yes
+            case ast.UnaryOp(ast.Not(), x):
+                t, yes, no = self.test(x, env)
+                return smt.Not(t), no, yes
+            case ast.BoolOp(op, xs):
+                ts, inner = [], env
+                for x in xs:
+                    t, yes, no = self.test(x, inner)
+                    ts.append(t)
+                    inner = yes if isinstance(op, ast.And) else no
+                if isinstance(op, ast.And):
+                    return smt.And(*ts), inner, env
+                return smt.Or(*ts), env, inner
+            case _:
+                return self.check(e, BOOL, env), env, env
+
+    def sort_in(self, x: str, env: Env) -> smt.SortRef:
+        """The sort that `x` can be assigned at. Where `x` is known not to be None, it still can be None again."""
+        sort = env[x].sort()
+        if x in self.narrowed and _option(sort) is None:
+            return kd.OptionSort(sort)
+        return sort
+
+    def both(self, left: ast.expr, right: ast.expr, env: Env, env2: Env):
+        """Two operands at a common sort. `right` uses `env2`."""
+        if _needs_sort(left) and not _needs_sort(right):
+            y, x = self.both(right, left, env2, env)
             return x, y
         x = self.infer(left, env)
-        if not smt.is_int(x):
-            return x, self.check(right, x.sort(), env)
-        y = self.infer(right, env)
-        return self.coerce(left, x, y.sort()), y
+        if _needs_sort(right) or (isinstance(right, _PUSHED) and not smt.is_int(x)):
+            return x, self.check(right, x.sort(), env2)
+        y = self.infer(right, env2)
+        return self.common(left, x, right, y)
+
+    def common(self, node, t: smt.ExprRef, node1, u: smt.ExprRef, name=None):
+        """`t` and `u` at a common sort, in either order."""
+        if smt.is_int(t) or _option(u.sort()) is not None:
+            t = self.coerce(node, t, u.sort(), name)
+        return t, self.coerce(node1, u, t.sort(), name)
 
     def infer(self, e: ast.expr, env: Env) -> smt.ExprRef:
         try:
             return self._infer(e, env)
         except (smt.Z3Exception, TypeError, AttributeError, NotImplementedError) as err:
+            for x in ast.iter_child_nodes(e):
+                if isinstance(x, ast.expr) and not _needs_sort(x):
+                    v = self.value(x, env)
+                    if isinstance(v, smt.ExprRef) and _option(v.sort()) is not None:
+                        raise self.maybe_none(x) from err
             raise self.error(e, f"{ast.unparse(e)}: {err}") from err
+
+    def maybe_none(self, node, name: str | None = None) -> SyntaxError:
+        x = name or ast.unparse(node)
+        return self.error(node, f"`{x}` may be None; use `{x} is None` or `match`")
 
     def _infer(self, e: ast.expr, env: Env) -> smt.ExprRef:
         match e:
-            case ast.Constant(v):
+            case ast.Constant(v) if v is not None:
                 return self.term(e, v)
             case ast.Name() | ast.Attribute():
                 return self.term(e, self.value(e, env))
@@ -795,11 +959,8 @@ class _Reflector:
                 if smt.is_bool(t):
                     raise self.error(e, "`~` on a bool is an int in Python; use `not`")
                 return -t - 1 if smt.is_int(t) else ~t
-            case ast.UnaryOp(ast.Not(), x):
-                return smt.Not(self.check(x, BOOL, env))
-            case ast.BoolOp(op, xs):
-                ts = [self.check(x, BOOL, env) for x in xs]
-                return smt.And(*ts) if isinstance(op, ast.And) else smt.Or(*ts)
+            case ast.UnaryOp(ast.Not()) | ast.BoolOp():
+                return self.test(e, env)[0]
             case ast.BinOp(left, op, right):
                 return self.binop(e, left, op, right, env)
             case ast.Compare(left, ops, rights):
@@ -807,7 +968,8 @@ class _Reflector:
                 ts = [self.compare(e, x, op, y, env) for x, op, y in pairs]
                 return ts[0] if len(ts) == 1 else smt.And(*ts)
             case ast.IfExp(test, yes, no):
-                return smt.If(self.check(test, BOOL, env), *self.both(yes, no, env))
+                t, env1, env2 = self.test(test, env)
+                return smt.If(t, *self.both(yes, no, env1, env2))
             case ast.Tuple([]):
                 return kd.Unit.tt
             case ast.Tuple(elts):
@@ -821,16 +983,24 @@ class _Reflector:
                 return self.comprehension(e, env)
             case ast.GeneratorExp():
                 raise self.error(e, "a generator is not a list in Python; use `[...]`")
+            case ast.Constant():
+                msg = "cannot infer the sort of None; annotate the variable, "
+                raise self.error(e, msg + "like `x: int | None = None`")
             case ast.List() | ast.Dict() | ast.Lambda():
                 raise self.error(e, "cannot infer the sort here; annotate the variable")
             case ast.Call(ast.Attribute(base, "get"), args, []) if isinstance(
                 d := self.value(base, env), smt.ExprRef
             ) and (sorts := _dict_sorts(d.sort())):
-                if len(args) != 2:
-                    raise self.error(e, "`get` needs a default")
+                if len(args) not in (1, 2):
+                    raise self.error(e, "`get` takes a key and maybe a default")
                 K, V = sorts
+                T = V.val.range()
                 x = smt.Select(d, self.check(args[0], K, env))
-                default = self.check(args[1], V.val.range(), env)
+                default = args[1] if len(args) == 2 else ast.Constant(None)
+                if ast.unparse(default) == "None" and _option(T) is None:
+                    return x
+                # If the values can be None themselves, `get` gives None for those too
+                default = self.check(default, T, env)
                 return smt.If(V.is_Some(x), V.val(x), default)
             case ast.Call(func, args, keywords):
                 f = self.value(func, env)
@@ -861,6 +1031,8 @@ class _Reflector:
                 raise self.error(e, f"`{x}` is not defined")
             case ast.Attribute(base, attr):
                 v = self.value(base, env)
+                if isinstance(v, smt.ExprRef) and _option(v.sort()) is not None:
+                    raise self.maybe_none(base)
                 if isinstance(v, smt.DatatypeRef) and v.sort().num_constructors() == 1:
                     # Not `getattr`, since z3 has its own attributes, like `v.arg`
                     try:
@@ -885,6 +1057,8 @@ class _Reflector:
             return smt.IntVal(v)
         if isinstance(v, float):
             return smt.FPVal(v, smt.Float64())
+        if isinstance(v, str):
+            return _string(v)
         raise self.error(e, f"`{ast.unparse(e)}` is not a term")
 
     def binop(self, e, left, op, right, env: Env) -> smt.ExprRef:
@@ -895,7 +1069,7 @@ class _Reflector:
             return self.infer(left, env) ** n
         if isinstance(op, ast.BitOr) and isinstance(right, ast.Dict):
             return self.updated(self.infer(left, env), right, env)
-        x, y = self.both(left, right, env)
+        x, y = self.both(left, right, env, env)
         if smt.is_int(x) and isinstance(op, ast.FloorDiv):
             return _floordiv(x, y)
         if smt.is_int(x) and isinstance(op, ast.Mod):
@@ -971,7 +1145,7 @@ class _Reflector:
             case ast.In() if isinstance(right, (ast.List, ast.Tuple)):
                 if not right.elts:  # it is still evaluated
                     self.infer(left, env)
-                pairs = [self.both(left, x, env) for x in right.elts]
+                pairs = [self.both(left, x, env, env) for x in right.elts]
                 for x, _ in pairs:
                     self.comparable(e, x.sort())
                 return smt.Or(*[smt.Eq(x, y) for x, y in pairs])
@@ -988,10 +1162,16 @@ class _Reflector:
                 if isinstance(sort, smt.ArraySortRef) and sort.range().eq(BOOL):
                     return smt.Select(xs, self.check(left, sort.domain(), env))
                 raise self.error(e, f"`in` is not supported on {sort}")
+            case ast.Is() if isinstance(right, ast.Constant) and right.value is None:
+                x = self.infer(left, env)
+                O = _option(x.sort())
+                return smt.BoolVal(False) if O is None else O.is_None_(x)
+            case ast.IsNot():
+                return smt.Not(self.compare(e, left, ast.Is(), right, env))
             case ast.NotIn():
                 return smt.Not(self.compare(e, left, ast.In(), right, env))
             case _ if type(op) in _OPS:
-                x, y = self.both(left, right, env)
+                x, y = self.both(left, right, env, env)
                 if smt.is_fp(x) and isinstance(op, (ast.Eq, ast.NotEq)):
                     same = smt.fpEQ(x, y)
                     return same if isinstance(op, ast.Eq) else smt.Not(same)
@@ -1033,7 +1213,7 @@ class _Reflector:
             x = self.infer(args[0], env)
             return smt.fpAbs(x) if smt.is_fp(x) else smt.If(x >= 0, x, -x)
         elif (f is min or f is max) and len(args) == 2:
-            x, y = self.both(*args, env)
+            x, y = self.both(*args, env, env)
             if smt.is_fp(x):  # `x` if either is NaN, as in Python
                 return smt.If(y < x if f is min else y > x, y, x)
             return smt.If(x <= y if f is min else x >= y, x, y)
@@ -1163,7 +1343,7 @@ class _Reflector:
         """The value of an assignment, at the sort of its target if that is known."""
         match target, value:
             case ast.Name(x), _ if x in env and x != "_":
-                return self.check(value, env[x].sort(), env)
+                return self.check(value, self.sort_in(x, env), env)
             case ast.Tuple(xs), ast.Tuple(es) if 0 < len(xs) == len(es):
                 return kd.tuple_(*[self.assigned(x, e, env) for x, e in zip(xs, es)])
             case _:
@@ -1173,7 +1353,7 @@ class _Reflector:
         match target:
             case ast.Name(x):
                 if x in env and x != "_":  # `_` is often reused at another sort
-                    t = self.coerce(target, t, env[x].sort())
+                    t = _present(self.coerce(target, t, self.sort_in(x, env)))
                 return env | {x: t}
             case ast.Tuple(elts) if _is_tuple(t.sort(), len(elts)):
                 for x, field in zip(elts, _fields(t)):
@@ -1200,10 +1380,11 @@ class _Reflector:
                 case ast.Continue() if exits is not None:
                     return exits.again(env)
                 case ast.If(test, yes, no) if _may_exit(stmt):
+                    t, env1, env2 = self.test(test, env)
                     return smt.If(
-                        self.check(test, BOOL, env),
-                        self.block(yes + rest, env, exits),
-                        self.block(no + rest, env, exits),
+                        t,
+                        self.block(yes + rest, env1, exits),
+                        self.block(no + rest, env2, exits),
                     )
                 case ast.Match(subject, cases) if _may_exit(stmt):
                     arms = self.arms(self.infer(subject, env), cases, env)
@@ -1214,10 +1395,18 @@ class _Reflector:
                     for (cond, _, _), t in reversed(list(zip(arms, ts))):
                         acc = smt.If(cond, t, acc)
                     return acc
+                case ast.While(orelse=[]) | ast.For(orelse=[]) if _returns(stmt):
+                    if exits is not None:
+                        msg = "return inside nested loops; set a variable and break"
+                        raise self.error(stmt, msg)
+                    return self.loop(stmt, env, rest)
                 case _:
                     env = self.step(stmt, env)
         if exits is None:
-            raise self.error(self.fun, "may reach its end without a return")
+            msg = "may reach its end without a return"
+            if any(getattr(node, "guard", None) for node in ast.walk(self.fun)):
+                msg += "; a case with a guard may not apply, so the others must cover all values"
+            raise self.error(self.fun, msg)
         return exits.again(env)
 
     def run(self, stmts: list[ast.stmt], env: Env) -> Env:
@@ -1249,8 +1438,8 @@ class _Reflector:
                 e = ast.copy_location(ast.BinOp(target, op, value), stmt)
                 return self.bind(target, self.infer(e, env), env)
             case ast.If(test, yes, no):
-                cond = self.check(test, BOOL, env)
-                return self.merge(stmt, cond, self.run(yes, env), self.run(no, env))
+                cond, env1, env2 = self.test(test, env)
+                return self.merge(stmt, cond, self.run(yes, env1), self.run(no, env2))
             case ast.Match(subject, cases):
                 arms = self.arms(self.infer(subject, env), cases, env)
                 envs = [self.run(body, inner) for _, body, inner in arms]
@@ -1259,7 +1448,12 @@ class _Reflector:
                     acc = self.merge(stmt, cond, env1, acc)
                 return acc
             case ast.While(orelse=[]) | ast.For(orelse=[]):
-                return self.loop(stmt, env)
+                t = self.loop(stmt, env)
+                state = self.loops[stmt].state
+                after = dict(zip(state, [t] if len(state) == 1 else _fields(t)))
+                # Whatever else the loop binds may be unbound after it
+                gone = _stored(stmt) - after.keys()
+                return {x: v for x, v in env.items() if x not in gone} | after
             case _:
                 raise self.error(stmt, "unsupported statement")
 
@@ -1269,9 +1463,9 @@ class _Reflector:
         for x in yes:
             if x in no:
                 t, u = yes[x], no[x]
-                if smt.is_int(t):
-                    t = self.coerce(node, t, u.sort(), name=x)
-                u = self.coerce(node, u, t.sort(), name=x)
+                if _option(t.sort()) is None or _option(u.sort()) is None:
+                    t, u = _present(t), _present(u)
+                t, u = self.common(node, t, node, u, name=x)
                 env[x] = t if t.eq(u) else smt.If(cond, t, u)
         return env
 
@@ -1279,13 +1473,22 @@ class _Reflector:
         """When each case applies, its body, and the variables that starts with. The last arm is the default."""
         arms, tests = [], []
         for case in cases:
-            if case.guard is not None:
-                raise self.error(
-                    case.guard, "guards are not supported; use an `if` in the case"
-                )
             conds, binds = self.pattern(case.pattern, x, env)
-            arms.append((smt.And(*conds), case.body, env | binds))
+            inner = env | binds
+            if case.guard is not None:
+                if again := [x for x in binds if x in env]:
+                    raise self.error(
+                        case.pattern,
+                        f"if the guard fails, `{again[0]}` has already changed; use a new name",
+                    )
+                cond, inner, _ = self.test(case.guard, inner)
+                conds.append(cond)
+            arms.append((smt.And(*conds), case.body, inner))
             tests.append(conds)
+            O = _option(x.sort())
+            is_none = isinstance(case.pattern, ast.MatchSingleton) and not case.guard
+            if is_none and O is not None:
+                x = O.val(x)  # the later cases know that it is not None
         # The tests that together always hold
         sort, every = x.sort(), []
         if isinstance(sort, smt.DatatypeSortRef):
@@ -1314,6 +1517,10 @@ class _Reflector:
                 conds = [smt.Eq(x, value)]
             case ast.MatchSingleton(bool(v)) if sort.eq(BOOL):
                 conds = [x if v else smt.Not(x)]
+            case ast.MatchSingleton(None) if (O := _option(sort)) is not None:
+                conds = [O.is_None_(x)]
+            case ast.MatchSingleton(None):  # a variable that is known not to be None
+                conds = [smt.BoolVal(False)]
             case ast.MatchOr(ps) if not _stored(p):
                 alts = [self.pattern(q, x, env)[0] for q in ps]
                 conds = [smt.Or(*[smt.And(*alt) for alt in alts])]
@@ -1350,15 +1557,16 @@ class _Reflector:
             conds, binds = conds + more, binds | bound
         return conds, binds
 
-    def loop(self, stmt: ast.While | ast.For, env: Env) -> Env:
+    def loop(
+        self, stmt: ast.While | ast.For, env: Env, rest: list[ast.stmt] | None = None
+    ) -> smt.ExprRef:
         """
-        The variables after a loop. The loop is defined by
+        The value of a loop. The loop is defined by
 
             loop(vs) == If(test(vs), loop(body(vs)), the variables in vs that body changes)
+
+        If it may return, `rest` is the code after it. Then the loop ends with the value of that instead.
         """
-        for n in ast.walk(stmt):
-            if isinstance(n, ast.Return):
-                raise self.error(n, "return inside a loop; set a variable and break")
         # What each kind of loop adds to the variables, and its `test`,
         # the variables its body starts with, and what `again` changes.
         start: Env = {}
@@ -1368,7 +1576,8 @@ class _Reflector:
                 reads = [stmt]
 
                 def head(vs):
-                    return self.check(test, BOOL, vs), vs, {}
+                    t, inner, _ = self.test(test, vs)
+                    return t, inner, {}
 
             case ast.For(ast.Name(i), ast.Call(f, args, []), body) if (
                 self.value(f, env) is range
@@ -1396,7 +1605,7 @@ class _Reflector:
         changed = _stored(*body) - targets
         # An `if` that exits brings us here once per branch
         if stmt not in self.loops:
-            used = _names(*reads) | _stored(*body)
+            used = _names(*reads, *(rest or [])) | _stored(*body, *(rest or []))
             skip = targets | self.unbound[stmt]
             params = {
                 x: smt.FreshConst(t.sort(), x)
@@ -1404,7 +1613,7 @@ class _Reflector:
                 if x in start or (x in used and x not in skip)
             }
             state = [x for x in params if x in changed]
-            if not state:
+            if rest is None and not state:
                 # The body may have a better error, like for `out.append(x)`
                 true = smt.BoolVal(True)
                 self.block(
@@ -1412,7 +1621,10 @@ class _Reflector:
                 )
                 raise self.error(stmt, "the loop changes no variable bound before it")
             sorts = [params[x].sort() for x in state]
-            result = sorts[0] if len(sorts) == 1 else kd.TupleSort(*sorts)
+            if rest is not None:
+                result = self.result
+            else:
+                result = sorts[0] if len(sorts) == 1 else kd.TupleSort(*sorts)
             decl = smt.Function(
                 f"{self.fun.name}_loop{len(self.loops)}",
                 *[v.sort() for v in params.values()],
@@ -1422,25 +1634,26 @@ class _Reflector:
             test_, inner, step_ = head(params)
 
             def leave(env1: Env) -> smt.ExprRef:
+                if rest is not None:
+                    left = {x: t for x, t in env1.items() if x not in targets}
+                    return self.block(rest, left, None)
                 ts = self.loop_args(stmt, state, params, env1)
-                return ts[0] if len(ts) == 1 else result(*ts)
+                return ts[0] if len(ts) == 1 else kd.tuple_(*ts)
 
             def again(env1: Env) -> smt.ExprRef:
                 return decl(*self.loop_args(stmt, params, params, env1 | step_))
 
             body_ = self.block(body, inner, _Exits(again, leave))
-            defn = smt.If(test_, body_, leave(params))
+            forever = smt.is_true(test_)  # only `break` and `return` leave it
+            defn = body_ if forever else smt.If(test_, body_, leave(params))
+            if self.decl in kd.utils.decls(defn):
+                msg = "a function cannot call itself in a loop, or after one that may return"
+                raise self.error(stmt, msg)
             vs, defn = _bind(params, defn)
             self.defns.append((decl.name(), vs, defn))
             self.loops[stmt].binders.extend(vs)
-        decl, params, state, _ = self.loops[stmt]
-        t = decl(*self.loop_args(stmt, params, params, env | start))
-        after = dict(zip(state, [t] if len(state) == 1 else _fields(t)))
-        # Whatever else the loop binds may be unbound after it
-        gone = changed | targets
-        return {
-            x: after.get(x, v) for x, v in env.items() if x in after or x not in gone
-        }
+        decl, params, _, _ = self.loops[stmt]
+        return decl(*self.loop_args(stmt, params, params, env | start))
 
     def loop_args(self, stmt, names, params: Env, env: Env) -> list[smt.ExprRef]:
         for x in names:

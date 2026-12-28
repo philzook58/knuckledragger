@@ -46,6 +46,10 @@ def serialize_proof(proof: kernel.Proof) -> str:
                 case ["axiom", *_data]:
                     pf = axiom(p.thm)
                 # TODO: should probably wrap this
+                case ["definition", kernel.Proof(reason=["prove", _, *_])]:
+                    raise ValueError(
+                        "Certificates cannot record lemmas for the recursion check", p
+                    )
                 case ["definition"] | ["definition", _]:
                     pf = define(p.thm)
                 case ["definition", _, decreases]:
@@ -130,7 +134,11 @@ def deserialize_proof(st: str) -> kernel.Proof:
                     if used in definitions:
                         worker(definitions[used])
                 thm = pf.arg(0)
-                pf = kernel.define(f.name(), vs, body).defn
+                active = kd.definitions.defns.get(f)
+                pf = kd.define(f.name(), vs, body).defn
+                # Keep an unfolding that was registered in place of the definition
+                if active is not None:
+                    kd.definitions.register_definition(active)
                 # A free symbol can have the name of an argument
                 if not kd.utils.alpha_eq(pf.thm, thm):
                     raise ValueError("Replayed a different definition", thm, pf.thm)
