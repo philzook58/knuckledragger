@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `smt.sort_of` and `kdrag.contrib.reflect2` support dataclasses and unions that contain themselves in a field that is a list or a dict, like `args: list[Term]` and `kids: dict[int, Trie]`.
 - `kdrag.contrib.reflect2` supports list comprehensions with one `for` over a list, and `any` and `all` of a list. They become the functions of `kdrag.contrib.seq`.
 - `kdrag.contrib.reflect2` supports string literals, and strings as arguments of `agrees` and `term`.
 - Add `kdrag.contrib.seq`: `map`, `filter`, `foldl`, `any`, `all` and `range` on sequences, and lemmas about them for each element sort, like `filter_append(T)`. Some of them time out at z3's `RoundingMode` (#353).
@@ -26,7 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Move the original `reflect` to `kdrag.contrib.junk_drawer.reflect`, and remove its aliases `kd.symdef` and `kd.struct`. Use `kdrag.contrib.reflect2`.
 - Move `kdrag.solvers.sympy` to `kdrag.contrib.junk_drawer.sympy`. The proof state methods `symp`, `esolve` and `solve` are now its functions `goal_simplify`, `goal_solve_exists` and `goal_solve`.
 - BitVecs are signed ints in `kdrag.contrib.reflect2` and `kdrag.contrib.wasm`, as `<` and `>>` already were. Arguments, results and literals are from `-2**(n-1)` to `2**(n-1) - 1`, and another int is an error instead of wrapping.
-- `kd.define` checks recursive definitions: the first argument must decrease in recursive calls, or the new `decreases=` must, unless every call is a tail call. `by=` gives lemmas for this check, and `admit=True` skips it. Below a datatype value are its fields of the same sort and the elements of its list fields, so `subst` can recurse on the arguments of `App(f, args)`. A symbol can no longer be defined after another definition used it, and a definition can no longer use a `RecFunction`.
+- `kd.define` checks recursive definitions: the first argument must decrease in recursive calls, or the new `decreases=` must, unless every call is a tail call. `by=` gives lemmas for this check, and `admit=True` skips it. Below a datatype value are its fields of the same sort and the elements of its list and dict fields, so `subst` can recurse on the arguments of `App(f, args)`. A symbol can no longer be defined after another definition used it, and a definition can no longer use a `RecFunction`.
 - Certificates (`kdrag.contrib.cert`) load definitions in dependency order, and proofs with a single `by`. Admitted proofs and definitions with `decreases=` or `by=` cannot be serialized.
 - `kd.define` refuses names that contain `!`, which are reserved for fresh symbols. Defining a constant that `herb` or `obtain` had returned could prove `False`.
 - `kernel.make_unfolding` requires the arguments of `f` to be exactly the binders. It accepted `ForAll([n], f(n, n) == 1)`, and unfolding `f(5, 3)` with it could prove `False`.

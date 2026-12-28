@@ -442,3 +442,36 @@ def test_list_field_of_another_constructor():
     """`args` of a Var is an unspecified list, whose elements are not below the Var."""
     with pytest.raises(LemmaError):
         define("rec_rose_var", [r], Z, lambda f: smt.If(r.is_Var, 1 + f(r.args[0]), 0))
+
+
+TrieOpt = kd.OptionSort(smt.DatatypeSort("RecursionTestTrie"))
+Trie = kd.Struct("RecursionTestTrie", ("size", Z), ("kids", smt.ArraySort(Z, TrieOpt)))
+trie, key = smt.Const("trie", Trie), smt.Int("key")
+
+
+def test_recursion_on_dict_values():
+    def negate(f):
+        kid = trie.kids[key]
+        kids = smt.Lambda(
+            [key], smt.If(TrieOpt.is_Some(kid), TrieOpt.Some(f(TrieOpt.val(kid))), kid)
+        )
+        return Trie(-trie.size, kids)
+
+    define("rec_trie_negate", [trie], Trie, negate)
+
+
+@pytest.mark.parametrize(
+    "arg",
+    [
+        trie,  # not smaller
+        Trie(trie.size, trie.kids),
+        TrieOpt.val(trie.kids[1]),  # `kids` may not have this key
+        TrieOpt.val(TrieOpt.val(trie.kids[0]).kids[0]),
+    ],
+)
+def test_dict_values_must_decrease(arg):
+    def bad(f):
+        return smt.If(TrieOpt.is_Some(trie.kids[0]), 1 + f(arg), 0)
+
+    with pytest.raises(LemmaError):
+        define("rec_trie_bad", [trie], Z, bad)

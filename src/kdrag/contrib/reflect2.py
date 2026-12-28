@@ -285,6 +285,29 @@ WebAssembly has no `<` for them.
 >>> arity("mul"), arity.agrees("mul")
 (2, True)
 
+A dataclass or union can contain itself in a field that is a list or a dict, one level down. A function
+can call itself on the elements.
+
+>>> @dataclass(frozen=True)
+... class Var:
+...     name: str
+>>> @dataclass(frozen=True)
+... class App:
+...     f: str
+...     args: "list[Term]"
+>>> type Term = Var | App
+>>> @reflect
+... def subst(t: Term, x: str, u: Term) -> Term:
+...     match t:
+...         case Var(y):
+...             return u if x == y else t
+...         case App(f, args):
+...             return App(f, [subst(a, x, u) for a in args])
+>>> subst(App("f", [Var("x"), Var("y")]), "x", Var("z"))
+App(f='f', args=[Var(name='z'), Var(name='y')])
+
+`induct` has no hypothesis for these elements yet.
+
 A recursive function is checked by `kd.define`: its first argument must decrease in recursive calls,
 unless they are all tail calls. Loops become tail calls, so whether they terminate is not checked.
 
@@ -762,6 +785,8 @@ class _Reflector:
         # The variables that were declared `T | None`, and are a `T` where that is known
         self.narrowed: set[str] = set()
         self.defns: list[tuple[str, list[smt.ExprRef], smt.ExprRef]] = []
+        # Lemmas for the recursion check, about the comprehensions that call the function
+        self.congr: list[kd.Proof] = []
         # Variables that are not bound on every way to a loop, so it cannot take them
         self.unbound: collections.defaultdict[ast.stmt, set[str]]
         self.unbound = collections.defaultdict(set)
@@ -776,11 +801,11 @@ class _Reflector:
                 body = self.block(self.fun.body, self.params, None)
                 break
             except _Unbound:  # start again without that parameter
-                self.loops, self.defns = {}, []
+                self.loops, self.defns, self.congr = {}, [], []
         # Only now, so that an error above leaves no definitions behind
         for name, vs, defn in self.defns:
             kd.define(name, vs, defn)
-        decl = kd.define(self.fun.name, *_bind(self.params, body))
+        decl = kd.define(self.fun.name, *_bind(self.params, body), by=self.congr)
         loops = self.loops.values()
         return Reflected(
             self.f,
@@ -1130,6 +1155,8 @@ class _Reflector:
         if tests:
             test = tests[0] if len(tests) == 1 else smt.And(*tests)
             xs = seq.filter(smt.Lambda(*_bind({name: x}, test)), xs)
+        if self.decl in kd.kernel._symbols(y):
+            self.congr.append(seq.map_congr(x.sort(), y.sort()))
         return xs if y.eq(x) else seq.map(smt.Lambda(*_bind({name: x}, y)), xs)
 
     def comparable(self, e, sort: smt.SortRef):

@@ -1726,6 +1726,128 @@ def test_unsupported_types(t, error, msg):
 
 
 @dataclass(frozen=True)
+class R2Num:
+    n: int
+
+
+@dataclass(frozen=True)
+class R2Arr:
+    elts: "list[R2Json]"
+
+
+@dataclass(frozen=True)
+class R2Obj:
+    fields: 'dict[str, "R2Json"]'
+
+
+type R2Json = R2Num | R2Arr | R2Obj
+
+
+@dataclass(frozen=True)
+class R2Trie:
+    end: bool
+    kids: "dict[int, R2Trie]"
+
+
+def test_lists_and_dicts_of_itself():
+    @reflect
+    def r2_count(j: R2Json, n: int) -> bool:
+        match j:
+            case R2Num(m):
+                return m == n
+            case R2Arr(elts):
+                return any([r2_count(e, n) for e in elts])
+            case R2Obj(fields):
+                return "a" in fields and not r2_count(fields["a"], n)
+
+    j = R2Arr([R2Num(1), R2Obj({"a": R2Num(2)}), R2Obj({})])
+    for n in range(3):
+        assert r2_count.agrees(j, n)
+    assert r2_count.agrees(R2Obj({"a": j}), 1)
+
+    @reflect
+    def r2_member(t: R2Trie, w: list[int]) -> bool:
+        if w == []:
+            return t.end
+        kid = t.kids.get(w[0])
+        return False if kid is None else r2_member(kid, w[1:])
+
+    @reflect
+    def r2_insert(w: list[int], t: R2Trie) -> R2Trie:
+        if w == []:
+            return R2Trie(True, t.kids)
+        kid = t.kids.get(w[0])
+        if kid is None:
+            kid = R2Trie(False, {})
+        return R2Trie(t.end, t.kids | {w[0]: r2_insert(w[1:], kid)})
+
+    @reflect
+    def r2_remove(t: R2Trie, w: list[int]) -> R2Trie:
+        if w == []:
+            return R2Trie(False, t.kids)
+        if w[0] not in t.kids:
+            return t
+        return R2Trie(t.end, t.kids | {w[0]: r2_remove(t.kids[w[0]], w[1:])})
+
+    t = r2_insert([1, 2], r2_insert([1], R2Trie(False, {})))
+    assert r2_member(t, [1, 2]) and not r2_member(r2_remove(t, [1]), [1])
+    for w in [], [1], [1, 2], [2]:
+        assert r2_member.agrees(t, w)
+
+    w, a = smt.Const("w", smt.sort_of(list[int])), smt.Const("a", R2Trie)
+    l = kd.Lemma(smt.ForAll([w], smt.ForAll([a], r2_member(r2_insert(w, a), w))))
+    l.induct(l.fix())
+    l.auto(by=[r2_member.defn, r2_insert.defn])
+    x, xs = l.fixes()
+    l.intro()
+    _a, w = l.fix(), smt.Unit(x) + xs
+    # Unfold each only once
+    l.auto(by=[r2_member.defn(r2_insert(w, _a), w), r2_insert.defn(w, _a)])
+    l.qed()
+
+
+@dataclass(frozen=True)
+class R2Self:
+    s: "R2Self"
+
+
+@dataclass(frozen=True)
+class R2Key:
+    d: "dict[R2Key, int]"
+
+
+@dataclass(frozen=True)
+class R2OptionKey:
+    d: "dict[R2OptionKey | None, R2OptionKey]"  # z3 accepts this, and it proves False (#407)
+
+
+@dataclass(frozen=True)
+class R2Deep:
+    d: "dict[int, list[R2Deep]]"
+
+
+@dataclass(frozen=True)
+class R2Ctx:
+    tys: "list[R2Ctx]"
+
+
+@pytest.mark.parametrize(
+    "t, msg",
+    [
+        (R2Self, "`R2Self` contains itself"),
+        (R2Key, "`R2Key` contains itself"),
+        (R2OptionKey, "`R2OptionKey` contains itself"),
+        (R2Deep, "`R2Deep` contains itself"),
+        (R2Ctx, "z3 refuses `R2Ctx`"),
+    ],
+)
+def test_unsupported_fields_of_itself(t, msg):
+    for _ in range(2):  # the first failure leaves nothing behind
+        with pytest.raises(NotImplementedError, match=msg):
+            smt.sort_of(t)
+
+
+@dataclass(frozen=True)
 class HintPoint:
     px: int
     py: int
