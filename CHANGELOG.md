@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Move `kdrag.printers.lean` and `kdrag.solvers.LeanSolver` to `kdrag.contrib.junk_drawer.lean`. `LeanSolver` no longer proves that two accessors applied to the wrong constructor are equal.
 - Move the original `reflect` to `kdrag.contrib.junk_drawer.reflect`, and remove its aliases `kd.symdef` and `kd.struct`. Use `kdrag.contrib.reflect2`.
 - Move `kdrag.solvers.sympy` to `kdrag.contrib.junk_drawer.sympy`. The proof state methods `symp`, `esolve` and `solve` are now its functions `goal_simplify`, `goal_solve_exists` and `goal_solve`.
 - BitVecs are signed ints in `kdrag.contrib.reflect2` and `kdrag.contrib.wasm`, as `<` and `>>` already were. Arguments, results and literals are from `-2**(n-1)` to `2**(n-1) - 1`, and another int is an error instead of wrapping.

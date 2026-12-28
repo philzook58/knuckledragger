@@ -1,6 +1,17 @@
-import kdrag.smt as smt
-import kdrag as kd
+"""
+`LeanSolver`, and its translation to Lean, where every proposition is a `Bool`.
+
+To read or prove statements in Lean, use `kdrag.contrib.lean`.
+"""
+
+import json
 import subprocess
+import tempfile
+
+import kdrag as kd
+import kdrag.smt as smt
+from kdrag.printers.smtlib import predefined_names
+from kdrag.solvers import BaseSolver, collect_decls, collect_sorts
 
 
 def decl_sig(f: smt.FuncDeclRef) -> str:
@@ -93,20 +104,20 @@ def of_datatype(dt: smt.DatatypeSortRef) -> str:
 
 def accessor_def(dt: smt.DatatypeSortRef, n: int, i: int) -> str:
     """
-    Make a lean definition that matches accessor, otherwise returns default.
-    This might not be a perfect translation of accessor behavior in SMTLIB
+    The accessor in Lean. On another constructor z3 leaves its value open, and it can depend on the
+    argument, so it is an `opaque` function there. With a constant like `default`, Lean would
+    prove that any two such values are equal.
     """
 
     cons = dt.constructor(n)
     acc = dt.accessor(n, i)
     pargs = " ".join(["_" if j != i else "x" for j in range(cons.arity())])
-    return f"""
-@[grind]
-def {decl_sig(acc)}
-| .{dt.constructor(n).name()} {pargs} => x 
-| _ => default
-
-"""
+    lines = ["@[grind]", f"def {decl_sig(acc)}", f"| .{cons.name()} {pargs} => x"]
+    if dt.num_constructors() > 1:
+        other = f"{acc.name()}_other"
+        sort = f"{of_sort(dt)} -> {of_sort(acc.range())}"
+        lines = [f"opaque {other} : {sort}", *lines, f"| x => {other} x"]
+    return "\n".join(["", *lines, "\n"])
 
 
 def of_expr(e: smt.ExprRef):
@@ -180,3 +191,61 @@ def of_expr(e: smt.ExprRef):
 
 def run_lean(filename: str):
     return subprocess.run(["lean", filename], check=True, capture_output=True)
+
+
+class LeanSolver(BaseSolver):
+    def __init__(self):
+        self.imports = []
+        self.tactic = "grind"  # can replace by bv_decide or even tactic script. The string is just spliced in.\
+        # Lean version needs to be explicitly picked or else elan will check for version which is very slow.
+        self.lean_version = "4.22.0-rc3"
+        super().__init__()
+
+    def check(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".lean", delete=False) as f:
+            for imp in self.imports:
+                f.write(f"import {imp}\n")
+            f.write("set_option linter.unusedVariables false\n")  # To remove an warning
+            f.write("set_option grind.warning false\n")
+            predefined = set()
+            # make inductive datatype definitions
+            for sort in collect_sorts(
+                self.adds + [thm for thm, name in self.assert_tracks]
+            ):
+                if isinstance(sort, smt.DatatypeSortRef):
+                    f.write(of_datatype(sort))
+                    f.write("open " + sort.name() + "\n")
+                    for n in range(sort.num_constructors()):
+                        cons = sort.constructor(n)
+                        predefined.add(cons)
+                        for i in range(cons.arity()):
+                            f.write(accessor_def(sort, n, i))
+                            predefined.add(sort.accessor(n, i))
+                elif sort.name() not in self.predefined_sorts:
+                    f.write(sort_axiom(sort))
+            # state axioms for all non predefined declarations
+            for decl in collect_decls(
+                self.adds + [thm for thm, name in self.assert_tracks]
+            ):
+                if decl not in predefined and decl.name() not in predefined_names:
+                    f.write(decl_axiom(decl))
+            # Make the actual goal
+            f.write("theorem mythm : Not (True ")
+            for expr in self.adds + [thm for thm, name in self.assert_tracks]:
+                f.write("  /\\ \n")
+                f.write(of_expr(expr))
+            f.write(f") := by {self.tactic}\n")
+            f.write("#check mythm\n")
+            f.flush()
+        result = subprocess.run(
+            ["elan", "run", self.lean_version, "lean", "--json", f.name],
+            capture_output=True,
+            text=True,
+        )
+        if result.returncode != 0:
+            return smt.unknown
+        else:
+            result = json.loads(result.stdout)
+            assert result["severity"] == "information"
+            assert "mythm" in result["data"]
+            return smt.unsat
