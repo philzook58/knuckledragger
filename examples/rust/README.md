@@ -33,9 +33,9 @@ This one is within 10% of its `Rc` column:
 | 500,000 array steps | 0.8 | 1.0 | 0.8 | 0.9 | traps |
 | parse 503 KB of JSON | 4.5 | 3.2 | 2.7 | | |
 
-Reusing a node that is taken apart for the next one made is on the local branch `rust-node-reuse`. It
-makes the insertion sort 6x faster, but does nothing for JSON, and helps the tree only if `balance` is
-unfolded into `ins`. A faster allocator helps all three without changing the compiler.
+Reusing a node that is taken apart for the next one made was tried, and is not included. It made the
+insertion sort 6x faster, but did nothing for JSON, and helped the tree only if `balance` was unfolded
+into `ins`. A faster allocator helps all three without changing the compiler.
 
 An array write with `rpds::Vector` takes 42 ns if in place and 278 ns if not, against 1.6 ns for
 `Rc<Vec>` in place. It only wins if old versions are kept all the time.
