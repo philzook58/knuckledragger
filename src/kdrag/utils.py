@@ -1572,7 +1572,7 @@ def suggest(thm: smt.BoolRef, k=10, cutoff=0.5, check=3, timeout=30, budget=0.1)
         mark = "- "  # two columns, like the emoji
         if i < check and time.perf_counter() - start < budget:
             try:
-                kd.kernel.prove(thm, by=[pf], timeout=timeout)
+                kd.kernel.prove(thm, by=[pf], timeout=timeout, keep_smt2=False)
                 mark = "✅"
             except Exception:
                 pass

@@ -53,7 +53,9 @@ def repair(
         if time.perf_counter() - start > budget:
             break
         try:
-            kernel.prove(thm, by=lemmas, timeout=timeout, solver=solver)
+            kernel.prove(
+                thm, by=lemmas, timeout=timeout, solver=solver, keep_smt2=False
+            )
             return lemmas
         except Exception:
             # A proposed lemma may be unsupported by the selected solver.

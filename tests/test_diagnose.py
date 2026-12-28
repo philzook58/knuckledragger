@@ -1,3 +1,5 @@
+import tempfile
+
 import pytest
 
 import kdrag as kd
@@ -60,3 +62,16 @@ def test_prove_shows_candidates_when_no_repair_works():
     assert "✅" not in message
     assert "Suggestions:\n" in message
     assert ".succ.defn:" in message
+
+
+def test_only_the_failed_proof_leaves_a_file(monkeypatch, tmp_path):
+    """The attempts to find a suggestion write no files when z3 gives up"""
+    lemma = kd.kernel.prove(smt.ForAll([x], x + 1 > x))
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    monkeypatch.setattr(config, "rlimit_per_ms", 1)
+    y, z = smt.Ints("y z")
+    with pytest.raises(kd.kernel.SolverFailure) as e:
+        kd.prove(x * x * x + y * y * y != z * z * z + 33, by=[lemma, kd.axiom(y == y)])
+    text = str(e.value)
+    (path,) = tmp_path.iterdir()
+    assert f"z3 returned unknown (SMT-LIB: {path})" in text
