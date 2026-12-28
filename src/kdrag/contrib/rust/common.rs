@@ -1,4 +1,5 @@
 // Scalars and tables. Needs only `core`. A panic means "no answer": what z3 leaves unspecified, or Int overflow.
+use core::ops::*;
 
 #[cold]
 #[inline(never)]
@@ -6,200 +7,269 @@ pub fn trap(why: &str) -> ! {
     panic!("{}", why)
 }
 
-const OVERFLOW: &str = "Int overflow";
-
-#[inline(always)]
-pub fn add(x: i64, y: i64) -> i64 {
-    x.checked_add(y).unwrap_or_else(|| trap(OVERFLOW))
+/// `impl Add for T { fn add(self, y: T) -> T { ... } }` for each operator.
+macro_rules! ops {
+    ($g:tt $t:ty; $($op:ident $f:ident ($x:ident, $y:ident) $e:expr;)*) => { $(op! { $g $t; $op $f ($x, $y) $e })* };
 }
-#[inline(always)]
-pub fn sub(x: i64, y: i64) -> i64 {
-    x.checked_sub(y).unwrap_or_else(|| trap(OVERFLOW))
-}
-#[inline(always)]
-pub fn mul(x: i64, y: i64) -> i64 {
-    x.checked_mul(y).unwrap_or_else(|| trap(OVERFLOW))
-}
-#[inline(always)]
-pub fn neg(x: i64) -> i64 {
-    x.checked_neg().unwrap_or_else(|| trap(OVERFLOW))
-}
-/// SMT-LIB's `div`: the remainder is never negative.
-#[inline(always)]
-pub fn div(x: i64, y: i64) -> i64 {
-    x.checked_div_euclid(y).unwrap_or_else(|| trap("div by zero or overflow"))
-}
-#[inline(always)]
-pub fn modulo(x: i64, y: i64) -> i64 {
-    if y == 0 { trap("mod by zero") }
-    x.wrapping_rem_euclid(y)
-}
-#[inline(always)]
-pub fn to_int<T: TryInto<i64>>(x: T) -> i64 {
-    x.try_into().unwrap_or_else(|_| trap("BitVec does not fit in i64"))
-}
-#[inline(always)]
-pub fn to_char(x: u32) -> u32 {
-    if x > 0x2FFFF { trap("not a Char") }
-    x
-}
-
-/// A bitvector of `w` bits in the low bits of its container, with zeros above.
-/// Results may have junk above `w`: the caller masks.
-pub trait Bv: Copy {
-    type Signed;
-    fn signed(self, w: u32) -> Self::Signed;
-    fn udiv(self, y: Self) -> Self;
-    fn urem(self, y: Self) -> Self;
-    fn sdiv(self, y: Self, w: u32) -> Self;
-    fn srem(self, y: Self, w: u32) -> Self;
-    fn smod(self, y: Self, w: u32) -> Self;
-    fn shl(self, y: Self, w: u32) -> Self;
-    fn lshr(self, y: Self, w: u32) -> Self;
-    fn ashr(self, y: Self, w: u32) -> Self;
-    fn rotl(self, y: Self, w: u32) -> Self;
-    fn rotr(self, y: Self, w: u32) -> Self;
-}
-
-macro_rules! bv {
-    ($u:ty, $i:ty) => {
-        impl Bv for $u {
-            type Signed = $i;
+macro_rules! op {
+    ([$($g:tt)*] $t:ty; $op:ident $f:ident ($x:ident, $y:ident) $e:expr) => {
+        impl<$($g)*> $op for $t {
+            type Output = $t;
             #[inline(always)]
-            fn signed(self, w: u32) -> $i {
-                let up = <$u>::BITS - w;
-                ((self << up) as $i) >> up
-            }
-            #[inline(always)]
-            fn udiv(self, y: $u) -> $u {
-                self.checked_div(y).unwrap_or(<$u>::MAX)
-            }
-            #[inline(always)]
-            fn urem(self, y: $u) -> $u {
-                self.checked_rem(y).unwrap_or(self)
-            }
-            #[inline(always)]
-            fn sdiv(self, y: $u, w: u32) -> $u {
-                let (x, y) = (self.signed(w), y.signed(w));
-                (if y == 0 { if x < 0 { 1 } else { -1 } } else { x.wrapping_div(y) }) as $u
-            }
-            #[inline(always)]
-            fn srem(self, y: $u, w: u32) -> $u {
-                let (x, y) = (self.signed(w), y.signed(w));
-                (if y == 0 { x } else { x.wrapping_rem(y) }) as $u
-            }
-            #[inline(always)]
-            fn smod(self, y: $u, w: u32) -> $u {
-                let (x, y) = (self.signed(w), y.signed(w));
-                if y == 0 { return x as $u }
-                let r = x.wrapping_rem(y);
-                (if r != 0 && (r < 0) != (y < 0) { r.wrapping_add(y) } else { r }) as $u
-            }
-            #[inline(always)]
-            fn shl(self, y: $u, w: u32) -> $u {
-                if y >= w as $u { 0 } else { self << y }
-            }
-            #[inline(always)]
-            fn lshr(self, y: $u, w: u32) -> $u {
-                if y >= w as $u { 0 } else { self >> y }
-            }
-            #[inline(always)]
-            fn ashr(self, y: $u, w: u32) -> $u {
-                (self.signed(w) >> (if y >= w as $u { w - 1 } else { y as u32 })) as $u
-            }
-            #[inline(always)]
-            fn rotl(self, y: $u, w: u32) -> $u {
-                let k = (y % w as $u) as u32;
-                if k == 0 { self } else { self << k | self >> (w - k) }
-            }
-            #[inline(always)]
-            fn rotr(self, y: $u, w: u32) -> $u {
-                let k = (y % w as $u) as u32;
-                if k == 0 { self } else { self >> k | self << (w - k) }
-            }
+            fn $f(self, y: $t) -> $t { let ($x, $y) = (self.0, y.0); $e }
         }
     };
 }
-bv!(u8, i8);
-bv!(u16, i16);
-bv!(u32, i32);
-bv!(u64, i64);
-bv!(u128, i128);
-
-/// Floats, where z3's `=` is not IEEE equality: there is one NaN, and -0 is not +0.
-macro_rules! float {
-    ($same:ident, $bits:ident, $f:ty, $u:ty) => {
-        #[inline(always)]
-        pub fn $same(x: $f, y: $f) -> bool {
-            x.to_bits() == y.to_bits() || (x.is_nan() && y.is_nan())
+/// Print and parse as the number inside.
+macro_rules! show {
+    ([$($g:tt)*] $t:ty, $inner:ty, $new:expr) => {
+        impl<$($g)*> core::fmt::Debug for $t {
+            fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result { write!(f, "{}", self.0) }
         }
-        #[inline(always)]
-        pub fn $bits(x: $f) -> $u {
-            if x.is_nan() { trap("the bits of NaN") }
-            x.to_bits()
+        impl<$($g)*> core::fmt::Display for $t {
+            fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result { write!(f, "{}", self.0) }
+        }
+        impl<$($g)*> core::str::FromStr for $t {
+            type Err = <$inner as core::str::FromStr>::Err;
+            fn from_str(s: &str) -> Result<$t, Self::Err> { s.parse().map($new) }
         }
     };
 }
-float!(same_f32, bits_f32, f32, u32);
-float!(same_f64, bits_f64, f64, u64);
 
-/// What indexes a `Dense` array.
-pub trait Key: Copy {
-    fn index(self) -> usize;
-    fn nth(i: usize) -> Self;
+/// z3's Int, as long as it fits.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+pub struct Int(pub i64);
+#[inline(always)]
+fn int(x: Option<i64>) -> Int {
+    Int(x.unwrap_or_else(|| trap("Int overflow or division by zero")))
 }
-macro_rules! key {
-    ($($t:ty)*) => { $(impl Key for $t {
-        #[inline(always)]
-        fn index(self) -> usize { self as usize }
-        #[inline(always)]
-        fn nth(i: usize) -> $t { i as $t }
-    })* };
+ops! { [] Int;
+    Add add (x, y) int(x.checked_add(y));
+    Sub sub (x, y) int(x.checked_sub(y));
+    Mul mul (x, y) int(x.checked_mul(y));
+    Div div (x, y) int(x.checked_div_euclid(y)); // SMT-LIB's: the remainder is never negative
+    Rem rem (x, y) int(if y == -1 { Some(0) } else { x.checked_rem_euclid(y) });
 }
-key!(u8 u16 u32);
+impl Neg for Int {
+    type Output = Int;
+    #[inline(always)]
+    fn neg(self) -> Int { int(self.0.checked_neg()) }
+}
+impl Int {
+    #[inline(always)]
+    pub fn bits<R: Bits>(self) -> R { R::of(self.0 as u128) }
+}
+show!([] Int, i64, Int);
+
+/// Any bitvector.
+pub trait Bits: Copy {
+    const WIDTH: u32;
+    fn wide(self) -> u128;
+    /// The low bits of `x`.
+    fn of(x: u128) -> Self;
+}
+#[inline(always)]
+pub fn bit<R: Bits>(b: bool) -> R { R::of(b as u128) }
+
+/// `BitVec(W)` in the low bits of a `T`, with zeros above.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+pub struct B<T, const W: u32>(T);
+pub type U8 = B<u8, 8>;
+pub type U16 = B<u16, 16>;
+pub type U32 = B<u32, 32>;
+pub type U64 = B<u64, 64>;
+pub type U128 = B<u128, 128>;
+pub type Char = B<u32, 18>;
+#[inline(always)]
+pub const fn ch(c: char) -> Char { Char::new(c as u32) }
+
+macro_rules! bv { ($($u:ident $i:ident)*) => { $(
+    ops! { [const W: u32] B<$u, W>;
+        Add add (x, y) Self::new(x.wrapping_add(y));
+        Sub sub (x, y) Self::new(x.wrapping_sub(y));
+        Mul mul (x, y) Self::new(x.wrapping_mul(y));
+        BitAnd bitand (x, y) B(x & y);
+        BitOr bitor (x, y) B(x | y);
+        BitXor bitxor (x, y) B(x ^ y);
+        Div div (x, y) Self::new(x.checked_div(y).unwrap_or($u::MAX));
+        Rem rem (x, y) B(x.checked_rem(y).unwrap_or(x));
+        Shl shl (x, y) if y >= W as $u { B(0) } else { Self::new(x << y) };
+        Shr shr (x, y) if y >= W as $u { B(0) } else { B(x >> y) };
+    }
+    impl<const W: u32> Not for B<$u, W> {
+        type Output = Self;
+        #[inline(always)]
+        fn not(self) -> Self { Self::new(!self.0) }
+    }
+    impl<const W: u32> Neg for B<$u, W> {
+        type Output = Self;
+        #[inline(always)]
+        fn neg(self) -> Self { Self::new(self.0.wrapping_neg()) }
+    }
+    impl<const W: u32> Bits for B<$u, W> {
+        const WIDTH: u32 = W;
+        #[inline(always)]
+        fn wide(self) -> u128 { self.0 as u128 }
+        #[inline(always)]
+        fn of(x: u128) -> Self { Self::new(x as $u) }
+    }
+    impl<const W: u32> From<$u> for B<$u, W> {
+        #[inline(always)]
+        fn from(x: $u) -> Self { Self::new(x) }
+    }
+    impl<const W: u32> B<$u, W> {
+        #[inline(always)]
+        pub const fn new(x: $u) -> Self { B(x & ($u::MAX >> ($u::BITS - W))) }
+        #[inline(always)]
+        pub const fn get(self) -> $u { self.0 }
+        #[inline(always)]
+        pub fn signed(self) -> $i { ((self.0 << ($u::BITS - W)) as $i) >> ($u::BITS - W) }
+        #[inline(always)]
+        pub fn sdiv(self, y: Self) -> Self {
+            let (x, y) = (self.signed(), y.signed());
+            Self::new((if y == 0 { if x < 0 { 1 } else { -1 } } else { x.wrapping_div(y) }) as $u)
+        }
+        #[inline(always)]
+        pub fn srem(self, y: Self) -> Self {
+            let (x, y) = (self.signed(), y.signed());
+            Self::new((if y == 0 { x } else { x.wrapping_rem(y) }) as $u)
+        }
+        #[inline(always)]
+        pub fn smod(self, y: Self) -> Self {
+            let r = self.srem(y);
+            if r.0 != 0 && y.0 != 0 && (r.signed() < 0) != (y.signed() < 0) { r + y } else { r }
+        }
+        #[inline(always)]
+        pub fn ashr(self, y: Self) -> Self {
+            Self::new((self.signed() >> (if y.0 >= W as $u { W - 1 } else { y.0 as u32 })) as $u)
+        }
+        #[inline(always)]
+        pub fn rotl(self, y: Self) -> Self {
+            let k = y.0 % W as $u;
+            (self << B(k)) | (self >> B(W as $u - k))
+        }
+        #[inline(always)]
+        pub fn rotr(self, y: Self) -> Self {
+            let k = y.0 % W as $u;
+            (self >> B(k)) | (self << B(W as $u - k))
+        }
+        #[inline(always)]
+        pub fn concat<R: Bits>(self, y: impl Bits) -> R { concat(self, y) }
+        #[inline(always)]
+        pub fn extract<R: Bits>(self, low: u32) -> R { R::of((self.0 >> low) as u128) }
+        #[inline(always)]
+        pub fn zext<R: Bits>(self) -> R { R::of(self.0 as u128) }
+        #[inline(always)]
+        pub fn sext<R: Bits>(self) -> R { R::of(self.signed() as u128) }
+        #[inline(always)]
+        pub fn to_int(self) -> Int { int(self.0.try_into().ok()) }
+        #[inline(always)]
+        pub fn to_sint(self) -> Int { int(self.signed().try_into().ok()) }
+        #[inline(always)]
+        pub fn to_char(self) -> Char {
+            if self.0 as u128 > 0x2FFFF { trap("not a Char") }
+            Char::new(self.0 as u32)
+        }
+    }
+    show!([const W: u32] B<$u, W>, $u, Self::new);
+)* }; }
+bv!(u8 i8 u16 i16 u32 i32 u64 i64 u128 i128);
+#[inline(always)]
+fn concat<X: Bits, Y: Bits, R: Bits>(x: X, y: Y) -> R { R::of(x.wide() << Y::WIDTH | y.wide()) }
+
+/// Floats. `==` is z3's: there is one NaN, and -0 is not +0. IEEE equality is `feq`.
+macro_rules! float { ($($t:ident $f:ident $u:ident)*) => { $(
+    #[derive(Clone, Copy, PartialOrd, Default)]
+    pub struct $t(pub $f);
+    ops! { [] $t; Add add (x, y) $t(x + y); Sub sub (x, y) $t(x - y); Mul mul (x, y) $t(x * y); Div div (x, y) $t(x / y); }
+    impl Neg for $t {
+        type Output = $t;
+        #[inline(always)]
+        fn neg(self) -> $t { $t(-self.0) }
+    }
+    impl PartialEq for $t {
+        #[inline(always)]
+        fn eq(&self, y: &$t) -> bool { self.0.to_bits() == y.0.to_bits() || (self.0.is_nan() && y.0.is_nan()) }
+    }
+    impl Eq for $t {}
+    impl core::hash::Hash for $t {
+        fn hash<H: core::hash::Hasher>(&self, h: &mut H) {
+            (if self.0.is_nan() { 0 } else { self.0.to_bits() }).hash(h)
+        }
+    }
+    impl $t {
+        #[inline(always)]
+        pub fn feq(self, y: $t) -> bool { self.0 == y.0 }
+        pub fn min(self, y: $t) -> $t { $t(self.ordered(y).min(y.0)) }
+        pub fn max(self, y: $t) -> $t { $t(self.ordered(y).max(y.0)) }
+        fn ordered(self, y: $t) -> $f {
+            if self.0 == 0.0 && y.0 == 0.0 && self != y { trap("the order of +0 and -0") }
+            self.0
+        }
+        #[inline(always)]
+        pub fn negative(self) -> bool { !self.0.is_nan() && self.0.is_sign_negative() }
+        #[inline(always)]
+        pub fn positive(self) -> bool { !self.0.is_nan() && self.0.is_sign_positive() }
+        #[inline(always)]
+        pub fn of_bits(x: impl Bits) -> $t { $t($f::from_bits(x.wide() as $u)) }
+        #[inline(always)]
+        pub fn to_bits<R: Bits>(self) -> R {
+            if self.0.is_nan() { trap("the bits of NaN") }
+            R::of(self.0.to_bits() as u128)
+        }
+    }
+    show!([] $t, $f, $t);
+)* }; }
+float!(F32 f32 u32 F64 f64 u64);
 
 /// `Store(a, k, v)`. The array comes last so that `k` and `v` may read it before it is moved.
 #[inline(always)]
-pub fn store<K: Key, V: Clone>(k: K, v: V, mut a: Dense<K, V>) -> Dense<K, V> {
-    a.slots()[k.index()] = v;
-    a
+pub fn store<A: Array>(k: A::Key, v: A::Value, a: A) -> A { a.set(k, v) }
+pub trait Array {
+    type Key;
+    type Value;
+    fn set(self, k: Self::Key, v: Self::Value) -> Self;
 }
-impl<K: Key, V: Copy> Dense<K, V> {
+impl<K: Bits, V: Clone> Array for Dense<K, V> {
+    type Key = K;
+    type Value = V;
+    #[inline(always)]
+    fn set(mut self, k: K, v: V) -> Self {
+        self.slots()[k.wide() as usize] = v;
+        self
+    }
+}
+impl<K: Bits, V: Clone> Dense<K, V> {
+    #[inline(always)]
+    pub fn select(&self, k: K) -> V { self.view()[k.wide() as usize].clone() }
     /// For a host: `data` copied to `at`.
-    pub fn fill(mut self, at: usize, data: &[V]) -> Dense<K, V> {
-        self.slots()[at..at + data.len()].copy_from_slice(data);
+    pub fn fill<T: Clone + Into<V>>(mut self, at: usize, data: &[T]) -> Self {
+        self.slots()[at..at + data.len()].iter_mut().zip(data).for_each(|(v, x)| *v = x.clone().into());
         self
     }
 }
 
-/// Little-endian words in a table of bytes. One that wraps around the end is read and written by byte.
-macro_rules! word {
-    ($load:ident, $store:ident, $u:ty, $n:expr) => {
-        impl<K: Key> Dense<K, u8> {
-            #[inline(always)]
-            pub fn $load(&self, k: K) -> $u {
-                let (table, i) = (self.view(), k.index());
-                match table.get(i..i + $n) {
-                    Some(b) => <$u>::from_le_bytes(b.try_into().unwrap()),
-                    None => <$u>::from_le_bytes(core::array::from_fn(|j| table[(i + j) % table.len()])),
-                }
-            }
-        }
-        #[inline(always)]
-        pub fn $store<K: Key>(k: K, x: $u, mut a: Dense<K, u8>) -> Dense<K, u8> {
-            let i = k.index();
-            let (table, bytes) = (a.slots(), x.to_le_bytes());
-            match table.get_mut(i..i + $n) {
-                Some(b) => b.copy_from_slice(&bytes),
-                None => {
-                    let len = table.len();
-                    for j in 0..$n { table[(i + j) % len] = bytes[j] }
-                }
-            }
-            a
-        }
-    };
+pub fn distinct<T: PartialEq>(xs: &[T]) -> bool {
+    xs.iter().enumerate().all(|(i, x)| !xs[..i].contains(x))
 }
-word!(load2, store2, u16, 2);
-word!(load4, store4, u32, 4);
-word!(load8, store8, u64, 8);
+
+/// The fields of a constructor, looked at.
+macro_rules! get { ($c:path, $x:expr) => { match &$x { $c(fields) => &**fields, _ => trap("wrong constructor") } }; }
+/// The fields of a constructor, moved out.
+macro_rules! open { ($c:path, $x:expr) => { match $x { $c(fields) => fields.take(), _ => trap("wrong constructor") } }; }
+pub(crate) use {get, open};
+
+/// The fields of a constructor that is not recursive.
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
+pub struct In<T>(T);
+impl<T> In<T> {
+    #[inline(always)]
+    pub fn new(x: T) -> In<T> { In(x) }
+    #[inline(always)]
+    pub fn take(self) -> T { self.0 }
+}
+impl<T> Deref for In<T> {
+    type Target = T;
+    #[inline(always)]
+    fn deref(&self) -> &T { &self.0 }
+}

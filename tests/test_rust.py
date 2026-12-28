@@ -82,3 +82,21 @@ def test_static_heap_has_one_owner():
     )
     with pytest.raises(SyntaxError, match="clone"):
         build(static_program(fork))
+
+
+def test_reads_come_before_the_write():
+    # Both arguments read the old table, one of them only in a branch.
+    old = smt.If(at == 3, mem[at + 1], 0)
+    f = kd.define(
+        "rust_swap", [mem, at], smt.Store(smt.Store(mem, at, old), at + 1, mem[at])
+    )
+    assert "clone" not in emit(f, runtime=False)
+    build(static_program(f))
+    start = smt.Store(smt.K(at.sort(), smt.BitVecVal(0, 8)), 4, 9)
+    g = RustFunction([at], smt.Concat(f(start, at)[3], f(start, at)[4]))
+    assert g(3) == 0x0900 and g(4) == 0x0000
+
+
+def test_reading_borrows():
+    f = kd.define("rust_get", [mem, at], mem[at])
+    assert "&Dense" in emit(f, runtime=False)

@@ -21,9 +21,3 @@ impl<K, V> Dense<K, V> {
         self.table
     }
 }
-impl<K: Key, V: Clone> Dense<K, V> {
-    #[inline(always)]
-    pub fn select(&self, k: K) -> V {
-        self.table[k.index()].clone()
-    }
-}

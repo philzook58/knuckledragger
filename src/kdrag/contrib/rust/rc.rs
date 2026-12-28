@@ -4,7 +4,6 @@
 use alloc::rc::Rc;
 use alloc::vec::Vec;
 use core::hash::{Hash, Hasher};
-use core::ops::Deref;
 
 /// The fields of a recursive constructor.
 pub struct P<T: 'static>(Option<Rc<T>>);
@@ -165,15 +164,19 @@ impl<T: Clone> From<Vec<T>> for Seq<T> {
 }
 impl<T: Clone> Seq<T> {
     #[inline(always)]
-    pub fn length(&self) -> i64 {
-        (self.end - self.start) as i64
+    pub fn length(&self) -> Int {
+        Int((self.end - self.start) as i64)
     }
     #[inline(always)]
-    pub fn nth(&self, i: i64) -> &T {
-        match usize::try_from(i).ok().and_then(|i| self.get(i)) {
+    pub fn nth(&self, i: Int) -> &T {
+        match usize::try_from(i.0).ok().and_then(|i| self.get(i)) {
             Some(x) => x,
             None => trap("index out of range"),
         }
+    }
+    #[inline(always)]
+    pub fn at(&self, i: Int) -> T {
+        self.nth(i).clone()
     }
     /// The buffer if nothing else can see it, ready to push to, else a copy with room to grow.
     #[inline(always)]
@@ -209,16 +212,16 @@ impl<T: Clone> Seq<T> {
     }
     /// z3's `seq.extract`: empty unless `0 <= i < |s|` and `0 < n`.
     #[inline(always)]
-    pub fn extract(&self, i: i64, n: i64) -> Seq<T> {
-        let len = self.length();
+    pub fn extract(&self, i: Int, n: Int) -> Seq<T> {
+        let (i, n, len) = (i.0, n.0, self.length().0);
         let (from, to) = if i < 0 || i >= len || n <= 0 { (0, 0) } else { (i, i + n.min(len - i)) };
         Seq { end: self.start + to as usize, start: self.start + from as usize, buf: self.buf.clone() }
     }
     pub fn map<U: Clone>(&self, f: impl Fn(T) -> U) -> Seq<U> {
         self.iter().cloned().map(f).collect::<Vec<U>>().into()
     }
-    pub fn mapi<U: Clone>(&self, start: i64, f: impl Fn(i64, T) -> U) -> Seq<U> {
-        let index = |k| add(start, k as i64);
+    pub fn mapi<U: Clone>(&self, start: Int, f: impl Fn(Int, T) -> U) -> Seq<U> {
+        let index = |k| start + Int(k as i64);
         self.iter().cloned().enumerate().map(|(k, x)| f(index(k), x)).collect::<Vec<U>>().into()
     }
     pub fn foldl<A>(&self, init: A, f: impl Fn(A, T) -> A) -> A {
@@ -232,8 +235,8 @@ impl<T: Clone> Seq<T> {
     }
 }
 /// A String literal.
-pub fn text(s: &str) -> Seq<u32> {
-    s.chars().map(|c| c as u32).collect::<Vec<u32>>().into()
+pub fn text(s: &str) -> Seq<Char> {
+    s.chars().map(|c| Char::new(c as u32)).collect::<Vec<Char>>().into()
 }
 
 /// A function from a small bitvector: its table.
@@ -247,16 +250,12 @@ impl<K, V> core::fmt::Debug for Dense<K, V> {
         f.write_str("Dense")
     }
 }
-impl<K: Key, V: Clone> Dense<K, V> {
-    pub fn k(bits: u32, v: V) -> Dense<K, V> {
-        vec![v; 1 << bits].into()
+impl<K: Bits, V: Clone> Dense<K, V> {
+    pub fn k(v: V) -> Dense<K, V> {
+        vec![v; 1 << K::WIDTH].into()
     }
-    pub fn lambda(bits: u32, f: impl Fn(K) -> V) -> Dense<K, V> {
-        (0..1usize << bits).map(|i| f(K::nth(i))).collect::<Vec<V>>().into()
-    }
-    #[inline(always)]
-    pub fn select(&self, k: K) -> V {
-        self.table[k.index()].clone()
+    pub fn lambda(f: impl Fn(K) -> V) -> Dense<K, V> {
+        (0..1u128 << K::WIDTH).map(|i| f(K::of(i))).collect::<Vec<V>>().into()
     }
 }
 impl<K, V> From<Vec<V>> for Dense<K, V> {
@@ -354,10 +353,14 @@ impl<K: Index, V: Clone> Map<K, V> {
     }
 }
 #[cfg(feature_std)]
-#[inline(always)]
-pub fn insert<K: Index, V: Clone>(k: K, v: V, mut a: Map<K, V>) -> Map<K, V> {
-    Rc::make_mut(&mut a.table).insert(k, v);
-    a
+impl<K: Index, V: Clone> Array for Map<K, V> {
+    type Key = K;
+    type Value = V;
+    #[inline(always)]
+    fn set(mut self, k: K, v: V) -> Self {
+        Rc::make_mut(&mut self.table).insert(k, v);
+        self
+    }
 }
 /// Equal if visibly so. Anything else is "no answer": closures cannot be compared.
 #[cfg(feature_std)]

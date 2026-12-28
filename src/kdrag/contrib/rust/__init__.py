@@ -7,13 +7,13 @@
 >>> sum_to = smt.Function("sum_to", smt.IntSort(), smt.IntSort(), smt.IntSort())
 >>> sum_to = kd.define("sum_to", [n, acc], smt.If(n <= 0, acc, sum_to(n - 1, acc + n)))
 >>> print(emit(sum_to, runtime=False))
-<BLANKLINE>
-pub fn sum_to(mut n: i64, mut acc: i64) -> i64 {
+#[inline]
+pub fn sum_to(mut n: Int, mut acc: Int) -> Int {
     loop {
-        return if (n <= 0) {
+        return if n <= Int(0) {
             acc
         } else {
-            (n, acc) = (sub(n, 1), add(acc, n));
+            (n, acc) = (n - Int(1), acc + n);
             continue;
         };
     }
@@ -26,14 +26,14 @@ pub fn sum_to(mut n: i64, mut acc: i64) -> i64 {
 500000500000
 """
 
-import hashlib
+import functools
 import shutil
 import subprocess
 import tempfile
 from pathlib import Path
 
 import kdrag.smt as smt
-from kdrag.contrib.rust._compile import Program
+from kdrag.contrib.rust._compile import Program, _scalar
 
 HERE = Path(__file__).parent
 ALLOW = (
@@ -103,25 +103,24 @@ def emit(
     return rustfmt(code)
 
 
+@functools.cache
+def _folder() -> tempfile.TemporaryDirectory:
+    """Holds the programs of this Python process. Python removes it on exit."""
+    return tempfile.TemporaryDirectory(prefix="kdrag-rust-")
+
+
+@functools.cache
 def build(source: str, *flags: str, opt: str = "3") -> Path:
-    """The program of ``source``, built with rustc once."""
-    key = hashlib.sha256(repr((source, flags, opt)).encode()).hexdigest()[:24]
-    folder = Path(tempfile.gettempdir()) / f"kdrag-rust-{key}"
-    program = folder / "main"
-    if not program.exists():
-        folder.mkdir(exist_ok=True)
-        (folder / "main.rs").write_text(source)
-        command = ["rustc", "--edition", "2021", "-C", f"opt-level={opt}", *flags]
-        done = subprocess.run(
-            [*command, "-o", str(program) + ".new", "main.rs"],
-            cwd=folder,
-            capture_output=True,
-            text=True,
-        )
-        if done.returncode != 0:
-            raise SyntaxError(done.stderr[:6000] + f"\n{folder}/main.rs")
-        Path(str(program) + ".new").rename(program)
-    return program
+    """The program of ``source``, built with rustc. It is gone when Python exits."""
+    folder = Path(tempfile.mkdtemp(dir=_folder().name))
+    (folder / "main.rs").write_text(source)
+    command = ["rustc", "--edition", "2021", "-C", f"opt-level={opt}", *flags]
+    done = subprocess.run(
+        [*command, "-o", "main", "main.rs"], cwd=folder, capture_output=True, text=True
+    )
+    if done.returncode != 0:
+        raise SyntaxError(done.stderr[:6000])
+    return folder / "main"
 
 
 class RustFunction:
@@ -139,7 +138,7 @@ class RustFunction:
         self.params, self.sort = list(params), body.sort()
         program = Program(dense)
         for s in [p.sort() for p in params] + [self.sort]:
-            if isinstance(s, (smt.DatatypeSortRef, smt.SeqSortRef, smt.ArraySortRef)):
+            if not _scalar(s):
                 raise NotImplementedError(f"{s} values cannot cross the boundary")
         f = program.add("entry", self.params, body)
         code = program.source()
@@ -158,13 +157,13 @@ class RustFunction:
         self.program = build(self.source, opt=opt)
 
     def _parse(self, i: int, sort: smt.SortRef, program: Program) -> str:
-        typ = program.sorts.rust(sort)
+        typ = program.rust(sort)
         if isinstance(sort, smt.FPSortRef):
-            return f"{typ}::from_bits(a[{i}].parse().unwrap())"
+            return f"{typ}({typ.lower()}::from_bits(a[{i}].parse().unwrap()))"
         return f"a[{i}].parse::<{typ}>().unwrap()"
 
     def _print(self, program: Program) -> str:
-        return "x.to_bits()" if isinstance(self.sort, smt.FPSortRef) else "x"
+        return "x.0.to_bits()" if isinstance(self.sort, smt.FPSortRef) else "x"
 
     def __call__(self, *args, timeout: float = 60.0):
         import kdrag.contrib.wasm as wasm

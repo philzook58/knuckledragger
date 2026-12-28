@@ -16,8 +16,8 @@ import hack  # noqa: E402
 
 HEAD = "#![no_std]\n#![no_main]\n#![allow(unused, non_snake_case, unused_parens, static_mut_refs)]\n"
 APP = """
-static mut ROM: [u16; 65536] = [0; 65536];
-static mut RAM: [u16; 65536] = [0; 65536];
+static mut ROM: [U16; 65536] = [U16::new(0); 65536];
+static mut RAM: [U16; 65536] = [U16::new(0); 65536];
 fn app() {
     // Max.asm
     let max = [0u16, 0xFC10, 1, 0xF4D0, 0xA, 0xE301, 1, 0xFC10, 0xC, 0xEA87, 0, 0xFC10, 2, 0xE308, 0xE, 0xEA87];
@@ -25,8 +25,8 @@ fn app() {
     let mut ram = Dense::new(unsafe { &mut RAM });
     for (a, b, want) in [(3i16, 5i16, 5i16), (5, 3, 5), (30000, -30000, -30000)] {
         ram = ram.fill(0, &[a as u16, b as u16]);
-        let s = run(&rom, HackCPU { a: 0, d: 0, pc: 0, ram }, 14);
-        let got = s.ram.select(2) as i16;
+        let s = run(&rom, HackCPU { a: 0.into(), d: 0.into(), pc: 0.into(), ram }, Int(14));
+        let got = s.ram.select(2.into()).get() as i16;
         ram = s.ram;
         let _ = writeln!(Uart, "max({}, {}) = {}", a, b, got);
         assert_eq!(got, want); // The subtraction overflows in the last one, as it does on a Hack.
