@@ -597,3 +597,22 @@ def test_unfolding_direct_construction_error():
             ax=f.defn,
             _subst_fun_body=smt.Var(0, smt.IntSort()),
         )
+
+
+def test_create_inductives():
+    def make(name, *fields):
+        """`T` with these fields after an option of itself, which is created with it"""
+        T, O = kd.Inductive(name), kd.Inductive(name + "Opt")
+        O.declare("none")
+        O.declare("some", ("val", T))
+        T.declare("node", ("next", O), *fields)
+        return kd.kernel.create_inductives([T, O])
+
+    T, O = make("Group1")
+    assert T.next.range() == O and O.val.range() == T
+    # An array of booleans is a set, so this would be a set of sets of itself
+    in_keys = smt.ArraySort(smt.DatatypeSort("Group2Opt"), smt.BoolSort())
+    with pytest.raises(smt.Z3Exception, match="not co-variant"):
+        make("Group2", ("keys", in_keys))
+    with pytest.raises(ValueError, match="Duplicate"):
+        kd.kernel.create_inductives([kd.Inductive("Group3"), kd.Inductive("Group3")])

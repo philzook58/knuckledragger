@@ -668,18 +668,14 @@ def sort_of(
     >>> sort_of(Shape).Circle(1)
     Circle(1)
 
-    A union can contain itself, also in a field `T | None`. A dataclass by itself cannot.
+    A dataclass or union `T` can contain itself in a field `T | None`, and a union also in a field `T`.
 
     >>> @dataclasses.dataclass(frozen=True)
-    ... class Return:
+    ... class Link:
     ...     value: int
-    >>> @dataclasses.dataclass(frozen=True)
-    ... class IfThen:
-    ...     then: "Stmt"
-    ...     orelse: "Stmt | None"
-    >>> type Stmt = Return | IfThen
-    >>> sort_of(Stmt).IfThen.domain(1) == sort_of(Stmt | None)
-    True
+    ...     next: "Link | None"
+    >>> sort_of(Link)(1, sort_of(Link | None).None_)
+    Link(1, None_)
 
     The functions of this module that take sorts also take types.
 
@@ -717,8 +713,8 @@ def sort_of(
                     del _sorts[t]
         elif _sorts[t] is None:
             raise NotImplementedError(
-                f"`{t.__name__}` contains itself. Only a union can, like `type List = Nil | Cons`,"
-                " in a field of type `T` or `T | None`"
+                f"`{t.__name__}` contains itself, but not in a field `{t.__name__} | None`."
+                " A union like `type List = Nil | Cons` can also have a field `List`"
             )
         return _sorts[t]
     origin, args = typing.get_origin(t), typing.get_args(t)
@@ -743,7 +739,13 @@ def sort_of(
 
 
 _options: dict[SortRef, DatatypeSortRef] = {}
-"""The sorts that `kd.OptionSort` made. Equal sorts may lack attributes like `Some`."""
+"""The sorts that `kd.OptionSort` returns. Equal sorts may lack attributes like `Some`."""
+_option_of: dict[SortRef, DatatypeSortRef] = {}
+"""`kd.OptionSort` of each sort."""
+
+
+def _add_option(T: SortRef, O: DatatypeSortRef):
+    _option_of[T] = _options[O] = O
 
 
 def _option(s: SortRef) -> Optional[DatatypeSortRef]:
@@ -763,27 +765,45 @@ def _struct(cls: type) -> SortRef:
     if cls in _constructors:
         sort = _constructors[cls].range()
         raise TypeError(f"`{cls.__name__}` is a constructor of {sort}, not a sort")
-    hints = typing.get_type_hints(cls, include_extras=True)
-    fields = [(f.name, sort_of(hints[f.name])) for f in dataclasses.fields(cls)]
+    T = kd.Inductive(cls.__name__)
+    O = _new_option(T)
+    # Quoted types are looked up in the globals, where `cls` may not be
+    hints = typing.get_type_hints(cls, localns={cls.__name__: cls}, include_extras=True)
+    fields = [
+        (f.name, O if hints[f.name] == cls | None else sort_of(hints[f.name]))
+        for f in dataclasses.fields(cls)
+    ]
     for x, _ in fields:
         if x in ("ast", "ctx") or hasattr(DatatypeSortRef, x):
             raise TypeError(
                 f"z3 already uses the name of the field `{x}` of `{cls.__name__}`"
             )
-    sort = kd.Struct(cls.__name__, *fields)
+    T.declare(cls.__name__, *fields)
+    sort = _create(T, O)
+    sort.mk = sort.constructor(0)  # like `kd.Struct`
     _constructors[cls] = sort.constructor(0)
     return sort
 
 
-def _field(h: typing.Any, t: typing.TypeAliasType, T: Datatype) -> SortRef | Datatype:
-    """The sort of a field of type `h` in the union `t`, whose sort `T` is not created yet."""
+def _new_option(T: Datatype) -> Datatype:
+    """The option of `T`, for the fields of `T`. Neither is created yet."""
     import kdrag as kd
 
-    if h is t:
-        return T
-    if h == t | None:
-        return kd.OptionSort(T)
-    return sort_of(h)
+    O = kd.Inductive("Option_" + kd._sort_name(DatatypeSort(T.name)))
+    O.declare("None_")
+    O.declare("Some", ("val", T))
+    return O
+
+
+def _create(T: Datatype, O: Datatype) -> DatatypeSortRef:
+    """Create `T`. If it has a field of its option `O`, z3 must create both at once."""
+    import kdrag as kd
+
+    if not any(s is O for _, _, fields in T.constructors for _, s in fields):
+        return T.create()
+    sort, option = kd.kernel.create_inductives([T, O])
+    _add_option(sort, option)
+    return sort
 
 
 def _alias(t: typing.TypeAliasType) -> SortRef:
@@ -796,6 +816,7 @@ def _alias(t: typing.TypeAliasType) -> SortRef:
     if not is_union or not all(map(dataclasses.is_dataclass, classes)):
         return sort_of(v)
     T = kd.Inductive(t.__name__)
+    O = _new_option(T)
     for c in classes:
         # Quoted types are looked up in the globals, where `t` may not be
         hints = typing.get_type_hints(c, localns={t.__name__: t}, include_extras=True)
@@ -803,14 +824,18 @@ def _alias(t: typing.TypeAliasType) -> SortRef:
         # z3py sets these on the sort, where a field `name` would hide `sort.name()`
         T.declare(
             c.__name__,
-            *[(f"{c.__name__}_{x}", _field(h, t, T)) for x, h in fields],
+            *[
+                (
+                    f"{c.__name__}_{x}",
+                    T if h is t else O if h == t | None else sort_of(h),
+                )
+                for x, h in fields
+            ],
         )
     # After making the sorts of the fields, which may be structs of these classes
     if used := [c.__name__ for c in classes if c in _constructors]:
         raise TypeError(f"{used} of `{t}` are already structs, or in another union")
-    sort = T.create()
-    if kd.kernel._wrappers[sort]:
-        kd.OptionSort(sort)  # so that `_option` knows it
+    sort = _create(T, O)
     _constructors.update((c, sort.constructor(i)) for i, c in enumerate(classes))
     return sort
 

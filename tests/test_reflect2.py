@@ -2550,48 +2550,35 @@ type R2Stmt = R2Skip | R2IfThen
 
 @dataclass(frozen=True)
 class R2Linked:
-    next: "R2Linked | None"
+    value: int
+    next: Optional["R2Linked"]
 
 
 def test_option_of_itself():
     @reflect
-    def r2_size(s: R2Stmt) -> int:
+    def r2_else(s: R2Stmt) -> R2Stmt | None:
         match s:
             case R2Skip(_):
-                return 1
+                return None
             case R2IfThen(a, b):
-                return r2_size(a) + (0 if b is None else r2_size(b))
+                return b
 
     @reflect
-    def r2_flip(s: R2Stmt) -> R2Stmt:
-        match s:
-            case R2Skip(_):
-                return s
-            case R2IfThen(a, b):
-                if b is None:
-                    return R2IfThen(r2_flip(a), None)
-                return R2IfThen(r2_flip(b), r2_flip(a))
+    def r2_push(n: R2Linked | None, x: int) -> R2Linked | None:
+        return R2Linked(x, n if n is None or n.value != x else n.next)
 
-    t = R2IfThen(R2IfThen(R2Skip(1), None), R2Skip(2))
-    assert r2_size(t) == 2 and r2_size.agrees(t)
-    assert r2_flip(t) == R2IfThen(R2Skip(2), R2IfThen(R2Skip(1), None))
-    assert r2_flip.agrees(t)
+    s = R2IfThen(R2IfThen(R2Skip(1), None), R2Skip(2))
+    assert r2_else(s) == R2Skip(2) and r2_else.agrees(s)
+    assert r2_else(s.then) is None and r2_else.agrees(s.then)
+    n = R2Linked(1, R2Linked(2, None))
+    assert r2_push(n, 1) == n and r2_push.agrees(n, 1) and r2_push.agrees(None, 1)
 
-    S = smt.sort_of(R2Stmt)
-    assert S.R2IfThen.domain(1) == smt.sort_of(R2Stmt | None) == kd.OptionSort(S)
-    size, flip = r2_size.decl, r2_flip.decl
-    s = smt.Const("s", S)
-
-    @kd.Theorem(smt.ForAll([s], size(flip(s)) == size(s)))
-    def size_flip(l):
-        s = l.fix()
-        l.induct(s)
-        n = l.fix()
-        l.rw(flip.defn(S.R2Skip(n)))
-        l.auto(by=size.defn)
-        a, b = l.fixes()
-        l.rw(flip.defn(S.R2IfThen(a, b)))
-        l.auto(by=size.defn)
-
-    with pytest.raises(NotImplementedError, match="Only a union can"):
-        smt.sort_of(R2Linked)
+    for T, i in [(smt.sort_of(R2Stmt), 1), (smt.sort_of(R2Linked), 0)]:
+        O = kd.OptionSort(T)
+        assert O == T.constructor(i).domain(1)
+        x = smt.Const("x", T)
+        assert kd.Some(x).sort() == O
+        # A value cannot contain itself
+        y = T.accessor(i, 1)(x)
+        kd.prove(smt.Not(smt.And(T.recognizer(i)(x), O.is_Some(y), O.val(y) == x)))
+    assert smt.sort_of(R2Linked | None) == kd.OptionSort(smt.sort_of(R2Linked))
