@@ -1,6 +1,8 @@
 # import kdrag.real as real
-import kdrag.reflect
+import kdrag
 import kdrag.smt as smt
+from kdrag.contrib.junk_drawer import reflect
+from kdrag.tactics import ProofState
 
 import sympy
 import sympy.abc
@@ -24,7 +26,7 @@ ln = smt.Function("ln", R, R)
 
 
 def shim_ho(f):
-    def res(e: kdrag.reflect.KnuckleClosure):
+    def res(e: reflect.KnuckleClosure):
         x = sympy.symbols("x", real=True)
         return f(e(x), x)  # wrong
 
@@ -44,21 +46,21 @@ def fresh_symbol() -> sympy.Symbol:
     )
 
 
-def diff_shim(e: kdrag.reflect.KnuckleClosure) -> sympy.Basic:
+def diff_shim(e: reflect.KnuckleClosure) -> sympy.Basic:
     assert e.lam.num_vars() == 1 and e.lam.var_sort(0) == smt.RealSort()
     x = fresh_symbol()
     e.locals[x.name] = x
     return sympy.Lambda(x, sympy.diff(e(x), x, evaluate=False))
 
 
-def integ_shim(e: kdrag.reflect.KnuckleClosure, a, b) -> sympy.Basic:
+def integ_shim(e: reflect.KnuckleClosure, a, b) -> sympy.Basic:
     assert e.lam.num_vars() == 1 and e.lam.var_sort(0) == smt.RealSort()
     x = fresh_symbol()
     e.locals[x.name] = x
     return sympy.integrate(e(x), (x, a, b))
 
 
-def sum_shim(e: kdrag.reflect.KnuckleClosure, a, b) -> sympy.Basic:
+def sum_shim(e: reflect.KnuckleClosure, a, b) -> sympy.Basic:
     assert e.lam.num_vars() == 1 and e.lam.var_sort(0) == smt.RealSort()
     x = fresh_symbol()
     e.locals[x.name] = x
@@ -104,8 +106,8 @@ def sympify(e: smt.ExprRef, locals=None) -> sympy.Expr:
     """
     if locals is None:
         locals = {}
-    res = kdrag.reflect.eval_(e, globals=sympy_env, locals=locals)
-    if isinstance(res, kdrag.reflect.KnuckleClosure):
+    res = reflect.eval_(e, globals=sympy_env, locals=locals)
+    if isinstance(res, reflect.KnuckleClosure):
         vs, body = kdrag.utils.open_binder(res.lam)
         vs1 = []
         for v in vs:
@@ -333,6 +335,63 @@ def solve(
         [sympify(constr) for constr in constrs], [sympify(v) for v in vs], dict=True
     )
     return [{kdify(v): kdify(t) for v, t in sol.items()} for sol in sols]
+
+
+def goal_simplify(l: ProofState) -> sympy.Expr:
+    """
+    Use sympy to simplify the current goal.
+    Does not mutate the goal. Returns the sympy expression.
+
+    >>> x,y,z = smt.Reals("x y z")
+    >>> l = kdrag.Lemma(smt.ForAll([x,y], x**2 + 2*x*y + y**2 == (x + y)**2))
+    >>> _ = l.fixes()
+    >>> goal_simplify(l)
+    True
+    """
+    goalctx = l.top_goal()
+    locals = {v.decl().name(): sympy_const(v) for v in goalctx.sig}
+    return sympy.simplify(sympify(goalctx.goal, locals=locals))
+
+
+def goal_solve_exists(l: ProofState) -> dict[sympy.Expr, sympy.Expr]:
+    """
+    Solve an exists goal using sympy.
+    Returns a dictionary mapping from variables to solutions.
+
+    >>> x,y = smt.Reals("x y")
+    >>> l = kdrag.Lemma(smt.Exists([x], x + y**2 == 1))
+    >>> goal_solve_exists(l)
+    {X!...: 1 - y**2}
+    """
+    goalctx = l.top_goal()
+    ctx, goal = goalctx.ctx, goalctx.goal
+    if not (isinstance(goal, smt.QuantifierRef) and goal.is_exists()):
+        raise ValueError("only works on exists goals", goal)
+    vs, body = kdrag.utils.open_binder(goal)
+    locals = {v.decl().name(): sympy_const(v) for v in goalctx.sig + vs}
+    return sympy.solve(
+        [sympify(expr, locals=locals) for expr in ctx + [body]],
+        *[sympy_const(v) for v in vs],
+    )
+
+
+def goal_solve(l: ProofState, *vs) -> dict[sympy.Expr, sympy.Expr]:
+    """
+    Solve for variables using the context of the current goal.
+
+    >>> x,y,z = smt.Reals("x y z")
+    >>> l = kdrag.Lemma(smt.Implies(smt.And(x + y == 10, y + z == 4), True))
+    >>> _ = l.intro()
+    >>> _ = l.split(at=0)
+    >>> goal_solve(l, x, z)
+    {x: 10 - y, z: 4 - y}
+    """
+    goalctx = l.top_goal()
+    locals = {v.decl().name(): sympy_const(v) for v in goalctx.sig + list(vs)}
+    return sympy.solve(
+        [sympify(expr, locals=locals) for expr in goalctx.ctx],
+        *[sympy_const(v) for v in vs],
+    )
 
 
 """
