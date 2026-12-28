@@ -1,5 +1,5 @@
 import kdrag as kd
-from kdrag import Theorem, axiom, define_const, prove
+from kdrag import Theorem, axiom, declare, define_const, prove
 import kdrag.smt as smt
 from kdrag.smt import (
     Const,
@@ -97,7 +97,7 @@ class Group(TypeClass):
 # https://en.wikipedia.org/wiki/Group_(mathematics)
 
 G = DeclareSort("G")
-mul = Function("mul", G, G, G)
+mul = declare("Group.mul", G, G, G)
 kd.notation.mul.register(G, mul)
 e = Const("e", G)
 inv = Function("inv", G, G)

@@ -36,7 +36,7 @@ from kdrag.smt import (
     ToReal,
 )
 import kdrag as kd
-from kdrag import NewType, Theorem, cond, define, define_const, prove
+from kdrag import NewType, Theorem, cond, declare, define, define_const, prove
 
 T = RealSort()
 
@@ -252,8 +252,8 @@ exp = Function("Real.exp", R, R)  # smt.Const("exp", kd.R >> kd.R)
 ln = Function("Real.ln", kd.R, kd.R)
 
 
-cos = Function("Real.cos", R, R)  # smt.Const("cos", kd.R >> kd.R)
-sin = Function("Real.sin", R, R)  # smt.Const("sin", kd.R >> kd.R)
+cos = declare("Real.cos", R, R)  # smt.Const("cos", kd.R >> kd.R)
+sin = declare("Real.sin", R, R)  # smt.Const("sin", kd.R >> kd.R)
 
 
 
@@ -303,7 +303,7 @@ has_lim_at = define(
 lim = Function("lim", RFun, R, R)
 
 
-has_diff_at = Function("has_diff_at", RFun, R, R, BoolSort())
+has_diff_at = declare("has_diff_at", RFun, R, R, BoolSort())
 diff_at = define("diff_at", [_f, x], Exists([y], has_diff_at(_f, x, y)))
 cont_at = define(
     "cont_at",

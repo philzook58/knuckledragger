@@ -456,11 +456,12 @@ def trans_factory(Tstep: smt.ArraySortRef) -> smt.FuncDeclRef:
     t = smt.Const("t", smt.IntSort())
     step = smt.Const("step", Tstep)
     name = T.name() + ".trans"
-    trans = smt.Function(name, Tstep, T, smt.IntSort(), T)
+    trans = smt.Function(name, Tstep, smt.ArraySort(T, smt.IntSort(), T))
     return kd.define(
         name,
         [step],
-        smt.Lambda([x0, t], smt.If(t <= 0, x0, step(trans(step, x0, t - 1)))),
+        smt.Lambda([x0, t], smt.If(t <= 0, x0, step(trans(step)[x0, t - 1]))),
+        decreases=smt.Lambda([x0, t], t),
     )
 
 

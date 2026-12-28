@@ -366,7 +366,7 @@ def test_failure_defines_nothing():
     agree(retried, on=[(n,) for n in INTS])
 
 
-free = smt.Int("x")  # the name of a parameter below
+free = kd.declare("x", smt.IntSort())()  # the name of a parameter below
 
 
 def test_binders_do_not_capture():

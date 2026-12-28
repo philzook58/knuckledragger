@@ -130,9 +130,13 @@ def deserialize_proof(st: str) -> kernel.Proof:
                 pf = kernel.axiom(thm)
             elif decl == define:
                 f, vs, body = _open_definition(pf.arg(0))
-                for used in kernel._symbols(body) - {f}:
+                for used in kernel._symbols(body) - {f, *(v.decl() for v in vs)}:
                     if used in definitions:
                         worker(definitions[used])
+                    elif not kernel._is_known(used):
+                        # The proof did not need its definition, or it has none
+                        sorts = [used.domain(i) for i in range(used.arity())]
+                        kd.declare(used.name(), *sorts, used.range())
                 thm = pf.arg(0)
                 active = kd.definitions.defns.get(f)
                 pf = kd.define(f.name(), vs, body).defn

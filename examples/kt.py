@@ -1,5 +1,5 @@
 import kdrag as kd
-from kdrag import Theorem, axiom, define, prove
+from kdrag import Theorem, axiom, declare, define, prove
 from kdrag.smt import (
     And,
     ArraySort,
@@ -21,7 +21,7 @@ SetL = SetSort(L)
 x, y, z = Consts("x y z", L)
 A, B = Consts("A B", SetL)
 
-le = Function("le", L, L, BoolSort())
+le = declare("le", L, L, BoolSort())
 kd.notation.le.register(L, le)
 
 le_refl = axiom(ForAll([x], x <= x))
@@ -31,8 +31,8 @@ le_antisym = axiom(ForAll([x, y], Implies(And(x <= y, y <= x), x == y)))
 is_ub = define("is_ub", [A, y], ForAll([x], A[x], x <= y))
 is_lb = define("is_lb", [A, y], ForAll([x], A[x], y <= x))
 
-sup = Function("sup", SetL, L)
-inf = Function("inf", SetL, L)
+sup = declare("sup", SetL, L)
+inf = declare("inf", SetL, L)
 
 sup_is_ub = axiom(ForAll([A], is_ub(A, sup(A))))
 sup_least = axiom(ForAll([A, y], Implies(is_ub(A, y), sup(A) <= y)))

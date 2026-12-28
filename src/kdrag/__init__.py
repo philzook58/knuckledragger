@@ -33,6 +33,7 @@ vprove = tactics.vprove
 axiom = kernel.axiom
 
 
+declare = kernel.declare
 define = definitions.define
 
 
@@ -619,6 +620,7 @@ __all__ = [
     "prove",
     "exact",
     "axiom",
+    "declare",
     "define",
     "Proof",
     "QImplies",

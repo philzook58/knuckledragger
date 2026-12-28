@@ -22,8 +22,8 @@ first-order schema. This is the setting of Isabelle's ZFC_in_HOL, which is
 consistent relative to ZFC with an inaccessible cardinal (take V_κ).
 """
 
-from kdrag import axiom, define
-from kdrag.smt import And, ArraySort, BoolSort, Consts, Exists, ForAll, Function, Not
+from kdrag import axiom, declare, define
+from kdrag.smt import And, ArraySort, BoolSort, Consts, Exists, ForAll, Not
 import kdrag.zf as zf
 from kdrag.zf import ZFSet, bigunion, elem, succ, zero
 from kdrag.contrib.zf.fun import app, is_func
@@ -41,13 +41,13 @@ is_inductive = define(
 infinity_ax = axiom(Exists(A, is_inductive(A)))
 
 # 2. Substitution (Replacement), in HOL form.
-repl = Function("repl", ArraySort(ZFSet, ZFSet), ZFSet, ZFSet)
+repl = declare("repl", ArraySort(ZFSet, ZFSet), ZFSet, ZFSet)
 elem_repl = axiom(
     ForAll([F, A, y], elem(y, repl(F, A)) == Exists(x, And(elem(x, A), F[x] == y)))
 )
 
 # 3. Definite description.
-the = Function("the", ArraySort(ZFSet, BoolSort()), ZFSet)
+the = declare("the", ArraySort(ZFSet, BoolSort()), ZFSet)
 the_eq = axiom(ForAll([P, x], P[x], ForAll(y, P[y], y == x), the(P) == x))
 
 # 4. Choice: every collection of nonempty sets has a choice function.

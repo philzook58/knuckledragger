@@ -1,5 +1,5 @@
 # type: ignore
-from kdrag import axiom, prove, Theorem, define, Struct  # noqa: F401
+from kdrag import axiom, prove, Theorem, declare, define, Struct  # noqa: F401
 from kdrag.contrib.junk_drawer.reflect import reflect as symdef, struct  # noqa: F401
 from kdrag.smt import (
     ForAll,
@@ -17,11 +17,11 @@ from kdrag.smt import (
     K,
     BoolVal,
     DatatypeRef,
-    BitVec,
 )  # noqa: F401
 from enum import Enum
 
 BV16 = BitVecSort(16)
+undefined_comp = declare("undefined_comp", BV16)()
 
 
 # @struct
@@ -113,7 +113,7 @@ def nand2step(st: Nand2State) -> Nand2State:
         elif comp == 0b1010101:
             out = st.D | M
         else:
-            out = BitVec("undefined_comp", 16)
+            out = undefined_comp
 
         if dest == 0b000:
             pass

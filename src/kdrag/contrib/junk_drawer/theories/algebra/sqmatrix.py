@@ -1,5 +1,5 @@
 import kdrag as kd
-from kdrag import axiom, define, prove
+from kdrag import axiom, declare, define, prove
 from kdrag.smt import (
     BoolSort,
     Const,
@@ -39,18 +39,18 @@ smul_comm = prove(
 )
 
 
-matmul = Function("mul", SqMat, SqMat, SqMat)
+matmul = declare("matmul", SqMat, SqMat, SqMat)
 kd.notation.matmul.register(SqMat, matmul)
 mul_assoc = axiom(ForAll([A, B, C], A @ (B @ C) == (A @ B) @ C))
 
 mul_left_dist = axiom(ForAll([A, B, C], A @ (B + C) == A @ B + A @ C))
 mul_right_dist = axiom(ForAll([A, B, C], (A + B) @ C == A @ C + B @ C))
 
-I = Const("I", SqMat)
+I = declare("I", SqMat)()
 id_mul = axiom(ForAll([A], I @ A == A))
 mul_id = axiom(ForAll([A], A @ I == A))
 
-trans = Function("trans", SqMat, SqMat)
+trans = declare("trans", SqMat, SqMat)
 trans_idem = axiom(ForAll([A], trans(trans(A)) == A))
 
 

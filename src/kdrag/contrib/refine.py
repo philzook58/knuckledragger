@@ -35,14 +35,14 @@ class OpenDefn:
     def __init__(self, name, *sorts):
         self.name = name
         self.sorts = sorts
-        self.fs = [smt.Function(name, *sorts)]  # kd.reserve?
+        self.fs = [smt.Function(name, *sorts)]
 
     def decl(self):
         return self.fs[0]
 
     def define(self, args, precond, body):
         f = self.fs[-1]
-        new_f = smt.Function(self.name + str(len(self.fs)), *self.sorts)  # kd.reserve?
+        new_f = kd.declare(self.name + str(len(self.fs)), *self.sorts)
         # Each link is defined after the one before it used it, so kd.define cannot check this
         f = kd.define(f.name(), args, smt.If(precond, body, new_f(*args)), admit=True)
         self.fs[-1] = f

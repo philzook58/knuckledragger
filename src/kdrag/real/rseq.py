@@ -63,8 +63,13 @@ dilate = define("dilate", [a, n], Lambda([i], a[i / n]))
 decimate = define("decimate", [a, n], Lambda([i], a[i * n]))
 
 f = Array("f", kd.R, kd.R)
-iterate = Function("iterate", ArraySort(kd.R, kd.R), kd.R, ArraySort(kd.R, kd.R))
-iterate = define("iterate", [f, x], Lambda([i], If(i <= 0, x, f[iterate(f, x)[i - 1]])))
+iterate = Function("iterate", ArraySort(kd.R, kd.R), kd.R, RSeq)
+iterate = define(
+    "iterate",
+    [f, x],
+    Lambda([i], If(i <= 0, x, f[iterate(f, x)[i - 1]])),
+    decreases=Lambda([i], i),
+)
 
 mask = Array("mask", IntSort(), BoolSort())
 where = define("where", [mask, a, b], Lambda([i], If(mask[i], a[i], b[i])))

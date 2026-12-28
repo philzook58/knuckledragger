@@ -13,7 +13,7 @@ sets from classes. This is not done here.
 """
 
 import kdrag as kd
-from kdrag import Theorem, axiom, define, define_const, prove
+from kdrag import Theorem, axiom, declare, define, define_const, prove
 from kdrag.printers import pretty
 from kdrag.smt import (
     And,
@@ -25,7 +25,6 @@ from kdrag.smt import (
     Eq,
     Exists,
     ForAll,
-    Function,
     If,
     Implies,
     Lambda,
@@ -42,7 +41,7 @@ a, b, c, d, p = Consts("a b c d p", ZFSet)
 Class = ZFSet >> BoolSort()
 P, Q = Consts("P Q", Class)
 
-elem = Function("∈", ZFSet, ZFSet, BoolSort())
+elem = declare("∈", ZFSet, ZFSet, BoolSort())
 elts = define("ZF.elts", [A], Lambda([x], elem(x, A)))
 
 zf_db = []
@@ -77,7 +76,7 @@ ext_ax = axiom(ForAll([A, B], Eq((A == B), ForAll([x], elem(x, A) == elem(x, B))
 
 le = kd.notation.le.define([A, B], ForAll([x], elem(x, A), elem(x, B)))
 
-emp = Const("∅", ZFSet)
+emp = declare("∅", ZFSet)()
 elem_emp = axiom(ForAll([x], elem(x, emp) == BoolVal(False)))
 
 
@@ -117,7 +116,7 @@ pick = define("pick", [a], skolem(a))
 elem_pick = ForAll(a, Implies(a != emp, elem(pick(a), a))).by(elem_pick0, unfold=1)
 
 
-upair = Function("upair", ZFSet, ZFSet, ZFSet)
+upair = declare("upair", ZFSet, ZFSet, ZFSet)
 elem_upair = axiom(ForAll([x, y, z], elem(z, upair(x, y)) == Or(z == x, z == y)))
 
 
@@ -207,7 +206,7 @@ def pick_sing(l):
 
 # Separation
 
-sep = Function("sep", ZFSet, Class, ZFSet)
+sep = declare("ZF.sep", ZFSet, Class, ZFSet)
 elem_sep = axiom(ForAll([P, A, x], elem(x, sep(A, P)) == And(P[x], elem(x, A))))
 
 
@@ -245,7 +244,7 @@ zf_db.extend([elem_emp, elem_upair, ext_ax, elem_sep])
 
 # bigunion
 
-bigunion = Function("bigunion", ZFSet, ZFSet)  # ⋃
+bigunion = declare("ZF.bigunion", ZFSet, ZFSet)  # ⋃
 bigunion_ax = axiom(
     ForAll([A, x], Eq(elem(x, bigunion(A)), Exists([B], elem(B, A), elem(x, B))))
 )
@@ -562,7 +561,7 @@ def upair_sub_sing(l):
 
 # Power
 
-pow = Function("pow", ZFSet, ZFSet)
+pow = declare("ZF.pow", ZFSet, ZFSet)
 elem_pow = axiom(ForAll([A, x], elem(x, pow(A)) == (x <= A)))
 
 
