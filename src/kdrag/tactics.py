@@ -281,7 +281,12 @@ def _by(thm: smt.BoolRef, *by: kd.kernel.Proof, **kwargs) -> kd.kernel.Proof:
     return prove(thm, by=list(by), **kwargs)
 
 
-def _induct(thm: smt.QuantifierRef, *by: kd.kernel.Proof, **kwargs) -> kd.kernel.Proof:
+def _induct(
+    thm: smt.QuantifierRef,
+    *by: kd.kernel.Proof,
+    timeout: int = 1000,
+    **cases: kd.kernel.Proof | Iterable[kd.kernel.Proof],
+) -> kd.kernel.Proof:
     """
     `ForAll([x, y], ...).induct(l1, l2)` is induction on `x`, and z3 proves each case from the
     lemmas. The induction hypothesis holds for every `y`.
@@ -291,6 +296,9 @@ def _induct(thm: smt.QuantifierRef, *by: kd.kernel.Proof, **kwargs) -> kd.kernel
     >>> add = kd.define("induct_add", [n, m], smt.If(n <= 0, m, add(n - 1, m + 1)))
     >>> smt.ForAll([n, m], n >= 0, add(n, m) == n + m).induct(add.defn)
     |= ForAll([n, m], Implies(n >= 0, induct_add(n, m) == n + m))
+
+    For a datatype, `induct(l1, Cons=l2)` or `Cons=[l2, l3]` gives lemmas to one case only. This
+    says where they are needed, and is faster than all of them in every case.
     """
     if not (isinstance(thm, smt.QuantifierRef) and thm.is_forall()):
         raise ValueError(
@@ -298,11 +306,22 @@ def _induct(thm: smt.QuantifierRef, *by: kd.kernel.Proof, **kwargs) -> kd.kernel
         )
     xs, generalize = kd.kernel.herb(thm)
     x, *ys = xs
+    s = x.sort()
+    names = []
+    if isinstance(s, smt.DatatypeSortRef):
+        names = [s.constructor(i).name() for i in range(s.num_constructors())]
+    if unknown := [name for name in cases if name not in names]:
+        known = names or "datatypes have names"
+        raise ValueError(f"induct on {s} has no case {unknown}, only {known}")
     goal = generalize.thm.arg(0)
     l = Lemma(smt.ForAll([x], smt.ForAll(ys, goal) if ys else goal))
     l.induct(l.fix())
-    while not l.is_done():
-        l.auto(by=list(by), **kwargs)
+    for name in names:
+        extra = cases.get(name, [])
+        extra = [extra] if isinstance(extra, kd.kernel.Proof) else extra
+        l.auto(by=[*by, *extra], timeout=timeout)
+    while not l.is_done():  # Cases without names, for the other sorts
+        l.auto(by=list(by), timeout=timeout)
     pf = l.qed()(x)
     return kd.kernel.modus(generalize, pf(*ys) if ys else pf)
 

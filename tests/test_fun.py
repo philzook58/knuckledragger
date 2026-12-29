@@ -2,7 +2,7 @@ import pytest
 
 import kdrag as kd
 from kdrag import Fun, prove
-from kdrag.smt import Exists, ForAll, Function, If, Implies, Ints, IntSort
+from kdrag.smt import Consts, Exists, ForAll, Function, If, Implies, Ints, IntSort
 
 x, y = Ints("x y")
 
@@ -90,3 +90,27 @@ def test_induct():
         ForAll([x, y], f(x, y) == x + y).induct(f.defn, timeout=100)
     with pytest.raises(ValueError, match="induct needs a ForAll"):
         Exists([x], x == x).induct()
+
+
+def test_induct_cases():
+    L = kd.Inductive("InductCasesList")
+    L.declare("Nil")
+    L.declare("Cons", ("head", IntSort()), ("tail", L))
+    L = L.create()
+    xs, ys = Consts("xs ys", L)
+    app = Function("test_induct_app", L, L, L)
+    body = If(L.is_Nil(xs), ys, L.Cons(xs.head, app(xs.tail, ys)))
+    app = kd.define("test_induct_app", [xs, ys], body)
+    app_nil = ForAll([ys], app(L.Nil, ys) == ys).by(app.defn)
+    thm = ForAll([xs], app(xs, L.Nil) == xs)
+
+    # Each case has its own lemmas, one or a list
+    assert thm.induct(Nil=app_nil, Cons=[app.defn]).thm.eq(thm)
+    # and does not have those of the others
+    with pytest.raises(ValueError, match="auto failed"):
+        thm.induct(Nil=[app.defn], timeout=100)
+
+    with pytest.raises(ValueError, match=r"no case \['Snoc'\], only \['Nil', 'Cons'\]"):
+        thm.induct(Snoc=app.defn)
+    with pytest.raises(ValueError, match=r"induct on Int has no case \['succ'\]"):
+        ForAll([x], x == x).induct(succ=[])
