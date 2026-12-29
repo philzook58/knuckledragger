@@ -270,7 +270,6 @@ def list(*args: smt.ExprRef) -> smt.DatatypeRef:
     return acc
 
 
-@functools.cache
 def OptionSort(T: smt.SortRef) -> smt.DatatypeSortRef:
     """
     Define an Option type for a given type T
@@ -283,12 +282,12 @@ def OptionSort(T: smt.SortRef) -> smt.DatatypeSortRef:
     >>> OInt.Some(1).val
     val(Some(1))
     """
-    Option = Inductive("Option_" + _sort_name(T))
-    Option.declare("None_")
-    Option.declare("Some", ("val", T))
-    O = Option.create()
-    smt._options[O] = O
-    return O
+    if T not in smt._option_of:
+        Option = Inductive("Option_" + _sort_name(T))
+        Option.declare("None_")
+        Option.declare("Some", ("val", T))
+        smt._add_option(T, Option.create())
+    return smt._option_of[T]
 
 
 # I guess I could make this a SortDispatch for regularity. I just don't see why I'd need to overload in any way but the default

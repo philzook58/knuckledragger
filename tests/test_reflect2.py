@@ -2532,3 +2532,53 @@ def test_pattern_matching_sound():
         smt.Implies(matched, smt.And(pbound(p, result), psubst(p, result) == t)),
         [pmatch.defn, psubst.defn, pbound.defn, grows, stable],
     )
+
+
+@dataclass(frozen=True)
+class R2Skip:
+    n: int
+
+
+@dataclass(frozen=True)
+class R2IfThen:
+    then: "R2Stmt"
+    orelse: "R2Stmt | None"
+
+
+type R2Stmt = R2Skip | R2IfThen
+
+
+@dataclass(frozen=True)
+class R2Linked:
+    value: int
+    next: Optional["R2Linked"]
+
+
+def test_option_of_itself():
+    @reflect
+    def r2_else(s: R2Stmt) -> R2Stmt | None:
+        match s:
+            case R2Skip(_):
+                return None
+            case R2IfThen(a, b):
+                return b
+
+    @reflect
+    def r2_push(n: R2Linked | None, x: int) -> R2Linked | None:
+        return R2Linked(x, n if n is None or n.value != x else n.next)
+
+    s = R2IfThen(R2IfThen(R2Skip(1), None), R2Skip(2))
+    assert r2_else(s) == R2Skip(2) and r2_else.agrees(s)
+    assert r2_else(s.then) is None and r2_else.agrees(s.then)
+    n = R2Linked(1, R2Linked(2, None))
+    assert r2_push(n, 1) == n and r2_push.agrees(n, 1) and r2_push.agrees(None, 1)
+
+    for T, i in [(smt.sort_of(R2Stmt), 1), (smt.sort_of(R2Linked), 0)]:
+        O = kd.OptionSort(T)
+        assert O == T.constructor(i).domain(1)
+        x = smt.Const("x", T)
+        assert kd.Some(x).sort() == O
+        # A value cannot contain itself
+        y = T.accessor(i, 1)(x)
+        kd.prove(smt.Not(smt.And(T.recognizer(i)(x), O.is_Some(y), O.val(y) == x)))
+    assert smt.sort_of(R2Linked | None) == kd.OptionSort(smt.sort_of(R2Linked))

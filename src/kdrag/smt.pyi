@@ -8419,6 +8419,9 @@ def sort_of(
     ...
 
 _options: dict[SortRef, DatatypeSortRef]
+_option_of: dict[SortRef, DatatypeSortRef]
+
+def _add_option(T: SortRef, O: DatatypeSortRef) -> None: ...
 def _option(s: SortRef) -> DatatypeSortRef | None: ...
 
 _constructors: dict[type, FuncDeclRef]

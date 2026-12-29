@@ -990,6 +990,45 @@ _datatypes: dict[str, smt.DatatypeSortRef] = {}
 """Registry of existing Inductives. Disallows duplicates"""
 
 
+def create_inductives(dts: Sequence[smt.Datatype]) -> list[smt.DatatypeSortRef]:
+    """
+    Create `Inductive`s that can have each other as fields.
+
+    `induct` has no hypothesis for a field that is another datatype.
+
+    >>> Tree, Forest = Inductive("Tree908"), Inductive("Forest908")
+    >>> Tree.declare("Node", ("kids", Forest))
+    >>> Forest.declare("Nil")
+    >>> Forest.declare("Cons", ("head", Tree), ("tail", Forest))
+    >>> Tree, Forest = create_inductives([Tree, Forest])
+    >>> Tree.Node(Forest.Nil)
+    Node(Nil)
+    """
+    names = [dt.name for dt in dts]  # type: ignore
+    # z3 makes datatypes of the same name the same sort, silently
+    if len(set(names)) != len(names):
+        raise ValueError("Duplicate Inductive names", names)
+    sorts = list(smt.CreateDatatypes(*dts))
+    for sort in sorts:
+        # Sanity check no duplicate names. Causes confusion.
+        names = set()
+        for i in range(sort.num_constructors()):
+            cons = sort.constructor(i)
+            n = cons.name()
+            if n in names:
+                raise Exception("Duplicate constructor name", n)
+            names.add(n)
+            for j in range(cons.arity()):
+                n = sort.accessor(i, j).name()
+                if n in names:
+                    raise Exception("Duplicate field name", n)
+                names.add(n)
+    for sort in sorts:
+        kd.notation.induct.register(sort, induct_inductive)
+        _datatypes[sort.name()] = sort
+    return sorts
+
+
 # TODO. Make this a subclass
 def Inductive(name: str, ctx=None, auto_fresh=False) -> smt.Datatype:
     """
@@ -1017,26 +1056,9 @@ def Inductive(name: str, ctx=None, auto_fresh=False) -> smt.Datatype:
     name = n
     assert name not in _datatypes
     dt = smt.Datatype(name, ctx=ctx)
-    oldcreate = dt.create
 
     def create() -> smt.DatatypeSortRef:
-        dt = oldcreate()
-        # Sanity check no duplicate names. Causes confusion.
-        names = set()
-        for i in range(dt.num_constructors()):
-            cons = dt.constructor(i)
-            n = cons.name()
-            if n in names:
-                raise Exception("Duplicate constructor name", n)
-            names.add(n)
-            for j in range(cons.arity()):
-                n = dt.accessor(i, j).name()
-                if n in names:
-                    raise Exception("Duplicate field name", n)
-                names.add(n)
-        kd.notation.induct.register(dt, induct_inductive)
-        _datatypes[name] = dt
-        return dt
+        return create_inductives([dt])[0]
 
     old_declare = dt.declare
 
