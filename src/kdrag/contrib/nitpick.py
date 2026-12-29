@@ -109,7 +109,7 @@ def nitpick(
         unfold.append((lhs.decl(), rec(*[smt.Var(i, s) for i, s in enumerate(sorts)])))
     for rec, args, rhs in recs:
         smt.RecAddDefinition(rec, args, smt.substitute_funs(rhs, *unfold))
-    s = smt.Z3Solver(ctx=ctx)
+    s = smt.Solver(ctx=ctx)
     smt.set_timeout(s, timeout)
     s.add(smt.substitute_funs(negation, *unfold))
     if s.check() != smt.sat:

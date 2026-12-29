@@ -214,7 +214,7 @@ def prime_gt_1(l):
     l.auto(by=prime.defn(n))
 
 
-dvd_imp_le = prove(ForAll([k, n], dvd(k, n), k >= 0, n > 0, k <= n), unfold=1)
+dvd_imp_le = prove(ForAll([k, n], dvd(k, n), n > 0, k <= n), unfold=1)
 
 
 @Theorem(ForAll(n, fact(n) >= 1))
@@ -411,4 +411,4 @@ def natpair_unpair(l):
 #    print(kd.full_simp(natpair_to_tuple(i)))
 
 # a bijective mapping over all the integers.
-pair = define("pair", [n], from_nat(natpair(to_nat(n), to_nat(m))))
+pair = define("pair", [n, m], from_nat(natpair(to_nat(n), to_nat(m))))

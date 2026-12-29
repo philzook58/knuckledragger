@@ -1,5 +1,6 @@
 # type: ignore
-from kdrag import axiom, prove, Theorem, define, symdef, struct, Struct  # noqa: F401
+from kdrag import axiom, prove, Theorem, define, Struct  # noqa: F401
+from kdrag.contrib.junk_drawer.reflect import reflect as symdef, struct  # noqa: F401
 from kdrag.smt import (
     ForAll,
     Exists,

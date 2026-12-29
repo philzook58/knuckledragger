@@ -11,9 +11,7 @@ import kdrag.contrib.junk_drawer.theories as datatypes
 import kdrag.contrib.junk_drawer.theories.logic.axioms as axioms
 import re
 
-if smt.solver != smt.VAMPIRESOLVER:
-    import kdrag.contrib.junk_drawer.theories.real.interval
-
+import kdrag.contrib.junk_drawer.theories.real.interval
 import kdrag.contrib.junk_drawer.theories.seq as seq
 
 import kdrag.utils as utils
