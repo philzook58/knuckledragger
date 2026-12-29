@@ -307,7 +307,14 @@ def _cover_length_bound(l):
         + 2 * alpha * ToReal(n) * eta,
         by=[_sum_cell_lengths(xs, lo, hi, n, L, U, alpha, eta)],
     )
-    l.auto(by=[rseq.finsum_succ(lengths, n)])
+    # The last cell has no height. Leaving its length to the final step depended on import state.
+    l.have(lengths[n] == 2 * eta, by=[])
+    succ = l.have(
+        rseq.finsum(lengths, n + 1) == rseq.finsum(lengths, n) + 2 * eta,
+        by=[rseq.finsum_succ(lengths, n)],
+    )
+    l.rw(succ)
+    l.auto()
 
 
 @Theorem(
