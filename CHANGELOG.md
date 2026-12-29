@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- When a recursive `kd.define` fails its check, the error suggests a `decreases=` that passes, if a small search finds one: an argument, a sum or difference like `n - i`, or a lexicographic list. See `kdrag.diagnose.suggest_decreases`. The error also names the call that may not decrease.
 - `kdrag.contrib.reflect2` supports list comprehensions with one `for` over a list, and `any` and `all` of a list. They become the functions of `kdrag.contrib.seq`.
 - `kdrag.contrib.reflect2` supports string literals, and strings as arguments of `agrees` and `term`.
 - Add `kdrag.contrib.seq`: `map`, `filter`, `foldl`, `any`, `all` and `range` on sequences, and lemmas about them for each element sort, like `filter_append(T)`. Some of them time out at z3's `RoundingMode` (#353).

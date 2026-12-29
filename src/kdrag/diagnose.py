@@ -2,8 +2,10 @@
 Explain a failed proof and suggest a verified change to `by=`.
 """
 
+import itertools
 import os
 import time
+from collections.abc import Iterator
 
 import kdrag.config as config
 import kdrag.kernel as kernel
@@ -59,6 +61,120 @@ def repair(
             # A proposed lemma may be unsupported by the selected solver.
             continue
     return None
+
+
+def _parts(x: smt.ExprRef) -> Iterator[smt.ExprRef]:
+    """`x`, and the fields of `x` if it is a struct"""
+    yield x
+    if isinstance(x, smt.DatatypeRef) and x.sort().num_constructors() == 1:
+        S = x.sort()
+        for j in range(S.constructor(0).arity()):
+            if S.accessor(0, j).range() != S:
+                yield from _parts(S.accessor(0, j)(x))
+
+
+def _measures(xs: list[smt.ExprRef]) -> Iterator[smt.ExprRef]:
+    """Terms over `xs` that may decrease in a recursive call, simplest first. There can be many."""
+    ints: list[smt.ArithRef] = []
+    for x in itertools.chain.from_iterable(map(_parts, xs)):
+        try:
+            kernel._below(x, x)
+        except kernel.DecreaseError:
+            continue
+        yield x
+        if isinstance(x, smt.SeqRef):
+            ints.append(smt.Length(x))
+        elif isinstance(x, smt.ArithRef):
+            ints.append(x)
+    for k in (2, 3):
+        for ts in itertools.combinations(ints, k):
+            for minus in itertools.product([False, True], repeat=k):
+                pos = [t for t, neg in zip(ts, minus) if not neg]
+                if pos:
+                    t = pos[0]
+                    for p in pos[1:]:
+                        t = t + p
+                    for q in (t for t, neg in zip(ts, minus) if neg):
+                        t = t - q
+                    yield t
+    yield from map(smt.Abs, ints)
+
+
+def suggest_decreases(
+    f: smt.FuncDeclRef,
+    args: list[smt.ExprRef],
+    body: smt.ExprRef,
+    by: list[kernel.Proof] = [],
+    timeout=50,
+    budget=0.5,
+) -> smt.ExprRef | list[smt.ExprRef] | None:
+    """
+    A `decreases` with which `kernel.check_recursion` accepts `f(*args) == body`, or None.
+    Tries arguments, sums and differences of up to three integers or lengths, `Abs`, and then
+    lexicographic lists of those.
+
+    >>> m, n = smt.Ints("m n")
+    >>> f = smt.Function("f", smt.IntSort(), smt.IntSort(), smt.IntSort())
+    >>> suggest_decreases(f, [m, n], smt.If(m >= n, 0, m + f(m + 1, n)))
+    n - m
+    >>> suggest_decreases(f, [m, n], smt.If(smt.Or(m <= 0, n <= 0), 0, 1 + f(n, m - 1)))
+    m + n
+    >>> body = smt.If(m <= 0, n + 1, smt.If(n <= 0, f(m - 1, 1), f(m - 1, f(m, n - 1))))
+    >>> suggest_decreases(f, [m, n], body)
+    [m, n]
+    """
+    deadline = time.perf_counter() + budget
+    ks: list[smt.ExprRef] = []
+    if isinstance(body, smt.QuantifierRef) and body.is_lambda():
+        # The names of the binder, so that the suggestion can be pasted
+        ks = [
+            smt.Const(body.var_name(i), body.var_sort(i))
+            for i in range(body.num_vars())
+        ]
+        if len({str(v) for v in [*args, *ks]}) < len(args) + len(ks):
+            return None
+
+    def late() -> bool:
+        return time.perf_counter() > deadline
+
+    def passes(ms: list[smt.ExprRef], may_stay=False) -> bool:
+        if late():
+            return False
+        try:
+            goal, _ = kernel._recursion_goal(f, args, body, ms, may_stay)
+            # Not `kernel.prove`, which writes a file when the solver gives up
+            s = config.solver()  # type: ignore
+            smt.set_timeout(s, timeout)
+            s.add(*[pf.thm for pf in by], smt.Not(goal))
+            return s.check() == smt.unsat
+        except Exception:
+            # The solver may not support a measure
+            return False
+
+    tried = []
+    for m in _measures([*args, *ks]):
+        if late():
+            return None
+        m = smt.Lambda(ks, m) if ks else m
+        if passes([m]):
+            return m
+        tried.append(m)
+
+    # Lexicographic: it is safe to append any measure that never grows in the calls that keep the
+    # ones before it equal, so there is no need to backtrack.
+    found: list[smt.ExprRef] = []
+    while not found or not passes(found):
+        for m in tried:
+            if not any(m is m0 for m0 in found) and passes([*found, m], may_stay=True):
+                found.append(m)
+                break
+        else:
+            return None
+    for m in list(found):
+        fewer = [m0 for m0 in found if m0 is not m]
+        if fewer and passes(fewer):
+            found = fewer
+    return found
 
 
 def location(filename: str, line: int, func: str) -> str:

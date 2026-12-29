@@ -2,6 +2,7 @@
 
 from typing import Iterable, Sequence
 
+import kdrag.config as config
 import kdrag.kernel as kernel
 import kdrag.smt as smt
 
@@ -85,8 +86,9 @@ def define(
 
     For recursive definitions, `decreases` supplies a termination measure. By
     default the kernel checks whether the first argument decreases, and `by` are
-    lemmas for that proof. Passing `admit=True` skips the recursion check when
-    admissions are enabled.
+    lemmas for that proof. Only if the check fails, `diagnose.suggest_decreases`
+    looks for a `decreases` to suggest in the error. Passing `admit=True` skips
+    the recursion check when admissions are enabled.
 
     >>> n = smt.Int("n")
     >>> half = define("define_half", [n], n / 2)
@@ -99,7 +101,20 @@ def define(
         smt.FuncDeclRef: The function declaration, including for zero arguments.
             Apply it with `()` to obtain a constant expression.
     """
-    defn = kernel.define(name, args, body, decreases=decreases, admit=admit, by=by)
+    # A generator could not be used again to look for a suggestion
+    by = [by] if isinstance(by, kernel.Proof) else list(by)
+    try:
+        defn = kernel.define(name, args, body, decreases=decreases, admit=admit, by=by)
+    except (kernel.DecreaseError, TimeoutError) as e:
+        if config.diagnose:
+            from kdrag.diagnose import suggest_decreases  # it imports this module
+
+            vs = [args] if isinstance(args, smt.ExprRef) else args
+            f = smt.Function(name, *[v.sort() for v in vs], body.sort())
+            found = suggest_decreases(f, vs, body, by)
+            if found is not None:
+                e.add_note(f"✅ passes with decreases={found}")
+        raise
     register_definition(defn)
     # Like the kernel, keep the first definition, unless it was admitted and this one is checked
     if defn.decl not in _defined or not defn.ax.admit:

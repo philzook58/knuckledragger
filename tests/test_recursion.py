@@ -2,6 +2,9 @@
 
 import subprocess
 import sys
+import tempfile
+import time
+from functools import partial
 
 import pytest
 import z3
@@ -10,6 +13,7 @@ import kdrag as kd
 import kdrag.int as int_
 import kdrag.smt as smt
 from kdrag.contrib.cert import deserialize_proof, serialize_proof
+from kdrag.diagnose import suggest_decreases
 from kdrag.kernel import LemmaError
 
 Z, B = smt.IntSort(), smt.BoolSort()
@@ -114,6 +118,90 @@ def test_no_order():
     """The first argument has to have an order"""
     with pytest.raises(ValueError, match="Pass `decreases=`"):
         define("rec_no_order", [A, n], Z, lambda f: smt.If(n <= 0, 0, 1 + f(A, n - 1)))
+
+
+@pytest.mark.parametrize(
+    "args, body, found",
+    [
+        ([A, n], lambda f: smt.If(n <= 0, 0, 1 + f(A, n - 1)), "n"),
+        ([k, n], lambda f: smt.If(k >= n, 0, k + f(k + 1, n)), "n - k"),
+        # The arguments are swapped, so neither decreases alone
+        ([m, n], lambda f: smt.If(smt.Or(m <= 0, n <= 0), 0, 1 + f(n, m - 1)), "m + n"),
+        # Two loops: k starts again when m steps
+        (
+            [m, k, n],
+            lambda f: smt.If(m >= n, 0, 1 + smt.If(k >= n, f(m + 1, 0, n), f(m, k + 1, n))),
+            "[n - m, n - k]",
+        ),
+        # Nothing to suggest: the base case is wrong
+        ([n], lambda f: smt.If(n == 0, 1, n * f(n - 1)), None),
+    ],
+)
+def test_suggest_decreases(args, body, found, monkeypatch):
+    """The error says what to pass, and passing it works"""
+    patient = partial(suggest_decreases, timeout=1000, budget=60)  # for busy machines
+    monkeypatch.setattr("kdrag.diagnose.suggest_decreases", patient)
+    with pytest.raises(kd.kernel.DecreaseError) as e:
+        define("rec_suggest", args, Z, body)
+    notes = getattr(e.value, "__notes__", [])
+    assert notes == ([f"✅ passes with decreases={found}"] if found else [])
+    if found:
+        scope = {str(v): v for v in args}
+        define("rec_suggest" + found, args, Z, body, decreases=eval(found, scope))
+    monkeypatch.setattr(kd.config, "diagnose", False)
+    with pytest.raises(kd.kernel.DecreaseError) as e:
+        define("rec_suggest", args, Z, body)
+    assert not hasattr(e.value, "__notes__")
+
+
+@pytest.mark.parametrize(
+    "args, res, body, decreases, call",
+    [
+        (*ACCEPTED["ackermann"][:3], m, "f(m, n - 1)"),
+        # Only one branch is wrong
+        ([n], Z, lambda f: smt.If(n <= 1, 0, 1 + smt.If(n % 2 == 0, f(n / 2), f(3 * n + 1))), n, "f(3*n + 1)"),
+        ([A], A.sort(), lambda f: smt.Lambda([k], smt.If(k == 0, 0, f(A)[k - 1] + 1)), smt.Lambda([k], k), "f(A)[k - 1]"),
+        # The call is under a binder, where the countermodel has no value for it
+        ([n], Z, lambda f: smt.Lambda([k], f(k))[n] + 1, n, "those"),
+    ],
+)
+def test_names_bad_call(args, res, body, decreases, call):
+    with pytest.raises(kd.kernel.DecreaseError) as e:
+        define("rec_bad_call", args, res, body, decreases=decreases)
+    assert f", but {call.replace('f(', 'rec_bad_call(')} in rec_bad_call(" in str(e.value)
+
+
+def test_suggest_decreases_lambda():
+    """The index of a Lambda can be part of a lexicographic list"""
+    f = smt.Function("rec_suggest_lambda", A.sort(), Z, A.sort())
+    again = smt.If(n <= 0, f(A, k)[k - 1], f(A, n - 1)[k])
+    body = smt.Lambda([k], smt.If(k <= 0, 0, 1 + again))
+    found = suggest_decreases(f, [A, n], body, timeout=1000, budget=60)
+    assert str(found) == "[Lambda(k, k), Lambda(k, n)]"
+    assert isinstance(kd.kernel.check_recursion(f, [A, n], body, found), kd.Proof)
+
+
+def test_suggest_decreases_many_args():
+    """There are over 100000 sums, so they must not be built before trying the arguments"""
+    xs = smt.Ints(" ".join(f"x{i}" for i in range(48)))
+    f = smt.Function("rec_suggest_many", *[Z] * 49)
+    start = time.perf_counter()
+    assert suggest_decreases(f, xs, 1 + f(*xs), budget=0.1) is None
+    assert time.perf_counter() - start < 1.5
+    body = smt.If(xs[0] <= 0, 0, 1 + f(xs[0] - 1, *xs[1:]))
+    assert suggest_decreases(f, xs, body, timeout=1000, budget=60).eq(xs[0])
+
+
+def test_suggest_decreases_no_files(monkeypatch, tmp_path):
+    """`kernel.prove` writes a file when z3 gives up, but the search must not"""
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    monkeypatch.setattr(kd.config, "rlimit_per_ms", 1)
+    xs = smt.Ints("a b c d")
+    a, b, c, d = xs
+    f = smt.Function("rec_suggest_files", *[Z] * 5)
+    body = smt.If(a * b * c > 7, 0, 1 + f(b, c * a, d, a - 1))
+    assert suggest_decreases(f, xs, body) is None
+    assert not list(tmp_path.iterdir())
 
 
 def test_define_before_use():
