@@ -1,6 +1,7 @@
 """
 Small-step semantics of additions, after the chapter
 https://softwarefoundations.cis.upenn.edu/plf-current/Smallstep.html
+The same in Lean is in `Smallstep.lean`.
 """
 
 from dataclasses import dataclass
