@@ -30,14 +30,8 @@ Each command proves and prints its formulas, in about a second
 
 ## TLA+
 
-[`tla/`](tla) proves invariants of TLA+ modules read by EBMC, which comes with
-`cbmcpy`:
-
-- [The hour clock](tla/hour_clock.py), and x86 code that implements it
-- [An interrupt race](tla/gindex.py): the atomic module is proved, and a GDB
-  trace of the real code is not one of its behaviors
-- [A byte copy](tla/memcpy.py) with a strengthened invariant
-- [Finding duplicates](tla/duplicates.py), a PlusCal algorithm
+[The hour clock](tla/hour_clock.py) proves an invariant of a TLA+ module read
+by EBMC, which comes with `cbmcpy`:
 
 ```sh
 python -m examples.cbmc.tla.hour_clock

@@ -231,5 +231,5 @@ clock. `prove_invariants` proves `Spec => []Inv` for all behaviors, by induction
   `ebmc Spec.tla --bound 7 --trace` prints a counterexample. If it finds none,
   a failed `prove_invariants` usually needs `strengthen=`.
 
-Examples are in `examples/cbmc/tla`: the hour clock against x86 code, an
-interrupt race against a GDB trace, a byte copy, and a PlusCal algorithm.
+`examples/cbmc/tla/hour_clock.py` states the clock's theorem about integers, and
+`tests/test_ebmc_tla.py` has a mutex and a PlusCal algorithm.

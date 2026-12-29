@@ -176,6 +176,5 @@ def test_wire(tmp_path: Path):
     wire.prove_invariants(money)
 
 
-@pytest.mark.parametrize("example", ["hour_clock", "gindex", "memcpy", "duplicates"])
-def test_example(example: str):
-    import_module(f"examples.cbmc.tla.{example}").main()
+def test_hour_clock_example():
+    import_module("examples.cbmc.tla.hour_clock").main()
