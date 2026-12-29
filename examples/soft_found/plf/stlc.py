@@ -7,6 +7,8 @@ This is the language. There are three ways to say that a term has a type:
 - `stlc_evidence.py`: a function checks evidence, which is a datatype with a constructor for each rule.
 - `stlc_exists.py`: recursion on the term. What the term does not say is under an `Exists`.
 - `stlc_bidirectional.py`: some terms are checked and others synthesize their type, so it is a program.
+
+Each file has the same in Lean next to it, like `Stlc.lean`. Check them with `lake build`.
 """
 
 from dataclasses import dataclass
