@@ -49,11 +49,11 @@ def evaluate(e: Tm) -> int:
 def step(d, e: Tm, e1: Tm) -> bool:
     """e --> e1"""
     match d, e, e1:
-        case d.ST_Add(), Plus(Num(m), Num(n)), Num(k) if k == m + n:
+        case step.ST_Add(), Plus(Num(m), Num(n)), Num(k) if k == m + n:
             return True
-        case d.ST_Plus1(d1), Plus(a, b), Plus(a1, b1) if b == b1:
+        case step.ST_Plus1(d1), Plus(a, b), Plus(a1, b1) if b == b1:
             return step(d1, a, a1)
-        case d.ST_Plus2(d1), Plus(a, b), Plus(a1, b1) if a == a1:
+        case step.ST_Plus2(d1), Plus(a, b), Plus(a1, b1) if a == a1:
             return value(a) and step(d1, b, b1)
         case _:
             return False
@@ -82,18 +82,19 @@ def step_evaluate(l):
 def strong_progress(l):
     l.induct(l.fix())
     l.auto(by=[value.defn])  # Num
-    a, b = l.fixes()  # Plus(a, b)
+    a, b = l.fixes()
+    e = E.Plus(a, b)
     l.intros()
     both, only_a = And(value(a), value(b)), And(value(a), Not(value(b)))
     l.cases(both, only_a, Not(value(a)))
     with l.case(both):
-        l.auto(by=[step.intro.ST_Add(E.Num_n(a), E.Num_n(b)), value.defn])
+        l.auto(by=[step.intro.ST_Add(e, E.Num(E.Num_n(a) + E.Num_n(b))), value.defn])
     with l.case(only_a):
         b1, _ = l.obtain(Exists([e1], step(b, e1)), by=[])
-        l.auto(by=[step.intro.ST_Plus2(a, b, b1)])
+        l.auto(by=[step.intro.ST_Plus2(e, E.Plus(a, b1))])
     with l.case(Not(value(a))):
         a1, _ = l.obtain(Exists([e1], step(a, e1)), by=[])
-        l.auto(by=[step.intro.ST_Plus1(a, b, a1)])
+        l.auto(by=[step.intro.ST_Plus1(e, E.Plus(a1, b))])
 
 
 # A value has no step: no rule has one on the left

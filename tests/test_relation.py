@@ -15,9 +15,9 @@ m, n, k = smt.Ints("m n k")
 @relation
 def ev(d, n: int) -> bool:
     match d:
-        case d.Zero():
+        case ev.Zero():
             return n == 0
-        case d.SS(m, d1):
+        case ev.SS(m, d1):
             return n == m + 2 and ev(d1, m)
         case _:
             return False
@@ -26,9 +26,9 @@ def ev(d, n: int) -> bool:
 @relation
 def leq(d, m: int, n: int) -> bool:
     match d:
-        case d.Refl():
+        case leq.Refl():
             return m == n
-        case d.Step(k, d1):
+        case leq.Step(k, d1):
             return n == k + 1 and leq(d1, m, k)
         case _:
             return False
@@ -73,12 +73,15 @@ def test_evidence_proves_the_relation():
 # The rules
 
 
-def test_rules_are_named_like_the_patterns():
+def test_rules():
+    k = smt.Int("k")
+    rule = ForAll([k, m, n], smt.And(n == 1 + k, leq(m, k)), leq(m, n))
+    assert leq.intro.Step.thm.eq(rule)
     a, b, a1 = smt.Consts("a b a1", Tm)
-    assert step.intro.ST_Plus1.thm.eq(
-        ForAll([a, b, a1], step(a, a1), step(E.Plus(a, b), E.Plus(a1, b)))
+    kd.prove(
+        ForAll([a, b, a1], step(a, a1), step(E.Plus(a, b), E.Plus(a1, b))),
+        by=[step.intro.ST_Plus1],
     )
-    assert leq.intro.Refl.thm.eq(ForAll([m], leq(m, m)))
     with pytest.raises(AttributeError):
         leq.Stepp
 
@@ -96,28 +99,28 @@ def test_premise_of_another_relation():
     @relation
     def doubled(d, n: int) -> bool:
         match d:
-            case d.Double(k, d1) if n == 2 * k:
+            case doubled.Double(k, d1) if n == 2 * k:
                 return ev(d1, k)
             case _:
                 return False
 
     assert doubled(doubled.Double(2, ev.SS(0, ev.Zero())), 4)
     k = smt.Int("k")
-    assert doubled.intro.Double.thm.eq(ForAll([k], ev(k), doubled(2 * k)))
+    kd.prove(ForAll([k], ev(k), doubled(2 * k)), by=[doubled.intro.Double])
 
 
 def test_variable_that_is_in_no_premise():
     @relation
     def square(d, n: int) -> bool:
         match d:
-            case d.Sq(m):
+            case square.Sq(m):
                 m: int
                 return n == m * m
             case _:
                 return False
 
     assert square(square.Sq(3), 9) and not square(square.Sq(3), 8)
-    kd.prove(square(9), by=[square.intro.Sq(3)])
+    kd.prove(square(9), by=[square.intro.Sq(3, 9)])
 
     by = [square.holds.defn, square.defn]
     kd.prove(ForAll([n], square(n), Exists([m], n == m * m)), by=by)
@@ -125,48 +128,36 @@ def test_variable_that_is_in_no_premise():
 
 def test_evidence_only_in_its_own_premise():
     """`not R(d1, 0)` holds for a `d1` that is wrong, even if `R(0)` is true"""
-    with pytest.raises(TypeError, match="`Neg` must use `d1` in one premise"):
+    with pytest.raises(TypeError, match="`Neg` must use each piece of evidence"):
 
         @relation
         def negated(d, n: int) -> bool:
             match d:
-                case d.Base():
+                case negated.Base():
                     return n == 0
-                case d.Neg(d1):
+                case negated.Neg(d1):
                     return n == 1 and not negated(d1, 0)
                 case _:
                     return False
 
-    with pytest.raises(TypeError, match="`Either` must use `d1` in one premise"):
-
-        @relation
-        def either(d, n: int) -> bool:
-            match d:
-                case d.Base():
-                    return n == 0
-                case d.Either(d1):
-                    return either(d1, n - 1) or either(d1, n - 2)
-                case _:
-                    return False
-
-    with pytest.raises(TypeError, match="`Not` must use `d1` in one premise"):
+    with pytest.raises(TypeError, match="`Not` must use each piece of evidence"):
 
         @relation  # the evidence of another relation
         def not_ev(d, n: int) -> bool:
             match d:
-                case d.Not(d1):
+                case not_ev.Not(d1):
                     return not ev(d1, n)
                 case _:
                     return False
 
-    with pytest.raises(TypeError, match="`Twice` must use `d1` in one premise"):
+    with pytest.raises(TypeError, match="`Twice` must use each piece of evidence"):
 
         @relation
         def twice(d, n: int) -> bool:
             match d:
-                case d.Base():
+                case twice.Base():
                     return n == 0
-                case d.Twice(d1):
+                case twice.Twice(d1):
                     return twice(d1, n - 1) and twice(d1, n - 2)
                 case _:
                     return False
@@ -188,30 +179,24 @@ def test_induction_on_the_evidence():
 
 
 def test_errors():
-    with pytest.raises(SyntaxError, match="must be one `match` on `d`"):
-
-        @relation
-        def no_match(d, n: int) -> bool:
-            return n == 0
-
     with pytest.raises(SyntaxError, match="cannot tell the type of `m` in `R1`"):
 
         @relation
         def untyped(d, n: int) -> bool:
             match d:
-                case d.R1(m):
+                case untyped.R1(m):
                     return n == m + m
                 case _:
                     return False
 
-    with pytest.raises(SyntaxError, match="`R1` has two cases"):
+    with pytest.raises(SyntaxError, match="`two.R1` must be a new rule"):
 
         @relation
         def two(d, n: int) -> bool:
             match d, n:
-                case d.R1(), 0:
+                case two.R1(), 0:
                     return True
-                case d.R1(), 1:
+                case two.R1(), 1:
                     return True
                 case _:
                     return False
@@ -221,7 +206,7 @@ def test_errors():
         @relation
         def empty(d, n: int) -> bool:
             match d:
-                case d.R1(d1):
+                case empty.R1(d1):
                     return empty(d1, n)
                 case _:
                     return False
