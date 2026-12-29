@@ -39,6 +39,16 @@ def test_eqns():
     with pytest.raises(KeyError, match="0 equations have 'Nil'"):
         f.eqns["Nil"]
 
+    # What is left has an equation for each constructor, not one for any `c`
+    Color = kd.Enum("EqnsColor", "Red Green Blue")
+    c = smt.Const("c", Color)
+    k = kd.define("eqns_color", [c], If(c == Color.Red, 1, If(Color.is_Green(c), 2, 3)))
+    k2 = kd.define("eqns_color2", [c], If(Color.is_Red(c), 1, 2))
+    assert k2.eqns["Red"].thm.eq(k2(Color.Red) == 1)
+    assert k2.eqns["Green"].thm.eq(k2(Color.Green) == 2)
+    assert k2.eqns["Blue"].thm.eq(k2(Color.Blue) == 2)
+    assert k.eqns["Red"].thm.eq(k(Color.Red) == 1)
+
     # Without branches it is the definition
     h = kd.define("eqns_none", [n], n + 1)
     assert h.eqns == (h.defn,)

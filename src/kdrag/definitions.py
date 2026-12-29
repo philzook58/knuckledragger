@@ -217,7 +217,7 @@ def _branches(vs, conds, lhs, rhs, todo=()):
         elif smt.is_and(c):
             todo = c.children() + todo
         elif not smt.is_true(smt.simplify(c)):
-            x, ys, eqs = _solve(c, vs, conds)
+            x, ys, eqs = _solve(c, vs)
             if eqs:
                 # Look at `conds` again, since they may be trivial now
                 todo = [smt.substitute(t, *eqs) for t in [*conds, *todo]]
@@ -233,32 +233,33 @@ def _branches(vs, conds, lhs, rhs, todo=()):
         no = c.arg(0) if smt.is_not(c) else smt.Not(c)
         yield from _branches(vs, conds, lhs, b, [no])
     else:
+        for c in conds:
+            # If `x` is not a `Cons`, it is one of the others. `f(x)` would match everything.
+            if smt.is_not(c) and smt.is_recognizer(c.arg(0)):
+                x = c.arg(0).arg(0)
+                if any(x.eq(t) for t in lhs.children()):
+                    for i in range(x.sort().num_constructors()):
+                        is_i = x.sort().recognizer(i)(x)
+                        yield from _branches(vs, conds, lhs, rhs, [is_i])
+                    return
         yield vs, conds, lhs, rhs
 
 
-def _solve(c, vs, conds):
+def _solve(c, vs):
     """A variable that `c` fixes, new variables, and the substitution that makes `c` true."""
-    p = c.arg(0) if smt.is_not(c) else c
-    x = p.arg(0) if smt.is_app(p) and p.num_args() > 0 else p
+    x = c.arg(0) if smt.is_app(c) and c.num_args() > 0 else c
     if any(x.eq(v) for v in vs):
         if smt.is_eq(c) and smt.is_const(c.arg(1)) and not smt.is_uninterp(c.arg(1)):
             return x, [], [(x, c.arg(1))]
-        if smt.is_recognizer(p):
+        if smt.is_recognizer(c):
             s = x.sort()
-            can = [
-                i for i in range(s.num_constructors()) if s.recognizer(i) == p.decl()
-            ]
-            if smt.is_not(c):
-                no = [d.arg(0) for d in [*conds, c] if smt.is_not(d)]
-                is_ = [s.recognizer(i)(x) for i in range(s.num_constructors())]
-                can = [i for i, q in enumerate(is_) if not any(q.eq(d) for d in no)]
-            if len(can) == 1:
-                k = s.constructor(can[0])
-                accs = [s.accessor(can[0], j) for j in range(k.arity())]
-                # Fields of a Python dataclass are named like `Cons_head`
-                names = [a.name().removeprefix(k.name() + "_") for a in accs]
-                ys = kernel._fresh(names, [a.range() for a in accs])
-                return x, ys, [(x, k(*ys)), *((a(x), y) for a, y in zip(accs, ys))]
+            i = [s.recognizer(i) for i in range(s.num_constructors())].index(c.decl())
+            k = s.constructor(i)
+            accs = [s.accessor(i, j) for j in range(k.arity())]
+            # Fields of a Python dataclass are named like `Cons_head`
+            names = [a.name().removeprefix(k.name() + "_") for a in accs]
+            ys = kernel._fresh(names, [a.range() for a in accs])
+            return x, ys, [(x, k(*ys)), *((a(x), y) for a, y in zip(accs, ys))]
     return x, [], []
 
 
