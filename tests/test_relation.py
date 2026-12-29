@@ -4,209 +4,97 @@ import pytest
 
 import kdrag as kd
 import kdrag.smt as smt
-from kdrag.contrib.relation import relation
-from kdrag.smt import Exists, ForAll, Not
+from kdrag.contrib.relation import Relation
+from kdrag.smt import And, Exists, ForAll, Not
 
-from examples.soft_found.plf.smallstep import E, Num, Plus, Tm, step
+from examples.soft_found.plf.smallstep import (
+    E,
+    Num,
+    Plus,
+    ST_Add,
+    ST_Plus1,
+    ST_Plus2,
+    Tm,
+    check_step,
+    step,
+)
 
-m, n, k = smt.Ints("m n k")
+k, m, n = smt.Ints("k m n")
+
+# Without `reflect`
+
+EvD = kd.Inductive("test_EvD")
+EvD.declare("Zero")
+EvD.declare("SS", ("k", smt.IntSort()), ("d1", EvD))
+EvD = EvD.create()
+d = smt.Const("d", EvD)
+check_ev = smt.Function("test_check_ev", EvD, smt.IntSort(), smt.BoolSort())
+check_ev = kd.define(
+    "test_check_ev",
+    [d, n],
+    kd.cond(
+        (d.is_Zero, n == 0),
+        (d.is_SS, And(n == d.k + 2, check_ev(d.d1, d.k))),
+    ),
+)
+ev = Relation("test_ev", check_ev)
 
 
-@relation
-def ev(d, n: int) -> bool:
-    match d:
-        case ev.Zero():
-            return n == 0
-        case ev.SS(m, d1):
-            return n == m + 2 and ev(d1, m)
-        case _:
-            return False
-
-
-@relation
-def leq(d, m: int, n: int) -> bool:
-    match d:
-        case leq.Refl():
-            return m == n
-        case leq.Step(k, d1):
-            return n == k + 1 and leq(d1, m, k)
-        case _:
-            return False
-
-
-# The function
+def one_rule(name: str, premise) -> Relation:
+    """The relation with `premise(d1, n)` for a rule `C(d1)`, where `d1` is evidence for `ev`"""
+    D = kd.Inductive(f"{name}_D")
+    D.declare("C", ("d1", EvD))
+    D = D.create()
+    d = smt.Const("d", D)
+    return Relation(name, kd.define(f"check_{name}", [d, n], premise(d.d1, n)))
 
 
 def test_the_python_and_the_definition_agree():
-    ds = [ev.Zero()]
-    for _ in range(3):
-        ds.append(ev.SS(2 * len(ds) - 2, ds[-1]))
-    ds.append(ev.SS(1, ev.Zero()))
-    for d, n in itertools.product(ds, range(8)):
-        assert ev(d, n) == (d in ds[:4] and n == 2 * ds.index(d))
-        assert ev.agrees(d, n)
-
-
-def test_agree_on_steps():
-    add, two, three = step.ST_Add(), Plus(Num(1), Num(1)), Num(3)
-    ds = [
-        add,
-        step.ST_Plus1(add),
-        step.ST_Plus2(add),
-        step.ST_Plus1(step.ST_Plus1(add)),
-    ]
+    add, two, three = ST_Add(), Plus(Num(1), Num(1)), Num(3)
+    ds = [add, ST_Plus1(add), ST_Plus2(add), ST_Plus1(ST_Plus1(add))]
     es = [two, Num(2), Plus(two, three), Plus(Num(2), three), Plus(three, two)]
     es += [Plus(three, Num(2)), Plus(two, two), Plus(Num(2), two)]
     held = 0
     for d, e, e1 in itertools.product(ds, es, es):
-        held += step(d, e, e1)
-        assert step.agrees(d, e, e1)
+        held += check_step(d, e, e1)
+        assert check_step.agrees(d, e, e1)
     assert held == 4
 
 
-def test_evidence_proves_the_relation():
-    d = ev.SS(2, ev.SS(0, ev.Zero()))
-    checked = kd.prove(ev.term(d, 4), by=[ev.defn])
-    kd.prove(ev(4), by=[checked, ev.holds_intro])
-
-
-# The rules
-
-
 def test_rules():
-    k = smt.Int("k")
-    rule = ForAll([k, m, n], smt.And(n == 1 + k, leq(m, k)), leq(m, n))
-    assert leq.intro.Step.thm.eq(rule)
+    assert ev.intro.Zero.thm.eq(ForAll([n], n == 0, ev(n)))
+    assert ev.intro.SS.thm.eq(ForAll([k, n], And(n == 2 + k, ev(k)), ev(n)))
+    kd.prove(ev(4), by=[ev.intro.Zero(0), ev.intro.SS(0, 2), ev.intro.SS(2, 4)])
     a, b, a1 = smt.Consts("a b a1", Tm)
-    kd.prove(
-        ForAll([a, b, a1], step(a, a1), step(E.Plus(a, b), E.Plus(a1, b))),
-        by=[step.intro.ST_Plus1],
-    )
-    with pytest.raises(AttributeError):
-        leq.Stepp
+    thm = ForAll([a, b, a1], step(a, a1), step(E.Plus(a, b), E.Plus(a1, b)))
+    kd.prove(thm, by=[step.intro.ST_Plus1])
 
 
 def test_which_rule_it_was():
     """z3 finds the rules that can have a conclusion from the definitions"""
-    k, e1 = smt.Int("k"), smt.Const("e1", Tm)
-    kd.prove(ForAll([n, e1], Not(step(E.Num(n), e1))), by=[step.holds.defn, step.defn])
-    by = [leq.holds.defn, leq.defn]
-    step_rule = Exists([k], n == 1 + k, leq(m, k))
-    kd.prove(ForAll([m, n], leq(m, n), smt.Or(m == n, step_rule)), by=by)
+    e1 = smt.Const("e1", Tm)
+    by = [step.defn, check_step.defn]
+    kd.prove(ForAll([n, e1], Not(step(E.Num(n), e1))), by=by)
+    by = [ev.defn, check_ev.defn]
+    thm = ForAll([n], ev(n), smt.Or(n == 0, Exists([k], n == 2 + k, ev(k))))
+    kd.prove(thm, by=by)
 
 
 def test_premise_of_another_relation():
-    @relation
-    def doubled(d, n: int) -> bool:
-        match d:
-            case doubled.Double(k, d1) if n == 2 * k:
-                return ev(d1, k)
-            case _:
-                return False
-
-    assert doubled(doubled.Double(2, ev.SS(0, ev.Zero())), 4)
-    k = smt.Int("k")
-    kd.prove(ForAll([k], ev(k), doubled(2 * k)), by=[doubled.intro.Double])
-
-
-def test_variable_that_is_in_no_premise():
-    @relation
-    def square(d, n: int) -> bool:
-        match d:
-            case square.Sq(m):
-                m: int
-                return n == m * m
-            case _:
-                return False
-
-    assert square(square.Sq(3), 9) and not square(square.Sq(3), 8)
-    kd.prove(square(9), by=[square.intro.Sq(3, 9)])
-
-    by = [square.holds.defn, square.defn]
-    kd.prove(ForAll([n], square(n), Exists([m], n == m * m)), by=by)
+    double = one_rule("test_double", lambda d1, n: check_ev(d1, 2 * n))
+    assert double.intro.C.thm.eq(ForAll([n], ev(2 * n), double(n)))
 
 
 def test_evidence_only_in_its_own_premise():
-    """`not R(d1, 0)` holds for a `d1` that is wrong, even if `R(0)` is true"""
-    with pytest.raises(TypeError, match="`Neg` must use each piece of evidence"):
-
-        @relation
-        def negated(d, n: int) -> bool:
-            match d:
-                case negated.Base():
-                    return n == 0
-                case negated.Neg(d1):
-                    return n == 1 and not negated(d1, 0)
-                case _:
-                    return False
-
-    with pytest.raises(TypeError, match="`Not` must use each piece of evidence"):
-
-        @relation  # the evidence of another relation
-        def not_ev(d, n: int) -> bool:
-            match d:
-                case not_ev.Not(d1):
-                    return not ev(d1, n)
-                case _:
-                    return False
-
-    with pytest.raises(TypeError, match="`Twice` must use each piece of evidence"):
-
-        @relation
-        def twice(d, n: int) -> bool:
-            match d:
-                case twice.Base():
-                    return n == 0
-                case twice.Twice(d1):
-                    return twice(d1, n - 1) and twice(d1, n - 2)
-                case _:
-                    return False
+    """`not check_ev(d1, 0)` holds for a `d1` that is wrong, even if `ev(0)` is true"""
+    error = "`C` must use each piece of evidence in one premise"
+    with pytest.raises(TypeError, match=error):
+        one_rule("test_not", lambda d1, n: Not(check_ev(d1, n)))
+    with pytest.raises(TypeError, match=error):
+        one_rule("test_twice", lambda d1, n: And(check_ev(d1, n), check_ev(d1, n + 2)))
 
 
-def test_induction_on_the_evidence():
-    d = smt.Const("d", ev.evidence)
-
-    def by_induction(claim):
-        l = kd.Lemma(ForAll([d], ForAll([n], ev(d, n), claim)))
-        l.induct(l.fix())
-        l.auto(by=[ev.defn])
-        l.auto(by=[ev.defn])
-        return l.qed()
-
-    kd.prove(Not(ev(3)), by=[by_induction(n % 2 == 0), ev.holds.defn])
-    with pytest.raises(Exception, match="auto failed"):
-        by_induction(n % 4 == 0)
-
-
-def test_errors():
-    with pytest.raises(SyntaxError, match="cannot tell the type of `m` in `R1`"):
-
-        @relation
-        def untyped(d, n: int) -> bool:
-            match d:
-                case untyped.R1(m):
-                    return n == m + m
-                case _:
-                    return False
-
-    with pytest.raises(SyntaxError, match="`two.R1` must be a new rule"):
-
-        @relation
-        def two(d, n: int) -> bool:
-            match d, n:
-                case two.R1(), 0:
-                    return True
-                case two.R1(), 1:
-                    return True
-                case _:
-                    return False
-
-    with pytest.raises(TypeError, match="`empty` never holds"):
-
-        @relation
-        def empty(d, n: int) -> bool:
-            match d:
-                case empty.R1(d1):
-                    return empty(d1, n)
-                case _:
-                    return False
+def test_the_evidence_is_a_datatype():
+    check = kd.define("test_check_int", [m, n], m == n)
+    with pytest.raises(TypeError, match="must be a datatype, not Int"):
+        Relation("test_int", check)
