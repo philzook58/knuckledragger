@@ -34,10 +34,13 @@ from .stlc import (
 # Introductions, and `Ite`
 
 
+type Moded = Lam | Tru | Fls | Ite | Emb | Var | App | Ann
+
+
 @dataclass(frozen=True)
 class Lam:
     x: str
-    b: "Moded"
+    b: Moded
 
 
 @dataclass(frozen=True)
@@ -52,14 +55,14 @@ class Fls:
 
 @dataclass(frozen=True)
 class Ite:
-    c: "Moded"
-    a: "Moded"
-    b: "Moded"
+    c: Moded
+    a: Moded
+    b: Moded
 
 
 @dataclass(frozen=True)
 class Emb:
-    e: "Moded"
+    e: Moded
 
 
 # Variables and eliminations
@@ -72,17 +75,14 @@ class Var:
 
 @dataclass(frozen=True)
 class App:
-    f: "Moded"
-    a: "Moded"
+    f: Moded
+    a: Moded
 
 
 @dataclass(frozen=True)
 class Ann:
-    e: "Moded"
+    e: Moded
     t: Ty
-
-
-type Moded = Lam | Tru | Fls | Ite | Emb | Var | App | Ann
 
 
 @reflect

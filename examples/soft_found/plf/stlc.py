@@ -17,6 +17,9 @@ from kdrag.contrib.reflect2 import reflect
 from kdrag.smt import ForAll, Store
 
 
+type Ty = TBool | Arrow
+
+
 @dataclass(frozen=True)
 class TBool:
     pass
@@ -24,12 +27,14 @@ class TBool:
 
 @dataclass(frozen=True)
 class Arrow:
-    dom: "Ty"
-    cod: "Ty"
+    dom: Ty
+    cod: Ty
 
 
-type Ty = TBool | Arrow
 type Ctx = dict[str, Ty]
+
+
+type Term = Var | Abs | App | Tru | Fls | Ite
 
 
 @dataclass(frozen=True)
@@ -41,13 +46,13 @@ class Var:
 class Abs:
     x: str
     t: Ty
-    b: "Term"
+    b: Term
 
 
 @dataclass(frozen=True)
 class App:
-    f: "Term"
-    a: "Term"
+    f: Term
+    a: Term
 
 
 @dataclass(frozen=True)
@@ -62,12 +67,9 @@ class Fls:
 
 @dataclass(frozen=True)
 class Ite:
-    c: "Term"
-    a: "Term"
-    b: "Term"
-
-
-type Term = Var | Abs | App | Tru | Fls | Ite
+    c: Term
+    a: Term
+    b: Term
 
 
 @reflect

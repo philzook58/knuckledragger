@@ -132,16 +132,17 @@ A `match` may do nothing, unless it ends in `case _` or has a case without a gua
 constructor. The constructors of a list are `[]` and `[x, *rest]`.
 
 A named union of dataclasses is a datatype with them as its constructors. `smt.sort_of` gives the sort of a type.
+With the `type` first, the dataclasses can use it without quotes.
 
 >>> from dataclasses import dataclass
+>>> type Expr = Num | Add
 >>> @dataclass(frozen=True)
 ... class Num:
 ...     n: int
 >>> @dataclass(frozen=True)
 ... class Add:
-...     left: "Expr"
-...     right: "Expr"
->>> type Expr = Num | Add
+...     left: Expr
+...     right: Expr
 >>> @reflect
 ... def evaluate(e: Expr) -> int:
 ...     match e:

@@ -38,6 +38,9 @@ from .stlc import (
 )
 
 
+type Has = T_Var | T_Abs | T_App | T_Tru | T_Fls | T_Ite
+
+
 @dataclass(frozen=True)
 class T_Var:
     pass
@@ -45,14 +48,14 @@ class T_Var:
 
 @dataclass(frozen=True)
 class T_Abs:
-    d1: "Has"
+    d1: Has
 
 
 @dataclass(frozen=True)
 class T_App:
     s: Ty
-    d1: "Has"
-    d2: "Has"
+    d1: Has
+    d2: Has
 
 
 @dataclass(frozen=True)
@@ -67,12 +70,9 @@ class T_Fls:
 
 @dataclass(frozen=True)
 class T_Ite:
-    d1: "Has"
-    d2: "Has"
-    d3: "Has"
-
-
-type Has = T_Var | T_Abs | T_App | T_Tru | T_Fls | T_Ite
+    d1: Has
+    d2: Has
+    d3: Has
 
 
 @reflect
