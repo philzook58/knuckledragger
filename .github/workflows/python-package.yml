@@ -67,6 +67,7 @@ jobs:
 
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -91,7 +92,9 @@ jobs:
           uvx ty check
       - uses: cachix/install-nix-action@v31
         with:
-          nix_path: nixpkgs=channel:nixos-unstable
+          # Pinned: tests assemble RISC-V with the riscv32-embedded cross GCC. At a channel
+          # revision where it is not in the binary cache, nix-shell compiles GCC from source.
+          nix_path: nixpkgs=https://github.com/NixOS/nixpkgs/archive/23bf3288d87fd6d46b0f2ef6e7050b770839f5d6.tar.gz
       - name: Set up Lean
         run: | 
             curl https://elan.lean-lang.org/elan-init.sh -sSf | sh -s -- -y
