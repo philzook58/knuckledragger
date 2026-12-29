@@ -269,7 +269,7 @@ def _by(thm: smt.BoolRef, *by: kd.kernel.Proof, **kwargs) -> kd.kernel.Proof:
     """
     Term-style proofs as methods on statements: `thm.by(l1, l2)` is
     `prove(thm, by=[l1, l2])`, `thm.exact(pf)` is `exact(thm, pf)`, and
-    `thm.fun(cb)` is `Fun(thm, cb)`.
+    `thm.fun(cb)` is `Fun(thm, cb)`. For `thm.induct(l1, l2)` see `_induct`.
 
     >>> x, y = smt.Ints("x y")
     >>> add_comm = smt.ForAll([x, y], x + y == y + x).by()
@@ -281,9 +281,36 @@ def _by(thm: smt.BoolRef, *by: kd.kernel.Proof, **kwargs) -> kd.kernel.Proof:
     return prove(thm, by=list(by), **kwargs)
 
 
+def _induct(thm: smt.QuantifierRef, *by: kd.kernel.Proof, **kwargs) -> kd.kernel.Proof:
+    """
+    `ForAll([x, y], ...).induct(l1, l2)` is induction on `x`, and z3 proves each case from the
+    lemmas. The induction hypothesis holds for every `y`.
+
+    >>> n, m = smt.Ints("n m")
+    >>> add = smt.Function("induct_add", smt.IntSort(), smt.IntSort(), smt.IntSort())
+    >>> add = kd.define("induct_add", [n, m], smt.If(n <= 0, m, add(n - 1, m + 1)))
+    >>> smt.ForAll([n, m], n >= 0, add(n, m) == n + m).induct(add.defn)
+    |= ForAll([n, m], Implies(n >= 0, induct_add(n, m) == n + m))
+    """
+    if not (isinstance(thm, smt.QuantifierRef) and thm.is_forall()):
+        raise ValueError(
+            "induct needs a ForAll, and does induction on its first variable", thm
+        )
+    xs, generalize = kd.kernel.herb(thm)
+    x, *ys = xs
+    goal = generalize.thm.arg(0)
+    l = Lemma(smt.ForAll([x], smt.ForAll(ys, goal) if ys else goal))
+    l.induct(l.fix())
+    while not l.is_done():
+        l.auto(by=list(by), **kwargs)
+    pf = l.qed()(x)
+    return kd.kernel.modus(generalize, pf(*ys) if ys else pf)
+
+
 smt.BoolRef.by = _by  # type: ignore[ty:missing-attribute]
 smt.BoolRef.exact = exact  # type: ignore[ty:missing-attribute]
 smt.QuantifierRef.fun = Fun  # type: ignore[ty:missing-attribute]
+smt.QuantifierRef.induct = _induct
 
 def vprove(thm: smt.BoolRef, **kwargs) -> kd.kernel.Proof:
     """

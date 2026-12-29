@@ -2,7 +2,7 @@ import pytest
 
 import kdrag as kd
 from kdrag import Fun, prove
-from kdrag.smt import ForAll, Implies, Ints
+from kdrag.smt import Exists, ForAll, Function, If, Implies, Ints, IntSort
 
 x, y = Ints("x y")
 
@@ -78,3 +78,15 @@ def test_fun_method_and_decorator():
         return goal.by(h)
 
     assert succ_comm.thm.eq(thm)
+
+
+def test_induct():
+    f = Function("test_induct_f", IntSort(), IntSort(), IntSort())
+    f = kd.define("test_induct_f", [x, y], If(x <= 0, y, f(x - 1, y + 1)))
+    # `y` changes in the recursive call, so the hypothesis must hold for all `y`
+    thm = ForAll([x, y], x >= 0, f(x, y) == x + y)
+    assert thm.induct(f.defn).thm.eq(thm)
+    with pytest.raises(ValueError, match="auto failed"):
+        ForAll([x, y], f(x, y) == x + y).induct(f.defn, timeout=100)
+    with pytest.raises(ValueError, match="induct needs a ForAll"):
+        Exists([x], x == x).induct()

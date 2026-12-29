@@ -119,6 +119,7 @@ Tactics are methods on `ProofState` (returned by `kd.Lemma` or passed to `@Theor
   - **Important**: After `l.induct(x)` on an inductive datatype, the constructor case generates `ForAll` for ALL constructor fields
   - For `Cons(head, tail)` you must use `head, tail = l.fixes()` not `l.fix()`
   - Example: After inducting on a list, the `Cons` case needs `fixes()` to open both head and tail
+- `ForAll([x, y], ...).induct(l1, l2)` - the whole proof: induction on `x` for all `y`, and z3 does each case from the lemmas. Try it first, before a `@Theorem` with a step for each case.
 
 **Advanced:**
 
