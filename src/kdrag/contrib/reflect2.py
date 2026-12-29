@@ -171,6 +171,25 @@ supported.
 >>> shift(Pixel(1, 2), 3)
 Pixel(x=4, y=2)
 
+`relation` makes the dataclasses for evidence, from a `match` on it. Each case is a rule of an inductive
+relation, and its fields are the evidence of the premises and values that are needed. `evidence` is their union.
+
+>>> @relation
+... def le(d, m: int, n: int) -> bool:
+...     match d:
+...         case le.Refl():
+...             return m == n
+...         case le.Step(k, d1):
+...             return n == k + 1 and le(d1, m, k)
+>>> le(le.Step(3, le.Refl()), 3, 4), le(le.Refl(), 3, 4)
+(True, False)
+>>> D, (m, n) = smt.sort_of(le.evidence), smt.Ints("m n")
+>>> kd.prove(smt.ForAll([n], le(D.Step(n, D.Refl), n, n + 1)), by=[le.defn])
+|= ForAll(n, le(Step(n, Refl), n, n + 1))
+
+A field has the type of the parameter that it is passed to. If there is none, start the case with it, like
+`k: int`.
+
 `dataclasses.replace` changes some fields.
 
 >>> from dataclasses import replace
@@ -314,7 +333,7 @@ from kdrag.contrib import seq
 from kdrag.datatype import accessor_num
 from kdrag.smt import _constructors, _option, sort_of
 
-__all__ = ["Reflected", "reflect", "store"]
+__all__ = ["Reflected", "reflect", "relation", "store"]
 
 Env = dict[str, smt.ExprRef]
 
@@ -405,6 +424,62 @@ class Reflected(smt.FuncDeclRef):
 def reflect(f: types.FunctionType) -> Reflected:
     """Define the function that a Python function computes. Its annotations give the sorts."""
     return _Reflector(f).define()
+
+
+def relation(f: types.FunctionType) -> typing.Any:
+    """`reflect`, after making a dataclass for each `case f.Rule(...)`. Their union is `f.evidence`."""
+    name = f.__name__
+    cells = zip(f.__code__.co_freevars, f.__closure__ or ())
+    scope = f.__globals__ | {x: cell.cell_contents for x, cell in cells if x != name}
+
+    def params(g: str) -> list:
+        """The types of the parameters of `g`. That of the evidence itself is still a name."""
+        h = f if g == name else getattr(scope.get(g), "__wrapped__", scope.get(g))
+        if not isinstance(h, (type, types.FunctionType)):
+            return []
+        own = [f"{name}_ev"] if h is f else []
+        return own + list(typing.get_type_hints(h, include_extras=True).values())
+
+    rules: dict[str, type] = {}
+    for case in ast.walk(ast.parse(textwrap.dedent(inspect.getsource(f)))):
+        if not isinstance(case, ast.match_case):
+            continue
+        # A field has the type of the parameter that it is passed to
+        known = {}
+        for node in ast.walk(case):
+            match node:
+                case ast.AnnAssign(ast.Name(x), t, None):
+                    known[x] = eval(ast.unparse(t), scope)
+                case ast.Call(ast.Name(g), args):
+                    for arg, t in zip(args, params(g)):
+                        known.setdefault(ast.unparse(arg), t)
+        for p in ast.walk(case.pattern):
+            match p:
+                case ast.MatchClass(ast.Attribute(ast.Name(R), rule), ps) if R == name:
+                    fields = [ast.unparse(x) for x in ps]
+                    for x in fields:
+                        if x not in known:
+                            msg = f"start the case `{rule}` with the type of `{x}`, like `{x}: int`"
+                            raise TypeError(msg)
+                    rules[rule] = dataclasses.make_dataclass(
+                        rule,
+                        [(x, known[x]) for x in fields],
+                        frozen=True,
+                        module=f.__module__,
+                    )
+    if not rules:
+        raise TypeError(f"`{name}` has no `case {name}.Rule(...)`")
+    if all(f"{name}_ev" in c.__annotations__.values() for c in rules.values()):
+        raise TypeError(f"`{name}` never holds: each rule has it as a premise")
+    union = functools.reduce(operator.or_, rules.values())
+    evidence = typing.TypeAliasType(f"{name}_ev", union)  # type: ignore[ty:invalid-type-form, ty:mismatched-type-alias-name]
+    d = {inspect.getfullargspec(f).args[0]: evidence}
+    f.__annotations__ = d | f.__annotations__ | d  # first, whatever it was
+    reflector = _Reflector(f)
+    vars(reflector.decl).update(rules)  # for the patterns
+    reflected = reflector.define()
+    vars(reflected).update(rules, evidence=evidence)
+    return reflected
 
 
 def store(f, i, v):
@@ -1420,7 +1495,11 @@ class _Reflector:
         if new := self.instead(stmt, env):
             raise self.error(stmt, f"this changes a value in place; use {new}")
         match stmt:
-            case ast.Pass() | ast.Expr(ast.Constant()):
+            case (
+                ast.Pass()
+                | ast.Expr(ast.Constant())
+                | ast.AnnAssign(ast.Name(), _, None)
+            ):
                 return env
             case ast.Expr():
                 raise self.error(stmt, "the value of this is not used")

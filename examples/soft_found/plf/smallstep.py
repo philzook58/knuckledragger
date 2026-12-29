@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 import kdrag.smt as smt
 from kdrag import Theorem
-from kdrag.contrib.reflect2 import reflect
+from kdrag.contrib.reflect2 import reflect, relation
 from kdrag.smt import And, Exists, ForAll, Not, Or
 
 
@@ -43,44 +43,23 @@ def evaluate(e: Tm) -> int:
             return evaluate(a) + evaluate(b)
 
 
-# The evidence for e --> e1: a constructor for each rule, with the evidence for its premises
-
-
-@dataclass(frozen=True)
-class ST_Add:
-    pass
-
-
-@dataclass(frozen=True)
-class ST_Plus1:
-    d1: "Step"
-
-
-@dataclass(frozen=True)
-class ST_Plus2:
-    d1: "Step"
-
-
-type Step = ST_Add | ST_Plus1 | ST_Plus2
-
-
-@reflect
-def step(d: Step, e: Tm, e1: Tm) -> bool:
+@relation
+def step(d, e: Tm, e1: Tm) -> bool:
     """`d` is evidence for e --> e1"""
     match d, e, e1:
-        case ST_Add(), Plus(Num(m), Num(n)), Num(k) if k == m + n:
+        case step.ST_Add(), Plus(Num(m), Num(n)), Num(k) if k == m + n:
             return True
-        case ST_Plus1(d1), Plus(a, b), Plus(a1, b1) if b == b1:
+        case step.ST_Plus1(d1), Plus(a, b), Plus(a1, b1) if b == b1:
             return step(d1, a, a1)
-        case ST_Plus2(d1), Plus(a, b), Plus(a1, b1) if a == a1:
+        case step.ST_Plus2(d1), Plus(a, b), Plus(a1, b1) if a == a1:
             return value(a) and step(d1, b, b1)
         case _:
             return False
 
 
-E, D = smt.sort_of(Tm), smt.sort_of(Step)
+E, D = smt.sort_of(Tm), smt.sort_of(step.evidence)
 e, e1, e2 = smt.Consts("e e1 e2", Tm)
-d, d2 = smt.Consts("d d2", Step)
+d, d2 = smt.Consts("d d2", step.evidence)
 
 
 # A step keeps the value
