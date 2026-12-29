@@ -134,80 +134,74 @@ class _Infix(NamedTuple):
     breaks: bool = False
 
 
-# The compact printer uses the default SMT backend's AST inspection.
-_USE_COMPACT_PRINTER = smt.solver == smt.Z3SOLVER
-if _USE_COMPACT_PRINTER:
-    _INFIX = {
-        smt.Z3_OP_IMPLIES: _Infix("→", 1, "right", True),
-        smt.Z3_OP_OR: _Infix("∨", 2, "left", True),
-        smt.Z3_OP_AND: _Infix("∧", 3, "left", True),
-        smt.Z3_OP_EQ: _Infix("=", 4),
-        smt.Z3_OP_LT: _Infix("<", 4),
-        smt.Z3_OP_LE: _Infix("≤", 4),
-        smt.Z3_OP_GT: _Infix(">", 4),
-        smt.Z3_OP_GE: _Infix("≥", 4),
-        smt.Z3_OP_ADD: _Infix("+", 5, "left"),
-        smt.Z3_OP_SUB: _Infix("-", 5, "left"),
-        smt.Z3_OP_MUL: _Infix("*", 6, "left"),
-        smt.Z3_OP_DIV: _Infix("/", 6, "left"),
-        smt.Z3_OP_IDIV: _Infix("div", 6, "left"),
-        smt.Z3_OP_MOD: _Infix("mod", 6, "left"),
-        smt.Z3_OP_POWER: _Infix("^", 8, "right"),
-        smt.Z3_OP_SET_UNION: _Infix("∪", 5, "right", True),
-        smt.Z3_OP_SET_INTERSECT: _Infix("∩", 6, "right", True),
-        smt.Z3_OP_SET_DIFFERENCE: _Infix("∖", 5),
-        smt.Z3_OP_SET_SUBSET: _Infix("⊆", 4),
-        smt.Z3_OP_BADD: _Infix("+", 5, "left"),
-        smt.Z3_OP_BSUB: _Infix("-", 5, "left"),
-        smt.Z3_OP_BMUL: _Infix("*", 6, "left"),
-        smt.Z3_OP_BAND: _Infix("&", 3),
-        smt.Z3_OP_BXOR: _Infix("⊕", 3),
-        smt.Z3_OP_BOR: _Infix("|", 3),
-        smt.Z3_OP_BSHL: _Infix("<<", 4),
-        smt.Z3_OP_BLSHR: _Infix(">>ᵤ", 4),
-        smt.Z3_OP_BASHR: _Infix(">>ₛ", 4),
-        smt.Z3_OP_BSDIV: _Infix("/ₛ", 6, "left"),
-        smt.Z3_OP_BUDIV: _Infix("/ᵤ", 6, "left"),
-        smt.Z3_OP_SLT: _Infix("<ₛ", 4),
-        smt.Z3_OP_SLEQ: _Infix("≤ₛ", 4),
-        smt.Z3_OP_SGT: _Infix(">ₛ", 4),
-        smt.Z3_OP_SGEQ: _Infix("≥ₛ", 4),
-        smt.Z3_OP_ULT: _Infix("<ᵤ", 4),
-        smt.Z3_OP_ULEQ: _Infix("≤ᵤ", 4),
-        smt.Z3_OP_UGT: _Infix(">ᵤ", 4),
-        smt.Z3_OP_UGEQ: _Infix("≥ᵤ", 4),
-    }
-    _PREFIX = {
-        smt.Z3_OP_NOT: ("¬", 4),
-        smt.Z3_OP_UMINUS: ("-", 7),
-        smt.Z3_OP_BNEG: ("-", 7),
-        smt.Z3_OP_BNOT: ("~", 7),
-    }
-    _SORT_DISPATCH_INFIX = (
-        (notation.add, _INFIX[smt.Z3_OP_ADD]),
-        (notation.radd, _INFIX[smt.Z3_OP_ADD]),
-        (notation.sub, _INFIX[smt.Z3_OP_SUB]),
-        (notation.mul, _INFIX[smt.Z3_OP_MUL]),
-        (notation.rmul, _INFIX[smt.Z3_OP_MUL]),
-        (notation.matmul, _Infix("@", 6, "left")),
-        (notation.div, _INFIX[smt.Z3_OP_DIV]),
-        (notation.and_, _INFIX[smt.Z3_OP_AND]),
-        (notation.or_, _INFIX[smt.Z3_OP_OR]),
-        (notation.lt, _INFIX[smt.Z3_OP_LT]),
-        (notation.le, _INFIX[smt.Z3_OP_LE]),
-        (notation.gt, _INFIX[smt.Z3_OP_GT]),
-        (notation.ge, _INFIX[smt.Z3_OP_GE]),
-        (notation.eq, _INFIX[smt.Z3_OP_EQ]),
-        (notation.ne, _Infix("≠", 4)),
-    )
-    _SORT_DISPATCH_PREFIX = (
-        (notation.neg, _PREFIX[smt.Z3_OP_UMINUS]),
-        (notation.invert, _PREFIX[smt.Z3_OP_NOT]),
-    )
-    _POSTFIX = {smt.Z3_OP_SET_COMPLEMENT: "ᶜ"}
-else:
-    _INFIX = _PREFIX = _POSTFIX = {}
-    _SORT_DISPATCH_INFIX = _SORT_DISPATCH_PREFIX = ()
+_INFIX = {
+    smt.Z3_OP_IMPLIES: _Infix("→", 1, "right", True),
+    smt.Z3_OP_OR: _Infix("∨", 2, "left", True),
+    smt.Z3_OP_AND: _Infix("∧", 3, "left", True),
+    smt.Z3_OP_EQ: _Infix("=", 4),
+    smt.Z3_OP_LT: _Infix("<", 4),
+    smt.Z3_OP_LE: _Infix("≤", 4),
+    smt.Z3_OP_GT: _Infix(">", 4),
+    smt.Z3_OP_GE: _Infix("≥", 4),
+    smt.Z3_OP_ADD: _Infix("+", 5, "left"),
+    smt.Z3_OP_SUB: _Infix("-", 5, "left"),
+    smt.Z3_OP_MUL: _Infix("*", 6, "left"),
+    smt.Z3_OP_DIV: _Infix("/", 6, "left"),
+    smt.Z3_OP_IDIV: _Infix("div", 6, "left"),
+    smt.Z3_OP_MOD: _Infix("mod", 6, "left"),
+    smt.Z3_OP_POWER: _Infix("^", 8, "right"),
+    smt.Z3_OP_SET_UNION: _Infix("∪", 5, "right", True),
+    smt.Z3_OP_SET_INTERSECT: _Infix("∩", 6, "right", True),
+    smt.Z3_OP_SET_DIFFERENCE: _Infix("∖", 5),
+    smt.Z3_OP_SET_SUBSET: _Infix("⊆", 4),
+    smt.Z3_OP_BADD: _Infix("+", 5, "left"),
+    smt.Z3_OP_BSUB: _Infix("-", 5, "left"),
+    smt.Z3_OP_BMUL: _Infix("*", 6, "left"),
+    smt.Z3_OP_BAND: _Infix("&", 3),
+    smt.Z3_OP_BXOR: _Infix("⊕", 3),
+    smt.Z3_OP_BOR: _Infix("|", 3),
+    smt.Z3_OP_BSHL: _Infix("<<", 4),
+    smt.Z3_OP_BLSHR: _Infix(">>ᵤ", 4),
+    smt.Z3_OP_BASHR: _Infix(">>ₛ", 4),
+    smt.Z3_OP_BSDIV: _Infix("/ₛ", 6, "left"),
+    smt.Z3_OP_BUDIV: _Infix("/ᵤ", 6, "left"),
+    smt.Z3_OP_SLT: _Infix("<ₛ", 4),
+    smt.Z3_OP_SLEQ: _Infix("≤ₛ", 4),
+    smt.Z3_OP_SGT: _Infix(">ₛ", 4),
+    smt.Z3_OP_SGEQ: _Infix("≥ₛ", 4),
+    smt.Z3_OP_ULT: _Infix("<ᵤ", 4),
+    smt.Z3_OP_ULEQ: _Infix("≤ᵤ", 4),
+    smt.Z3_OP_UGT: _Infix(">ᵤ", 4),
+    smt.Z3_OP_UGEQ: _Infix("≥ᵤ", 4),
+}
+_PREFIX = {
+    smt.Z3_OP_NOT: ("¬", 4),
+    smt.Z3_OP_UMINUS: ("-", 7),
+    smt.Z3_OP_BNEG: ("-", 7),
+    smt.Z3_OP_BNOT: ("~", 7),
+}
+_SORT_DISPATCH_INFIX = (
+    (notation.add, _INFIX[smt.Z3_OP_ADD]),
+    (notation.radd, _INFIX[smt.Z3_OP_ADD]),
+    (notation.sub, _INFIX[smt.Z3_OP_SUB]),
+    (notation.mul, _INFIX[smt.Z3_OP_MUL]),
+    (notation.rmul, _INFIX[smt.Z3_OP_MUL]),
+    (notation.matmul, _Infix("@", 6, "left")),
+    (notation.div, _INFIX[smt.Z3_OP_DIV]),
+    (notation.and_, _INFIX[smt.Z3_OP_AND]),
+    (notation.or_, _INFIX[smt.Z3_OP_OR]),
+    (notation.lt, _INFIX[smt.Z3_OP_LT]),
+    (notation.le, _INFIX[smt.Z3_OP_LE]),
+    (notation.gt, _INFIX[smt.Z3_OP_GT]),
+    (notation.ge, _INFIX[smt.Z3_OP_GE]),
+    (notation.eq, _INFIX[smt.Z3_OP_EQ]),
+    (notation.ne, _Infix("≠", 4)),
+)
+_SORT_DISPATCH_PREFIX = (
+    (notation.neg, _PREFIX[smt.Z3_OP_UMINUS]),
+    (notation.invert, _PREFIX[smt.Z3_OP_NOT]),
+)
+_POSTFIX = {smt.Z3_OP_SET_COMPLEMENT: "ᶜ"}
 
 _custom_infix: dict[smt.FuncDeclRef, _Infix] = {}
 # Theory modules can opt a specific declaration into paired delimiters.
@@ -439,8 +433,6 @@ class _Printer:
 
 def pretty_expr(expr: smt.ExprRef, *, width: int = 80) -> str:
     """Display an SMT expression using compact mathematical notation."""
-    if not _USE_COMPACT_PRINTER:
-        return str(expr)
     printer = _Printer([expr])
     if printer.too_deep:
         return expr.sexpr()
@@ -449,7 +441,7 @@ def pretty_expr(expr: smt.ExprRef, *, width: int = 80) -> str:
 
 def pretty_goal(goal: "Goal", *, width: int = 80) -> str:
     """Display locals, numbered hypotheses, and the conclusion."""
-    if not _USE_COMPACT_PRINTER or goal.is_empty():
+    if goal.is_empty():
         return repr(goal)
     printer = _Printer([*goal.sig, *goal.ctx, goal.goal])
     if printer.too_deep:

@@ -82,7 +82,7 @@ def smtlib_problem(exprs: list[smt.BoolRef]) -> str:
                 for p in term.decl().params()
             ):
                 raise NotImplementedError("User function in indexed operator", term)
-    s = smt.Z3Solver()
+    s = smt.Solver()
     s.add([smt.substitute_funs(e, *substitutions) for e in exprs])
     return "(set-logic ALL)\n" + s.sexpr() + "\n"
 

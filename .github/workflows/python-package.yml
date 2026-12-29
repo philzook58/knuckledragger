@@ -102,7 +102,6 @@ jobs:
           sudo apt update
           sudo apt install -y default-jre libcurl4-openssl-dev
           #python -m pip install --upgrade pip
-          #python -m pip install ruff pytest cvc5
           SKIP_PROVER9=1 SKIP_GAPPA=1 bash ./src/kdrag/solvers/install.sh
       - name: Lint with Ruff
         run: |
@@ -111,7 +110,6 @@ jobs:
       - name: Test with pytest
         run: |
           uv run python -m pytest -m "" -n 2 --ignore=tests/test_zf_contrib.py --ignore=tests/test_real_cont.py
-          #KNUCKLE_SOLVER=cvc5 pytest
       - name: Run perf
         run: |
           time uv run python tests/perf.py
