@@ -18,7 +18,7 @@ HERE = Path(__file__).parent
 
 # Twelve bits hold every count up to 1000. That no value needs more is proved too.
 atomic = tla.load(HERE / "GIndexAtomic.tla", int_width=12)
-always_balanced = atomic.prove_always()
+always_balanced = atomic.prove_invariants()
 
 s = smt.Const("s", atomic.State)
 

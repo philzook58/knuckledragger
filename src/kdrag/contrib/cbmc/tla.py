@@ -22,7 +22,7 @@ result into definitions. Here is the hour clock of *Specifying Systems*:
 >>> clock = load(spec)
 >>> clock.variables
 {'hr': hr}
->>> always = clock.prove_always()
+>>> always = clock.prove_invariants()
 >>> always.thm
 ForAll([trace, i],
        Implies(And(HourClock...behavior(trace), i >= 0),
@@ -97,7 +97,7 @@ class Model:
             raise ValueError(f"{name} has {value.size()} bits, more than {bits}")
         return _resize(value, bits, signed=True)
 
-    def prove_always(
+    def prove_invariants(
         self,
         strengthen: Callable[[smt.ExprRef], smt.BoolRef] | None = None,
         by: Sequence[kd.Proof] = (),

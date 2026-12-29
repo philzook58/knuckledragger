@@ -31,7 +31,7 @@ def progress(state: smt.ExprRef) -> smt.BoolRef:
     )
 
 
-always_copies = memcpy.prove_always(progress)
+always_copies = memcpy.prove_invariants(progress)
 
 s = smt.Const("s", memcpy.State)
 done_copied = kd.prove(

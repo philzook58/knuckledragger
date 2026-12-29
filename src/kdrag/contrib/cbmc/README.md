@@ -215,7 +215,7 @@ python -m pytest tests/test_ebmc_reflect.py
 `kdrag.contrib.cbmc.tla` reads TLA+ through the EBMC front end in
 `kdrag-cbmc`, with no Java and no download. `tla.load("HourClock.tla")` uses
 the TLC configuration next to the module, and its docstring proves the hour
-clock. `prove_always` proves `Spec => []Inv` for all behaviors, by induction.
+clock. `prove_invariants` proves `Spec => []Inv` for all behaviors, by induction.
 
 - **One finite instance.** The `.cfg` file fixes the constants, and integers
   become bitvectors. For a proof about all integers, or a spec that uses
@@ -226,7 +226,7 @@ clock. `prove_always` proves `Spec => []Inv` for all behaviors, by induction.
   types, that no error happens, and every property together.
 - **Ask EBMC first.** `cbmcpy.ebmc_path` is the executable;
   `ebmc Spec.tla --bound 7 --trace` prints a counterexample. If it finds none,
-  a failed `prove_always` usually needs `strengthen=`.
+  a failed `prove_invariants` usually needs `strengthen=`.
 
 Examples are in `examples/cbmc/tla`: the hour clock against x86 code, an
 interrupt race against a GDB trace, and a byte copy.

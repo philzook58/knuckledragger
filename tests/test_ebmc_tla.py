@@ -110,15 +110,15 @@ def test_wrong_clock(tmp_path: Path):
     wrong = CLOCK.replace("IF hr = 12", "IF hr = 13")
     clock = load(tmp_path, "HourClock", wrong, "SPECIFICATION HC INVARIANT HCini")
     with pytest.raises(kd.kernel.LemmaError):
-        clock.prove_always()
+        clock.prove_invariants()
 
 
 def test_action_property(tmp_path: Path):
     config = "SPECIFICATION HC INVARIANT HCini PROPERTY Wraps"
-    load(tmp_path, "HourClock", CLOCK, config).prove_always()
+    load(tmp_path, "HourClock", CLOCK, config).prove_invariants()
     wrong = CLOCK.replace("=> hr = 12", "=> hr = 11")
     with pytest.raises(kd.kernel.LemmaError):
-        load(tmp_path, "HourClock", wrong, config).prove_always()
+        load(tmp_path, "HourClock", wrong, config).prove_invariants()
 
 
 def test_liveness_is_refused(tmp_path: Path):
@@ -131,14 +131,14 @@ def test_mutex(tmp_path: Path):
     mutex = load(tmp_path, "Mutex", MUTEX, config)
     assert set(mutex.variables) == {"pc[1]", "pc[2]", "pc[3]", "lock"}
     with pytest.raises(kd.kernel.LemmaError):
-        mutex.prove_always()  # true, but not inductive
+        mutex.prove_invariants()  # true, but not inductive
 
     def locked(s: smt.ExprRef) -> smt.BoolRef:
         """Whoever is in the critical section holds the lock."""
         cs = [mutex.value(s, f"pc[{p}]") == mutex.atoms["cs"] for p in (1, 2, 3)]
         return smt.Implies(smt.Or(*cs), mutex.value(s, "lock"))
 
-    mutex.prove_always(locked)
+    mutex.prove_invariants(locked)
 
 
 def test_wire(tmp_path: Path):
@@ -173,7 +173,7 @@ def test_wire(tmp_path: Path):
             *(value(f"receiver[{p}]") == wire.atoms["bob"] for p in (1, 2)),
         )
 
-    wire.prove_always(money)
+    wire.prove_invariants(money)
 
 
 @pytest.mark.parametrize("example", ["hour_clock", "gindex", "memcpy"])

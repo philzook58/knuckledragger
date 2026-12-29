@@ -48,7 +48,7 @@ step_hour = kd.prove(
     unfold=[clock.safe, clock.step],
 )
 
-always_safe = clock.prove_always()
+always_safe = clock.prove_invariants()
 
 
 @kd.Theorem(
