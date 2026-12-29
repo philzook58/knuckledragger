@@ -116,6 +116,43 @@ endmodule
     )
 
 
+def test_reflect_signed_and_unsigned_arithmetic(tmp_path: Path):
+    source = tmp_path / "arith.sv"
+    source.write_text(
+        """\
+module arith(
+    input [3:0] a, input [3:0] b, input signed [3:0] x, input signed [3:0] y,
+    output wire ult, output wire slt,
+    output wire [3:0] udiv, output wire signed [3:0] sdiv,
+    output wire signed [3:0] srem
+);
+    assign ult = a < b;
+    assign slt = x < y;
+    assign udiv = a / b;
+    assign sdiv = x / y;
+    assign srem = x % y;
+endmodule
+""",
+        encoding="utf-8",
+    )
+    model = ebmc.reflect(cp.get_transition_system([str(source)], top="arith"))
+    frame = smt.FreshConst(model.Frame)
+    a, b, x, y, ult, slt, udiv, sdiv, srem = (
+        model.signals[f"arith.{name}"](frame)
+        for name in "a b x y ult slt udiv sdiv srem".split()
+    )
+    solver = smt.Solver()
+    solver.add(kd.rewrite.unfold(model.invar(frame)))
+    # 1001 is 9 or -7, and 0010 is 2.
+    values = [a == 9, b == 2, x == -7, y == 2]
+    results = [smt.Not(ult), slt, udiv == 4, sdiv == -3, srem == -1]
+    assert solver.check(*values) == smt.sat
+    assert solver.check(*values, smt.Not(smt.And(*results))) == smt.unsat
+    # Division by zero can give any value.
+    assert solver.check(b == 0, udiv == 0) == smt.sat
+    assert solver.check(b == 0, udiv == 15) == smt.sat
+
+
 def test_reflect_independent_frames_and_invalid_constants(tmp_path: Path):
     source = tmp_path / "inv.sv"
     source.write_text(
