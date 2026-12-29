@@ -12,7 +12,7 @@ from kdrag.smt import (
     RealSort,
 )
 import kdrag as kd
-from kdrag import axiom, cond, define, prove
+from kdrag import axiom, cond, declare, define, prove
 import kdrag.contrib.junk_drawer.theories.set as set_
 
 # https://en.wikipedia.org/wiki/Extended_real_number_line
@@ -43,7 +43,7 @@ le_refl = prove(ForAll([x], x <= x), by=[le.defn])
 le_trans = prove(ForAll([x, y, z], x <= y, y <= z, x <= z), by=[le.defn])
 le_total = prove(ForAll([x, y], Or(x <= y, y <= x)), by=[le.defn])
 
-add_undef = Function("add_undef", EReal, EReal, EReal)
+add_undef = declare("EReal.add_undef", EReal, EReal, EReal)
 add = kd.notation.add.define(
     [x, y],
     cond(

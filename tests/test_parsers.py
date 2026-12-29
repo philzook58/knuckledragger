@@ -67,7 +67,7 @@ def test_microlean_match_datatype():
 
 def test_ldefine():
     kd.ldefine("def foo192 (x : Int) : Int := x + 1")
-    y = smt.Bool("y")
+    y = kd.declare("y", smt.BoolSort())()
     assert microlean.define("def bar1923 (x : Int) : Int := if y then x else -x") == smt.Function(
         "bar1923", smt.IntSort(), smt.IntSort())
     assert kd.ldefine("def bar192 (x : Int) : Int := if y then x else -x") == smt.Function(

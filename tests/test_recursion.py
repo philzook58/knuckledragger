@@ -118,10 +118,42 @@ def test_no_order():
 
 def test_define_before_use():
     """A cycle through several definitions needs a symbol that is used before it is defined (#154)"""
-    c = smt.Int("rec_c")
+    c = kd.declare("rec_c", Z)()
     f = kd.define("rec_uses_c", [n], c + 1)
     with pytest.raises(ValueError, match="already used by `rec_uses_c`"):
         kd.define_const("rec_c", f(0))
+
+
+def test_undeclared():
+    """A forgotten argument is not a global constant"""
+    m, f = smt.Int("undecl_m"), smt.Function("undecl_f", Z, Z)
+    for body in (n + m, f(n), smt.Lambda([n], n + m), smt.Map(f, smt.K(Z, n))):
+        for admit in (False, True):
+            with pytest.raises(ValueError, match="uses undeclared"):
+                kd.define("undecl_g", [n], body, admit=admit)
+    g = kd.define("undecl_g", [n, m], n + m)
+    kd.define("undecl_h", [n], g(n, kd.declare("undecl_m", Z)()))
+
+
+def test_recursion_at_other_sorts():
+    """This `f` would be another function that nothing is known about"""
+    f = smt.Function("undecl_rec", Z, smt.RealSort())
+    with pytest.raises(ValueError, match="calls itself with other sorts"):
+        kd.define("undecl_rec", [n], smt.If(n <= 0, 0, 1 + smt.ToInt(f(n - 1))))
+
+
+def test_declare_once():
+    """A name is declared or defined once, whatever the sorts"""
+    f = kd.declare("decl_once", Z, Z)
+    for sorts in ([Z, Z], [B]):
+        with pytest.raises(ValueError, match="already reserved"):
+            kd.declare("decl_once", *sorts)
+    with pytest.raises(ValueError, match="already declared with other sorts"):
+        kd.define_const("decl_once", smt.IntVal(1))
+    assert kd.define("decl_once", [n], n + 1).eq(f)
+    kd.define_const("decl_defined", smt.IntVal(1))
+    with pytest.raises(ValueError, match="already defined"):
+        kd.declare("decl_defined", B)
 
 
 def test_admit(monkeypatch):
@@ -134,7 +166,7 @@ def test_admit(monkeypatch):
 
 def test_admit_then_check():
     """Admitting a cycle first does not help to define it"""
-    f = smt.Function("rec_launder_f", Z, Z)
+    f = kd.declare("rec_launder_f", Z, Z)
     g = kd.define("rec_launder_g", [n], f(n) + 1)
     kd.define("rec_launder_f", [n], g(n), admit=True)
     with pytest.raises(ValueError, match="already used"):
@@ -362,6 +394,18 @@ def test_certificate_order():
     code = (
         "import sys; from kdrag.contrib.cert import deserialize_proof; "
         "pf = deserialize_proof(sys.argv[1]); pf.thm.arg(0).defn"
+    )
+    subprocess.run([sys.executable, "-c", code, st], check=True)
+
+
+def test_certificate_without_definition():
+    """A certificate can use a symbol without its definition, if the proof does not need that"""
+    f = kd.define("rec_cert_opaque", [n], n + 1)
+    g = kd.define("rec_cert_uses_opaque", [n], f(n) + 1)
+    st = serialize_proof(kd.prove(g(0) == f(0) + 1, by=[g.defn]))
+    code = (
+        "import sys; from kdrag.contrib.cert import deserialize_proof; "
+        "deserialize_proof(sys.argv[1])"
     )
     subprocess.run([sys.executable, "-c", code, st], check=True)
 

@@ -262,7 +262,11 @@ __reserved_decls: dict[str, smt.FuncDeclRef] = {}
 
 def declare(name: str, *sorts: smt.SortRef) -> smt.FuncDeclRef:
     """
-    Reserve a name. This helps avoid accidental clashing of axioms over the same symbol.
+    Declare a symbol that has no definition, for example one that axioms describe.
+    `define` only accepts bodies made of symbols that are declared or defined.
+
+    A name can only be declared once, even with other sorts, and not if it is defined.
+    This helps avoid accidental clashing of axioms over the same symbol.
     It also make serialization possible and easier.
 
     >>> declare("reserved_example", smt.IntSort())
@@ -276,8 +280,6 @@ def declare(name: str, *sorts: smt.SortRef) -> smt.FuncDeclRef:
     if name in __reserved_decls:
         # we don't even want the same name declared twice with the same sorts
         decl = __reserved_decls[name]
-        suggestions = [sorts[-1].name() + "." + name, name + "1"]
-        suggestions = [s for s in suggestions if s not in __reserved_decls]
         # TODO: it would be really nice to report the site from whence this was previously defined.
         raise ValueError(
             "Declaration name already reserved: " + name,
@@ -285,20 +287,39 @@ def declare(name: str, *sorts: smt.SortRef) -> smt.FuncDeclRef:
             [decl.domain(i) for i in range(decl.arity())],
             decl.range(),
         )
-    else:
-        decl = smt.Function(name, *sorts)
-        __reserved_decls[name] = decl
-        return decl
+    for decl in _defined:
+        if decl.name() == name:
+            raise ValueError(f"`{name}` is already defined", decl.sexpr())
+    decl = smt.Function(name, *sorts)
+    __reserved_decls[name] = decl
+    return decl
 
 
 def is_declared(e: smt.ExprRef | smt.FuncDeclRef) -> bool:
+    """
+    >>> is_declared(declare("is_declared_example", smt.IntSort()))
+    True
+    >>> is_declared(smt.Real("is_declared_example"))
+    False
+    """
     if isinstance(e, smt.ExprRef):
         decl = e.decl()
     elif isinstance(e, smt.FuncDeclRef):
         decl = e
     else:
         raise TypeError("Expected ExprRef or FuncDeclRef", e)
-    return __reserved_decls.get(decl.name()) == decl
+    reserved = __reserved_decls.get(decl.name())
+    return reserved is not None and reserved.eq(decl)
+
+
+def _is_known(decl: smt.FuncDeclRef) -> bool:
+    """Whether a definition can use this symbol. Names with a `!` are for fresh symbols."""
+    return (
+        not smt.is_uninterp(decl)
+        or decl in _defined
+        or is_declared(decl)
+        or "!" in decl.name()
+    )
 
 
 @dataclass(frozen=True, init=False)
@@ -653,12 +674,21 @@ def define(
     Define a function. The body may call the function, if `check_recursion` accepts it.
     A symbol cannot be defined after another definition used it, since that could hide a cycle.
 
+    Every other symbol in the body must be an argument, defined, or declared with `declare`.
+    So a forgotten argument is an error, not a global constant. Fresh symbols, with a `!`, are exempt.
+
+    >>> n, m = smt.Ints("n m")
+    >>> define("forgot_m", [n], n + m)
+    Traceback (most recent call last):
+        ...
+    ValueError: `forgot_m` uses undeclared (declare-fun m () Int)...
+
     Args:
         name: The name of the term to define.
         args: A single argument or a list of arguments (empty for a constant).
         body: The definition of the term.
         decreases: What decreases in recursive calls. By default, the first argument.
-        admit: If True, skip these checks. Then the definition is as risky as an axiom,
+        admit: If True, skip the checks for cycles. Then the definition is as risky as an axiom,
             and `config.admit_enabled` must be on.
         by: Lemmas for the proof that the recursive calls decrease.
 
@@ -672,9 +702,11 @@ def define(
         raise ValueError("Names with `!` are reserved for fresh symbols", name)
     sorts = [arg.sort() for arg in args] + [body.sort()]
     f = smt.Function(name, *sorts)
-    # TODO: enable this. Currently it causes to many libraries to break
-    # f = declare(name, *sorts)
-    # TODO: Check body only contain fresh_vars in args
+    if name in __reserved_decls and not is_declared(f):
+        raise ValueError(
+            f"`{name}` is already declared with other sorts. Use another name",
+            __reserved_decls[name].sexpr(),
+        )
     previous = _defined.get(f)
     if not admit and (previous is None or previous.admit) and f in _used:
         raise ValueError(
@@ -695,6 +727,18 @@ def define(
             print("WARNING: Redefining function", f, "from", previous, "to", thm)
             admit = True
     symbols = _symbols(body)
+    others = symbols - {f, *(a.decl() for a in args)}
+    for decl in others:
+        if _is_known(decl):
+            continue
+        if decl.name() == name:
+            raise ValueError(
+                f"`{name}` calls itself with other sorts: {decl.sexpr()}, not {f.sexpr()}"
+            )
+        raise ValueError(
+            f"`{name}` uses undeclared {decl.sexpr()}. Make it an argument, "
+            "or `kd.define` or `kd.declare` it first"
+        )
     reason: list[Any] = ["definition"]
     if f in symbols and not admit:
         reason.append(check_recursion(f, args, body, decreases, by))
@@ -704,7 +748,7 @@ def define(
     defn = make_unfolding(def_ax)
     if previous is None or not admit:
         _defined[f] = def_ax
-    for decl in symbols - {f, *(a.decl() for a in args)}:
+    for decl in others:
         if smt.is_uninterp(decl):
             _used.setdefault(decl, name)
     return defn

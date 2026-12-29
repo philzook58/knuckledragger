@@ -1,5 +1,5 @@
 import kdrag as kd
-from kdrag import NewType, axiom, define, prove
+from kdrag import NewType, axiom, declare, define, prove
 import kdrag.smt as smt
 from kdrag.smt import (
     ArraySort,
@@ -8,7 +8,6 @@ from kdrag.smt import (
     Consts,
     DeclareSort,
     ForAll,
-    Function,
     K,
     Lambda,
 )
@@ -35,7 +34,7 @@ Another approach might be to make a datatype of intuitionistic syntax trees.
 
 World = DeclareSort("World")
 w, u, v = Consts("w u v", World)
-acc = Function("acc", World, World, BoolSort())
+acc = declare("acc", World, World, BoolSort())
 # acc0 = smt.Function("acc0", World, smt.BoolSort())
 # accplus = smt.TransitiveClosure(acc0)
 # acc = smt.Lambda([w,u], smt.Or(w == u, accplus(w,u)))

@@ -41,7 +41,7 @@ join_union = prove(
 )
 kd.notation.or_.register(Interval, join)
 
-is_empty = define("is_empty", [I], i.hi > i.lo)
+is_empty = define("is_empty", [i], i.hi < i.lo)
 empty = define_const("empty", Interval.mk(RealVal(1), RealVal(0)))
 
 width = define("width", [i], i.hi - i.lo)

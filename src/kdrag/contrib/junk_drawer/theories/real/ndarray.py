@@ -1,10 +1,9 @@
 import kdrag as kd
-from kdrag import Struct, define, prove
+from kdrag import Struct, declare, define, prove
 from kdrag.smt import (
     ArraySort,
     Consts,
     ForAll,
-    Function,
     If,
     IntSort,
     Ints,
@@ -27,7 +26,7 @@ zeros = define("zero", [n], NDArray(seq.Unit(n), K(IntSort(), RealVal(0))))
 ones = define("ones", [n], NDArray(seq.Unit(n), K(IntSort(), RealVal(1))))
 
 u, v, w = Consts("u v w", NDArray)
-add_undef = Function("add_undef", NDArray, NDArray, NDArray)
+add_undef = declare("NDArray.add_undef", NDArray, NDArray, NDArray)
 add = kd.notation.add.define(
     [u, v],
     If(
