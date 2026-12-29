@@ -182,7 +182,7 @@ def prove(
         by (list[Proof]): A list of previously proved lemmas.
         admit     (bool): If True, admit the theorem without proof.
         solver: A solver factory or "z3", "cvc5", "vampire", "eprover".
-            None uses the configured default.
+            None uses z3.
 
     Returns:
         Proof: A proof object of thm
@@ -203,7 +203,7 @@ def prove(
             from .solvers import VampireSolver, EProverSolver, CVC5Solver
 
             solvers: dict[str, Callable[[], Any]] = {
-                "z3": smt.Z3Solver,
+                "z3": smt.Solver,
                 "cvc5": CVC5Solver,
                 "vampire": VampireSolver,
                 "eprover": EProverSolver,
@@ -213,10 +213,7 @@ def prove(
                     f"Unknown solver {solver!r}; expected one of {', '.join(solvers)}"
                 )
             solver = solvers[solver]
-        if solver is None:
-            s = config.solver()  # type: ignore
-        else:
-            s = solver()
+        s = smt.Solver() if solver is None else solver()
         smt.set_timeout(s, timeout)
         for p in by:
             if not isinstance(p, Proof):

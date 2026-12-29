@@ -2,7 +2,6 @@
 Global configuration of Knuckledragger
 """
 
-solver = None
 admit_enabled = True
 # timeout = 1000
 admit_level = 50

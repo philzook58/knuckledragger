@@ -456,7 +456,6 @@ def _modus_ponens() -> kd.kernel.Proof:
     a, b = smt.Bools("a b")
     return kd.kernel.prove(
         smt.RawForAll([a, b], smt.Implies(smt.And(a, smt.Implies(a, b)), b)),
-        solver=smt.Z3Solver,
     )
 
 
@@ -1540,7 +1539,6 @@ class ProofState:
                 lemmas.append(
                     kd.kernel.prove(
                         smt.Implies(equality, smt.Eq(target, rewritten)),
-                        solver=smt.Z3Solver,
                     )
                 )
             self.pop_goal()
