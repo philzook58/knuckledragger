@@ -1,5 +1,7 @@
 """
 Reflecting and reifying SMT expressions from/into Python values.
+
+This is the original `reflect`. Use `kdrag.contrib.reflect2` instead.
 """
 
 import kdrag.smt as smt

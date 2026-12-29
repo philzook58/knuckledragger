@@ -8,7 +8,7 @@ import typing
 from typing import Any, Optional, TypeGuard
 # from .z3core import *
 # from .z3types import *
-# from .z3consts import *
+from z3.z3consts import *  # noqa: F403
 # from .z3printer import *
 
 """Z3 is a high performance theorem prover developed at Microsoft Research.
@@ -50,7 +50,6 @@ failed: sort mismatch
 """
 if sys.version_info.major >= 3: ...
 Z3_DEBUG = ...
-Z3_OP_DT_UPDATE_FIELD: int
 
 def z3_debug():  # -> bool:
     ...
@@ -8323,10 +8322,6 @@ class UserPropagateBase:
         ...
     def conflict(self, deps=..., eqs=...):  # -> None:
         ...
-
-solver = str
-Z3SOLVER = Solver
-Z3Solver = Solver
 
 def Eq(a: ExprRef, b: ExprRef) -> BoolRef: ...
 def set_timeout(s: Any, timeout: int) -> None: ...
