@@ -1726,6 +1726,156 @@ def test_unsupported_types(t, error, msg):
 
 
 @dataclass(frozen=True)
+class R2Num:
+    n: int
+
+
+@dataclass(frozen=True)
+class R2Arr:
+    elts: "list[R2Json]"
+
+
+@dataclass(frozen=True)
+class R2Obj:
+    fields: 'dict[str, "R2Json"]'
+
+
+type R2Json = R2Num | R2Arr | R2Obj
+
+
+@dataclass(frozen=True)
+class R2Empty:
+    pass
+
+
+@dataclass(frozen=True)
+class R2Node:
+    end: bool
+    kids: "dict[int, R2Trie]"
+
+
+type R2Trie = R2Empty | R2Node
+
+
+def test_lists_and_dicts_of_itself():
+    @reflect
+    def r2_count(j: R2Json, n: int) -> bool:
+        match j:
+            case R2Num(m):
+                return m == n
+            case R2Arr(elts):
+                return any([r2_count(e, n) for e in elts])
+            case R2Obj(fields):
+                return "a" in fields and not r2_count(fields["a"], n)
+
+    j = R2Arr([R2Num(1), R2Obj({"a": R2Num(2)}), R2Obj({})])
+    for n in range(3):
+        assert r2_count.agrees(j, n)
+    assert r2_count.agrees(R2Obj({"a": j}), 1)
+
+    @reflect
+    def r2_member(t: R2Trie, w: list[int]) -> bool:
+        match t:
+            case R2Empty():
+                return False
+            case R2Node(end, kids):
+                if w == []:
+                    return end
+                kid = kids.get(w[0])
+                return False if kid is None else r2_member(kid, w[1:])
+
+    @reflect
+    def r2_insert(w: list[int], t: R2Trie) -> R2Trie:
+        end: bool = False
+        kids: dict[int, R2Trie] = {}
+        match t:
+            case R2Node(e, ks):
+                end, kids = e, ks
+        if w == []:
+            return R2Node(True, kids)
+        kid = kids.get(w[0])
+        new = r2_insert(w[1:], R2Empty() if kid is None else kid)
+        return R2Node(end, kids | {w[0]: new})
+
+    @reflect
+    def r2_remove(t: R2Trie, w: list[int]) -> R2Trie:
+        match t:
+            case R2Empty():
+                return t
+            case R2Node(end, kids):
+                if w == []:
+                    return R2Node(False, kids)
+                if w[0] not in kids:
+                    return t
+                return R2Node(end, kids | {w[0]: r2_remove(kids[w[0]], w[1:])})
+
+    t = r2_insert([1, 2], r2_insert([1], R2Empty()))
+    assert r2_member(t, [1, 2]) and not r2_member(r2_remove(t, [1]), [1])
+    for w in [], [1], [1, 2], [2]:
+        assert r2_member.agrees(t, w)
+
+    w, a = smt.Const("w", smt.sort_of(list[int])), smt.Const("a", R2Trie)
+    l = kd.Lemma(smt.ForAll([w], smt.ForAll([a], r2_member(r2_insert(w, a), w))))
+    l.induct(l.fix())
+    l.auto(by=[r2_member.defn, r2_insert.defn])
+    x, xs = l.fixes()
+    l.intro()
+    _a, w = l.fix(), smt.Unit(x) + xs
+    # Unfold each only once
+    l.auto(by=[r2_member.defn(r2_insert(w, _a), w), r2_insert.defn(w, _a)])
+    l.qed()
+
+
+@dataclass(frozen=True)
+class R2Self:
+    d: "dict[int, R2Self]"
+
+
+@dataclass(frozen=True)
+class R2Key:
+    d: "dict[R2Keys, int]"
+
+
+type R2Keys = R2Key | R2Hole3
+
+
+@dataclass(frozen=True)
+class R2OptionKey:
+    d: "dict[R2OptionKeys | None, R2OptionKeys]"  # z3 accepts this, and it proves False (#407)
+
+
+type R2OptionKeys = R2OptionKey | R2Hole3
+
+
+@dataclass(frozen=True)
+class R2Deep:
+    d: "dict[int, list[R2Deeps]]"
+
+
+type R2Deeps = R2Deep | R2Hole3
+
+
+@dataclass(frozen=True)
+class R2Hole3:
+    pass
+
+
+@pytest.mark.parametrize(
+    "t, msg",
+    [
+        (R2Self, "`R2Self` contains itself, so it must be in a union"),
+        (R2Keys, "`R2Keys` contains itself"),
+        (R2OptionKeys, "`R2OptionKeys` contains itself"),
+        (R2Deeps, "`R2Deeps` contains itself"),
+    ],
+)
+def test_unsupported_fields_of_itself(t, msg):
+    for _ in range(2):  # the first failure leaves nothing behind
+        with pytest.raises(NotImplementedError, match=msg):
+            smt.sort_of(t)
+
+
+@dataclass(frozen=True)
 class HintPoint:
     px: int
     py: int

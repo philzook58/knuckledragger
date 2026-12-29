@@ -614,6 +614,19 @@ def sort_of(
     >>> sort_of(Shape).Circle(1)
     Circle(1)
 
+    A union can contain itself, also in a field that is a list or a dict. A dataclass by itself cannot.
+
+    >>> @dataclasses.dataclass(frozen=True)
+    ... class Empty:
+    ...     pass
+    >>> @dataclasses.dataclass(frozen=True)
+    ... class Node:
+    ...     end: bool
+    ...     kids: "dict[str, Trie]"
+    >>> type Trie = Empty | Node
+    >>> sort_of(Trie).Node.domain(1)
+    Array(String, Option_Trie)
+
     The functions of this module that take sorts also take types.
 
     >>> f = Function("f", Shape, list[bool], bool)
@@ -649,8 +662,14 @@ def sort_of(
                 if _sorts[t] is None:
                     del _sorts[t]
         elif _sorts[t] is None:
+            if dataclasses.is_dataclass(t):
+                raise NotImplementedError(
+                    f"`{t.__name__}` contains itself, so it must be in a union with a dataclass"
+                    " for the empty case, like `type Tree = Leaf | Node`"
+                )
             raise NotImplementedError(
-                f"`{t}` contains itself other than as a field. Instead of a field `T | None`,"
+                f"`{t.__name__}` contains itself other than as a field, or in a field that is a list"
+                " or a dict with it as the values. Instead of a field `T | None`,"
                 " use a union with a dataclass for the empty case, like `type List = Nil | Cons`"
             )
         return _sorts[t]
@@ -689,6 +708,23 @@ _constructors: dict[type, FuncDeclRef] = {}
 """The constructor that each dataclass stands for."""
 
 
+def _field(h: typing.Any, t: typing.Any, T: Datatype) -> SortRef:
+    """
+    The sort of a field of type `h` in the union `t`, whose sort `T` is being made. `h` can be a list
+    of `t`, or a dict with `t` as its values. In the keys `t` would be unsound (#407).
+    """
+    import kdrag as kd
+
+    args = typing.get_args(h)
+    if args and args[-1] is t:
+        S = DatatypeSort(T.name)
+        if typing.get_origin(h) is list:
+            return SeqSort(S)
+        if typing.get_origin(h) is dict:
+            return ArraySort(sort_of(args[0]), kd.OptionSort(S))
+    return sort_of(h)
+
+
 def _struct(cls: type) -> SortRef:
     """The struct of a dataclass that is not in a union."""
     import kdrag as kd
@@ -696,7 +732,8 @@ def _struct(cls: type) -> SortRef:
     if cls in _constructors:
         sort = _constructors[cls].range()
         raise TypeError(f"`{cls.__name__}` is a constructor of {sort}, not a sort")
-    hints = typing.get_type_hints(cls, include_extras=True)
+    # Quoted types are looked up in the globals, where `cls` may not be
+    hints = typing.get_type_hints(cls, localns={cls.__name__: cls}, include_extras=True)
     fields = [(f.name, sort_of(hints[f.name])) for f in dataclasses.fields(cls)]
     for x, _ in fields:
         if x in ("ast", "ctx") or hasattr(DatatypeSortRef, x):
@@ -725,7 +762,10 @@ def _alias(t: typing.TypeAliasType) -> SortRef:
         # z3py sets these on the sort, where a field `name` would hide `sort.name()`
         T.declare(
             c.__name__,
-            *[(f"{c.__name__}_{x}", T if h is t else sort_of(h)) for x, h in fields],
+            *[
+                (f"{c.__name__}_{x}", T if h is t else _field(h, t, T))
+                for x, h in fields
+            ],
         )
     # After making the sorts of the fields, which may be structs of these classes
     if used := [c.__name__ for c in classes if c in _constructors]:

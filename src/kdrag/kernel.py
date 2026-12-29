@@ -491,6 +491,10 @@ def _below(y: smt.ExprRef, x: smt.ExprRef) -> smt.BoolRef:
     """
     `y` is below `x` in a well-founded order: nothing descends forever.
     An Int must be nonnegative to go down, but it may step below 0.
+    Below a datatype value are its fields of the same sort, and the elements of its fields that are
+    sequences of that sort, or dicts with values of that sort. All of these are built before it.
+    TODO: this needs that the sort is not in the keys of the dict. z3 refuses that, except inside
+    a datatype that was made earlier from a forward reference, which is unsound by itself (#407).
     """
     if isinstance(x, smt.ArithRef) and x.is_int():
         return smt.And(0 <= x, y < x)
@@ -501,13 +505,27 @@ def _below(y: smt.ExprRef, x: smt.ExprRef) -> smt.BoolRef:
     elif isinstance(x, smt.DatatypeRef):
         # z3 has a subterm predicate, but only for datatypes declared in SMT-LIB with `:subterm`
         S = x.sort()
-        fields = [
-            # not `==`, which can be overloaded
-            smt.And(S.recognizer(i)(x), smt.Eq(y, S.accessor(i, j)(x)))
-            for i in range(S.num_constructors())
-            for j in range(S.constructor(i).arity())
-            if S.accessor(i, j).range() == S
-        ]
+        fields = []
+        for i in range(S.num_constructors()):
+            for j in range(S.constructor(i).arity()):
+                field = S.accessor(i, j)(x)
+                if field.sort() == S:
+                    # not `==`, which can be overloaded
+                    fields.append(smt.And(S.recognizer(i)(x), smt.Eq(y, field)))
+                elif field.sort() == smt.SeqSort(S):
+                    is_elem = smt.Contains(field, smt.Unit(y))
+                    fields.append(smt.And(S.recognizer(i)(x), is_elem))
+                elif isinstance(field, smt.ArrayRef):
+                    # A dict is an array to options, with `None_` at the keys it does not have
+                    O = smt._option(field.sort().range())
+                    if O is not None and O.val.range() == S:
+                        ks = _fresh(
+                            itertools.repeat("k"), smt.domains(field.sort()), x, y
+                        )
+                        v = smt.Select(field, *ks)
+                        is_elem = smt.And(O.is_Some(v), smt.Eq(y, O.val(v)))
+                        is_elem = smt.RawExists(ks, is_elem)
+                        fields.append(smt.And(S.recognizer(i)(x), is_elem))
         if fields:
             return smt.Or(fields)
     raise ValueError(f"Cannot recurse on {x} of sort {x.sort()}. Pass `decreases=`")
