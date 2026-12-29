@@ -674,53 +674,20 @@ def has_lim_inv(l):
 @Theorem("forall (a : RSeq) (x y : Real), has_lim a x -> has_lim a y -> x = y")
 def lim_unique(l):
     a, x, y = l.fixes()
-    l.intros()
+    hx, hy = l.intros()
     l.contra()
+    # Half the distance between the limits separates them.
     eps = real.abs(x - y) / 2
-    l.unfold(has_lim, at=0)
-    l.unfold(has_lim, at=1)
-    hx = l.top_goal().ctx[0]
-    hy = l.top_goal().ctx[1]
-    l.specialize(hx, eps)
-    l.specialize(hy, eps)
-    l.have(real.abs(x - y) > 0, by=[real.abs_pos_iff])
-    l.have(eps > 0, by=[])
-    n1 = Int("N")  # "N1" is problem for alpha rename
-    n2 = Int("N")  # "N2" is problem for alpha rename
-    n = Int("n")
-    exists_x = Exists(
-        [n1],
-        ForAll([n], n > n1, real.abs(a[n] - x) < eps),
-    )
-    exists_y = Exists(
-        [n2],
-        ForAll([n], n > n2, real.abs(a[n] - y) < eps),
-    )
-    l.have(exists_x, by=[])  # unstable due to alpha rename?
-    N1, _ = l.obtain(exists_x)
-    l.have(exists_y, by=[])
-    N2, _ = l.obtain(exists_y)
+    pos = l.have(eps > 0, by=[real.abs_pos_iff(x - y)])
+    l.unfold(has_lim, at=hx)
+    l.unfold(has_lim, at=hy)
+    N1, hx = l.obtain(l.specialize(0, eps, pos))
+    N2, hy = l.obtain(l.specialize(1, eps, pos))
+    # Past both cutoffs, a[N] is closer than eps to x and to y.
     N = If(N1 > N2, N1, N2) + 1
-    forall_x = ForAll([n], n > N1, real.abs(a[n] - x) < eps)
-    forall_y = ForAll([n], n > N2, real.abs(a[n] - y) < eps)
-    l.specialize(forall_x, N)
-    l.specialize(forall_y, N)
-    l.have(N > N1, by=[])
-    l.have(N > N2, by=[])
-    l.have(real.abs(a[N] - x) < eps, by=[])
-    l.have(real.abs(a[N] - y) < eps, by=[])
-    l.have(real.abs(x - a[N]) < eps, by=[real.abs_neg])
-    l.have(
-        real.abs(x - y) <= real.abs(x - a[N]) + real.abs(a[N] - y),
-        by=[real.abs_triangle(x, y, a[N])],
-    )
-    l.have(
-        real.abs(x - y) < eps + eps,
-        by=[real.abs_triangle(x, y, a[N])],
-    )
-    l.have(eps + eps == real.abs(x - y), by=[])
-    l.have(real.abs(x - y) < real.abs(x - y), by=[])
-    l.auto()
+    l.specialize(hx, N)
+    l.specialize(hy, N)
+    l.auto(by=[real.abs_triangle(x, y, a[N]), real.abs_neg(a[N] - x)])
 
 
 # Algebra of real sequence limits.
