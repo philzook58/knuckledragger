@@ -158,6 +158,10 @@ def relation(f: types.FunctionType) -> "Relation":
 class Relation(Reflected):
     """The function that checks evidence, and that there is some."""
 
+    if typing.TYPE_CHECKING:  # `R.Rule` is the dataclass of a rule
+
+        def __getattr__(self, rule: str) -> typing.Any: ...
+
     def __init__(self, check: Reflected, evidence, classes: dict[str, type]):
         super().__init__(check.__wrapped__, check.decl, check.loops, check.loop_params)  # type: ignore[ty:missing-attribute]
         self.evidence = evidence
