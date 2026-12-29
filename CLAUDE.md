@@ -134,6 +134,7 @@ Tactics are methods on `ProofState` (returned by `kd.Lemma` or passed to `@Theor
 - `kd.define(name, vars, body)` - Define a function. Returns function with `.defn` attribute
   - A recursive body is checked (`kernel.check_recursion`): the first argument must decrease in every call, unless all calls are tail calls. Otherwise pass `decreases=term`, or a list to be compared lexicographically. Pass `by=` lemmas if z3 needs them to see that it decreases. Tail calls are accepted because the equation has a solution, not because they end. If the body is a `Lambda`, so is the term. `n == 0` is the wrong base case for an Int that counts down; use `n <= 0`.
 - `kernel.define` returns an `Unfolding` derived from the definitional axiom. `kd.define` also registers it for `unfold` and `.defn`. Use `kd.definitions.register_definition` to select a different proved equation for unfolding.
+- `f.eqns` is `f.defn` as one proved equation for each branch, such as `f(Cons(x, xs)) == ...`. Use them to read a definition or with `l.rw(f.eqns["Cons"])`, by the constructors on the left or by number. In `by=` they are no faster than `f.defn`, and all of them at once can be slower.
 - `kd.define_const(name, body)` - Define a constant expression with `.defn`; `define(name, [], body)` returns a nullary function declaration.
 - `kd.axiom(thm)` - Assert axiom (use sparingly!)
 
