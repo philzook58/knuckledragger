@@ -265,8 +265,8 @@ def prove_meets_spec(
             try:
                 return kd.kernel.prove(goal, by=[*pfs, *extra], timeout=timeout)
             except kd.kernel.SolverFailure as error:
-                if _countermodel(error) is not None:
-                    model = _countermodel(error)
+                if (m := _countermodel(error)) is not None:
+                    model = m
                 elif model is not None:
                     note = " without the memory lemmas, with which z3 gave up"
         message = _failure(program, what, formula, at, model, note)
@@ -279,12 +279,31 @@ def prove_meets_spec(
             heads += [c for c in cuts if c not in heads]
         return list(dict.fromkeys(heads))
 
-    def outside(initial: StateRef, state: StateRef) -> smt.BoolRef:
-        """Outside the code, ``state`` is at the exit and satisfies ``ensures``."""
-        return smt.Implies(
-            smt.Not(_at_block(program, pc(state))),
-            smt.And(pc(state) == exit(initial), ensures(initial, state)),
-        )
+    shown_done = _conjuncts(smt.And(pc(shown[1]) == exit(shown[0]), ensures(*shown)))
+
+    def exit_obligations(
+        block: Block, initial: StateRef, after: StateRef, here: str = ""
+    ) -> list[tuple[smt.BoolRef, str, smt.BoolRef | None]]:
+        """Obligations on ``after`` beyond ``next_heads(block)``, shared by ``wp`` and ``after_block``."""
+        heads = next_heads(block)
+        if not block.indirect and set(block.successors) <= set(program.blocks):
+            in_heads = smt.Or(*(pc(after) == head for head in heads))
+            return [(in_heads, f"{here}: may leave the code", None)]
+        others = [head for head in program.blocks if head not in heads]
+        checks: list[tuple[smt.BoolRef, str, smt.BoolRef | None]] = [
+            (
+                pc(after) != head,
+                f"{here} → {head:#x}: may reach a block without an invariant",
+                None,
+            )
+            for head in others
+        ]
+        left = smt.Not(_at_block(program, pc(after)))
+        done = smt.And(pc(after) == exit(initial), ensures(initial, after))
+        return checks + [
+            (smt.Implies(left, c), f"{here} → out: may miss the exit or ensures", f)
+            for c, f in zip(_conjuncts(done), shown_done, strict=True)
+        ]
 
     # The assertion at each block. At a cut, its invariant, and the fields no
     # instruction writes are unchanged. Elsewhere, the weakest precondition.
@@ -301,22 +320,15 @@ def prove_meets_spec(
     for addr in _successors_first(program, cuts, next_heads):
         block = program.blocks[addr]
         next_state = block.exec(state)
-        heads = next_heads(block)
-        others = [head for head in program.blocks if head not in heads]
         body = smt.And(
             *([smt.Not(block.fault(state))] if block.fault is not None else []),
             *(
                 smt.Implies(
                     pc(next_state) == head, assertion[head](initial, next_state)
                 )
-                for head in heads
+                for head in next_heads(block)
             ),
-            *(
-                [smt.Not(smt.Or(*(pc(next_state) == head for head in others)))]
-                if block.indirect and others
-                else []
-            ),
-            outside(initial, next_state),
+            *(g for g, _, _ in exit_obligations(block, initial, next_state)),
         )
         assertion[addr] = kd.define(f"{name}.wp_{addr:x}", [initial, state], body)
 
@@ -333,7 +345,10 @@ def prove_meets_spec(
                 smt.Implies(pc(state) == addr, assertion[addr](initial, state))
                 for addr in program.blocks
             ),
-            outside(initial, state),
+            smt.Implies(
+                smt.Not(_at_block(program, pc(state))),
+                smt.And(pc(state) == exit(initial), ensures(initial, state)),
+            ),
         ),
     )
 
@@ -389,12 +404,14 @@ def prove_meets_spec(
         hyps: list,
         pfs: list,
         path: tuple[int, ...],
+        *,
+        check_fault: bool = True,
     ) -> list[kd.Proof]:
         """``wp``'s body for ``block`` under ``hyps``, in parts: no fault, then each successor."""
         path = (*path, block.address)
         here = " → ".join(f"{a:#x}" for a in path)
         parts, runs = [], list(hyps)
-        if block.fault is not None:
+        if check_fault and block.fault is not None:
             fault = smt.Implies(smt.And(*hyps), smt.Not(block.fault(state)))
             pfs_fault = [*pfs, *_unfolding(block, state)]
             what = f"{here}: the block {_may_fault(block)}"
@@ -403,34 +420,13 @@ def prove_meets_spec(
         after, eq = _after_state(block, state)
         parts.append(eq)
         pfs = pfs + [eq]
-        heads = next_heads(block)
-        for head in heads:
+        for head in next_heads(block):
             parts.append(
                 establish(head, initial, after, runs + [pc(after) == head], pfs, path)
             )
-        left = smt.Not(_at_block(program, pc(after)))
-        if not block.indirect and set(block.successors) <= set(program.blocks):
-            # a direct jump stays in the code
-            checks = [(smt.Not(left), f"{here}: may leave the code", None)]
-        else:  # leaving the code: one query per conjunct of the postcondition
-            others = [head for head in program.blocks if head not in heads]
-            checks = [
-                (
-                    pc(after) != head,
-                    f"{here} → {head:#x}: may reach a block without an invariant",
-                    None,
-                )
-                for head in others
-            ]
-            done = smt.And(pc(after) == exit(initial), ensures(initial, after))
-            formulas = smt.And(pc(shown[1]) == exit(shown[0]), ensures(*shown))
-            checks += [
-                (smt.Implies(left, c), f"{here} → out: may miss the exit or ensures", f)
-                for c, f in zip(_conjuncts(done), _conjuncts(formulas), strict=True)
-            ]
         parts += [
             check(smt.Implies(smt.And(*runs), g), *pfs, what=w, at=after, formula=f)
-            for g, w, f in checks
+            for g, w, f in exit_obligations(block, initial, after, here)
         ]
         return parts
 
@@ -446,6 +442,8 @@ def prove_meets_spec(
         if block.fault is not None:
 
             def no_fault(s0, s, goal):
+                if addr not in cuts:  # wp_<addr> states it directly
+                    return goal.by(assertion[addr].defn(s0, s))
                 return check(
                     goal,
                     precondition.defn(s0),
@@ -464,27 +462,22 @@ def prove_meets_spec(
             runs = smt.And(here, smt.Not(block.fault(state)))
 
         def keeps_invariant(s0, s, goal):
+            if addr not in cuts:  # wp_<addr> states it directly
+                return goal.by(
+                    invariant.defn(s0, block.exec(s)),
+                    assertion[addr].defn(s0, s),
+                    timeout=timeout,
+                )
             pfs = [
                 precondition.defn(s0),
                 assertion[addr].defn(s0, s),
                 *hints(block, s0, s),
             ]
-            if addr in cuts:  # one query per fragment to the next cuts
-                hyps = [precondition(s0), pc(s) == addr, assertion[addr](s0, s)]
-                parts = after_block(block, s0, s, hyps, pfs, ())
-                return kd.prove(
-                    goal,
-                    by=[invariant.defn(s0, block.exec(s)), *parts],
-                    timeout=timeout,
-                )
-            return check(  # wp_<addr> states it, folded
-                goal,
-                invariant.defn(s0, block.exec(s)),
-                *pfs,
-                *_unfolding(block, s),
-                what=f"{addr:#x}: wp_{addr:x} may not give the invariant after it",
-                at=block.exec(s),
-            )
+            hyps = [precondition(s0), pc(s) == addr, assertion[addr](s0, s)]
+            if block.fault is not None:
+                hyps.append(smt.Not(block.fault(s)))
+            parts = after_block(block, s0, s, hyps, pfs, (), check_fault=False)
+            return goal.by(invariant.defn(s0, block.exec(s)), *parts, timeout=timeout)
 
         keeps.append(
             smt.ForAll(
@@ -618,12 +611,18 @@ def bmc(
         bad = smt.Not(smt.And(pc(state) == exit(initial), ensures(initial, state)))
         return sat(path, smt.Not(_at_block(program, pc(state))), bad)
 
+    def counterexample(i, model, state):
+        return Counterexample(
+            i, _registers(program, model, initial), _registers(program, model, state)
+        )
+
     pre = smt.And(requires(initial), smt.Not(_at_block(program, exit(initial))))
+    if (model := halts_badly(pre, initial)) is not None:
+        return counterexample(0, model, initial)
     todo = [
         (0, smt.And(pre, pc(initial) == addr), addr, initial) for addr in program.blocks
     ]
-    found = [(0, m, initial) for m in [halts_badly(pre, initial)] if m is not None]
-    while todo and not found:
+    while todo:
         i, path, addr, state = todo.pop()
         if sat(path) is None:
             continue
@@ -631,28 +630,21 @@ def bmc(
         checks = [smt.Not(cuts[addr](initial, state))] if addr in cuts else []
         if block.fault is not None:  # a fault halts at a block, never at the exit
             checks.append(block.fault(state))
-        model = sat(path, smt.Or(*checks)) if checks else None
-        if model is None and i < steps:
+        if checks and (model := sat(path, smt.Or(*checks))) is not None:
+            return counterexample(i, model, state)
+        if i < steps:
             if block.fault is not None:
                 path = smt.And(path, smt.Not(block.fault(state)))
             after = ground(block.exec(state))
-            model = halts_badly(path, after)
+            if (model := halts_badly(path, after)) is not None:
+                return counterexample(i + 1, model, after)
             heads = program.blocks if block.indirect else block.successors
             todo += [
                 (i + 1, smt.And(path, pc(after) == head), head, after)
                 for head in heads
                 if head in program.blocks
             ]
-            state = after
-            i += 1
-        if model is not None:
-            found.append((i, model, state))
-    if not found:
-        return None
-    i, model, state = found[0]
-    return Counterexample(
-        i, _registers(program, model, initial), _registers(program, model, state)
-    )
+    return None
 
 
 _MEMORY = re.compile(r"(load|store)\d+|popcount|lzcount")
