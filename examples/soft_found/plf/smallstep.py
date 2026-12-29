@@ -11,6 +11,9 @@ from kdrag.contrib.reflect2 import reflect
 from kdrag.smt import And, Exists, ForAll, Not, Or
 
 
+type Tm = Num | Plus
+
+
 @dataclass(frozen=True)
 class Num:
     n: int
@@ -18,11 +21,8 @@ class Num:
 
 @dataclass(frozen=True)
 class Plus:
-    a: "Tm"
-    b: "Tm"
-
-
-type Tm = Num | Plus
+    a: Tm
+    b: Tm
 
 
 @reflect
