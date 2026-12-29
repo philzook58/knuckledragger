@@ -221,6 +221,9 @@ clock. `prove_invariants` proves `Spec => []Inv` for all behaviors, by induction
   become bitvectors. For a proof about all integers, or a spec that uses
   `Sequences`, use `kdrag.solvers.tla`. EBMC also refuses `RECURSIVE`, and
   `tla.reflect` refuses liveness properties.
+- **PlusCal** works after `kdrag.solvers.tla.pluscal_translate(file)`, which needs
+  Java and writes the translation into the file. Procedures are refused,
+  because their call stack is a sequence.
 - **`safe` is the whole claim.** EBMC assumes the type invariants in every
   state, and its properties hold trivially after an error. `safe` proves the
   types, that no error happens, and every property together.
@@ -229,4 +232,4 @@ clock. `prove_invariants` proves `Spec => []Inv` for all behaviors, by induction
   a failed `prove_invariants` usually needs `strengthen=`.
 
 Examples are in `examples/cbmc/tla`: the hour clock against x86 code, an
-interrupt race against a GDB trace, and a byte copy.
+interrupt race against a GDB trace, a byte copy, and a PlusCal algorithm.

@@ -37,6 +37,7 @@ Each command proves and prints its formulas, in about a second
 - [An interrupt race](tla/gindex.py): the atomic module is proved, and a GDB
   trace of the real code is not one of its behaviors
 - [A byte copy](tla/memcpy.py) with a strengthened invariant
+- [Finding duplicates](tla/duplicates.py), a PlusCal algorithm
 
 ```sh
 python -m examples.cbmc.tla.hour_clock

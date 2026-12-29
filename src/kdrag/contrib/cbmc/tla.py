@@ -66,8 +66,10 @@ class Model:
 
     A state also has the auxiliary fields ``tla_branch``, the action that the
     next step takes, and ``tla_error_seen``. EBMC sets the latter after an
-    evaluation error or a step out of the types in the configuration, and
-    from then on its properties say nothing. ``safe`` excludes that.
+    evaluation error or a step out of the types in the configuration.
+
+    ``safe`` says that a state has the types, satisfies every property in the
+    configuration, and that no error happened before it.
     """
 
     State: smt.DatatypeSortRef
@@ -76,7 +78,6 @@ class Model:
     atoms: dict[str, smt.ExprRef]  # numbers of the strings and model values
     init: smt.FuncDeclRef  # State -> Bool
     step: smt.FuncDeclRef  # (State, State) -> Bool, i.e. [Next]_vars
-    properties: dict[str, smt.FuncDeclRef]  # State -> Bool, as given by EBMC
     safe: smt.FuncDeclRef  # State -> Bool
     behavior: smt.FuncDeclRef  # Array(Int, State) -> Bool
 
@@ -177,7 +178,7 @@ def reflect(system: cp.transition_systemt) -> Model:
     # here they are part of ``safe`` instead, and proved.
     domains = lower.term(relation.invar())
     transition = lower.term(relation.trans(), allow_next=True)
-    properties = {}
+    properties = []
     for symbol in symbols:
         if symbol.is_property:
             if symbol.value.id() != cp.ID_G:
@@ -186,7 +187,7 @@ def reflect(system: cp.transition_systemt) -> Model:
                     "and [][A]_v properties are supported"
                 )
             (body,) = symbol.value.operands()
-            properties[symbol.pretty_name] = lower.term(body)
+            properties.append(lower.term(body))
 
     prefix = f"{system.main_symbol.pretty_name}.{next(_namespaces)}"
 
@@ -199,10 +200,6 @@ def reflect(system: cp.transition_systemt) -> Model:
     i = smt.Int("i")
     init = kd.define(f"{prefix}.init", s, lower.at(initial, accessors, s))
     step = kd.define(f"{prefix}.step", [s, t], lower.at(transition, accessors, s, t))
-    props = {
-        name: kd.define(f"{prefix}.{name}", s, lower.at(body, accessors, s))
-        for name, body in properties.items()
-    }
     variables = {short(name): f for name, f in accessors.items() if "::var::" in name}
     no_errors = [
         smt.Not(f(s))
@@ -215,7 +212,7 @@ def reflect(system: cp.transition_systemt) -> Model:
         smt.And(
             lower.at(domains, accessors, s),
             *no_errors,
-            *(lower.at(body, accessors, s) for body in properties.values()),
+            *(lower.at(body, accessors, s) for body in properties),
         ),
     )
     behavior = kd.define(
@@ -233,4 +230,4 @@ def reflect(system: cp.transition_systemt) -> Model:
         for v in system.state_variables()
         if v.type().id() == cp.ID_signedbv
     )
-    return Model(State, variables, integers, atoms, init, step, props, safe, behavior)
+    return Model(State, variables, integers, atoms, init, step, safe, behavior)
