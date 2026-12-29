@@ -21,8 +21,7 @@ type Ty = TBool | Arrow
 
 
 @dataclass(frozen=True)
-class TBool:
-    pass
+class TBool: ...
 
 
 @dataclass(frozen=True)
@@ -56,13 +55,11 @@ class App:
 
 
 @dataclass(frozen=True)
-class Tru:
-    pass
+class Tru: ...
 
 
 @dataclass(frozen=True)
-class Fls:
-    pass
+class Fls: ...
 
 
 @dataclass(frozen=True)

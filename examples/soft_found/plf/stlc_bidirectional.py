@@ -44,13 +44,11 @@ class Lam:
 
 
 @dataclass(frozen=True)
-class Tru:
-    pass
+class Tru: ...
 
 
 @dataclass(frozen=True)
-class Fls:
-    pass
+class Fls: ...
 
 
 @dataclass(frozen=True)

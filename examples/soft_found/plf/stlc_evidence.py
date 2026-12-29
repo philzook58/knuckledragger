@@ -42,8 +42,7 @@ type Has = T_Var | T_Abs | T_App | T_Tru | T_Fls | T_Ite
 
 
 @dataclass(frozen=True)
-class T_Var:
-    pass
+class T_Var: ...
 
 
 @dataclass(frozen=True)
@@ -59,13 +58,11 @@ class T_App:
 
 
 @dataclass(frozen=True)
-class T_Tru:
-    pass
+class T_Tru: ...
 
 
 @dataclass(frozen=True)
-class T_Fls:
-    pass
+class T_Fls: ...
 
 
 @dataclass(frozen=True)
