@@ -829,7 +829,7 @@ def test_function_names_do_not_collide():
 
 
 def test_function_equality_is_partial():
-    # A function value is equal to itself; otherwise == traps (not decidable).
+    # A lambda is equal to itself; otherwise == traps (not decidable).
     x = smt.Int("x")
     succ = smt.Lambda(x, x + 1)
     assert native_decide(succ == succ)
@@ -844,11 +844,161 @@ def test_function_equality_is_partial():
     assert WasmFunction([x], Fn.pair(succ, x) == Fn.pair(succ, x + 0))(3) is True
     with pytest.raises(WasmTrap):
         WasmFunction([x], p == Fn.pair(smt.K(smt.IntSort(), x), x))(3)
+    # A stored key where they differ is enough.
+    zero = smt.K(smt.IntSort(), 0)
+    assert native_decide(smt.Store(zero, 3, 5) != smt.Store(succ, 3, 4))
+
+
+def test_array_equality():
+    # Arrays from K, Store and Map are equal if they are at the stored keys and by default.
+    IntOption = kd.OptionSort(smt.IntSort())
+    x, y = smt.Consts("x y", IntOption)
+    or_else = kd.define("or_else_wasm", [x, y], smt.If(IntOption.is_Some(x), x, y))
+    builtin = smt.If(smt.Bool("p"), x, y).decl()
+
+    def union(a, b):
+        return smt.Map(or_else, b, a)
+
+    def union2(a, b):  # with a Map to Bool below it
+        return smt.Map(builtin, smt.Map(IntOption.is_Some, b), b, a)
+
+    k = smt.Int("k")
+
+    def inline(a, b):
+        return smt.Lambda(k, smt.If(IntOption.is_Some(b[k]), b[k], a[k]))
+
+    c, d = smt.Consts("c d", smt.ArraySort(smt.IntSort(), IntOption))
+    union3 = kd.define("union3_wasm", [c, d], inline(c, d))  # Map takes no lambda
+
+    def random_dict(r, depth):
+        """A dict, as an array to options and in Python."""
+        if depth == 0:
+            return smt.K(smt.IntSort(), IntOption.None_), {}
+        a, d = random_dict(r, depth - 1)
+        k, v = r.randrange(2), r.randrange(2)
+        match r.randrange(4):
+            case 0:
+                return smt.Store(a, k, IntOption.None_), {i: d[i] for i in d if i != k}
+            case 1:
+                b, e = random_dict(r, depth - 1)
+                return r.choice([union, union2, union3])(a, b), d | e
+            case _:
+                return smt.Store(a, k, IntOption.Some(v)), d | {k: v}
+
+    r = random.Random(0)
+    results = []
+    for _ in range(100):
+        (a, d), (b, e) = random_dict(r, r.randrange(4)), random_dict(r, r.randrange(4))
+        results.append(d == e)
+        assert WasmFunction([], a == b)() is (d == e)
+    assert 20 < sum(results) < 80
+
+    i, j = smt.Ints("i j")
+
+    # Lambdas that read arrays built in their bodies, also by other lambdas
+    empty, some = smt.K(smt.IntSort(), IntOption.None_), IntOption.Some
+    ab = inline(smt.Store(empty, 1, some(1)), smt.Store(empty, 2, some(2)))
+    ba = inline(smt.Store(empty, 2, some(2)), smt.Store(empty, 1, some(1)))
+    assert native_decide(ab == ba)
+    assert native_decide(inline(ab, ba) == inline(ba, ab))
+    assert native_decide(ab != inline(ba, smt.Store(empty, 1, some(3))))
+
+    # The default counts. For small key sorts, the stored keys may be all keys.
+    def const(sort, v):
+        return smt.K(sort, smt.IntVal(v))
+
+    for sort in [smt.IntSort(), smt.StringSort(), smt.BitVecSort(64)]:
+        assert native_decide(const(sort, 0) != const(sort, 1))
+    Bit = smt.BitVecSort(1)
+    ones = smt.Store(smt.Store(const(Bit, 0), 0, 1), 1, 1)
+    assert smt.is_true(smt.simplify(ones[0] == 1))
+    kd.prove(ones == const(Bit, 1))
+    with pytest.raises(WasmTrap):
+        WasmFunction([], ones == const(Bit, 1))()
+
+    # A Map from two arrays of one sort to another sort
+    zeros = const(smt.IntSort(), 0)
+    less = smt.Map((i < j).decl(), zeros, smt.Store(zeros, 1, 2))
+    assert native_decide(less == smt.Store(smt.K(smt.IntSort(), False), 1, True))
+
+    # Two indices, and arrays as values of arrays.
+    zero = smt.Lambda([i, j], smt.IntVal(0))
+    a = smt.Const("a", zero.sort())
+    ij = smt.Store(smt.Store(a, 1, 2, 5), 2, 1, 6)
+    ji = smt.Store(smt.Store(a, 2, 1, 6), 1, 2, 5)
+    assert native_decide(smt.substitute(ij == ji, (a, zero)))
+    assert native_decide(smt.substitute(ij, (a, zero)) != zero)
+    # Not a read at the lambda's own key
+    transposed = smt.Lambda([i, j], smt.substitute(ij, (a, zero))[j, i])
+    by_row = smt.Lambda([i, j], zeros[i])
+    for lam in [transposed, by_row]:
+        with pytest.raises(WasmTrap):
+            WasmFunction([], lam == zero)()
+    row = smt.Store(const(smt.IntSort(), 0), 1, 7)
+    row2 = smt.Store(smt.Store(const(smt.IntSort(), 0), 1, 3), 1, 7)
+    rows = smt.K(smt.IntSort(), const(smt.IntSort(), 0))
+    assert native_decide(smt.Store(rows, 4, row) == smt.Store(rows, 4, row2))
+
+
+def test_nested_lambda_equality():
+    # Each lambda reads the one before twice: the work must not double each time.
+    n, k = smt.Ints("n k")
+    a = smt.Const("a", IntFun)
+    zero = smt.K(smt.IntSort(), smt.IntVal(0))
+    nest = smt.Function("nest_wasm", smt.IntSort(), IntFun, IntFun)
+    nest = kd.define(
+        "nest_wasm",
+        [n, a],
+        smt.If(n <= 0, a, nest(n - 1, smt.Lambda(k, smt.If(a[k] > 0, a[k], -a[k])))),
+    )
+    f = WasmFunction([n], nest(n, smt.Store(zero, 1, -7)) == smt.Store(zero, 1, 7))
+    assert f(200) is True
+    assert f(0) is False
+
+
+def test_lambda_equality_does_not_change_evaluation():
+    # Only == runs the array in a lambda apart from its body.
+    k, n = smt.Ints("k n")
+    traps = smt.K(smt.IntSort(), smt.Empty(smt.SeqSort(smt.IntSort()))[0])
+    lam = smt.Lambda(k, smt.If(n > 0, traps[k], 5))
+    assert WasmFunction([n], lam[3])(0) == 5
+    assert WasmFunction([n], smt.If(n > 0, lam, smt.K(smt.IntSort(), n))[3])(0) == 0
+    with pytest.raises(WasmTrap):
+        WasmFunction([n], lam == smt.K(smt.IntSort(), n))(0)
+
+
+def test_long_array_equality():
+    # The same squares stored in opposite orders, by tail calls
+    n, k = smt.Ints("n k")
+    a = smt.Const("a", IntFun)
+    up = smt.Function("store_up_wasm", smt.IntSort(), smt.IntSort(), IntFun, IntFun)
+    down = smt.Function("store_down_wasm", smt.IntSort(), IntFun, IntFun)
+    up = kd.define(
+        "store_up_wasm",
+        [k, n, a],
+        smt.If(k > n, a, up(k + 1, n, smt.Store(a, k, k * k))),
+    )
+    down = kd.define(
+        "store_down_wasm",
+        [n, a],
+        smt.If(n <= 0, a, down(n - 1, smt.Store(a, n, n * n))),
+    )
+    zero = smt.K(smt.IntSort(), smt.IntVal(0))
+    same = WasmFunction([n, k], up(1, n, zero) == down(k, zero))
+    assert same(1000, 1000) is True
+    assert same(1000, 1001) is False
+    # Many stores at one key: no recursion on the stack
+    flat = smt.Function("store_flat_wasm", smt.IntSort(), IntFun, IntFun)
+    flat = kd.define(
+        "store_flat_wasm", [n, a], smt.If(n <= 0, a, flat(n - 1, smt.Store(a, 0, n)))
+    )
+    assert WasmFunction([n], flat(n, zero) == smt.Store(zero, 0, 1))(100_000) is True
 
 
 def test_contains_of_functions_is_partial():
-    # Contains compares elements with ==, so it traps at the first distinct function.
-    zero, one = (smt.K(smt.IntSort(), smt.IntVal(v)) for v in (0, 1))
+    # Contains compares elements with ==, so it traps at the first distinct lambda.
+    x = smt.Int("x")
+    zero, one = smt.Lambda(x, x), smt.Lambda(x, x + 1)
     funs = smt.Unit(zero) + smt.Unit(one)
     assert WasmFunction([], smt.Contains(funs, smt.Unit(zero)))() is True
     # Elements with a function in them: the ints are compared first.
