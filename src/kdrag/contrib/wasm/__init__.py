@@ -50,6 +50,13 @@ NotImplementedError: cannot compile fpAdd(RTP(), a, b): wasm float arithmetic ro
 >>> native_decide(sum_to(100_000, 0) == 5000050000).reason[0]
 'native_decide'
 
+``ForAll`` and ``Exists`` over ``Bool``, ``BitVec(w <= 32)``, ``Float32`` and
+enumerations try every value:
+
+>>> u, v = smt.BitVecs("u v", 8)
+>>> native_decide(smt.ForAll([u], u & 1 == 1, smt.Exists([v], u * v == 1)))
+|= ForAll(u, Implies(u & 1 == 1, Exists(v, u*v == 1)))
+
 Function equality in Wasm returns true for the same closure reference and
 traps for distinct references. This also applies when a lookup compares its
 key against a stored function key. Here Z3 can determine that the keys differ

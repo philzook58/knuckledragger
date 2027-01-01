@@ -289,11 +289,11 @@ def test_shared_subterms_compile_once():
 
 
 def test_native_decide_rejects_false_open_and_non_bool_goals():
-    x = smt.BitVec("x", 8)
+    x, n = smt.BitVec("x", 8), smt.Int("n")
     with pytest.raises(ValueError):
         native_decide(smt.BitVecVal(3, 8) * 3 == 10)
     with pytest.raises(NotImplementedError):
-        native_decide(smt.ForAll([x], x == x))
+        native_decide(smt.ForAll([n], n == n))
     with pytest.raises(NotImplementedError):
         native_decide(x == x)
     with pytest.raises(TypeError):
@@ -1390,3 +1390,62 @@ def test_constant_constructors():
     with pytest.raises(WasmTrap):  # a field of a constant
         WasmFunction([x], shape.w)(0)
     assert "struct.new" not in WasmFunction([x], smt.If(x == 0, dot, gap).is_Dot).wat
+
+
+def test_quantifiers():
+    """Each goal is true, so its negation is false."""
+    x, y, z = smt.BitVecs("x y z", 8)
+    p = smt.Bool("p")
+    f = smt.FP("f", smt.Float32())
+    Color = kd.Enum("WasmLoopColor", "Red Green Blue")
+    c, d = smt.Consts("c d", Color)
+    invertible = kd.define("wasm_invertible", [x], smt.Exists([y], x * y == 1))
+    for goal in [
+        smt.ForAll([x, y], x + y == y + x),
+        smt.ForAll([x], x & 1 == 1, smt.Exists([y], x * y == 1)),
+        smt.Exists([y], smt.ForAll([x], x & y == x)),
+        smt.ForAll([p], smt.Or(p, smt.Not(p))),
+        smt.ForAll([c], smt.Or(c == Color.Red, c == Color.Green, c == Color.Blue)),
+        smt.ForAll([c], smt.Exists([d], c != d)),
+        smt.ForAll([c, x, p], smt.Exists([y], y == smt.If(p, x, x + 1))),
+        smt.Exists([f], f == 2.0**-140),  # an early one: the 512th
+        # inside a definition, around a lambda, and as an operand
+        smt.ForAll([x], invertible(x) == (x & 1 == 1)),
+        smt.ForAll([x], smt.Lambda([z], z + x)[x] == 2 * x),
+        smt.ForAll([x], x == 0) == smt.Exists([p], smt.And(p, smt.Not(p))),
+        # a term shared by the loop and the code after it
+        smt.ForAll([x], smt.And(smt.Exists([y], y == x * x), x * x == x * x + 0)),
+    ]:
+        assert native_decide(goal).thm.eq(goal)
+        with pytest.raises(ValueError, match="evaluates to False"):
+            native_decide(smt.Not(goal))
+
+
+@pytest.mark.parametrize("width", [1, 3, 8])
+def test_quantifiers_try_exactly_the_values(width: int):
+    x, y = smt.BitVecs("x y", width)
+    found = WasmFunction([x], smt.Exists([y], y == x))
+    assert all(found(i) for i in range(2**width))
+    in_range = smt.ULT(smt.ZeroExt(8, y), smt.BitVecVal(2**width, width + 8))
+    assert WasmFunction([], smt.ForAll([y], in_range))()
+
+
+def test_quantifier_over_32_bits_reaches_the_last_value():
+    """The loop ends when its counter wraps to 0. This tries all 2^32 values."""
+    x = smt.BitVec("x", 32)
+    assert WasmFunction([], smt.Exists([x], x == 2**32 - 1))()
+
+
+def test_quantifiers_over_other_sorts_are_refused():
+    Pt = kd.Struct("WasmLoopPt", ("a", smt.BitVecSort(8)))
+    for sort in [
+        smt.IntSort(),
+        smt.RealSort(),
+        smt.BitVecSort(33),
+        smt.Float64(),
+        smt.StringSort(),
+        Pt,
+    ]:
+        v = smt.Const("v", sort)
+        with pytest.raises(NotImplementedError, match="cannot loop over every value"):
+            WasmFunction([], smt.Exists([v], True))

@@ -53,6 +53,9 @@ Representation:
   it returns true on the same reference and traps otherwise. ``Contains``
   compares elements with it, so it can trap if they contain functions. Heap
   values cannot be passed to or from Python.
+- ``ForAll`` and ``Exists`` are a ``loop`` per variable that stops at the first
+  value that settles it. A variable is a ``Bool``, ``BitVec(w <= 32)``,
+  ``Float32`` or a datatype whose constructors have no fields.
 - A function symbol with a ``kd.define`` definition becomes a wasm function.
   Recursive calls in tail position become ``return_call``, so tail recursion
   runs as a loop. ``kd.definitions.register_code_definition`` gives another
@@ -112,6 +115,21 @@ def _is_heap(sort: smt.SortRef) -> bool:
 def _has_constant(sort: smt.DatatypeSortRef) -> bool:
     """Whether some constructor of ``sort`` has no fields, so is an ``i31``."""
     return any(sort.constructor(i).arity() == 0 for i in range(sort.num_constructors()))
+
+
+def _values(sort: smt.SortRef, i: str) -> tuple[int, str]:
+    """A count, and code that gives every value of ``sort`` as the ``i32`` code
+    ``i`` goes from 0 up to it."""
+    if isinstance(sort, smt.DatatypeSortRef):
+        count = sort.num_constructors()
+        if all(sort.constructor(c).arity() == 0 for c in range(count)):
+            return count, f"(ref.i31 {i})"
+    elif isinstance(sort, smt.FPSortRef) and wasm_type(sort) == "f32":
+        return 1 << 32, f"(f32.reinterpret_i32 {i})"  # NaN comes up many times
+    elif sort == smt.BoolSort(sort.ctx) or isinstance(sort, smt.BitVecSortRef):
+        if bit_width(sort) <= 32:
+            return 1 << bit_width(sort), i
+    raise NotImplementedError(f"cannot loop over every value of {sort}")
 
 
 def _constant(i: int) -> str:
@@ -704,6 +722,8 @@ class _Function:
         """Dispatch on the operator of ``term``."""
         if isinstance(term, smt.QuantifierRef) and term.is_lambda():
             return self.closure(term)
+        if isinstance(term, smt.QuantifierRef):
+            return self.quantifier(term)
         if not smt.is_app(term):
             raise NotImplementedError(f"cannot compile {term}")
         decl, kind, args = term.decl(), term.decl().kind(), term.children()
@@ -871,6 +891,36 @@ class _Function:
         captured = [c for c in kd.utils.consts(lam) if c.get_id() in self.env]
         lam_ = self.module.lambda_(lam, captured)
         return f"(struct.new {lam_.struct} {' '.join(self.expr(c) for c in captured)})"
+
+    def quantifier(self, term: smt.QuantifierRef) -> str:
+        """Nested loops, left as soon as a value settles the ``ForAll`` or ``Exists``."""
+        variables, body = kd.utils.open_binder(term)
+        saved, done, settled = (
+            dict(self.env),
+            self.fresh_label("done"),
+            term.is_exists(),
+        )
+        loops = []
+        for x in variables:
+            i = self.fresh_local("i32", "i")
+            count, value = _values(x.sort(), f"(local.get {i})")
+            self.module.use_sort(x.sort())
+            local = self.env[x.get_id()] = self.fresh_local(wasm_type(x.sort()), "v")
+            loops.append(
+                (i, count, f"(local.set {local} {value})", self.fresh_label("next"))
+            )
+        self.count_uses(body)
+        test = self.expr(body)
+        code = f"(br_if {done} (i32.const {int(settled)}) {test if settled else f'(i32.eqz {test})'}) (drop)"
+        for i, count, bind, next_ in reversed(loops):
+            step = f"(local.tee {i} (i32.add (local.get {i}) (i32.const 1)))"
+            end = count % (1 << 32)  # after 2^32 values, i is back to 0
+            code = (
+                f"(local.set {i} (i32.const 0)) (loop {next_} {bind} {code}"
+                f" (br_if {next_} (i32.ne {step} (i32.const {end}))))"
+            )
+        self.env = saved
+        return f"(block {done} (result i32) {code} (i32.const {int(not settled)}))"
 
     def datatype(self, term: smt.ExprRef, kind: int, args: list[smt.ExprRef]) -> str:
         """Compile a constructor, recognizer, accessor or field update. A wrong-constructor access traps."""
