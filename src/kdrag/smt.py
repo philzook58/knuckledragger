@@ -360,6 +360,7 @@ ExprRef.__add__ = lambda x, y: None
 ExprRef.__sub__ = lambda x, y: None
 
 FuncDeclRef.defn = None
+FuncDeclRef.eqns = None
 
 # These properties belong to the Python wrapper that carries them.
 ExprRef.assumes = None
