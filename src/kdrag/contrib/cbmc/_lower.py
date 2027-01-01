@@ -85,6 +85,8 @@ class Lowering:
             )
         if ident == cp.ID_integer:
             return smt.IntSort()
+        if ident == cp.ID_string:
+            return smt.BitVecSort(self.bits(typ))
         raise UnsupportedGoto(f"type {typ}")
 
     def signed(self, typ: cp.typet) -> bool:
@@ -568,6 +570,11 @@ class Lowering:
                     return smt.BoolVal(value == cp.ID_true)
                 if typ.id() == cp.ID_pointer and value == cp.ID_NULL:
                     return reflector.ptr.cast(0)
+                if self.follow(typ).id() == cp.ID_string:
+                    string_id = reflector.string_ids.setdefault(
+                        value, len(reflector.string_ids) + 1
+                    )
+                    return sort.cast(string_id)
                 number = cp.numeric_cast(expr)
                 if (
                     number is None

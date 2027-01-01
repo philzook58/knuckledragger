@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from itertools import count
 import os
 import re
+import sys
 
 import cbmcpy as cp
 
@@ -119,6 +120,7 @@ class _Reflector:
         self.address_taken: set[str] = set()
         self.global_types: dict[str, cp.typet] = {}
         self.memory_ops: dict[str, smt.FuncDeclRef] = {}
+        self.string_ids: dict[str, int] = {}
         self.pointer_bits = self.arch("pointer_width")
         if self.arch("endianness") != 1:
             raise UnsupportedGoto("expected a little-endian CBMC target")
@@ -142,9 +144,24 @@ class _Reflector:
             self.collect(name, bodies)
 
     def arch(self, field: str) -> int:
-        """The model's constant ``__CPROVER_architecture_<field>``."""
+        """The model's constant ``__CPROVER_architecture_<field>``.
+
+        Java GOTO models from JBMC omit CBMC's C architecture symbols, so
+        ``pointer_width`` falls back to any pointer type in the symbol table
+        and ``endianness`` to the host byte order.
+        """
         symbol = self.symbols.lookup(f"__CPROVER_architecture_{field}")
         if symbol is None:
+            if field == "pointer_width":
+                for name in self.symbols:
+                    typ = self.symbols[name].type
+                    if typ.id() == cp.ID_pointer:
+                        bits = cp.pointer_offset_bits(typ, self.ns)
+                        if bits is not None:
+                            return bits
+                return sys.maxsize.bit_length() + 1
+            if field == "endianness":
+                return 1 if sys.byteorder == "little" else 2
             raise UnsupportedGoto(f"GOTO model lacks architecture field {field}")
         expression = symbol.value
         while expression.id() == cp.ID_typecast:
@@ -643,6 +660,21 @@ class _Reflector:
                     ):
                         (expression,) = expression.operands()
                     lowering.convert(symex, expression)
+                elif statement == cp.ID_array_set:
+                    target_expr, value_expr = other.operands()
+                    ptr = lowering.convert(symex, target_expr)
+                    fill = smt.simplify(lowering.convert(symex, value_expr))
+                    is_zero = (
+                        (smt.is_bv_value(fill) and fill.as_long() == 0)
+                        or smt.is_false(fill)
+                        or (smt.is_int_value(fill) and fill.as_long() == 0)
+                    )
+                    if not is_zero:
+                        raise UnsupportedGoto(f"non-zero ARRAY_SET value {value_expr}")
+                    zero_bytes = smt.K(self.ptr, smt.BitVecVal(0, 8))
+                    symex.memory["heap"] = lowering.memory_op("fresh")(
+                        symex.memory["heap"], lowering.pointer_object(ptr), zero_bytes
+                    )
                 elif statement not in (cp.ID_input, cp.ID_output):
                     raise UnsupportedGoto(f"OTHER {statement}")
             case cp.DECL:
@@ -651,15 +683,27 @@ class _Reflector:
                 symex.dead(insn.dead_symbol().identifier())
             case cp.ASSIGN:
                 rhs = insn.assign_rhs()
-                if (
-                    rhs.id() == cp.ID_side_effect
-                    and cp.to_side_effect_expr(rhs).get_statement() == cp.ID_allocate
-                ):
+                if rhs.id() == cp.ID_side_effect:
+                    se_kind = cp.to_side_effect_expr(rhs).get_statement()
+                else:
+                    se_kind = None
+                if se_kind == cp.ID_allocate:
                     size, zero = (
                         lowering.convert(symex, arg) for arg in rhs.operands()
                     )
                     size = _resize(size, self.pointer_bits)
                     value = lowering.allocate(symex, size, dynamic=True, zero=zero)
+                elif se_kind == cp.ID_java_new_array_data:
+                    find_expr = getattr(rhs, "find_expr", None)
+                    if find_expr is None:
+                        raise UnsupportedGoto(
+                            "java_new_array_data requires cbmcpy with exprt.find_expr"
+                        )
+                    count = lowering.convert(symex, find_expr(cp.ID_size))
+                    elem_type = cp.to_pointer_type(rhs.type()).base_type()
+                    elem_bytes = lowering.nbytes(elem_type)
+                    size = _resize(count, self.pointer_bits) * elem_bytes
+                    value = lowering.allocate(symex, size, dynamic=True, zero=True)
                 else:
                     value = lowering.convert(symex, rhs)
                 lowering.assign(symex, insn.assign_lhs(), value)
