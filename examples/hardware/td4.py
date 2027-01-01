@@ -10,7 +10,13 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import Annotated
 
-from examples.hardware.hardware import Module, follows, read_back, verilog
+from examples.hardware.hardware import (
+    Module,
+    follows,
+    implements,
+    reflect_yosys,
+    verilog,
+)
 
 import kdrag as kd
 from examples.reflect2 import td4 as python_td4
@@ -225,6 +231,7 @@ SINGLE, PIPELINE = Module(single_cpu, START), Module(pipeline_cpu, START)
 
 if __name__ == "__main__":
     for m in [SINGLE, PIPELINE]:
-        print(verilog(m))
-        read_back(m)
-        print(m.name, "read back")
+        text = verilog(m)
+        print(text)
+        implements(reflect_yosys(m, text), m)
+        print("Yosys agrees on", m.name)

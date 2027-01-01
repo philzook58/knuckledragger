@@ -2,7 +2,7 @@
 A module is a function from a state and inputs to outputs and the next state.
 
 `verilog` prints it. Each call of a function becomes wires with the name of that function.
-`read_back` proves that Yosys or EBMC reads the same function from the text.
+`reflect_yosys` and `reflect_ebmc` take the text back into the logic, and `implements` proves that it is the module.
 """
 
 import tempfile
@@ -36,6 +36,12 @@ class Module:
         return [
             smt.Const(thm.var_name(i), thm.var_sort(i)) for i in range(thm.num_vars())
         ]
+
+    @property
+    def outs(self):
+        """The accessors of the outputs"""
+        Out = self.step.decl.range().accessor(0, 0).range()
+        return [Out.accessor(0, i) for i in range(Out.constructor(0).arity())]
 
 
 def follows(thm, facts):
@@ -226,55 +232,60 @@ def start_of(m):
 
 
 @dataclass
-class Meaning:
-    """What a tool says that a Verilog module does. A frame is the value of every wire during one clock."""
+class Model:
+    """A Verilog module in the logic. A frame is the value of every wire during one clock."""
 
     frame: smt.SortRef
     initial: smt.FuncDeclRef
+    """frame -> Bool"""
     step: smt.FuncDeclRef
+    """frame, next frame -> Bool"""
     wires: dict[str, smt.FuncDeclRef]
 
 
-def by_yosys(name: str, file: Path, wires: list[str]) -> Meaning:
-    # Yosys drops a register that nobody reads
-    file.write_text(file.read_text().replace("  reg ", "  (* keep *) reg "))
-    seen = yosys.VerilogModuleRel.from_file(name, wires, file)
-    return Meaning(seen.state_sort, seen.initial, seen.step, seen.wires)
+def signals(m: Module) -> list[str]:
+    """Registers, inputs and outputs, by their names in the Verilog"""
+    held = [l for v in m.params for l in leaves(build(v.sort(), str(v), smt.Const))]
+    return [str(l) for l in held] + [f.name() for f in m.outs]
 
 
-def by_ebmc(name: str, file: Path, wires: list[str]) -> Meaning:
+def reflect_yosys(m: Module, text: str) -> Model:
+    with tempfile.TemporaryDirectory() as tmp:
+        file = Path(tmp) / "m.v"
+        # Yosys drops a register that nobody reads
+        file.write_text(text.replace("  reg ", "  (* keep *) reg "))
+        seen = yosys.VerilogModuleRel.from_file(m.name, signals(m), file)
+    return Model(seen.state_sort, seen.initial, seen.step, seen.wires)
+
+
+def reflect_ebmc(m: Module, text: str) -> Model:
     import cbmcpy
 
     from kdrag.contrib.cbmc import ebmc
 
-    seen = ebmc.reflect(cbmcpy.get_transition_system([str(file)], top=name))
-    signals = {w: seen.signals[f"{name}.{w}"] for w in wires}
-    return Meaning(seen.Frame, seen.init, seen.step, signals)
-
-
-def read_back(m: Module, reader=by_yosys) -> kd.Proof:
-    """Each clock of the printed Verilog, as `reader` understands it, is `m.step`, and it starts in `m.start`."""
-    state, *ins = m.params
-    result = m.step.decl.range()
-    Out = result.accessor(0, 0).range()
-    outs = [Out.accessor(0, i) for i in range(Out.constructor(0).arity())]
-    names = [
-        str(l) for v in m.params for l in leaves(build(v.sort(), str(v), smt.Const))
-    ]
     with tempfile.TemporaryDirectory() as tmp:
         file = Path(tmp) / "m.v"
-        file.write_text(verilog(m))
-        seen = reader(m.name, file, [*names, *[f.name() for f in outs]])
-    a, b = smt.Consts("a b", seen.frame)
+        file.write_text(text)
+        seen = ebmc.reflect(cbmcpy.get_transition_system([str(file)], top=m.name))
+    wires = {w: seen.signals[f"{m.name}.{w}"] for w in signals(m)}
+    return Model(seen.Frame, seen.init, seen.step, wires)
+
+
+def implements(model: Model, m: Module) -> kd.Proof:
+    """Each clock of `model` is `m.step`, and it starts in `m.start`."""
+    a, b = smt.Consts("a b", model.frame)
 
     def at(frame, v):
         """The value of the input or state `v` in that clock"""
-        return build(v.sort(), str(v), lambda name, sort: seen.wires[name](frame))
+        return build(v.sort(), str(v), lambda name, sort: model.wires[name](frame))
 
-    out = Out(*[seen.wires[f.name()](a) for f in outs])
+    state, *ins = m.params
+    Result = m.step.decl.range()
+    Out = Result.accessor(0, 0).range()
+    out = Out(*[model.wires[f.name()](a) for f in m.outs])
     return kd.prove(
         smt.ForAll([a, b], smt.And(
-            smt.Implies(seen.step(a, b), m.step.decl(at(a, state), *[at(a, v) for v in ins]) == result.constructor(0)(out, at(b, state))),
-            smt.Implies(seen.initial(a), at(a, state) == start_of(m)))),
+            smt.Implies(model.step(a, b), m.step.decl(at(a, state), *[at(a, v) for v in ins]) == Result.constructor(0)(out, at(b, state))),
+            smt.Implies(model.initial(a), at(a, state) == start_of(m)))),
         unfold=6, timeout=10000,
     )  # fmt: skip

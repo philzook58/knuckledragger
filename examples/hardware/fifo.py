@@ -11,7 +11,13 @@ Each step is proved once, and then any cycle made of them is right.
 from dataclasses import dataclass, replace
 from typing import Annotated
 
-from examples.hardware.hardware import Module, follows, read_back, verilog
+from examples.hardware.hardware import (
+    Module,
+    follows,
+    implements,
+    reflect_yosys,
+    verilog,
+)
 
 import kdrag as kd
 from kdrag import smt
@@ -157,6 +163,7 @@ if __name__ == "__main__":
         state = cycle(state)
         print(state.total, end=" ")
     print()
-    print(verilog(FIFOS))
+    text = verilog(FIFOS)
+    print(text)
     print(cycle_ok)
-    read_back(FIFOS)
+    implements(reflect_yosys(FIFOS, text), FIFOS)

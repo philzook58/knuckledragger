@@ -4,32 +4,37 @@ import pytest
 
 pytest.importorskip("yowasp_yosys")
 
-import examples.hardware.hardware as hardware
 import kdrag as kd
 from examples.hardware.fifo import FIFOS, START, cycle
+from examples.hardware.hardware import (
+    implements,
+    reflect_ebmc,
+    reflect_yosys,
+    verilog,
+)
 from examples.hardware.td4 import PIPELINE, SINGLE
 
 
 @pytest.mark.parametrize("module", [FIFOS, SINGLE, PIPELINE], ids=lambda m: m.name)
-def test_yosys_reads_the_relation(module):
-    hardware.read_back(module)
+def test_yosys_agrees(module):
+    implements(reflect_yosys(module, verilog(module)), module)
 
 
-def test_ebmc_reads_the_relation():
+def test_ebmc_agrees():
     """A second opinion on what the Verilog means. The TD4 also needs `<` in `contrib.cbmc.ebmc`."""
     pytest.importorskip("cbmcpy")
-    hardware.read_back(FIFOS, hardware.by_ebmc)
+    implements(reflect_ebmc(FIFOS, verilog(FIFOS)), FIFOS)
 
 
 @pytest.mark.parametrize(
     "right, wrong", [("+ 8'd1", "+ 8'd2"), ("s_total = 8'd0", "s_total = 8'd1")]
 )
-def test_wrong_verilog_is_caught(monkeypatch, right, wrong):
-    text = hardware.verilog(FIFOS)
+def test_wrong_verilog_is_caught(right, wrong):
+    text = verilog(FIFOS)
     assert right in text
-    monkeypatch.setattr(hardware, "verilog", lambda m: text.replace(right, wrong))
+    model = reflect_yosys(FIFOS, text.replace(right, wrong))
     with pytest.raises(kd.kernel.LemmaError):
-        hardware.read_back(FIFOS)
+        implements(model, FIFOS)
 
 
 def test_steps_run_as_python():

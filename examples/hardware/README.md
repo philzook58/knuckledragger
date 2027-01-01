@@ -35,10 +35,16 @@ def pipeline_cpu(s: Cpu, switches: Nibble, insn: Byte) -> tuple[Out, Cpu]:
     return Out(s.regs.out, after.regs.pc), fetch(after, insn)
 ```
 
-- [hardware.py](hardware.py) prints such a function, and proves that Yosys reads the same function from the text.
-  Each call of a function becomes wires with its name, like `pop_total`.
-  So the printer is not trusted, but Yosys and its SMT-LIB output are.
-  `read_back(m, by_ebmc)` proves the same with EBMC as the reader. It needs the `solvers` extra.
+- [hardware.py](hardware.py) prints such a function. Each call of a function becomes wires with its name, like `pop_total`.
+  Then it takes the text back into the logic, and proves that it is the same function:
+
+  ```python
+  text = verilog(FIFOS)
+  implements(reflect_yosys(FIFOS, text), FIFOS)
+  ```
+
+  So the printer is not trusted, but Yosys and its SMT-LIB output are. `reflect_ebmc` is a second opinion on what the
+  text means. It needs the `solvers` extra.
 - [fifo.py](fifo.py): two fifos in a row. Start here.
 - [td4.py](td4.py): the 4-bit TD4, as a single-cycle CPU and as a pipeline. Its instructions are proved equal to the
   [interpreter in Python](../reflect2/td4.py).
