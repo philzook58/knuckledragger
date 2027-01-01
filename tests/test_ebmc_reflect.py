@@ -189,3 +189,19 @@ endmodule
         ),
         unfold=[model.step],
     )
+
+
+@pytest.mark.parametrize("use", ["q <= mem[i]", "mem[i] <= d"])
+def test_reflect_refuses_signed_memory_index(tmp_path: Path, use: str):
+    source = tmp_path / "ram.v"
+    text = f"""
+module ram(input clk, input signed [1:0] i, input [7:0] d, output reg [7:0] q);
+  reg [7:0] mem [0:3];
+  always @(posedge clk) {use};
+endmodule
+"""
+    source.write_text(text)
+    with pytest.raises(NotImplementedError, match="signed memory index"):
+        ebmc.reflect(cp.get_transition_system([str(source)], top="ram"))
+    source.write_text(text.replace("[i]", "[$unsigned(i)]"))
+    ebmc.reflect(cp.get_transition_system([str(source)], top="ram"))

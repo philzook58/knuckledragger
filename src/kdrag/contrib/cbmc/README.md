@@ -200,6 +200,21 @@ packed Verilog vectors and their bit selects and constant slices, and memories o
 fragment. Supply clock discipline, RTL assertions, and assumptions separately
 when stating a proof.
 
+A proof is about the design as EBMC 6.4 reads it, which is not always what Verilog
+says. `reflect` keeps EBMC's reading:
+
+- EBMC can give an operand the wrong width or sign inside `?:` and shifts. Both of
+  these have a 12-bit result, and Icarus Verilog gives 4. This list is not complete.
+  - `(a[3] + b[2]) << c` is 0 when all three bits are 1. The carry is lost.
+  - `c ^ (c ? k : 4'sd5)` is 12 when `c` is 1 and `k` is the signed `3'b101`. `k` is
+    sign-extended, although `c` makes the expression unsigned.
+- EBMC reads 0 from a memory at an index out of range, where Verilog reads `x`. A
+  signed memory index, which can be negative, raises `NotImplementedError`. Write
+  `$unsigned(i)` instead.
+
+Before relying on a proof, compare the design with `kdrag.contrib.yosys` or a
+simulator.
+
 An out-of-range single-bit select allows either value in each frame. For some
 negative signed indices, EBMC 6.4's native SAT backend aliases the index to an
 in-range bit, so a reflected counterexample can differ from a native replay.

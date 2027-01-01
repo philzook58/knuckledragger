@@ -282,6 +282,8 @@ class _Lowering:
             case cp.ID_shl | cp.ID_lshr:
                 # Shift at the wider width, so a large amount is not cut short
                 value, amount = values
+                assert isinstance(value, smt.BitVecRef)
+                assert isinstance(amount, smt.BitVecRef)
                 width = max(value.size(), amount.size())
                 shift = lshift if op == cp.ID_shl else smt.LShR
                 wide = shift(_resize(value, width), _resize(amount, width))
@@ -290,6 +292,8 @@ class _Lowering:
                 return smt.Distinct(values[0], 0)
             case cp.ID_index:
                 memory, index = values
+                assert isinstance(memory, smt.ArrayRef)
+                self.refuse_signed(args[1])
                 return memory[self.address(memory, index)]
             case cp.ID_with:
                 return self.update(expr, args, values)
@@ -313,7 +317,16 @@ class _Lowering:
                 return self.extract(expr, args, values)
         raise NotImplementedError(f"EBMC expression {op} of type {typ.id()}")
 
-    def address(self, memory: smt.ExprRef, index: smt.ExprRef) -> smt.ExprRef:
+    def refuse_signed(self, index: cp.exprt) -> None:
+        # EBMC reads 0 at a negative index, where Verilog reads x.
+        cp = self.cp
+        if (
+            index.id() == cp.ID_typecast
+            and index.operands()[0].type().id() == cp.ID_signedbv
+        ):
+            raise NotImplementedError("EBMC signed memory index, use $unsigned")
+
+    def address(self, memory: smt.ArrayRef, index: smt.ExprRef) -> smt.ExprRef:
         sort = memory.sort().domain()
         if index.sort() != sort:
             raise NotImplementedError(f"EBMC index {index.sort()} into {sort} memory")
@@ -326,8 +339,11 @@ class _Lowering:
         if len(values) != 3:
             raise NotImplementedError(f"EBMC update {expr.pretty()}")
         old, index, new = values
-        if smt.is_array(old):
+        if isinstance(old, smt.ArrayRef):
+            if args[1].id() == self.cp.ID_if:  # a signed i: `i >= 0 ? cast(i) : 0`
+                self.refuse_signed(args[1].operands()[1])
             return smt.Store(old, self.address(old, index), new)
+        assert isinstance(old, smt.BitVecRef) and isinstance(index, smt.BitVecRef)
         if (
             not smt.is_bool(new)
             or args[1].type().id() != self.cp.ID_unsignedbv
@@ -376,6 +392,7 @@ class _Lowering:
 
         if (
             offset is None
+            and isinstance(index, smt.BitVecRef)
             and args[1].type().id() == self.cp.ID_unsignedbv
             and 2 ** index.size() == source.size()
         ):
