@@ -49,6 +49,8 @@ Representation:
   type per way of building one (``K``, ``Store``, and each lambda in the
   program, holding the variables it captures), and ``Select`` is a generated
   ``$apply`` that dispatches on it. A lambda's body is a wasm function.
+- ``kd.Let(x, e, body)`` sets a local to ``e`` and then runs ``body``. ``e`` always
+  runs, even if ``body`` does not use it, as it would in a call of ``let``.
 - ``==`` on a datatype or sequence is structural equality; on a function value
   it returns true on the same reference and traps otherwise. ``Contains``
   compares elements with it, so it can trap if they contain functions. Heap
@@ -618,6 +620,8 @@ class _Function:
         self.params = params
         self.env: dict[int, str] = {}  # term id -> the local holding its value
         self.uses: dict[int, int] = {}  # term id -> number of parents
+        # term id of a let -> its variable, opened fresh, and its body
+        self.lets: dict[int, tuple[smt.ExprRef, smt.ExprRef]] = {}
         self.locals: list[tuple[str, str]] = []
         self.counter = 0
         for index, param in enumerate(params):
@@ -664,8 +668,13 @@ class _Function:
             self.uses[key] = self.uses.get(key, 0) + 1
             if self.uses[key] == 1:
                 self.module.use_sort(subterm.sort())
-                # A lambda body is compiled as its own function.
-                if not isinstance(subterm, smt.QuantifierRef):
+                if kd.is_let(subterm):
+                    value, lam = subterm.children()
+                    (x,), body = kd.utils.open_binder(lam)
+                    self.lets[key] = x, body
+                    todo.extend([value, body])
+                # Any other lambda's body is compiled as its own function.
+                elif not isinstance(subterm, smt.QuantifierRef):
                     todo.extend(subterm.children())
 
     def keep(self, term: smt.ExprRef) -> None:
@@ -680,7 +689,8 @@ class _Function:
         return code
 
     def expr(self, term: smt.ExprRef, tail: bool = False) -> str:
-        """A folded WAT expression for ``term``. ``tail``: it is the function's result.
+        """Folded WAT for ``term``, one expression after any ``local.set`` of a let.
+        ``tail``: it is the function's result.
 
         Code must be generated in the order it runs: the first occurrence of a
         shared subterm stores it with ``local.tee``, later ones ``local.get`` it.
@@ -707,6 +717,12 @@ class _Function:
         if not smt.is_app(term):
             raise NotImplementedError(f"cannot compile {term}")
         decl, kind, args = term.decl(), term.decl().kind(), term.children()
+        if kd.is_let(term):
+            x, body = self.lets[term.get_id()]
+            value = self.expr(args[0])
+            local = self.env[x.get_id()] = self.fresh_local(wasm_type(x.sort()))
+            # No (block): wasm forgets reference locals that were set in one
+            return f"(local.set {local} {value}) {self.expr(body, tail)}"
         if kind == z3.Z3_OP_UNINTERPRETED:
             name = self.module.function_name(decl)
             if name is None:

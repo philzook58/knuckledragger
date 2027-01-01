@@ -478,6 +478,57 @@ def Guard(cond: smt.BoolRef, body: smt.ExprRef) -> smt.ExprRef:
     return guard(body.sort())(cond, body)
 
 
+lets: dict[tuple[smt.SortRef, smt.SortRef], smt.FuncDeclRef] = {}
+"""The symbols `Let` has made, by the sorts of the value and the body."""
+
+
+def Let(x: smt.ExprRef, e: smt.ExprRef, body: smt.ExprRef) -> smt.ExprRef:
+    """
+    `let x := e; body`. This is the defined function `let(e, f) == f[e]` applied to
+    `Lambda(x, body)`, so unlike substituting `e` for `x` it does not copy `e`.
+
+    >>> x, y, z = smt.Ints("x y z")
+    >>> t = Let(y, x + 1, y * y)
+    >>> t
+    let_Int_Int(x + 1, Lambda(y, y*y))
+    >>> pretty_expr(t)
+    'let y := x + 1; y * y'
+
+    There is one `let` for each pair of sorts. Its definition is `.defn` of the term, or is in `lets`.
+
+    >>> prove(t == (x + 1) * (x + 1), by=t.defn)
+    |= let_Int_Int(x + 1, Lambda(y, y*y)) == (x + 1)*(x + 1)
+    >>> lets[smt.IntSort(), smt.IntSort()].defn
+    |= ForAll([e, f], let_Int_Int(e, f) == f[e])
+    >>> rewrite.beta(rewrite.unfold(t))
+    (x + 1)*(x + 1)
+
+    Bind several variables with several lets. Later ones can use the earlier ones.
+
+    >>> pretty_expr(Let(y, x + 1, Let(z, y + y, y * z)))
+    'let y := x + 1; let z := y + y; y * z'
+    """
+    A, B = x.sort(), body.sort()
+    if (A, B) not in lets:
+        v, f = smt.Const("e", A), smt.Const("f", smt.ArraySort(A, B))
+        lets[A, B] = define(f"let_{_sort_name(A)}_{_sort_name(B)}", [v, f], f[v])
+    return lets[A, B](e, smt.Lambda(x, body))
+
+
+def is_let(t: smt.ExprRef) -> bool:
+    """
+    Is this term made by `Let`?
+
+    >>> x = smt.Int("x")
+    >>> is_let(Let(x, 1, x + x)), is_let(x + x)
+    (True, False)
+    """
+    if smt.is_app(t) and t.num_args() == 2 and isinstance(t.arg(1), smt.QuantifierRef):
+        sorts = t.arg(0).sort(), t.sort()
+        return sorts in lets and t.decl() == lets[sorts]
+    return False
+
+
 def _infer_sort(
     F: smt.FuncRef, sort: typing.Optional[smt.ArraySortRef]
 ) -> smt.ArraySortRef:
@@ -623,6 +674,7 @@ __all__ = [
     "Proof",
     "QImplies",
     "cond",
+    "Let",
     "Struct",
     "NewType",
     "Inductive",

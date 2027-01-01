@@ -272,6 +272,50 @@ def test_shared_subterms_respect_branches():
             assert function(a, b) == smt.simplify(ground).as_long(), (term, a, b)
 
 
+def test_let():
+    x, y, n, acc = smt.Ints("x y n acc")
+    f = WasmFunction([x], kd.Let(y, x + 1, y * y))
+    assert f(4) == 25
+    assert ".lam" not in f.wat  # a local, not a function value
+    # Two lets with the same lambda do not share their variable
+    assert WasmFunction([x], kd.Let(y, x, y * y) + kd.Let(y, x + 1, y * y))(3) == 25
+    # Unlike a shared term, the value is computed once even if only branches use it.
+    chain = x
+    for i in range(30):
+        chain = kd.Let(y, chain, smt.If(n > i, y + i, y))
+    f = WasmFunction([x, n], chain)
+    assert f(100, 5) == 110
+    assert len(f.wat) < 20_000
+    # The body always runs: what it shares with code after it is still in a local.
+    s = smt.Const("s", smt.SeqSort(smt.IntSort()))
+    two = smt.Unit(x) + smt.Unit(x + 1)
+    body = smt.Length(kd.Let(s, smt.Unit(x), s + two)) + smt.Length(two)
+    assert WasmFunction([x], body)(3) == 5
+    # A closure in the body captures the variable.
+    add_y = smt.Lambda([acc, n], acc + n * y)
+    body = kd.Let(y, x + 1, smt.SeqFoldLeft(add_y, smt.IntVal(0), two))
+    assert WasmFunction([x], body)(3) == 28
+    # The value is computed even if the body does not use it.
+    with pytest.raises(WasmTrap):
+        WasmFunction([x], kd.Let(y, 1 / x, smt.IntVal(5)))(0)
+
+
+def test_let_tail_call():
+    # A definition without lets, and a proved equation with them for the compiler
+    n, acc, y = smt.Ints("n acc y")
+    down = smt.Function("down_wasm", *[smt.IntSort()] * 3)
+    down = kd.define(
+        "down_wasm", [n, acc], smt.If(n <= 0, acc, down(n - 1, acc + n - 1))
+    )
+    let = kd.Let(y, n - 1, down(y, acc + y))
+    thm = smt.ForAll([n, acc], down(n, acc) == smt.If(n <= 0, acc, let))
+    pf = kd.prove(thm, by=[down.defn, let.defn])
+    kd.definitions.register_code_definition(kd.kernel.make_unfolding(pf))
+    f = WasmFunction([n], down(n, 0))
+    assert "local.set" in f.wat
+    assert f(1_000_000) == 499999500000
+
+
 def test_shared_subterms_compile_once():
     # z3 terms are DAGs: this one has 80 nodes but unfolds to a 2^40-node tree.
     x = smt.BitVec("x", 32)

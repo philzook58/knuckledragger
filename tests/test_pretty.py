@@ -1,3 +1,4 @@
+import kdrag as kd
 from kdrag import smt
 from kdrag.printers.pretty import pretty_expr, pretty_goal
 from kdrag.tactics import Goal
@@ -220,3 +221,18 @@ def test_custom_infix_precedence():
             register_infix(combine, "⊕", precedence)
     register_infix(combine, "⊕", 8)
     assert pretty_expr(combine(a, b)[0]) == "(a ⊕ b)[0]"
+
+
+def test_let():
+    x, y, z = smt.Ints("x y z")
+    assert pretty_expr(smt.Lambda(y, kd.Let(y, y + 1, y))) == (
+        "λy : ℤ, let y′1 := y + 1; y′1"
+    )
+    chain = kd.Let(y, x + 1, kd.Let(y, y + 1, y * z))
+    assert pretty_expr(chain * 2) == "(let y := x + 1; let y′1 := y + 1; y′1 * z) * 2"
+    assert pretty_expr(chain * 2, width=30) == (
+        "(\n  let y := x + 1;\n  let y′1 := y + 1;\n  y′1 * z) * 2"
+    )
+    # Applied to something other than a lambda, it is a function like any other
+    f = smt.Array("f", smt.IntSort(), smt.IntSort())
+    assert pretty_expr(chain.decl()(x, f)) == "let_Int_Int(x, f)"

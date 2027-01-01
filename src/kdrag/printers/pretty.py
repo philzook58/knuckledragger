@@ -4,6 +4,7 @@ from dataclasses import dataclass
 import re
 from typing import TYPE_CHECKING, Literal, NamedTuple, cast
 
+import kdrag as kd
 from kdrag import notation, smt
 from kdrag.utils import ite_to_cases
 
@@ -317,6 +318,37 @@ class _Printer:
             index += 1
         return f"{name}′{index}"
 
+    def bind(self, binder: smt.QuantifierRef) -> list[str]:
+        """Unused names for the variables of `binder`. The caller releases them."""
+        raw = [str(binder.var_name(i)) for i in range(binder.num_vars())]
+        reserved = set(raw)
+        names = []
+        for name in raw:
+            alias = self.alias(name)
+            if alias in self.used or (alias != name and alias in raw):
+                alias = name
+            name = self.fresh(alias, reserved - {name})
+            names.append(name)
+            self.used.add(name)
+        return names
+
+    def let(self, expr: smt.ExprRef, bound: tuple[str, ...]) -> _Doc:
+        """`kd.Let(x, e, body)` as `let x := e; body`. Nested ones share a group, so
+        that they get a line each if they do not all fit on one."""
+        lets: list[_Doc] = []
+        names = []
+        while kd.is_let(expr):
+            value, lam = expr.children()
+            doc = self.expr(value, 0, bound)
+            (x,) = self.bind(cast(smt.QuantifierRef, lam))
+            lets.append((f"let {x} := ", _Nest(doc), ";", _Break()))
+            names.append(x)
+            bound = (x, *bound)
+            expr = cast(smt.QuantifierRef, lam).body()
+        body = self.expr(expr, 0, bound)
+        self.used.difference_update(names)
+        return _Group((*lets, body))
+
     def expr(
         self, expr: smt.ExprRef, outer: int = 0, bound: tuple[str, ...] = ()
     ) -> _Doc:
@@ -330,22 +362,17 @@ class _Printer:
             index = smt.get_var_index(expr)
             return bound[index] if index < len(bound) else expr.sexpr()
         if isinstance(expr, smt.QuantifierRef):
-            raw = [str(expr.var_name(i)) for i in range(expr.num_vars())]
             sorts = [expr.var_sort(i) for i in range(expr.num_vars())]
-            reserved = set(raw)
-            names = []
-            for name in raw:
-                alias = self.alias(name)
-                if alias in self.used or (alias != name and alias in raw):
-                    alias = name
-                name = self.fresh(alias, reserved - {name})
-                names.append(name)
-                self.used.add(name)
+            names = self.bind(expr)
             body = self.expr(expr.body(), bound=tuple(reversed(names)) + bound)
             self.used.difference_update(names)
             symbol = "∀" if expr.is_forall() else "∃" if expr.is_exists() else "λ"
             header = symbol + ", ".join(_declarations(names, sorts)) + ","
             return wrap(_Group((header, _Nest((_Break(), body)))), 0)
+
+        if kd.is_let(expr):
+            doc = self.let(expr, bound)
+            return _Group(("(", _Nest((_Break(""), doc)), ")")) if outer else doc
 
         decl = expr.decl()
         kind = decl.kind()
