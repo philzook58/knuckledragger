@@ -1,0 +1,6 @@
+name = "plf"
+defaultTargets = ["Stlc"]
+
+[[lean_lib]]
+name = "Stlc"
+roots = ["Stlc", "StlcEvidence", "StlcExists", "StlcBidirectional"]
