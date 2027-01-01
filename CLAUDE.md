@@ -284,6 +284,7 @@ def sum_append(pf):
 - A `using=` induction hook should instantiate a pointwise induction lemma and return its `kd.rewrite.beta` reduction. Proving the reduced statement from an instance at a lambda made z3 match `P[k]` under binders; this was seed- and state-dependent (it even changed with `config.timing`).
 - In `contrib.zf`, put the proof of a `have` with no `by=` in a `with l:` block, and each branch after `l.cases(p, q)` in `with l.case(p):`. A `have` closed by a lone `auto` becomes `have(X, by=...)`.
 - Keep a quantified induction hypothesis out of long case analyses: prove the cases as a separate lemma, then `l.specialize` the hypothesis at the end (see `countable.bit_eq_code`).
+- In `contrib.bitvec`, prove stream equalities from the bit lemmas `get_*`, not the definitions; z3's array extensionality supplies the bit. When a bit lemma brings index or integer arithmetic (`n + 1`, `a / 2`), instantiate the lemmas at the bit with `ForAll([n], lhs[n] == rhs[n]).fun(...)`. The quantified versions of `adc_assoc` and `of_int_ediv_two` timed out under some seeds; `tests/contrib/test_bitvec.py` sweeps seeds.
 
 
 ## Proof instability reports
