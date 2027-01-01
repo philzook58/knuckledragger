@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Add `kdrag.bv`: `BV1` to `BV8`, `BV16`, `BV32`, `BV64` and `BV128` are ints that wrap as z3's bitvectors do. They replace `Annotated[int, BitVecSort(8)]` in `smt.sort_of` and `kdrag.contrib.reflect2`, so Python and the definition agree on overflow. In reflected code an int literal is a bitvector only as an operand, like `x + 1`. Elsewhere write `BV8(1)`. An int that does not fit is an error, and `BV8.wrap(n)` wraps it.
+- Add `kdrag.bv`: `BV1` to `BV8`, `BV16`, `BV32`, `BV64` and `BV128` are bitvectors whose operators wrap as z3's do. They replace `Annotated[int, BitVecSort(8)]` in `smt.sort_of` and `kdrag.contrib.reflect2`, so Python and the definition agree on overflow. In reflected code an int literal is a bitvector only as an operand, like `x + 1`. Elsewhere write `BV8(1)`. An int that does not fit is an error, and `BV8.wrap(n)` wraps it.
 - `kdrag.contrib.reflect2` supports list comprehensions with one `for` over a list, and `any` and `all` of a list. They become the functions of `kdrag.contrib.seq`.
 - `kdrag.contrib.reflect2` supports string literals, and strings as arguments of `agrees` and `term`.
 - Add `kdrag.contrib.seq`: `map`, `filter`, `foldl`, `any`, `all` and `range` on sequences, and lemmas about them for each element sort, like `filter_append(T)`. Some of them time out at z3's `RoundingMode` (#353).

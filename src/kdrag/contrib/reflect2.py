@@ -61,7 +61,7 @@ Each expression is checked against the sort it is used at, if that is known. A v
 its first value. That needs an annotation if it is `[]` or a lambda. Annotations are Python types, like
 `list[int]` and `Callable[[int], bool]`. A z3 sort is not one.
 
-The types in `kdrag.bv` are bitvectors. They are ints that wrap, so the Python and the definition agree.
+The types in `kdrag.bv` are bitvectors. They wrap in Python too, so it agrees with the definition.
 
 >>> from kdrag.bv import BV8, BV16
 >>> @reflect
@@ -76,6 +76,8 @@ The types in `kdrag.bv` are bitvectors. They are ints that wrap, so the Python a
 An int literal can be an operand next to a `BV8`, as in `x + 1` or `x == 1`. Anywhere else it would stay an int
 in Python, which does not wrap, so write `BV8(1)`. `BV8(x)` is for what always fits, a literal or a narrower
 bitvector, and `BV8.wrap(x)` is for any int or bitvector. `int(x)` and `x.unsigned()` are the two ways back.
+WebAssembly has no bitvectors above 64 bits, and traps or refuses where an int needs more than 64, as for
+`x.unsigned()` of a negative `BV64`.
 
 >>> @reflect
 ... def high_byte(x: BV16) -> BV8:
@@ -345,6 +347,12 @@ _OPS = {
     ast.GtE: lambda x, y: x.__ge__(y),
 }
 
+# What to write instead of an int literal `n` that does not fit next to a bitvector of width `w`
+_WRAP = "`BV{w}.wrap({n})` wraps"
+_COMPARE = (
+    "compare the int, like `int(x) < {n}`"  # wrapping `n` would change the answer
+)
+
 _BV_METHODS = {"unsigned": smt.BV2Int, "ult": smt.ULT, "lshr": smt.LShR}
 
 # What to write instead of a statement that changes `x`, which is a list, dict or array.
@@ -383,8 +391,25 @@ class Reflected(smt.FuncDeclRef):
         terms = [arg for arg in args if not isinstance(arg, Reflected)]
         if any(isinstance(arg, smt.AstRef) for arg in terms):
             return self.term(*args)
+        self._check_bitvecs(args)
         # Always building a term here would do so in the middle of a recursive Python function
         return self.__wrapped__(*args)  # type: ignore[ty:missing-attribute]
+
+    def _check_bitvecs(self, args):
+        """Python would run with an int for a `BV8`, or the other way around, and wrap in different places."""
+        for arg, width in zip(args, self._widths):
+            if isinstance(arg, (int, BV)) and getattr(arg, "width", None) != width:
+                expected = (
+                    "an int" if width is None else f"a bitvector of width {width}"
+                )
+                raise TypeError(f"{self} expected {expected}, got {arg!r}")
+
+    @functools.cached_property
+    def _widths(self) -> list[int | None]:
+        """The widths of the parameters that are bitvectors, or may be None instead."""
+        sorts = [self.domain(i) for i in range(self.arity())]
+        sorts = [s if (O := _option(s)) is None else O.val.range() for s in sorts]
+        return [s.size() if isinstance(s, smt.BitVecSortRef) else None for s in sorts]
 
     def term(self, *args) -> smt.ExprRef:
         """Apply the definition to terms or Python values, like `f.term(n, [1, 2])`."""
@@ -408,6 +433,7 @@ class Reflected(smt.FuncDeclRef):
         """
         from kdrag.contrib.wasm import WasmFunction
 
+        self._check_bitvecs(args)
         value = _lower(self.__wrapped__(*args), self.range())  # type: ignore[ty:missing-attribute]
         return bool(WasmFunction([], smt.Eq(self.term(*args), value))())
 
@@ -463,8 +489,10 @@ def _lower(v: object, sort: smt.SortRef) -> smt.ExprRef:
             raise TypeError(f"Reflect {v} to use it as a term")
         xs = [smt.FreshConst(s) for s in smt.domains(sort)]
         return smt.Lambda(xs, v.decl(*xs))
-    if isinstance(v, BV) and not sort_of(type(v)).eq(sort):
-        raise TypeError(f"expected {sort}, got {v!r}")
+    if isinstance(v, BV):
+        if not sort_of(type(v)).eq(sort):
+            raise TypeError(f"expected {sort}, got {v!r}")
+        return smt.BitVecVal(int(v), sort)
     if isinstance(sort, smt.BitVecSortRef):
         if not isinstance(v, int):
             raise TypeError(f"{sort} requires an int, got {type(v).__name__}")
@@ -901,7 +929,9 @@ class _Reflector:
             msg += f"; convert it, like `BV{sort.size()}{wrap}({name})`"
         raise self.error(node, msg)
 
-    def operand(self, node, t: smt.ExprRef, sort: smt.SortRef) -> smt.ExprRef:
+    def operand(
+        self, node, t: smt.ExprRef, sort: smt.SortRef, hint: str = _WRAP
+    ) -> smt.ExprRef:
         """An int literal next to a bitvector is one too, since the operators of `BV` take ints."""
         n = _numeral(t)
         if n is None or not isinstance(sort, smt.BitVecSortRef):
@@ -909,7 +939,7 @@ class _Reflector:
         try:
             return _bitvec(n, sort)
         except OverflowError as err:
-            hint = f"`BV{sort.size()}.wrap({n})` wraps"
+            hint = hint.format(w=sort.size(), n=n)
             raise self.error(node, f"{err}; {hint}") from err
 
     def test(self, e: ast.expr, env: Env) -> tuple[smt.ExprRef, Env, Env]:
@@ -946,23 +976,24 @@ class _Reflector:
             return kd.OptionSort(sort)
         return sort
 
-    def operands(self, left: ast.expr, right: ast.expr, env: Env):
+    def operands(self, left: ast.expr, right: ast.expr, env: Env, hint: str):
         """The operands of an operator that `BV` has, at a common sort."""
-        return self.both(left, right, env, env, operands=True)
+        return self.both(left, right, env, env, hint=hint)
 
     def both(
-        self, left: ast.expr, right: ast.expr, env: Env, env2: Env, *, operands=False
+        self, left: ast.expr, right: ast.expr, env: Env, env2: Env, *, hint: str = ""
     ):
-        """Two expressions at a common sort. `right` uses `env2`."""
+        """Two expressions at a common sort. `right` uses `env2`. For operands, `hint` is not empty."""
         if _needs_sort(left) and not _needs_sort(right):
-            y, x = self.both(right, left, env2, env, operands=operands)
+            y, x = self.both(right, left, env2, env, hint=hint)
             return x, y
         x = self.infer(left, env)
         if _needs_sort(right) or (isinstance(right, _PUSHED) and not smt.is_int(x)):
             return x, self.check(right, x.sort(), env2)
         y = self.infer(right, env2)
-        if operands:
-            x, y = self.operand(left, x, y.sort()), self.operand(right, y, x.sort())
+        if hint:
+            x = self.operand(left, x, y.sort(), hint)
+            y = self.operand(right, y, x.sort(), hint)
         return self.common(left, x, right, y)
 
     def common(self, node, t: smt.ExprRef, node1, u: smt.ExprRef, name=None):
@@ -1108,7 +1139,7 @@ class _Reflector:
         if isinstance(v, bool):
             return smt.BoolVal(v)
         if isinstance(v, BV):
-            return smt.BitVecVal(v, sort_of(type(v)))
+            return smt.BitVecVal(int(v), sort_of(type(v)))
         if isinstance(v, int):
             return smt.IntVal(v)
         if isinstance(v, float):
@@ -1125,7 +1156,7 @@ class _Reflector:
             return self.infer(left, env) ** n
         if isinstance(op, ast.BitOr) and isinstance(right, ast.Dict):
             return self.updated(self.infer(left, env), right, env)
-        x, y = self.operands(left, right, env)
+        x, y = self.operands(left, right, env, _WRAP)
         if smt.is_int(x) and isinstance(op, ast.FloorDiv):
             return _floordiv(x, y)
         if smt.is_int(x) and isinstance(op, ast.Mod):
@@ -1201,7 +1232,7 @@ class _Reflector:
             case ast.In() if isinstance(right, (ast.List, ast.Tuple)):
                 if not right.elts:  # it is still evaluated
                     self.infer(left, env)
-                pairs = [self.operands(left, x, env) for x in right.elts]
+                pairs = [self.operands(left, x, env, _COMPARE) for x in right.elts]
                 for x, _ in pairs:
                     self.comparable(e, x.sort())
                 return smt.Or(*[smt.Eq(x, y) for x, y in pairs])
@@ -1227,7 +1258,7 @@ class _Reflector:
             case ast.NotIn():
                 return smt.Not(self.compare(e, left, ast.In(), right, env))
             case _ if type(op) in _OPS:
-                x, y = self.operands(left, right, env)
+                x, y = self.operands(left, right, env, _COMPARE)
                 if smt.is_fp(x) and isinstance(op, (ast.Eq, ast.NotEq)):
                     same = smt.fpEQ(x, y)
                     return same if isinstance(op, ast.Eq) else smt.Not(same)
@@ -1294,7 +1325,7 @@ class _Reflector:
         f = f.decl if isinstance(f, Reflected) else f
         return f(*[self.check(x, s, env) for x, s in zip(args, domain)])
 
-    def convert(self, e, f: type[int], x: smt.ExprRef, wrap=False) -> smt.ExprRef:
+    def convert(self, e, f: type, x: smt.ExprRef, wrap=False) -> smt.ExprRef:
         """`int(x)` or `BV8(x)`, or `BV8.wrap(x)`"""
         if not smt.is_int(x) and not smt.is_bv(x):
             raise self.error(e, f"cannot convert {x.sort()} to an int or bitvector")
@@ -1589,7 +1620,8 @@ class _Reflector:
                 parts = [] if q is None else [(q, x)]
                 binds = {} if name is None else {name: x}
             case ast.MatchValue(v):
-                value = self.coerce(v, self.operand(v, self.infer(v, env), sort), sort)
+                value = self.operand(v, self.infer(v, env), sort, _COMPARE)
+                value = self.coerce(v, value, sort)
                 self.comparable(p, sort)
                 conds = [smt.Eq(x, value)]
             case ast.MatchSingleton(bool(v)) if sort.eq(BOOL):

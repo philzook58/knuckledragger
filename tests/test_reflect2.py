@@ -924,11 +924,15 @@ def test_python_term_and_wasm_calls():
 
     assert less.agrees(Byte(1), Byte(2)) and less.agrees(Byte(1), Byte(-100))
     assert inc.wasm(127) == inc(Byte(127)) == -128 and inc.agrees(Byte(127))
-    with pytest.raises(OverflowError, match="128 does not fit"):
-        inc.agrees(127)  # a plain int does not wrap in Python
-    with pytest.raises(TypeError, match="got BV16"):
-        inc.agrees(BV16(1))
-    for run in (inc.wasm, inc.term, inc.agrees):
+    for run in (inc, inc.agrees):  # a plain int does not wrap in Python
+        for x in (127, BV16(1)):
+            with pytest.raises(TypeError, match="expected a bitvector of width 8"):
+                run(x)
+    assert all(fib.term(i).eq(fib.decl(i)) for i in range(3))
+    for run in (fib, fib.agrees):  # and a BV8 would
+        with pytest.raises(TypeError, match="expected an int, got BV8"):
+            run(Byte(1))
+    for run in (inc.wasm, inc.term):
         with pytest.raises(TypeError, match="requires an int"):
             run(1.5)
         for x in (128, -129):
@@ -955,7 +959,7 @@ def test_bitvecs_are_signed():
     for f in (bits, arith, order):
         agree(f, on=list(itertools.product(edges, repeat=2)))
     fun = agree(magnitude, on=[(x,) for x in edges])
-    assert [fun.wasm(x) for x in edges] == [magnitude(x) for x in edges]
+    assert [fun.wasm(int(x)) for x in edges] == [magnitude(x) for x in edges]
 
 
 def test_bitvec_conversions():
@@ -1174,6 +1178,10 @@ def literal_above_byte(x: Byte) -> Byte:
 
 def int_may_not_fit(n: int) -> Byte:
     return Byte(n)
+
+
+def compared_above_byte(x: Byte) -> bool:
+    return x < 128
 
 
 def narrowed(x: BV16) -> Byte:
@@ -1496,7 +1504,8 @@ def recurses_after_loop(x: int) -> int:
             mask_of_sign,
             "128 does not fit in BitVec\\(8\\), from -128 to 127; `BV8.wrap\\(128\\)` wraps",
         ),
-        (case_above_byte, "200 does not fit"),
+        (case_above_byte, "200 does not fit .*; compare the int"),
+        (compared_above_byte, "compare the int, like `int\\(x\\) < 128`"),
         (adds_int_to_float, "has sort Int, expected FPSort"),
         (undefined_local, "define it at module level"),
         (sort_local, "not a Python type"),

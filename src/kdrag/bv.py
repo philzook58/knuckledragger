@@ -1,16 +1,18 @@
 """
-Bitvectors as Python ints that wrap, with the meaning that z3's operators have.
+Bitvectors in Python, whose operators wrap as z3's do.
 
 >>> BV8(100) + BV8(100)
 BV8(-56)
->>> BV8(-1).unsigned()
-255
+>>> int(BV8(-1)), BV8(-1).unsigned()
+(-1, 255)
 
-A `BV8` is an int from -128 to 127, so `<`, `>>`, `abs`, `min` and `max` are signed, as in z3. It is equal to
-that int, and can be used as one. The operators also take ints in that range, but not a `BV` of another width.
+The value of a `BV8` is an int from -128 to 127, so `<`, `>>`, `abs`, `min` and `max` are signed, as in z3.
+The operators also take ints, but not a `BV` of another width.
 
 >>> BV8(1) < 2, 1 << BV8(7)
 (True, BV8(-128))
+
+A `BV8` is not an int. A function of ints would wrap where it should not, so convert it with `int(x)`.
 
 Only the operators wrap by themselves. An int that does not fit is an error, unless you ask for it to wrap.
 
@@ -26,9 +28,6 @@ That is also how to change the width.
 >>> BV16(x), BV16(x.unsigned()), BV8.wrap(BV16(0x1234))  # sign extend, zero extend, truncate
 (BV16(-2), BV16(254), BV8(52))
 
-`+`, `-`, `*`, `&`, `|`, `^`, `~`, `<<`, `>>` and `abs` give a `BV`. Other operators, like `//`, are those of int,
-and give an int.
-
 `ult` and `lshr` are `<` and `>>` on the unsigned values.
 
 >>> BV8(-1).ult(BV8(1)), BV8(-1) >> 4, BV8(-1).lshr(4)
@@ -42,8 +41,7 @@ For another width, make another subclass.
 BV12(-2048)
 
 This module is plain Python and does not use z3. `smt.sort_of` and `kdrag.contrib.reflect2` import it, and
-translate the types and operators directly to those of z3. The proofs that the two agree need `reflect2`, so
-they come last, in `tests/test_bv.py`. Nothing imports them.
+translate the types and operators directly to those of z3. `tests/test_bv.py` compares the two.
 """
 
 import operator
@@ -67,51 +65,95 @@ __all__ = [
 ]
 
 
-def wrap(v: int, size: int) -> int:
-    """The int from `-size // 2` up to `size // 2` that is `v` modulo `size`."""
-    return (v + size // 2) % size - size // 2
+def _int(v: "int | BV") -> int:
+    return int(v) if isinstance(v, BV) else operator.index(v)  # not a float
 
 
-def _wrapping[B: "BV"](op: Callable[[int, int], int]) -> Callable[[B, int], B]:
+def _wrapping[B: "BV"](
+    op: Callable[[int, int], int],
+) -> Callable[[B, "int | B"], B]:
     """The operator that does `op` on ints and wraps the result."""
 
     def method(self, other):
-        if not isinstance(other, int):
+        if not isinstance(other, (int, BV)):
             return NotImplemented
-        self._same_width(other)
-        return self.wrap(op(int(self), int(type(self)(other))))
+        return self.wrap(op(int(self), int(self._operand(other))))
 
     return method
 
 
-class BV(int):
+def _comparing[B: "BV"](
+    op: Callable[[int, int], bool],
+) -> Callable[[B, "int | B"], bool]:
+    """The operator that does `op` on ints. They do not have to fit."""
+
+    def method(self, other):
+        if not isinstance(other, (int, BV)):
+            return NotImplemented
+        self._same_width(other)
+        return op(int(self), int(other))
+
+    return method
+
+
+class BV:
     """A bitvector of `width` bits. Use a subclass, which sets the width."""
 
     width: ClassVar[int]
+    __slots__ = ("_value",)
 
-    def __new__(cls, v: int = 0) -> Self:
-        v = operator.index(v)  # not a float
-        top = 2 ** (cls.width - 1)
+    def __init__(self, v: "int | BV"):
+        v, name = _int(v), type(self).__name__
+        top = 2 ** (self.width - 1)
         if not -top <= v < top:
             raise OverflowError(
-                f"{v} does not fit in {cls.__name__}, from {-top} to {top - 1}; "
-                f"`{cls.__name__}.wrap({v})` wraps"
+                f"{v} does not fit in {name}, from {-top} to {top - 1}; "
+                f"`{name}.wrap({v})` wraps"
             )
-        return super().__new__(cls, v)
+        self._value = v
 
     @classmethod
-    def wrap(cls, v: int) -> Self:
+    def wrap(cls, v: "int | BV") -> Self:
         """The bitvector that is `v` modulo `2**width`."""
-        return cls(wrap(operator.index(v), 2**cls.width))
+        size = 2**cls.width
+        return cls((_int(v) + size // 2) % size - size // 2)
+
+    def __int__(self) -> int:
+        return self._value
+
+    def __bool__(self) -> bool:
+        return self._value != 0
 
     def __repr__(self) -> str:
-        return f"{type(self).__name__}({int(self)})"
+        return f"{type(self).__name__}({self._value})"
 
-    __str__ = int.__repr__  # z3 reads the digits
+    def __str__(self) -> str:  # z3 reads the digits
+        return str(self._value)
 
-    def _same_width(self, other: int):
+    def _same_width(self, other: "int | BV"):
         if isinstance(other, BV) and other.width != self.width:
             raise TypeError(f"{self!r} and {other!r} have different widths")
+
+    def _operand(self, other: "int | Self") -> Self:
+        self._same_width(other)
+        return type(self)(other)
+
+    # Comparisons are those of the values, also with an int
+
+    def __eq__(self, other: object) -> bool:
+        if isinstance(other, BV):
+            return self.width == other.width and self._value == other._value
+        return self._value == other
+
+    def __hash__(self) -> int:
+        return hash(self._value)
+
+    __lt__ = _comparing(operator.lt)
+    __le__ = _comparing(operator.le)
+    __gt__ = _comparing(operator.gt)
+    __ge__ = _comparing(operator.ge)
+
+    # Operators
 
     __add__ = __radd__ = _wrapping(operator.add)
     __mul__ = __rmul__ = _wrapping(operator.mul)
@@ -132,15 +174,14 @@ class BV(int):
 
     # Shifts
 
-    def _count(self, n: int) -> int:
+    def _count(self, n: "int | Self") -> int:
         """z3 reads `n` as unsigned. By `width` everything is shifted out, so no more is needed."""
-        self._same_width(n)
-        return min(type(self)(n).unsigned(), self.width)
+        return min(self._operand(n).unsigned(), self.width)
 
-    def __lshift__(self, n: int) -> Self:
+    def __lshift__(self, n: "int | Self") -> Self:
         return self.wrap(int(self) << self._count(n))
 
-    def __rshift__(self, n: int) -> Self:
+    def __rshift__(self, n: "int | Self") -> Self:
         return type(self)(int(self) >> self._count(n))
 
     def __rlshift__(self, x: int) -> Self:
@@ -160,7 +201,7 @@ class BV(int):
         self._same_width(other)
         return self.unsigned() < other.unsigned()
 
-    def lshr(self, n: int) -> Self:
+    def lshr(self, n: "int | Self") -> Self:
         """`>>` that shifts in zeros"""
         return self.wrap(self.unsigned() >> self._count(n))
 

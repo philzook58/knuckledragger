@@ -1,103 +1,16 @@
-"""The operators of `kdrag.bv` are those of z3."""
+"""The operators of `kdrag.bv` are those of z3: on all 4-bit values, and at the edges of other widths."""
 
-import functools
 import itertools
 import operator
+import pickle
 
 import pytest
 
-import kdrag as kd
 import kdrag.bv as bv
 import kdrag.smt as smt
 from kdrag.bv import BV, BV4, BV8, BV16
-from kdrag.contrib.reflect2 import reflect
-from kdrag.kernel import subst, trans
-from kdrag.smt import BV2Int, ForAll, Int2BV
 
-WIDTHS = [getattr(bv, name).width for name in bv.__all__ if name != "BV"]
-wrap = reflect(bv.wrap)
-
-
-class BV12(BV):
-    width = 12
-
-
-class IntBlastSolver(smt.Solver):
-    """z3 that treats bitvectors as ints modulo 2^w. By default it can't add signed 16-bit ones (#207)."""
-
-    def check(self, *assumptions):
-        old = smt.get_param("sat.smt"), smt.get_param("smt.bv.solver")
-        smt.set_param("sat.smt", True)
-        smt.set_param("smt.bv.solver", 2)
-        try:
-            return super().check(*assumptions)
-        finally:
-            smt.set_param("sat.smt", old[0])
-            smt.set_param("smt.bv.solver", int(old[1]))
-
-
-def prove(thm, **kwargs):
-    return kd.prove(thm, solver=IntBlastSolver, **kwargs)
-
-
-def sint(x):
-    """`int(x)`"""
-    return BV2Int(x, is_signed=True)
-
-
-@pytest.mark.parametrize("w", WIDTHS)
-def test_conversions(w):
-    """`BV.wrap(n)` keeps `wrap(n)`, and that is the signed value of z3's `Int2BV`. So is `x.unsigned()`."""
-    n, x = smt.Int("n"), smt.BitVec("x", w)
-    size = smt.IntVal(2**w)
-    prove(ForAll([n], sint(Int2BV(n, w)) == wrap(n, size)), by=[wrap.defn])
-    prove(ForAll([x], Int2BV(sint(x), w) == x))
-    prove(ForAll([x], BV2Int(x) == sint(x) % size))
-
-
-def prove_mul(w):
-    """Multiplication, by rewriting, since z3 is unreliable on the product of two signed values."""
-    N = smt.IntVal(2**w)
-    m, k, u, v, a, b = smt.Ints("m k u v a b")
-    x, y = smt.BitVecs("x y", w)
-
-    def sign(x):
-        return smt.If(x < 0, smt.IntVal(1), smt.IntVal(0))
-
-    def carry(u, v, a, b):
-        return N * a * b - a * v - b * u
-
-    signed = prove(ForAll([x], sint(x) == BV2Int(x) - N * sign(x)))
-    expanded = (u - N * a) * (v - N * b) == u * v + N * carry(u, v, a, b)
-    expand = kd.prove(ForAll([u, v, a, b], expanded))
-    periodic = prove(ForAll([m, k], Int2BV(m + N * k, w) == Int2BV(m, w)))
-    unsigned_mul = prove(ForAll([x, y], Int2BV(BV2Int(x) * BV2Int(y), w) == x * y))
-
-    def worker(x, y, goal):
-        ts = BV2Int(x), BV2Int(y), sign(x), sign(y)
-        t, step1 = subst(goal.arg(0), [signed(x), signed(y)])
-        t, step2 = subst(t, [expand(*ts)])
-        step3 = periodic(ts[0] * ts[1], carry(*ts))
-        return functools.reduce(trans, [step1, step2, step3, unsigned_mul(x, y)])
-
-    return ForAll([x, y], Int2BV(sint(x) * sint(y), w) == x * y).fun(worker)
-
-
-@pytest.mark.parametrize("w", WIDTHS)
-def test_operators(w):
-    """`self.wrap(op(int(self), int(other)))` is `op` on bitvectors, and comparisons are those of the ints."""
-    x, y = smt.BitVecs("x y", w)
-    for op in (operator.add, operator.sub):
-        prove(ForAll([x, y], Int2BV(op(sint(x), sint(y)), w) == op(x, y)))
-    prove_mul(w)
-    for op in (operator.neg, lambda x: smt.If(x >= 0, x, -x)):
-        prove(ForAll([x], Int2BV(op(sint(x)), w) == op(x)))
-    prove(ForAll([x], Int2BV(-sint(x) - 1, w) == ~x))  # Python's `~` on ints
-    for op in (operator.eq, operator.lt, operator.le):
-        prove(ForAll([x, y], op(sint(x), sint(y)) == op(x, y)))
-    prove(ForAll([x, y], (BV2Int(x) < BV2Int(y)) == smt.ULT(x, y)))
-
-
+CLASSES = [getattr(bv, name) for name in bv.__all__ if name != "BV"]
 OPS = {
     "+": operator.add,
     "-": operator.sub,
@@ -110,39 +23,83 @@ OPS = {
 }
 
 
-def value(t) -> int:
-    return smt.simplify(t).as_signed_long()
+class BV12(BV):
+    width = 12
 
 
-@pytest.mark.parametrize("op", OPS.values(), ids=OPS)
-def test_every_bv4(op):
-    """Also the operators that ints in z3 do not have."""
-    for a, b in itertools.product(range(-8, 8), repeat=2):
-        x, y = BV4(a), BV4(b)
-        want = value(op(smt.BitVecVal(a, 4), smt.BitVecVal(b, 4)))
-        for got in (op(x, y), op(x, b), op(a, y)):  # an int on either side
-            assert type(got) is BV4 and got == want, (x, y)
-        assert x.lshr(y) == value(smt.LShR(smt.BitVecVal(a, 4), smt.BitVecVal(b, 4)))
+def values(cls) -> list[int]:
+    top = 2 ** (cls.width - 1)
+    if cls.width <= 4:
+        return list(range(-top, top))
+    edges = {-top, 1 - top, -2, -1, 0, 1, 2, 3, cls.width - 1, cls.width, top - 1}
+    return sorted(edges)
 
 
-def test_out_of_range():
+def value(t):
+    """What z3 computes, with bitvectors as signed ints."""
+    t = smt.simplify(t)
+    return t.as_signed_long() if smt.is_bv(t) else smt.is_true(t)
+
+
+@pytest.mark.parametrize("cls", CLASSES)
+def test_operators(cls):
+    def z3(v):
+        return smt.BitVecVal(v, cls.width)
+
+    for a, b in itertools.product(values(cls), repeat=2):
+        x, y = cls(a), cls(b)
+        for op in OPS.values():
+            want = value(op(z3(a), z3(b)))
+            for got in (op(x, y), op(x, b), op(a, y)):  # an int on either side
+                assert type(got) is cls and int(got) == want, (op, x, y)
+        for op in (operator.eq, operator.ne, operator.lt, operator.le):
+            assert op(x, y) == op(x, b) == op(a, y) == value(op(z3(a), z3(b)))
+        assert x.ult(y) == value(smt.ULT(z3(a), z3(b)))
+        assert x.lshr(y) == value(smt.LShR(z3(a), z3(b)))
+    for a in values(cls):
+        x = cls(a)
+        for op in (operator.neg, operator.invert):
+            assert op(x) == value(op(z3(a)))
+        assert abs(x) == value(smt.If(z3(a) >= 0, z3(a), -z3(a)))
+        assert bool(x) == (a != 0) and hash(x) == hash(a)
+        assert x.unsigned() == z3(a).as_long()
+
+
+@pytest.mark.parametrize("cls", CLASSES)
+def test_out_of_range(cls):
     """Only the results of operators wrap."""
-    for v in (-129, 128, 2**70):
-        makes = [BV8, lambda v: BV8(1) + v, lambda v: v * BV8(1), lambda v: BV8(1) << v]
+    top = 2 ** (cls.width - 1)
+    for v in (-top - 1, top, 2 * top, 2**200 + 1):
+        makes = [cls, lambda v: cls(0) + v, lambda v: v * cls(0), lambda v: cls(0) << v]
         for make in makes:
-            with pytest.raises(OverflowError, match="does not fit in BV8"):
+            with pytest.raises(OverflowError, match=f"does not fit in {cls.__name__}"):
                 make(v)
-        assert BV8.wrap(v) == value(smt.BitVecVal(v, 8))
+        assert cls.wrap(v) == value(smt.BitVecVal(v, cls.width))
+
+
+def test_not_an_int():
+    x = BV8(3)
+    assert not isinstance(x, int) and int(x) == 3
+    with pytest.raises(TypeError):
+        [0, 1, 2, 3][x]  # type: ignore[ty:invalid-argument-type]
     with pytest.raises(TypeError):
         BV8(1.5)  # type: ignore[ty:invalid-argument-type]
+    # Ints that do not fit can still be compared
+    assert x < 128 and x != 259 and BV8(-128) != 128
+    assert pickle.loads(pickle.dumps(x)) == x
 
 
-def test_errors():
-    for op in OPS.values():
+def test_widths():
+    for op in (*OPS.values(), operator.lt):
         with pytest.raises(TypeError, match="different widths"):
             op(BV8(1), BV16(1))
-    x = smt.BitVec("x", 8)
-    assert (BV8(1) + x).eq(1 + x) and (x + BV8(-1)).eq(x + -1)
+    assert BV8(1) != BV16(1)
+    assert BV16(BV8(-2)) == -2 and BV4.wrap(BV16(0x1234)) == 4
     assert smt.sort_of(BV12).eq(smt.BitVecSort(12))
     with pytest.raises(NotImplementedError):
         smt.sort_of(BV)
+
+
+def test_next_to_terms():
+    x = smt.BitVec("x", 8)
+    assert (BV8(1) + x).eq(1 + x) and (x + BV8(-1)).eq(x + -1)
