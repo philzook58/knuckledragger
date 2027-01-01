@@ -283,6 +283,8 @@ def sum_append(pf):
 - In `contrib.zf`, an `auto` given unfolded order definitions (`is_partial_order.defn`, `is_well_order.defn`) passes under one random seed and times out under another. Instantiate `poset.partial_order_trans`, `partial_order_antisymm`, and `exists_least` at the exact terms instead. `tests/test_zf_contrib.py` runs several seeds to catch this.
 - A `using=` induction hook should instantiate a pointwise induction lemma and return its `kd.rewrite.beta` reduction. Proving the reduced statement from an instance at a lambda made z3 match `P[k]` under binders; this was seed- and state-dependent (it even changed with `config.timing`).
 - In `contrib.zf`, put the proof of a `have` with no `by=` in a `with l:` block, and each branch after `l.cases(p, q)` in `with l.case(p):`. A `have` closed by a lone `auto` becomes `have(X, by=...)`.
+- Modular address facts (`disjoint` of `s + 8n` against `d`) were seed-dependent, 0.3–3.4 s. Stated over the named distance `D = d - s` and length `w = 8n`, then instantiated, they take 0.05 s on every seed (`gap` in `examples/pcode2/copy_u64_model.py`).
+- z3's default bit-vector solver cannot relate `Int2BV`/`BV2Int` to bit-vector arithmetic (`Int2BV(k + 1) == Int2BV(k) + 1` times out). Prove such bridge lemmas with a solver that sets `smt.bv.solver=2` (issue #207).
 - Keep a quantified induction hypothesis out of long case analyses: prove the cases as a separate lemma, then `l.specialize` the hypothesis at the end (see `countable.bit_eq_code`).
 
 
