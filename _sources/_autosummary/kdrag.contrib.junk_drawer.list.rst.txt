@@ -1,0 +1,32 @@
+kdrag.contrib.junk\_drawer.list
+===============================
+
+.. automodule:: kdrag.contrib.junk_drawer.list
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      Cons
+      Nil
+      Unit
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+

@@ -1,0 +1,38 @@
+kdrag.contrib.cbmc.proof
+========================
+
+.. automodule:: kdrag.contrib.cbmc.proof
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      finish_meets_spec
+      prove_invariant
+      saved_caller
+   
+   
+
+   
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      PCInvariant
+   
+   
+
+   
+   
+   
+
+
+
+

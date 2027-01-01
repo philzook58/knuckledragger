@@ -1,0 +1,35 @@
+kdrag.contrib.junk\_drawer.theories.option
+==========================================
+
+.. automodule:: kdrag.contrib.junk_drawer.theories.option
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      None_
+      get
+      is_option
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.contrib.junk_drawer.theories.option
+
+
+
+

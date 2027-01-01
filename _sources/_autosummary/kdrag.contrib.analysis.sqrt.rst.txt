@@ -1,0 +1,30 @@
+kdrag.contrib.analysis.sqrt
+===========================
+
+.. automodule:: kdrag.contrib.analysis.sqrt
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      sqrt_bnd
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+

@@ -1,0 +1,30 @@
+kdrag.parsers.trs
+=================
+
+.. automodule:: kdrag.parsers.trs
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      test
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+

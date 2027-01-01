@@ -1,0 +1,30 @@
+kdrag.contrib.analysis.powerseries
+==================================
+
+.. automodule:: kdrag.contrib.analysis.powerseries
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      power_series_at
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+

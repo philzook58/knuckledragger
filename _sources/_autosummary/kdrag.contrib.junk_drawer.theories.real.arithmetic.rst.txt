@@ -1,0 +1,40 @@
+kdrag.contrib.junk\_drawer.theories.real.arithmetic
+===================================================
+
+.. automodule:: kdrag.contrib.junk_drawer.theories.real.arithmetic
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      abstract_arith
+   
+   
+
+   
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      Add
+      Mul
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.contrib.junk_drawer.theories.real.arithmetic
+
+
+
+

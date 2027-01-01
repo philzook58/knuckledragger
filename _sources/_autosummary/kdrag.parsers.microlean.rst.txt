@@ -1,0 +1,48 @@
+kdrag.parsers.microlean
+=======================
+
+.. automodule:: kdrag.parsers.microlean
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      axiom
+      binder
+      binders
+      define
+      expr
+      inductive
+      lean
+      parse
+      pattern
+      quant
+      sort
+      start
+      theorem
+   
+   
+
+   
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      Env
+   
+   
+
+   
+   
+   
+
+
+
+

@@ -1,0 +1,51 @@
+kdrag.tactics
+=============
+
+.. automodule:: kdrag.tactics
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      Fun
+      Lemma
+      PTheorem
+      Theorem
+      auto
+      choose_fun
+      exact
+      prove
+      simp
+      simp_tac
+      skolem
+      subst
+      vprove
+   
+   
+
+   
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      Goal
+      LemmaCallback
+      ProofState
+      ProofStateProxy
+   
+   
+
+   
+   
+   
+
+
+
+

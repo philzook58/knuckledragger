@@ -1,0 +1,39 @@
+kdrag.contrib.pcode2.abi
+========================
+
+.. automodule:: kdrag.contrib.pcode2.abi
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      arguments
+      contract
+      registers
+      subroutine
+   
+   
+
+   
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      ABI
+   
+   
+
+   
+   
+   
+
+
+
+

@@ -1,0 +1,45 @@
+kdrag.contrib.junk\_drawer.theories.logic
+=========================================
+
+.. automodule:: kdrag.contrib.junk_drawer.theories.logic
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.contrib.junk_drawer.theories.logic
+
+
+
+
+.. rubric:: Modules
+
+.. autosummary::
+   :toctree:
+   :recursive:
+
+   GAT
+   axioms
+   computable
+   intuitionistic
+   nominal
+   ordinal
+   peano
+   robinson
+   sear
+   sep
+   temporal
+

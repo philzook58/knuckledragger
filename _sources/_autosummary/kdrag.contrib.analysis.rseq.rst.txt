@@ -1,0 +1,31 @@
+kdrag.contrib.analysis.rseq
+===========================
+
+.. automodule:: kdrag.contrib.analysis.rseq
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      eventually_from
+      lim_lemma
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+

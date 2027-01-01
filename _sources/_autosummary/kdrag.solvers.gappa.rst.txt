@@ -1,0 +1,37 @@
+kdrag.solvers.gappa
+===================
+
+.. automodule:: kdrag.solvers.gappa
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      gappa_of_bool
+      gappa_of_real
+   
+   
+
+   
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      GappaSolver
+   
+   
+
+   
+   
+   
+
+
+
+

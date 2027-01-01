@@ -1,0 +1,30 @@
+kdrag.contrib.analysis.abel
+===========================
+
+.. automodule:: kdrag.contrib.analysis.abel
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      tail
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+

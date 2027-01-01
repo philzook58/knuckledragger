@@ -1,0 +1,49 @@
+kdrag.contrib.pcode2.proof
+==========================
+
+.. automodule:: kdrag.contrib.pcode2.proof
+
+   
+   
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      Hints
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      bmc
+      prove_meets_spec
+   
+   
+
+   
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      Counterexample
+   
+   
+
+   
+   
+   .. rubric:: Exceptions
+
+   .. autosummary::
+   
+      CheckFailed
+   
+   
+
+
+
+

@@ -1,0 +1,39 @@
+kdrag.solvers.symunion
+======================
+
+.. automodule:: kdrag.solvers.symunion
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      expr2py_default
+      py2expr
+   
+   
+
+   
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      PartialExpr
+      PartialFuncDecl
+      SymUnion
+   
+   
+
+   
+   
+   
+
+
+
+

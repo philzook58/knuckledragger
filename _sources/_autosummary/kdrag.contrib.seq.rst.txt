@@ -1,0 +1,58 @@
+kdrag.contrib.seq
+=================
+
+.. automodule:: kdrag.contrib.seq
+
+   
+   
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      range
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      all
+      all_filter
+      all_map_iff
+      any
+      any_map_iff
+      contains_filter
+      contains_iff
+      filter
+      filter_append
+      filter_cons
+      filter_decl
+      filter_filter
+      filter_map
+      filter_nil
+      foldl_append
+      foldl_map
+      length_filter_le
+      length_map
+      map_append
+      map_congr
+      map_id
+      map_map
+      nth_map
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+

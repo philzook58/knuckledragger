@@ -1,0 +1,31 @@
+kdrag.printers.prolog
+=====================
+
+.. automodule:: kdrag.printers.prolog
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      to_clause
+      to_prolog
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+

@@ -1,0 +1,24 @@
+kdrag.contrib.data\_modulo
+==========================
+
+.. automodule:: kdrag.contrib.data_modulo
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+

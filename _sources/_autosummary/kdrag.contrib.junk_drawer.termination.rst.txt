@@ -1,0 +1,33 @@
+kdrag.contrib.junk\_drawer.termination
+======================================
+
+.. automodule:: kdrag.contrib.junk_drawer.termination
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      default_measure
+      lex_gt
+      opaque_abs_size
+      search_wf
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+

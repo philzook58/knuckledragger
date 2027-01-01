@@ -1,0 +1,39 @@
+kdrag.contrib.junk\_drawer.theories.list
+========================================
+
+.. automodule:: kdrag.contrib.junk_drawer.theories.list
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      List
+   
+   
+
+   
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      List_
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.contrib.junk_drawer.theories.list
+
+
+
+

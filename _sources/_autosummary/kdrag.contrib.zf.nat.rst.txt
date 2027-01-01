@@ -1,0 +1,30 @@
+kdrag.contrib.zf.nat
+====================
+
+.. automodule:: kdrag.contrib.zf.nat
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      induct_omega
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+

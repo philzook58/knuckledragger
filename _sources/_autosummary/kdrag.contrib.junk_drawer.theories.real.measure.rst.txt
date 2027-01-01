@@ -1,0 +1,33 @@
+kdrag.contrib.junk\_drawer.theories.real.measure
+================================================
+
+.. automodule:: kdrag.contrib.junk_drawer.theories.real.measure
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      is_zero
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.contrib.junk_drawer.theories.real.measure
+
+
+
+

@@ -1,0 +1,37 @@
+kdrag.contrib.reflect2
+======================
+
+.. automodule:: kdrag.contrib.reflect2
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      reflect
+      store
+   
+   
+
+   
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      Reflected
+   
+   
+
+   
+   
+   
+
+
+
+

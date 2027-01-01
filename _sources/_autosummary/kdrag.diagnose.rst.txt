@@ -1,0 +1,32 @@
+kdrag.diagnose
+==============
+
+.. automodule:: kdrag.diagnose
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      explain
+      location
+      repair
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+

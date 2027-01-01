@@ -1,0 +1,39 @@
+kdrag.contrib.junk\_drawer.rust
+===============================
+
+.. automodule:: kdrag.contrib.junk_drawer.rust
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      initialize
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+
+.. rubric:: Modules
+
+.. autosummary::
+   :toctree:
+   :recursive:
+
+   test_rust
+   verus
+

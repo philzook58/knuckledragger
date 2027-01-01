@@ -1,0 +1,33 @@
+kdrag.contrib.junk\_drawer.theories.real.fun
+============================================
+
+.. automodule:: kdrag.contrib.junk_drawer.theories.real.fun
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      Linear
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.contrib.junk_drawer.theories.real.fun
+
+
+
+

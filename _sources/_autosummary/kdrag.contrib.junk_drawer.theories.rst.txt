@@ -1,0 +1,47 @@
+kdrag.contrib.junk\_drawer.theories
+===================================
+
+.. automodule:: kdrag.contrib.junk_drawer.theories
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+
+.. rubric:: Modules
+
+.. autosummary::
+   :toctree:
+   :recursive:
+
+   algebra
+   bitvec
+   bool
+   fixed
+   float
+   fun
+   list
+   logic
+   nat
+   option
+   real
+   regex
+   seq
+   set
+   sexp
+   univ
+

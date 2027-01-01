@@ -1,0 +1,33 @@
+kdrag.contrib.junk\_drawer.theories.logic.peano
+===============================================
+
+.. automodule:: kdrag.contrib.junk_drawer.theories.logic.peano
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      induct
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.contrib.junk_drawer.theories.logic.peano
+
+
+
+

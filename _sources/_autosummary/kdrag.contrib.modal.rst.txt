@@ -1,0 +1,43 @@
+kdrag.contrib.modal
+===================
+
+.. automodule:: kdrag.contrib.modal
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      Box
+      In
+      MImplies
+      Next
+      PAnd
+      PDistinct
+      PEq
+      PIf
+      PImplies
+      POr
+      PointEq
+      PointIf
+      Valid
+      coerce
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+

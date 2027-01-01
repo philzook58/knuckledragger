@@ -1,0 +1,35 @@
+kdrag.contrib.junk\_drawer.theories.real.interval
+=================================================
+
+.. automodule:: kdrag.contrib.junk_drawer.theories.real.interval
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      Max
+      Min
+      test
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.contrib.junk_drawer.theories.real.interval
+
+
+
+

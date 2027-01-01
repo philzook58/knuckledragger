@@ -1,0 +1,34 @@
+kdrag.contrib.junk\_drawer.theories.algebra.vector
+==================================================
+
+.. automodule:: kdrag.contrib.junk_drawer.theories.algebra.vector
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      Normed
+      VectorSpace
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.contrib.junk_drawer.theories.algebra.vector
+
+
+
+

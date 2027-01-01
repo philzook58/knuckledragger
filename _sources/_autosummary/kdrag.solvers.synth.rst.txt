@@ -1,0 +1,30 @@
+kdrag.solvers.synth
+===================
+
+.. automodule:: kdrag.solvers.synth
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      cegis_simple
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+

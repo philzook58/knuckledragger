@@ -1,0 +1,33 @@
+kdrag.contrib.junk\_drawer.theories.real.axioms
+===============================================
+
+.. automodule:: kdrag.contrib.junk_drawer.theories.real.axioms
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      sqrt_bnd
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.contrib.junk_drawer.theories.real.axioms
+
+
+
+

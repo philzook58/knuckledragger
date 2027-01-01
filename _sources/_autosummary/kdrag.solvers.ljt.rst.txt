@@ -1,0 +1,30 @@
+kdrag.solvers.ljt
+=================
+
+.. automodule:: kdrag.solvers.ljt
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      prove
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+

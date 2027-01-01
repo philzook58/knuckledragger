@@ -1,0 +1,44 @@
+kdrag.zf
+========
+
+.. automodule:: kdrag.zf
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      FinSet
+      slemma
+      test
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.zf
+
+
+
+
+.. rubric:: Modules
+
+.. autosummary::
+   :toctree:
+   :recursive:
+
+   axioms
+   prod_lemmas
+

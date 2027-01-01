@@ -1,0 +1,41 @@
+kdrag.contrib.junk\_drawer.theories.logic.axioms
+================================================
+
+.. automodule:: kdrag.contrib.junk_drawer.theories.logic.axioms
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      beta_conv
+      cong
+      consider
+      eqrefl
+      eqsym
+      neg_ext
+      proj
+      rename_vars
+      unfold
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.contrib.junk_drawer.theories.logic.axioms
+
+
+
+

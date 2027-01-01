@@ -1,0 +1,47 @@
+kdrag.printers
+==============
+
+.. automodule:: kdrag.printers
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      finsize
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+
+.. rubric:: Modules
+
+.. autosummary::
+   :toctree:
+   :recursive:
+
+   c
+   latex
+   lean
+   llvm
+   pretty
+   prolog
+   rust
+   smtlib
+   tptp
+   verilog
+

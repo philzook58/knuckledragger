@@ -1,0 +1,27 @@
+kdrag.real.completeness
+=======================
+
+.. automodule:: kdrag.real.completeness
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.real.completeness
+
+
+
+

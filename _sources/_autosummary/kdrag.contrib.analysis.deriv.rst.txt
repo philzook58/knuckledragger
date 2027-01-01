@@ -1,0 +1,32 @@
+kdrag.contrib.analysis.deriv
+============================
+
+.. automodule:: kdrag.contrib.analysis.deriv
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      quot
+      slope
+      straddles
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+

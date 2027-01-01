@@ -1,0 +1,51 @@
+kdrag.contrib.junk\_drawer.sympy
+================================
+
+.. automodule:: kdrag.contrib.junk_drawer.sympy
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      diff
+      diff_shim
+      expand
+      factor
+      fresh_symbol
+      goal_simplify
+      goal_solve
+      goal_solve_exists
+      integ_shim
+      integrate
+      kdify
+      limit
+      series
+      shim_ho
+      simp
+      simplify
+      solve
+      sum_shim
+      summation
+      sympify
+      sympy_const
+      translate_tuple_args
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+

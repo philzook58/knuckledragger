@@ -1,0 +1,37 @@
+kdrag.solvers.egglog
+====================
+
+.. automodule:: kdrag.solvers.egglog
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      mangle_name
+      z3_to_egglog
+   
+   
+
+   
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      EgglogSolver
+   
+   
+
+   
+   
+   
+
+
+
+

@@ -1,0 +1,470 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>kdrag.real &mdash; knuckledragger 0.1 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/theorems.css?v=9d40d0b4" />
+      <link rel="stylesheet" type="text/css" href="../_static/kdrag.css?v=b3c87a1c" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=2709fde1"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script defer="defer" src="../_static/theorem-search.js?v=d6edcd84"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="kdrag.real.completeness" href="kdrag.real.completeness.html" />
+    <link rel="prev" title="kdrag.int" href="kdrag.int.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            knuckledragger
+          </a>
+<form action="../theorems.html" method="get" role="search" aria-label="Theorem search">
+  <input type="text" name="theorem" placeholder="Find theorem names or symbols" aria-label="Theorem name or symbol" />
+</form>
+
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+
+
+              <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="kdrag.int.html">kdrag.int</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">kdrag.real</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#kdrag.real.interior_point"><code class="docutils literal notranslate"><span class="pre">interior_point()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="#kdrag.real.rlemma"><code class="docutils literal notranslate"><span class="pre">rlemma()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="#kdrag.real.sin_lower"><code class="docutils literal notranslate"><span class="pre">sin_lower()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="#kdrag.real.sqrt_lower"><code class="docutils literal notranslate"><span class="pre">sqrt_lower()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="#kdrag.real.sqrt_upper"><code class="docutils literal notranslate"><span class="pre">sqrt_upper()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.real.completeness.html">kdrag.real.completeness</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.real.cont.html">kdrag.real.cont</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.real.rseq.html">kdrag.real.rseq</a></li>
+<li class="toctree-l2"><a class="reference internal" href="kdrag.real.rset.html">kdrag.real.rset</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="kdrag.zf.html">kdrag.zf</a></li>
+<li class="toctree-l1"><a class="reference internal" href="kdrag.html">kdrag</a></li>
+</ul>
+
+
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">knuckledragger</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">kdrag.real</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/_autosummary/kdrag.real.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="module-kdrag.real">
+<span id="kdrag-real"></span><h1>kdrag.real<a class="headerlink" href="#module-kdrag.real" title="Link to this heading"></a></h1>
+<p>Definitions about the reals.</p>
+<p>The least-upper-bound axiom lives in <cite>kdrag.real.rset</cite>. The axioms
+for the declared symbols live in <cite>kdrag.contrib.junk_drawer.theories.real.axioms</cite>.</p>
+<p class="rubric">Functions</p>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#kdrag.real.interior_point" title="kdrag.real.interior_point"><code class="xref py py-obj docutils literal notranslate"><span class="pre">interior_point</span></code></a>(A, x)</p></td>
+<td><p>Expand the condition that some positive-radius ball at x lies in A.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#kdrag.real.rlemma" title="kdrag.real.rlemma"><code class="xref py py-obj docutils literal notranslate"><span class="pre">rlemma</span></code></a>(thm[, by])</p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#kdrag.real.sin_lower" title="kdrag.real.sin_lower"><code class="xref py py-obj docutils literal notranslate"><span class="pre">sin_lower</span></code></a>(n, x)</p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#kdrag.real.sqrt_lower" title="kdrag.real.sqrt_lower"><code class="xref py py-obj docutils literal notranslate"><span class="pre">sqrt_lower</span></code></a>(n, x)</p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#kdrag.real.sqrt_upper" title="kdrag.real.sqrt_upper"><code class="xref py py-obj docutils literal notranslate"><span class="pre">sqrt_upper</span></code></a>(x, n)</p></td>
+<td><p></p></td>
+</tr>
+</tbody>
+</table>
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.real.interior_point">
+<span class="sig-prename descclassname"><span class="pre">kdrag.real.</span></span><span class="sig-name descname"><span class="pre">interior_point</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">A</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayRef</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">x</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArithRef</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">BoolRef</span></span></span><a class="headerlink" href="#kdrag.real.interior_point" title="Link to this definition"></a></dt>
+<dd><p>Expand the condition that some positive-radius ball at x lies in A.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>A</strong> (<em>ArrayRef</em>)</p></li>
+<li><p><strong>x</strong> (<em>ArithRef</em>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><em>BoolRef</em></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.real.rlemma">
+<span class="sig-prename descclassname"><span class="pre">kdrag.real.</span></span><span class="sig-name descname"><span class="pre">rlemma</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">thm</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">by</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">[]</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#kdrag.real.rlemma" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.real.sin_lower">
+<span class="sig-prename descclassname"><span class="pre">kdrag.real.</span></span><span class="sig-name descname"><span class="pre">sin_lower</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">n</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">x</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#kdrag.real.sin_lower" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.real.sqrt_lower">
+<span class="sig-prename descclassname"><span class="pre">kdrag.real.</span></span><span class="sig-name descname"><span class="pre">sqrt_lower</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">n</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">x</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#kdrag.real.sqrt_lower" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="kdrag.real.sqrt_upper">
+<span class="sig-prename descclassname"><span class="pre">kdrag.real.</span></span><span class="sig-name descname"><span class="pre">sqrt_upper</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">x</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#kdrag.real.sqrt_upper" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<table class="theorem-table docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Theorem</p></th>
+<th class="head"><p>Statement</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="theorem-entry row-even" id="kdrag-real-abs-lipschitz"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L82"><code class="docutils literal notranslate"><span class="pre">real.abs_Lipschitz</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">y</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">||x|</span> <span class="pre">-</span> <span class="pre">|y||</span> <span class="pre">≤</span> <span class="pre">|x</span> <span class="pre">-</span> <span class="pre">y|</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.abs_Lipschitz&quot;, [&quot;-&quot;, &quot;&lt;=&quot;, &quot;absR&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-odd" id="kdrag-real-abs-add"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L76"><code class="docutils literal notranslate"><span class="pre">real.abs_add</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">y</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">|x</span> <span class="pre">+</span> <span class="pre">y|</span> <span class="pre">≤</span> <span class="pre">|x|</span> <span class="pre">+</span> <span class="pre">|y|</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.abs_add&quot;, [&quot;+&quot;, &quot;&lt;=&quot;, &quot;absR&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-even" id="kdrag-real-abs-div"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L78"><code class="docutils literal notranslate"><span class="pre">real.abs_div</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">y</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">y</span> <span class="pre">≠</span> <span class="pre">0</span> <span class="pre">→</span> <span class="pre">|x</span> <span class="pre">/</span> <span class="pre">y|</span> <span class="pre">=</span> <span class="pre">|x|</span> <span class="pre">/</span> <span class="pre">|y|</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.abs_div&quot;, [&quot;/&quot;, &quot;=&quot;, &quot;=&gt;&quot;, &quot;Real&quot;, &quot;absR&quot;, &quot;distinct&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-odd" id="kdrag-real-abs-eq-zero"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L86"><code class="docutils literal notranslate"><span class="pre">real.abs_eq_zero</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">(|x|</span> <span class="pre">=</span> <span class="pre">0)</span> <span class="pre">=</span> <span class="pre">(x</span> <span class="pre">=</span> <span class="pre">0)</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.abs_eq_zero&quot;, [&quot;=&quot;, &quot;Real&quot;, &quot;absR&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-even" id="kdrag-real-abs-idem"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L72"><code class="docutils literal notranslate"><span class="pre">real.abs_idem</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">||x||</span> <span class="pre">=</span> <span class="pre">|x|</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.abs_idem&quot;, [&quot;=&quot;, &quot;absR&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-odd" id="kdrag-real-abs-if-pos"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L69"><code class="docutils literal notranslate"><span class="pre">real.abs_if_pos</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">x</span> <span class="pre">≥</span> <span class="pre">0</span> <span class="pre">→</span> <span class="pre">|x|</span> <span class="pre">=</span> <span class="pre">x</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.abs_if_pos&quot;, [&quot;=&quot;, &quot;=&gt;&quot;, &quot;&gt;=&quot;, &quot;Real&quot;, &quot;absR&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-even" id="kdrag-real-abs-le"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L71"><code class="docutils literal notranslate"><span class="pre">real.abs_le</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">y</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">(|x|</span> <span class="pre">≤</span> <span class="pre">y)</span> <span class="pre">=</span> <span class="pre">(-y</span> <span class="pre">≤</span> <span class="pre">x</span> <span class="pre">∧</span> <span class="pre">x</span> <span class="pre">≤</span> <span class="pre">y)</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.abs_le&quot;, [&quot;-&quot;, &quot;&lt;=&quot;, &quot;=&quot;, &quot;absR&quot;, &quot;and&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-odd" id="kdrag-real-abs-mul"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L77"><code class="docutils literal notranslate"><span class="pre">real.abs_mul</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">y</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">|x</span> <span class="pre">*</span> <span class="pre">y|</span> <span class="pre">=</span> <span class="pre">|x|</span> <span class="pre">*</span> <span class="pre">|y|</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.abs_mul&quot;, [&quot;*&quot;, &quot;=&quot;, &quot;absR&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-even" id="kdrag-real-abs-neg"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L73"><code class="docutils literal notranslate"><span class="pre">real.abs_neg</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">|-x|</span> <span class="pre">=</span> <span class="pre">|x|</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.abs_neg&quot;, [&quot;-&quot;, &quot;=&quot;, &quot;absR&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-odd" id="kdrag-real-abs-pos"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L74"><code class="docutils literal notranslate"><span class="pre">real.abs_pos</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">|x|</span> <span class="pre">≥</span> <span class="pre">0</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.abs_pos&quot;, [&quot;&gt;=&quot;, &quot;Real&quot;, &quot;absR&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-even" id="kdrag-real-abs-pos-iff"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L91"><code class="docutils literal notranslate"><span class="pre">real.abs_pos_iff</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">(|x|</span> <span class="pre">&gt;</span> <span class="pre">0)</span> <span class="pre">=</span> <span class="pre">(x</span> <span class="pre">≠</span> <span class="pre">0)</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.abs_pos_iff&quot;, [&quot;=&quot;, &quot;&gt;&quot;, &quot;Real&quot;, &quot;absR&quot;, &quot;distinct&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-odd" id="kdrag-real-abs-triangle"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L83"><code class="docutils literal notranslate"><span class="pre">real.abs_triangle</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">y</span> <span class="pre">z</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">|x</span> <span class="pre">-</span> <span class="pre">y|</span> <span class="pre">≤</span> <span class="pre">|x</span> <span class="pre">-</span> <span class="pre">z|</span> <span class="pre">+</span> <span class="pre">|z</span> <span class="pre">-</span> <span class="pre">y|</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.abs_triangle&quot;, [&quot;+&quot;, &quot;-&quot;, &quot;&lt;=&quot;, &quot;absR&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-even" id="kdrag-real-aeq-pos"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L98"><code class="docutils literal notranslate"><span class="pre">real.aeq_pos</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">y</span> <span class="pre">ε</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">aeq(x,</span> <span class="pre">y,</span> <span class="pre">ε)</span> <span class="pre">→</span> <span class="pre">ε</span> <span class="pre">≥</span> <span class="pre">0</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.aeq_pos&quot;, [&quot;=&gt;&quot;, &quot;&gt;=&quot;, &quot;Real&quot;, &quot;aeq&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-odd" id="kdrag-real-aeq-refl"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L99"><code class="docutils literal notranslate"><span class="pre">real.aeq_refl</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">aeq(x,</span> <span class="pre">x,</span> <span class="pre">0)</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.aeq_refl&quot;, [&quot;Real&quot;, &quot;aeq&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-even" id="kdrag-real-aeq-symm"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L100"><code class="docutils literal notranslate"><span class="pre">real.aeq_symm</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">y</span> <span class="pre">ε</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">aeq(x,</span> <span class="pre">y,</span> <span class="pre">ε)</span> <span class="pre">=</span> <span class="pre">aeq(y,</span> <span class="pre">x,</span> <span class="pre">ε)</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.aeq_symm&quot;, [&quot;=&quot;, &quot;aeq&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-odd" id="kdrag-real-aeq-trans"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L102"><code class="docutils literal notranslate"><span class="pre">real.aeq_trans</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">y</span> <span class="pre">z</span> <span class="pre">ε</span> <span class="pre">:</span> <span class="pre">ℝ,</span>
+&#160; <span class="pre">aeq(x,</span> <span class="pre">y,</span> <span class="pre">eps1)</span> <span class="pre">→</span> <span class="pre">aeq(y,</span> <span class="pre">z,</span> <span class="pre">eps2)</span> <span class="pre">→</span> <span class="pre">aeq(x,</span> <span class="pre">z,</span> <span class="pre">eps1</span> <span class="pre">+</span> <span class="pre">eps2)</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.aeq_trans&quot;, [&quot;+&quot;, &quot;=&gt;&quot;, &quot;aeq&quot;, &quot;eps1&quot;, &quot;eps2&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-even" id="kdrag-real-aeq-weak"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L106"><code class="docutils literal notranslate"><span class="pre">real.aeq_weak</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">y</span> <span class="pre">eps1</span> <span class="pre">eps2</span> <span class="pre">:</span> <span class="pre">ℝ,</span>
+&#160; <span class="pre">eps1</span> <span class="pre">≤</span> <span class="pre">eps2</span> <span class="pre">→</span> <span class="pre">aeq(x,</span> <span class="pre">y,</span> <span class="pre">eps1)</span> <span class="pre">→</span> <span class="pre">aeq(x,</span> <span class="pre">y,</span> <span class="pre">eps2)</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.aeq_weak&quot;, [&quot;&lt;=&quot;, &quot;=&gt;&quot;, &quot;aeq&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-odd" id="kdrag-real-archimedes"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L336"><code class="docutils literal notranslate"><span class="pre">real.archimedes</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">y</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">x</span> <span class="pre">&gt;</span> <span class="pre">0</span> <span class="pre">∧</span> <span class="pre">y</span> <span class="pre">&gt;</span> <span class="pre">0</span> <span class="pre">→</span> <span class="pre">∃N</span> <span class="pre">:</span> <span class="pre">ℤ,</span> <span class="pre">y</span> <span class="pre">&lt;</span> <span class="pre">x</span> <span class="pre">*</span> <span class="pre">to_real(N)</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.archimedes&quot;, [&quot;*&quot;, &quot;&lt;&quot;, &quot;=&gt;&quot;, &quot;&gt;&quot;, &quot;Real&quot;, &quot;and&quot;, &quot;to_real&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-even" id="kdrag-real-ceil-gt"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L157"><code class="docutils literal notranslate"><span class="pre">real.ceil_gt</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">ceil(x)</span> <span class="pre">-</span> <span class="pre">1</span> <span class="pre">&lt;</span> <span class="pre">x</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.ceil_gt&quot;, [&quot;-&quot;, &quot;&lt;&quot;, &quot;Real&quot;, &quot;ceil&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-odd" id="kdrag-real-ceil-le"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L156"><code class="docutils literal notranslate"><span class="pre">real.ceil_le</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">x</span> <span class="pre">≤</span> <span class="pre">ceil(x)</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.ceil_le&quot;, [&quot;&lt;=&quot;, &quot;ceil&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-even" id="kdrag-real-floor-gt"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L152"><code class="docutils literal notranslate"><span class="pre">real.floor_gt</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">x</span> <span class="pre">&lt;</span> <span class="pre">floor(x)</span> <span class="pre">+</span> <span class="pre">1</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.floor_gt&quot;, [&quot;+&quot;, &quot;&lt;&quot;, &quot;Real&quot;, &quot;floor&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-odd" id="kdrag-real-floor-idem"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L150"><code class="docutils literal notranslate"><span class="pre">real.floor_idem</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">floor(floor(x))</span> <span class="pre">=</span> <span class="pre">floor(x)</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.floor_idem&quot;, [&quot;=&quot;, &quot;floor&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-even" id="kdrag-real-floor-le"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L151"><code class="docutils literal notranslate"><span class="pre">real.floor_le</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">floor(x)</span> <span class="pre">≤</span> <span class="pre">x</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.floor_le&quot;, [&quot;&lt;=&quot;, &quot;floor&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-odd" id="kdrag-real-int-real-galois-le"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L147"><code class="docutils literal notranslate"><span class="pre">real.int_real_galois_le</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">n</span> <span class="pre">:</span> <span class="pre">ℤ,</span> <span class="pre">(to_real(n)</span> <span class="pre">≤</span> <span class="pre">x)</span> <span class="pre">=</span> <span class="pre">(n</span> <span class="pre">≤</span> <span class="pre">to_int(x))</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.int_real_galois_le&quot;, [&quot;&lt;=&quot;, &quot;=&quot;, &quot;to_int&quot;, &quot;to_real&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-even" id="kdrag-real-int-real-galois-lt"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L146"><code class="docutils literal notranslate"><span class="pre">real.int_real_galois_lt</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">n</span> <span class="pre">:</span> <span class="pre">ℤ,</span> <span class="pre">(x</span> <span class="pre">&lt;</span> <span class="pre">to_real(n))</span> <span class="pre">=</span> <span class="pre">(to_int(x)</span> <span class="pre">&lt;</span> <span class="pre">n)</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.int_real_galois_lt&quot;, [&quot;&lt;&quot;, &quot;=&quot;, &quot;to_int&quot;, &quot;to_real&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-odd" id="kdrag-real-max-assoc"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L118"><code class="docutils literal notranslate"><span class="pre">real.max_assoc</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">y</span> <span class="pre">z</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">R.max(x,</span> <span class="pre">R.max(y,</span> <span class="pre">z))</span> <span class="pre">=</span> <span class="pre">R.max(R.max(x,</span> <span class="pre">y),</span> <span class="pre">z)</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.max_assoc&quot;, [&quot;=&quot;, &quot;R.max&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-even" id="kdrag-real-max-comm"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L117"><code class="docutils literal notranslate"><span class="pre">real.max_comm</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">y</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">R.max(x,</span> <span class="pre">y)</span> <span class="pre">=</span> <span class="pre">R.max(y,</span> <span class="pre">x)</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.max_comm&quot;, [&quot;=&quot;, &quot;R.max&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-odd" id="kdrag-real-max-ge"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L122"><code class="docutils literal notranslate"><span class="pre">real.max_ge</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">y</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">R.max(x,</span> <span class="pre">y)</span> <span class="pre">≥</span> <span class="pre">x</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.max_ge&quot;, [&quot;&gt;=&quot;, &quot;R.max&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-even" id="kdrag-real-max-ge-2"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L123"><code class="docutils literal notranslate"><span class="pre">real.max_ge_2</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">y</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">R.max(x,</span> <span class="pre">y)</span> <span class="pre">≥</span> <span class="pre">y</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.max_ge_2&quot;, [&quot;&gt;=&quot;, &quot;R.max&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-odd" id="kdrag-real-max-idem"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L121"><code class="docutils literal notranslate"><span class="pre">real.max_idem</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">R.max(x,</span> <span class="pre">x)</span> <span class="pre">=</span> <span class="pre">x</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.max_idem&quot;, [&quot;=&quot;, &quot;R.max&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-even" id="kdrag-real-max-le"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L116"><code class="docutils literal notranslate"><span class="pre">real.max_le</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">y</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">(x</span> <span class="pre">≤</span> <span class="pre">y)</span> <span class="pre">=</span> <span class="pre">(R.max(x,</span> <span class="pre">y)</span> <span class="pre">=</span> <span class="pre">y)</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.max_le&quot;, [&quot;&lt;=&quot;, &quot;=&quot;, &quot;R.max&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-odd" id="kdrag-real-min-assoc"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L128"><code class="docutils literal notranslate"><span class="pre">real.min_assoc</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">y</span> <span class="pre">z</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">min(x,</span> <span class="pre">min(y,</span> <span class="pre">z))</span> <span class="pre">=</span> <span class="pre">min(min(x,</span> <span class="pre">y),</span> <span class="pre">z)</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.min_assoc&quot;, [&quot;=&quot;, &quot;min&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-even" id="kdrag-real-min-comm"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L127"><code class="docutils literal notranslate"><span class="pre">real.min_comm</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">y</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">min(x,</span> <span class="pre">y)</span> <span class="pre">=</span> <span class="pre">min(y,</span> <span class="pre">x)</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.min_comm&quot;, [&quot;=&quot;, &quot;min&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-odd" id="kdrag-real-min-idem"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L131"><code class="docutils literal notranslate"><span class="pre">real.min_idem</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">min(x,</span> <span class="pre">x)</span> <span class="pre">=</span> <span class="pre">x</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.min_idem&quot;, [&quot;=&quot;, &quot;min&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-even" id="kdrag-real-min-le"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L126"><code class="docutils literal notranslate"><span class="pre">real.min_le</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">y</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">(x</span> <span class="pre">≤</span> <span class="pre">y)</span> <span class="pre">=</span> <span class="pre">(min(x,</span> <span class="pre">y)</span> <span class="pre">=</span> <span class="pre">x)</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.min_le&quot;, [&quot;&lt;=&quot;, &quot;=&quot;, &quot;min&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-odd" id="kdrag-real-min-le-2"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L132"><code class="docutils literal notranslate"><span class="pre">real.min_le_2</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">y</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">min(x,</span> <span class="pre">y)</span> <span class="pre">≤</span> <span class="pre">x</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.min_le_2&quot;, [&quot;&lt;=&quot;, &quot;min&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-even" id="kdrag-real-min-le-3"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L133"><code class="docutils literal notranslate"><span class="pre">real.min_le_3</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">y</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">min(x,</span> <span class="pre">y)</span> <span class="pre">≤</span> <span class="pre">y</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.min_le_3&quot;, [&quot;&lt;=&quot;, &quot;min&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-odd" id="kdrag-real-nonneg-ge-0"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L113"><code class="docutils literal notranslate"><span class="pre">real.nonneg_ge_0</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">nonneg(x)</span> <span class="pre">=</span> <span class="pre">(x</span> <span class="pre">≥</span> <span class="pre">0)</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.nonneg_ge_0&quot;, [&quot;=&quot;, &quot;&gt;=&quot;, &quot;Real&quot;, &quot;nonneg&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-even" id="kdrag-real-pow-one"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L161"><code class="docutils literal notranslate"><span class="pre">real.pow_one</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">pow(x,</span> <span class="pre">1)</span> <span class="pre">=</span> <span class="pre">x</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.pow_one&quot;, [&quot;=&quot;, &quot;Real&quot;, &quot;pow&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-odd" id="kdrag-real-pow-three"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L163"><code class="docutils literal notranslate"><span class="pre">real.pow_three</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">pow(x,</span> <span class="pre">3)</span> <span class="pre">=</span> <span class="pre">x</span> <span class="pre">*</span> <span class="pre">x</span> <span class="pre">*</span> <span class="pre">x</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.pow_three&quot;, [&quot;*&quot;, &quot;=&quot;, &quot;Real&quot;, &quot;pow&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-even" id="kdrag-real-pow-two"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L162"><code class="docutils literal notranslate"><span class="pre">real.pow_two</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">pow(x,</span> <span class="pre">2)</span> <span class="pre">=</span> <span class="pre">x</span> <span class="pre">*</span> <span class="pre">x</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.pow_two&quot;, [&quot;*&quot;, &quot;=&quot;, &quot;Real&quot;, &quot;pow&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-odd" id="kdrag-real-pownat-succ"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L181"><code class="docutils literal notranslate"><span class="pre">real.pownat_succ</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">n</span> <span class="pre">:</span> <span class="pre">ℤ,</span> <span class="pre">n</span> <span class="pre">≥</span> <span class="pre">0</span> <span class="pre">→</span> <span class="pre">pownat(x,</span> <span class="pre">n</span> <span class="pre">+</span> <span class="pre">1)</span> <span class="pre">=</span> <span class="pre">x</span> <span class="pre">*</span> <span class="pre">pownat(x,</span> <span class="pre">n)</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.pownat_succ&quot;, [&quot;*&quot;, &quot;+&quot;, &quot;=&quot;, &quot;=&gt;&quot;, &quot;&gt;=&quot;, &quot;Int&quot;, &quot;pownat&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-even" id="kdrag-real-pownat-zero"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L177"><code class="docutils literal notranslate"><span class="pre">real.pownat_zero</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">pownat(x,</span> <span class="pre">0)</span> <span class="pre">=</span> <span class="pre">1</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.pownat_zero&quot;, [&quot;=&quot;, &quot;Int&quot;, &quot;Real&quot;, &quot;pownat&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-odd" id="kdrag-real-sgn-abs"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L70"><code class="docutils literal notranslate"><span class="pre">real.sgn_abs</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">|x|</span> <span class="pre">*</span> <span class="pre">to_real(sgn(x))</span> <span class="pre">=</span> <span class="pre">x</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.sgn_abs&quot;, [&quot;*&quot;, &quot;=&quot;, &quot;absR&quot;, &quot;sgn&quot;, &quot;to_real&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-even" id="kdrag-real-sqr-neg"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L192"><code class="docutils literal notranslate"><span class="pre">real.sqr_neg</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">R.sqr(-x)</span> <span class="pre">=</span> <span class="pre">R.sqr(x)</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.sqr_neg&quot;, [&quot;-&quot;, &quot;=&quot;, &quot;R.sqr&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-odd" id="kdrag-real-sqr-pos"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L187"><code class="docutils literal notranslate"><span class="pre">real.sqr_pos</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">R.sqr(x)</span> <span class="pre">≥</span> <span class="pre">0</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.sqr_pos&quot;, [&quot;&gt;=&quot;, &quot;R.sqr&quot;, &quot;Real&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-even" id="kdrag-real-sqr-sqrt"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L222"><code class="docutils literal notranslate"><span class="pre">real.sqr_sqrt</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">x</span> <span class="pre">≥</span> <span class="pre">0</span> <span class="pre">→</span> <span class="pre">R.sqr(Real.sqrt(x))</span> <span class="pre">=</span> <span class="pre">x</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.sqr_sqrt&quot;, [&quot;=&quot;, &quot;=&gt;&quot;, &quot;&gt;=&quot;, &quot;R.sqr&quot;, &quot;Real&quot;, &quot;Real.sqrt&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-odd" id="kdrag-real-sqrt-define"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L209"><code class="docutils literal notranslate"><span class="pre">real.sqrt_define</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">Real.sqrt(x)</span> <span class="pre">=</span> <span class="pre">x</span> <span class="pre">^</span> <span class="pre">(1/2)</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.sqrt_define&quot;, [&quot;=&quot;, &quot;Real&quot;, &quot;Real.sqrt&quot;, &quot;^&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-even" id="kdrag-real-sqrt-mono"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L229"><code class="docutils literal notranslate"><span class="pre">real.sqrt_mono</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">y</span> <span class="pre">:</span> <span class="pre">ℝ,</span>
+&#160; <span class="pre">x</span> <span class="pre">≥</span> <span class="pre">0</span> <span class="pre">→</span> <span class="pre">y</span> <span class="pre">≥</span> <span class="pre">0</span> <span class="pre">→</span> <span class="pre">x</span> <span class="pre">≤</span> <span class="pre">y</span> <span class="pre">→</span> <span class="pre">Real.sqrt(x)</span> <span class="pre">≤</span> <span class="pre">Real.sqrt(y)</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.sqrt_mono&quot;, [&quot;&lt;=&quot;, &quot;=&gt;&quot;, &quot;&gt;=&quot;, &quot;Real&quot;, &quot;Real.sqrt&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-odd" id="kdrag-real-sqrt-mul"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L225"><code class="docutils literal notranslate"><span class="pre">real.sqrt_mul</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">y</span> <span class="pre">:</span> <span class="pre">ℝ,</span>
+&#160; <span class="pre">x</span> <span class="pre">≥</span> <span class="pre">0</span> <span class="pre">→</span>
+&#160; <span class="pre">y</span> <span class="pre">≥</span> <span class="pre">0</span> <span class="pre">→</span> <span class="pre">Real.sqrt(x</span> <span class="pre">*</span> <span class="pre">y)</span> <span class="pre">=</span> <span class="pre">Real.sqrt(x)</span> <span class="pre">*</span> <span class="pre">Real.sqrt(y)</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.sqrt_mul&quot;, [&quot;*&quot;, &quot;=&quot;, &quot;=&gt;&quot;, &quot;&gt;=&quot;, &quot;Real&quot;, &quot;Real.sqrt&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-even" id="kdrag-real-sqrt-one"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L211"><code class="docutils literal notranslate"><span class="pre">real.sqrt_one</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">Real.sqrt(1)</span> <span class="pre">=</span> <span class="pre">1</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.sqrt_one&quot;, [&quot;=&quot;, &quot;Real&quot;, &quot;Real.sqrt&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-odd" id="kdrag-real-sqrt-pos"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L201"><code class="docutils literal notranslate"><span class="pre">real.sqrt_pos</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">x</span> <span class="pre">≥</span> <span class="pre">0</span> <span class="pre">→</span> <span class="pre">Real.sqrt(x)</span> <span class="pre">≥</span> <span class="pre">0</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.sqrt_pos&quot;, [&quot;=&gt;&quot;, &quot;&gt;=&quot;, &quot;Real&quot;, &quot;Real.sqrt&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-even" id="kdrag-real-sqrt-sqr"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L236"><code class="docutils literal notranslate"><span class="pre">real.sqrt_sqr</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">x</span> <span class="pre">≥</span> <span class="pre">0</span> <span class="pre">→</span> <span class="pre">Real.sqrt(R.sqr(x))</span> <span class="pre">=</span> <span class="pre">x</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.sqrt_sqr&quot;, [&quot;=&quot;, &quot;=&gt;&quot;, &quot;&gt;=&quot;, &quot;R.sqr&quot;, &quot;Real&quot;, &quot;Real.sqrt&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-odd" id="kdrag-real-sqrt-sqr-abs"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L244"><code class="docutils literal notranslate"><span class="pre">real.sqrt_sqr_abs</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">Real.sqrt(R.sqr(x))</span> <span class="pre">=</span> <span class="pre">|x|</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.sqrt_sqr_abs&quot;, [&quot;=&quot;, &quot;R.sqr&quot;, &quot;Real.sqrt&quot;, &quot;absR&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-even" id="kdrag-real-sqrt-sqr-neg"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L242"><code class="docutils literal notranslate"><span class="pre">real.sqrt_sqr_neg</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">x</span> <span class="pre">≤</span> <span class="pre">0</span> <span class="pre">→</span> <span class="pre">Real.sqrt(R.sqr(x))</span> <span class="pre">=</span> <span class="pre">-x</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.sqrt_sqr_neg&quot;, [&quot;-&quot;, &quot;&lt;=&quot;, &quot;=&quot;, &quot;=&gt;&quot;, &quot;R.sqr&quot;, &quot;Real&quot;, &quot;Real.sqrt&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-odd" id="kdrag-real-sqrt-square"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L216"><code class="docutils literal notranslate"><span class="pre">real.sqrt_square</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀x</span> <span class="pre">:</span> <span class="pre">ℝ,</span> <span class="pre">x</span> <span class="pre">≥</span> <span class="pre">0</span> <span class="pre">→</span> <span class="pre">Real.sqrt(x)</span> <span class="pre">^</span> <span class="pre">2</span> <span class="pre">=</span> <span class="pre">x</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.sqrt_square&quot;, [&quot;=&quot;, &quot;=&gt;&quot;, &quot;&gt;=&quot;, &quot;Real&quot;, &quot;Real.sqrt&quot;, &quot;^&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-even" id="kdrag-real-sqrt-zero"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L212"><code class="docutils literal notranslate"><span class="pre">real.sqrt_zero</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">Real.sqrt(0)</span> <span class="pre">=</span> <span class="pre">0</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.sqrt_zero&quot;, [&quot;=&quot;, &quot;Real&quot;, &quot;Real.sqrt&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-odd" id="kdrag-real-to-real-add"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L137"><code class="docutils literal notranslate"><span class="pre">real.to_real_add</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀n</span> <span class="pre">m</span> <span class="pre">:</span> <span class="pre">ℤ,</span> <span class="pre">to_real(n</span> <span class="pre">+</span> <span class="pre">m)</span> <span class="pre">=</span> <span class="pre">to_real(n)</span> <span class="pre">+</span> <span class="pre">to_real(m)</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.to_real_add&quot;, [&quot;+&quot;, &quot;=&quot;, &quot;to_real&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-even" id="kdrag-real-to-real-inj"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L141"><code class="docutils literal notranslate"><span class="pre">real.to_real_inj</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀n</span> <span class="pre">m</span> <span class="pre">:</span> <span class="pre">ℤ,</span> <span class="pre">(to_real(n)</span> <span class="pre">=</span> <span class="pre">to_real(m))</span> <span class="pre">=</span> <span class="pre">(n</span> <span class="pre">=</span> <span class="pre">m)</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.to_real_inj&quot;, [&quot;=&quot;, &quot;to_real&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-odd" id="kdrag-real-to-real-mono"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L142"><code class="docutils literal notranslate"><span class="pre">real.to_real_mono</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀n</span> <span class="pre">m</span> <span class="pre">:</span> <span class="pre">ℤ,</span> <span class="pre">(n</span> <span class="pre">&lt;</span> <span class="pre">m)</span> <span class="pre">=</span> <span class="pre">(to_real(n)</span> <span class="pre">&lt;</span> <span class="pre">to_real(m))</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.to_real_mono&quot;, [&quot;&lt;&quot;, &quot;=&quot;, &quot;to_real&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-even" id="kdrag-real-to-real-mul"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L139"><code class="docutils literal notranslate"><span class="pre">real.to_real_mul</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀n</span> <span class="pre">m</span> <span class="pre">:</span> <span class="pre">ℤ,</span> <span class="pre">to_real(n</span> <span class="pre">*</span> <span class="pre">m)</span> <span class="pre">=</span> <span class="pre">to_real(n)</span> <span class="pre">*</span> <span class="pre">to_real(m)</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.to_real_mul&quot;, [&quot;*&quot;, &quot;=&quot;, &quot;to_real&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-odd" id="kdrag-real-to-real-neg"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L140"><code class="docutils literal notranslate"><span class="pre">real.to_real_neg</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀n</span> <span class="pre">:</span> <span class="pre">ℤ,</span> <span class="pre">to_real(-n)</span> <span class="pre">=</span> <span class="pre">-to_real(n)</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.to_real_neg&quot;, [&quot;-&quot;, &quot;=&quot;, &quot;to_real&quot;]]"></span></td>
+</tr>
+<tr class="theorem-entry row-even" id="kdrag-real-to-real-sub"><td><p><a class="reference external" href="https://github.com/philzook58/knuckledragger/blob/main/src/kdrag/real/__init__.py#L138"><code class="docutils literal notranslate"><span class="pre">real.to_real_sub</span></code></a></p></td>
+<td><p><code class="theorem-formula docutils literal notranslate"><span class="pre">∀n</span> <span class="pre">m</span> <span class="pre">:</span> <span class="pre">ℤ,</span> <span class="pre">to_real(n</span> <span class="pre">-</span> <span class="pre">m)</span> <span class="pre">=</span> <span class="pre">to_real(n)</span> <span class="pre">-</span> <span class="pre">to_real(m)</span></code></p>
+<span hidden data-theorem="[&quot;kdrag.real.to_real_sub&quot;, [&quot;-&quot;, &quot;=&quot;, &quot;to_real&quot;]]"></span></td>
+</tr>
+</tbody>
+</table>
+<p class="rubric">Modules</p>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="kdrag.real.completeness.html#module-kdrag.real.completeness" title="kdrag.real.completeness"><code class="xref py py-obj docutils literal notranslate"><span class="pre">completeness</span></code></a></p></td>
+<td><p>Real completeness results for sets and sequences.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="kdrag.real.cont.html#module-kdrag.real.cont" title="kdrag.real.cont"><code class="xref py py-obj docutils literal notranslate"><span class="pre">cont</span></code></a></p></td>
+<td><p>Continuity and limit lemmas for real functions.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="kdrag.real.rseq.html#module-kdrag.real.rseq" title="kdrag.real.rseq"><code class="xref py py-obj docutils literal notranslate"><span class="pre">rseq</span></code></a></p></td>
+<td><p>Real sequences, convergence, limit algebra, and series.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="kdrag.real.rset.html#module-kdrag.real.rset" title="kdrag.real.rset"><code class="xref py py-obj docutils literal notranslate"><span class="pre">rset</span></code></a></p></td>
+<td><p>Bounds, completeness, and operations on sets of real numbers.</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="kdrag.int.html" class="btn btn-neutral float-left" title="kdrag.int" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="kdrag.real.completeness.html" class="btn btn-neutral float-right" title="kdrag.real.completeness" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2024, Philip Zucker.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

@@ -1,0 +1,37 @@
+kdrag.contrib.junk\_drawer.theories.float
+=========================================
+
+.. automodule:: kdrag.contrib.junk_drawer.theories.float
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      IsFinite
+      NoOverflow
+      in_range
+      is_finite
+      no_overflow
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.contrib.junk_drawer.theories.float
+
+
+
+

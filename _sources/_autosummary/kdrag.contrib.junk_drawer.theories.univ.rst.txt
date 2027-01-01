@@ -1,0 +1,35 @@
+kdrag.contrib.junk\_drawer.theories.univ
+========================================
+
+.. automodule:: kdrag.contrib.junk_drawer.theories.univ
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      box
+      cast
+      poly_ax
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+.. theorem-index:: kdrag.contrib.junk_drawer.theories.univ
+
+
+
+

@@ -1,0 +1,37 @@
+kdrag.solvers.kb.string
+=======================
+
+.. automodule:: kdrag.solvers.kb.string
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      KB
+      deduce
+      overlaps
+      replace
+      rewrite
+      shortlex_swap
+      simplify
+      subseq
+   
+   
+
+   
+   
+   
+
+   
+   
+   
+
+
+
+
