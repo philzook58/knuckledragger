@@ -397,14 +397,6 @@ class TypeVarRef(SortRef):
         ...
     def cast(self, val): ...
 
-def DeclareTypeVar(name, ctx=...):  # -> TypeVarRef:
-    """Create a new type variable named `name`.
-
-    If `ctx=None`, then the new sort is declared in the global Z3Py context.
-
-    """
-    ...
-
 class FuncDeclRef(AstRef):
     """Function declaration. Every constant and function have an associated declaration.
 
@@ -3938,6 +3930,7 @@ class Datatype:
     >>> simplify(car(n))
     1
     """
+    name: str
     def __init__(self, name, ctx=...) -> None: ...
     def __deepcopy__(self, memo=...):  # -> Datatype:
         ...
@@ -3963,7 +3956,7 @@ class Datatype:
 
     def __repr__(self):  # -> str:
         ...
-    def create(self):
+    def create(self) -> DatatypeSortRef:
         """Create a Z3 datatype based on the constructors declared using the method `declare()`.
 
         The function `CreateDatatypes()` must be used to define mutually recursive datatypes.
@@ -3991,7 +3984,7 @@ class ScopedConstructorList:
     def __del__(self):  # -> None:
         ...
 
-def CreateDatatypes(*ds):  # -> tuple[Any, ...]:
+def CreateDatatypes(*ds) -> tuple[DatatypeSortRef, ...]:
     """Create mutually recursive Z3 datatypes using 1 or more Datatype helper objects.
 
     In the following example we define a Tree-List using two mutually recursive datatypes.

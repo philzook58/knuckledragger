@@ -584,6 +584,104 @@ BV32 = BitVecSort(32)
 BV64 = BitVecSort(64)
 
 
+_datatype_names: set[str] = set()
+
+
+def _new_names(names: list[str]) -> list[str]:
+    """
+    The names to give new datatypes. z3 would let a datatype replace an older one with its name,
+    and theorems about the constructors of the older one would then prove `False`.
+    So a name that is taken is an error, or gets a number if `config.strict_define` is off.
+    """
+    new: list[str] = []
+    for name in names:
+        n, fresh = 0, name
+        while fresh in _datatype_names or fresh in new:
+            if config.strict_define:
+                raise ValueError(f"Duplicate datatype name {name}")
+            n += 1
+            fresh = f"{name}!{n}"
+        if n > 0:
+            print(f"WARNING: Duplicate datatype name {name}, using {fresh}")
+        new.append(fresh)
+    return new
+
+
+def _name_builders(ds: Sequence["RawDatatype"]):
+    """Give the builders `ds` new names, and check those of their constructors and fields."""
+    for d in ds:
+        names = [c[0] for c in d.constructors]
+        names += [field for c in d.constructors for field, _ in c[2]]
+        if len(set(names)) != len(names):
+            raise ValueError(f"Duplicate constructor or field name in {d.name}", names)
+    for d, name in zip(ds, _new_names([d.name for d in ds])):
+        d.name = name
+
+
+RawDatatype = Datatype
+RawCreateDatatypes = CreateDatatypes
+
+
+class Datatype(RawDatatype):
+    """
+    Declare a datatype. `kd.Inductive` is another name for it. A name can be used once.
+
+    >>> Nat = Datatype("Nat909")
+    >>> Nat.declare("zero")
+    >>> Nat.declare("succ", ("pred", Nat))
+    >>> Nat = Nat.create()
+    >>> Nat.succ(Nat.zero)
+    succ(zero)
+    """
+
+    def declare(self, name: str, *args):
+        """Declare a constructor. Fields are `(name, sort)`, or sorts, which get numbered names."""
+        fields = [
+            arg if isinstance(arg, tuple) else (f"{name}{n}", arg)
+            for n, arg in enumerate(args)
+        ]
+        super().declare(name, *fields)
+
+    def create(self) -> DatatypeSortRef:
+        return CreateDatatypes(self)[0]
+
+    create_polymorphic = None  # see `DeclareTypeVar`
+
+
+def CreateDatatypes(*ds) -> tuple[DatatypeSortRef, ...]:
+    """Create datatypes that refer to each other."""
+    if len(ds) == 1 and isinstance(ds[0], (list, tuple)):
+        ds = ds[0]
+    _name_builders(ds)
+    sorts = RawCreateDatatypes(*ds)
+    _datatype_names.update(d.name for d in ds)
+    return sorts
+
+
+# No type variables. z3 takes an assertion to hold for every value of its type variables. The negation
+# of a goal then says that the goal is false at every type, so `prove` could prove `False`.
+DeclareTypeVar = None
+CreatePolymorphicDatatype = None
+
+
+def _checks_name(f):
+    """`f`, with a check that no datatype has the name yet."""
+
+    @functools.wraps(f)
+    def wrapped(name, *args, **kwargs):
+        [name] = _new_names([name])
+        res = f(name, *args, **kwargs)
+        _datatype_names.add(name)
+        return res
+
+    return wrapped
+
+
+EnumSort = _checks_name(EnumSort)
+TupleSort = _checks_name(TupleSort)
+DisjointSum = _checks_name(DisjointSum)
+
+
 def sort_of(
     t: type | types.GenericAlias | types.UnionType | typing.TypeAliasType,
 ) -> SortRef:
@@ -710,14 +808,12 @@ def _struct(cls: type) -> SortRef:
 
 def _alias(t: typing.TypeAliasType) -> SortRef:
     """The datatype of a named union of dataclasses, or the sort of any other named type."""
-    import kdrag as kd
-
     v = t.__value__
     classes = typing.get_args(v)
     is_union = typing.get_origin(v) in (typing.Union, types.UnionType)
     if not is_union or not all(map(dataclasses.is_dataclass, classes)):
         return sort_of(v)
-    T = kd.Inductive(t.__name__)
+    T = Datatype(t.__name__)
     for c in classes:
         # Quoted types are looked up in the globals, where `t` may not be
         hints = typing.get_type_hints(c, localns={t.__name__: t}, include_extras=True)

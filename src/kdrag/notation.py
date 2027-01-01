@@ -533,6 +533,8 @@ def induct_seq_list(x: smt.SeqRef, P) -> kd.kernel.Proof:
 def induct_default(x, P):
     if isinstance(x, smt.SeqRef):
         return induct_seq_list(x, P)
+    elif isinstance(x, smt.DatatypeRef):
+        return kd.kernel.induct_inductive(x, P)
     else:
         raise NotImplementedError("No default induct implementation for sort", x.sort())
 

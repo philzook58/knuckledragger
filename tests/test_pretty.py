@@ -49,7 +49,7 @@ def test_goal_separator_with_locals_only():
 
 
 def test_datatype_cases():
-    color = smt.Datatype("Color")
+    color = smt.Datatype("PrettyColor")
     color.declare("red")
     color.declare("blue")
     color = color.create()
@@ -63,7 +63,7 @@ def test_datatype_cases():
 
 
 def test_ambiguous_datatype_recognizer_names():
-    tag = smt.Datatype("Tag")
+    tag = smt.Datatype("PrettyTag")
     tag.declare("left.ready", ("is_ready", smt.BoolSort()))
     tag.declare("right.ready")
     tag = tag.create()
@@ -77,7 +77,7 @@ def test_ambiguous_datatype_recognizer_names():
 
 
 def test_datatype_field_updates():
-    point = smt.Datatype("Point")
+    point = smt.Datatype("PrettyPoint")
     point.declare("mk_point", ("x", smt.IntSort()), ("y", smt.IntSort()))
     point = point.create()
     p = smt.Const("p", point)

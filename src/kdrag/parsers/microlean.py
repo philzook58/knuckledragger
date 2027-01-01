@@ -52,7 +52,7 @@ binders: binder+ | NAME ":" sort -> sing_binder
 ?binder: "(" NAME+ ":" sort ")" -> annot_binder | NAME -> infer_binder
 ?sort: arrow
 ?arrow: sortatom | sortatom ("->" | "→") arrow -> array
-?sortatom : NAME -> sortlit | "BitVec" NUMBER -> bitvecsort | "(" sort ")" | "'" NAME -> typevar
+?sortatom : NAME -> sortlit | "BitVec" NUMBER -> bitvecsort | "(" sort ")"
 
 const: NAME ("." NAME)*
 num: NUMBER
@@ -157,8 +157,6 @@ def sort(tree: Tree, env: Env) -> smt.SortRef:
                     return s
                 else:
                     raise ValueError("Name is not a sort", name, s)
-        case Tree("typevar", [name]):
-            return smt.DeclareTypeVar(str(name))
         case _:
             raise ValueError("Unknown sort tree", tree)
 
@@ -439,8 +437,6 @@ def parse(s: str, locals=None, globals=None) -> smt.ExprRef:
     Exists(x, x[8] == 5)
     >>> parse("fun x y (z : Int) => x + y + z", {"x": smt.Int("x"), "y": smt.Int("y")})
     Lambda([x, y, z], x + y + z)
-    >>> parse("fun (x : 'a) => x").sort()
-    Array(a, a)
     >>> parse("true")
     True
     >>> parse("[true, false]")

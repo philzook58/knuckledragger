@@ -1,9 +1,6 @@
 """
 Convenience features for datatypes.
 
-You should use these instead of raw `smt.Datatype`. This also maintains a record of existing datatypes
-so that you don't clobber old ones, a possible source of unsoundness.
-
 - Datatypes support accessor notation `l.is_cons`, `l.hd`, `l.tl` etc.
 - x._replace() syntax on single constructor datatypes
 
@@ -20,7 +17,6 @@ pred(n)
 import kdrag.smt as smt
 import kdrag as kd
 import typing
-from kdrag.kernel import Inductive
 
 
 def _lookup_constructor_recog(
@@ -385,7 +381,7 @@ def Struct(name: str, *fields: tuple[str, smt.SortRef]) -> smt.DatatypeSortRef:
     >>> Point(1,2).x
     x(Point(ToReal(1), ToReal(2)))
     """
-    rec0 = Inductive(name)
+    rec0 = smt.Datatype(name)
     rec0.declare(name, *fields)
     rec = rec0.create()
     assert isinstance(rec, smt.DatatypeSortRef)
@@ -409,7 +405,7 @@ def Enum(name: str, args: str | list[str]) -> smt.DatatypeSortRef:
     >>> smt.And(Color.Red != Color.Green, Color.Red != Color.Blue)
     And(Red != Green, Red != Blue)
     """
-    T = kd.Inductive(name)
+    T = smt.Datatype(name)
     if isinstance(args, str):
         args = args.split()
     for c in args:
@@ -441,7 +437,7 @@ def InductiveRel(name: str, *params: smt.ExprRef) -> smt.Datatype:
     even12(4)
     """
 
-    dt = Inductive(name)
+    dt = smt.Datatype(name)
 
     relname = name.lower()
     olddeclare = dt.declare
