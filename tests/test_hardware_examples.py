@@ -18,6 +18,12 @@ def test_yosys_reads_the_relation(module):
     hardware.read_back(module)
 
 
+def test_ebmc_reads_the_relation():
+    """A second opinion on what the Verilog means. The TD4 also needs `<` in `contrib.cbmc.ebmc`."""
+    pytest.importorskip("cbmcpy")
+    hardware.read_back(FIFOS, hardware.by_ebmc)
+
+
 @pytest.mark.parametrize(
     "right, wrong", [("+ 8'd1", "+ 8'd2"), ("s_total = 8'd0", "s_total = 8'd1")]
 )

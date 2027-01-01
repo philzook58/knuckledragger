@@ -25,6 +25,7 @@ pipeline_cpu = kd.define("pipeline_cpu", [switches, insn, leds, addr, s, s1], sm
 
 - [hardware.py](hardware.py) prints such a relation, and proves that Yosys reads the same relation from the text.
   So the printer is not trusted, but Yosys and its SMT-LIB output are.
+  `read_back(m, by_ebmc)` proves the same with EBMC as the reader. It needs the `solvers` extra.
 - [fifo.py](fifo.py): two fifos in a row. Start here.
 - [td4.py](td4.py): the 4-bit TD4, as a single-cycle CPU and as a pipeline. Its instructions are proved equal to the
   [interpreter in Python](../reflect2/td4.py).

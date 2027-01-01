@@ -220,18 +220,41 @@ def one_answer(m: Module) -> kd.Proof:
     )
 
 
-def read_back(m: Module) -> kd.Proof:
-    """Yosys reads the printed Verilog. Each of its clocks is the relation, and it starts in `start`."""
+@dataclass
+class Meaning:
+    """What a tool says that a Verilog module does. A frame is the value of every wire during one clock."""
+
+    frame: smt.SortRef
+    initial: smt.FuncDeclRef
+    step: smt.FuncDeclRef
+    wires: dict[str, smt.FuncDeclRef]
+
+
+def by_yosys(name: str, file: Path, wires: list[str]) -> Meaning:
+    # Yosys drops a register that nobody reads
+    file.write_text(file.read_text().replace("  reg ", "  (* keep *) reg "))
+    seen = yosys.VerilogModuleRel.from_file(name, wires, file)
+    return Meaning(seen.state_sort, seen.initial, seen.step, seen.wires)
+
+
+def by_ebmc(name: str, file: Path, wires: list[str]) -> Meaning:
+    import cbmcpy
+
+    from kdrag.contrib.cbmc import ebmc
+
+    seen = ebmc.reflect(cbmcpy.get_transition_system([str(file)], top=name))
+    signals = {w: seen.signals[f"{name}.{w}"] for w in wires}
+    return Meaning(seen.Frame, seen.init, seen.step, signals)
+
+
+def read_back(m: Module, reader=by_yosys) -> kd.Proof:
+    """Each clock of the printed Verilog, as `reader` understands it, is the relation, and it starts in `start`."""
     names = [l for a in m.args[:-1] for l in leaves(spread(a))]
     with tempfile.TemporaryDirectory() as tmp:
         file = Path(tmp) / "m.v"
-        file.write_text(
-            verilog(m).replace("  reg ", "  (* keep *) reg ")
-        )  # Yosys drops a register that nobody reads
-        seen = yosys.VerilogModuleRel.from_file(
-            m.rel.name(), [str(v) for v in names], file
-        )
-    a, b = smt.Consts("a b", seen.state_sort)
+        file.write_text(verilog(m))
+        seen = reader(m.rel.name(), file, [str(v) for v in names])
+    a, b = smt.Consts("a b", seen.frame)
 
     def at(frame, v):
         x = seen.wires[str(v)](frame)
@@ -257,9 +280,10 @@ def read_back(m: Module) -> kd.Proof:
             ),
         )
 
+    defined = [w for w in seen.wires.values() if w.kind() != smt.Z3_OP_DT_ACCESSOR]
     wires = kd.prove(
         claim(steps),
-        unfold=[seen.step, seen.initial, *seen.wires.values()],
+        unfold=[seen.step, seen.initial, *defined],
         timeout=10000,
     )
     answer = one_answer(m)
