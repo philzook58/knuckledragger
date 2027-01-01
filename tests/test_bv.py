@@ -9,17 +9,17 @@ import pytest
 import kdrag as kd
 import kdrag.bv as bv
 import kdrag.smt as smt
-from kdrag.bv import BV, BV1, BV8, BV16, BV32, BV64, BV128
+from kdrag.bv import BV, BV4, BV8, BV16
 from kdrag.contrib.reflect2 import reflect
 from kdrag.kernel import subst, trans
 from kdrag.smt import BV2Int, ForAll, Int2BV
 
-WIDTHS = [cls.width for cls in (BV1, BV8, BV16, BV32, BV64, BV128)]
+WIDTHS = [getattr(bv, name).width for name in bv.__all__ if name != "BV"]
 wrap = reflect(bv.wrap)
 
 
-class BV4(BV):
-    width = 4
+class BV12(BV):
+    width = 12
 
 
 class IntBlastSolver(smt.Solver):
@@ -143,6 +143,6 @@ def test_errors():
             op(BV8(1), BV16(1))
     x = smt.BitVec("x", 8)
     assert (BV8(1) + x).eq(1 + x) and (x + BV8(-1)).eq(x + -1)
-    assert smt.sort_of(BV4).eq(smt.BitVecSort(4))
+    assert smt.sort_of(BV12).eq(smt.BitVecSort(12))
     with pytest.raises(NotImplementedError):
         smt.sort_of(BV)

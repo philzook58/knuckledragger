@@ -36,19 +36,35 @@ and give an int.
 
 For another width, make another subclass.
 
->>> class BV4(BV):
-...     width = 4
->>> BV4(7) + 1
-BV4(-8)
+>>> class BV12(BV):
+...     width = 12
+>>> BV12(2047) + 1
+BV12(-2048)
 
-`tests/test_bv.py` proves that the operators agree with z3's.
+This module is plain Python and does not use z3. `smt.sort_of` and `kdrag.contrib.reflect2` import it, and
+translate the types and operators directly to those of z3. The proofs that the two agree need `reflect2`, so
+they come last, in `tests/test_bv.py`. Nothing imports them.
 """
 
 import operator
 from collections.abc import Callable
 from typing import ClassVar, Self
 
-__all__ = ["BV", "BV1", "BV8", "BV16", "BV32", "BV64", "BV128"]
+__all__ = [
+    "BV",
+    "BV1",
+    "BV2",
+    "BV3",
+    "BV4",
+    "BV5",
+    "BV6",
+    "BV7",
+    "BV8",
+    "BV16",
+    "BV32",
+    "BV64",
+    "BV128",
+]
 
 
 def wrap(v: int, size: int) -> int:
@@ -153,6 +169,30 @@ class BV1(BV):
     """The values are 0 and -1, since the only bit is the sign."""
 
     width = 1
+
+
+class BV2(BV):
+    width = 2
+
+
+class BV3(BV):
+    width = 3
+
+
+class BV4(BV):
+    width = 4
+
+
+class BV5(BV):
+    width = 5
+
+
+class BV6(BV):
+    width = 6
+
+
+class BV7(BV):
+    width = 7
 
 
 class BV8(BV):
