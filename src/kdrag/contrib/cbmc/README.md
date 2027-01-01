@@ -195,9 +195,30 @@ The tests compare concrete reflected executions with GCC and Clang at
 registers, inputs, and wires. `step` constrains the wires in both frames.
 
 The EBMC reflector covers a two-state Boolean and bitvector fragment, including
-packed Verilog vectors and their bit selects and constant slices. Verilog
-memories and unpacked arrays are outside this fragment. Supply clock discipline,
-RTL assertions, and assumptions separately when stating a proof.
+packed Verilog vectors and their bit selects and constant slices. Power-of-two
+memories with at least two words become SMT arrays. The address in EBMC's
+elaborated expression must have the same width as the SMT array index. Supply
+clock discipline, RTL assertions, and assumptions separately when stating a
+proof.
+
+A proof is about the design as EBMC 6.4 reads it, which is not always what Verilog
+says. `reflect` keeps EBMC's reading:
+
+- EBMC can give a branch of `?:` the wrong width or sign, without a warning. Both of
+  these have a 12-bit result, and there may be more cases like them.
+  - `c ? a[0] - 8'd3 : a[1] - 8'd3` is 253 when `c` is 1 and `a[0]` is 0. Icarus
+    Verilog and Yosys give 4093.
+  - `c ^ (c ? k : 4'sd5)` is 12 when `c` is 1 and `k` is the signed `3'b101`. Icarus
+    Verilog and Yosys give 4, because `c` makes the expression unsigned.
+- EBMC can lose the width of a sum of single bits, as in `(a[3] + b[2]) << c`. EBMC
+  itself warns `ignoring +` and leaves the value open. `reflect` raises
+  `NotImplementedError`.
+- EBMC reads 0 from a memory at an index out of range, where Verilog reads `x`.
+  The reflector preserves EBMC's elaborated bounds checks for both signed and
+  unsigned addresses.
+
+Before relying on a proof, compare the design with `kdrag.contrib.yosys` or a
+simulator.
 
 An out-of-range single-bit select allows either value in each frame. For some
 negative signed indices, EBMC 6.4's native SAT backend aliases the index to an
