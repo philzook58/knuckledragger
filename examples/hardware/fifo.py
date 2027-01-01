@@ -8,55 +8,101 @@ A cycle, all that happens between two ticks of the clock, is some steps one afte
 Each step is proved once, and then any cycle made of them is right.
 """
 
-from kdrag.all import *
+from dataclasses import dataclass, replace
+from typing import Annotated
 
 from examples.hardware.hardware import Module, follows, read_back, verilog
 
-Byte = smt.BitVecSort(8)
-Fifo = kd.Struct("Fifo", ("full", smt.BoolSort()), ("data", Byte))
-Top = kd.Struct("Top", ("n", Byte), ("a", Fifo), ("b", Fifo), ("total", Byte))
-s, s1, after_pop, after_move = smt.Consts("s s1 after_pop after_move", Top)
+import kdrag as kd
+from kdrag import smt
+from kdrag.contrib.reflect2 import reflect
+from kdrag.smt import And, ForAll, If, Not, Or
+
+type Byte = Annotated[int, smt.BitVecSort(8)]
+
+
+@dataclass(frozen=True)
+class Fifo:
+    full: bool
+    data: Byte
+
+
+@dataclass(frozen=True)
+class Top:
+    n: Byte
+    a: Fifo
+    b: Fifo
+    total: Byte
+
 
 # ---- the steps ----
 
-pushed = s._replace(n=s.n + 1, a=Fifo(True, s.n))
-moved = s._replace(a=Fifo(False, s.a.data), b=s.a)
-popped = s._replace(b=Fifo(False, s.b.data), total=s.total + s.b.data)
 
-push = kd.define("push", [s], If(s.a.full, s, pushed))
-move = kd.define("move", [s], If(And(s.a.full, Not(s.b.full)), moved, s))
-pop = kd.define("pop", [s], If(s.b.full, popped, s))
+@reflect
+def push(s: Top) -> Top:
+    if s.a.full:
+        return s
+    return replace(s, n=s.n + 1, a=Fifo(True, s.n))
+
+
+@reflect
+def move(s: Top) -> Top:
+    if s.b.full or not s.a.full:
+        return s
+    return replace(s, a=replace(s.a, full=False), b=s.a)
+
+
+@reflect
+def pop(s: Top) -> Top:
+    if not s.b.full:
+        return s
+    return replace(s, b=replace(s.b, full=False), total=s.total + s.b.data)
+
+
+@reflect
+def cycle(s: Top) -> Top:
+    return push(move(pop(s)))
+
 
 # ---- the spec has no fifos ----
 
-Sum = kd.Struct("Sum", ("next", Byte), ("total", Byte))
-v = smt.Const("v", Sum)
-spec = kd.define("spec", [v], Sum(v.next + 1, v.total + v.next))
+
+@dataclass(frozen=True)
+class Sum:
+    next: Byte
+    total: Byte
 
 
-def count(full):
-    return If(full, smt.BitVecVal(1, 8), smt.BitVecVal(0, 8))
+@reflect
+def spec(v: Sum) -> Sum:
+    return Sum(v.next + 1, v.total + v.next)
 
 
-view = kd.define("view", [s], Sum(s.n - count(s.a.full) - count(s.b.full), s.total))
-inv = kd.define(
-    "inv",
-    [s],
-    And(
-        Implies(s.a.full, s.a.data == s.n - 1),
-        Implies(s.b.full, s.b.data == view(s).next),
-    ),
-)
+@reflect
+def view(s: Top) -> Sum:
+    """The numbers in the fifos do not count yet."""
+    next = s.n
+    if s.a.full:
+        next = next - 1
+    if s.b.full:
+        next = next - 1
+    return Sum(next, s.total)
+
+
+@reflect
+def inv(s: Top) -> bool:
+    a_ok = not s.a.full or s.a.data == s.n - 1
+    b_ok = not s.b.full or s.b.data == view(s).next
+    return a_ok and b_ok
+
 
 # ---- each step does one step of the spec, or nothing that the spec can see ----
 
+s = smt.Const("s", smt.sort_of(Top))
+
 
 def about(step, *claims):
-    return kd.prove(
-        ForAll([s], inv(s), And(inv(step(s)), *claims)),
-        unfold=[step, inv, view, spec],
-        by=[view.defn],
-    )
+    return kd.prove(ForAll([s], inv(s), And(inv(step(s)), *claims)), unfold=2)
 
 
 push_ok = about(push, view(push(s)) == view(s), push(s).a.full, push(s).b == s.b)
@@ -71,8 +117,6 @@ pop_ok = about(
 )
 
 # ---- a cycle, proved without opening the steps ----
-
-cycle = kd.define("cycle", [s], push(move(pop(s))))
 
 
 def facts(s):
@@ -91,26 +135,28 @@ keeps_going = follows(
     ForAll([s], inv(s), s.a.full, And(cycle(s).a.full, cycle(s).b.full)), facts
 )
 
-# ---- the hardware is the same cycle, with a name for the wires after each step ----
+# ---- the hardware ----
 
-out = smt.BitVec("out", 8)
-fifos = kd.define("fifos", [out, s, s1], smt.Exists([after_pop, after_move], And(
-    out == s.total,
-    after_pop == pop(s),
-    after_move == move(after_pop),
-    s1 == push(after_move))))  # fmt: skip
-fifos_ok = kd.prove(
-    ForAll([out, s, s1], fifos(out, s, s1) == And(out == s.total, s1 == cycle(s))),
-    by=[fifos.defn, cycle.defn],
-)
 
-empty = Fifo(False, smt.BitVecVal(0, 8))
-start = Top(smt.BitVecVal(0, 8), empty, empty, smt.BitVecVal(0, 8))
-starts_ok = kd.prove(inv(start), unfold=[inv])
+@dataclass(frozen=True)
+class FifoOut:
+    out: Byte
 
-FIFOS = Module(fifos, [], [out], s, s1, start)
+
+@reflect
+def fifos(s: Top) -> tuple[FifoOut, Top]:
+    return FifoOut(s.total), cycle(s)
+
+
+START = Top(0, Fifo(False, 0), Fifo(False, 0), 0)
+FIFOS = Module(fifos, START)
 
 if __name__ == "__main__":
-    print(cycle_ok)
+    state = START
+    for _ in range(8):  # the steps are also plain Python
+        state = cycle(state)
+        print(state.total, end=" ")
+    print()
     print(verilog(FIFOS))
-    print(read_back(FIFOS))
+    print(cycle_ok)
+    read_back(FIFOS)

@@ -6,102 +6,184 @@ The order of the two in a cycle decides the hardware. `execute(fetch(s))` does a
 Both are proved from the same two facts about the steps.
 """
 
-from kdrag.all import *
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+from typing import Annotated
 
 from examples.hardware.hardware import Module, follows, read_back, verilog
+
+import kdrag as kd
 from examples.reflect2 import td4 as python_td4
+from kdrag import smt
+from kdrag.contrib.reflect2 import reflect
+from kdrag.smt import And, ForAll, If, Not
 
-Nibble, Byte = smt.BitVecSort(4), smt.BitVecSort(8)
-bits = smt.Extract
+type Nibble = Annotated[int, smt.BitVecSort(4)]
+type Byte = Annotated[int, smt.BitVecSort(8)]
+type Rom = Callable[[Nibble], Byte]
 
-Regs = kd.Struct(
-    "Regs",
-    ("a", Nibble),
-    ("b", Nibble),
-    ("pc", Nibble),
-    ("out", Nibble),
-    ("carry", smt.BoolSort()),
-)
-Cpu = kd.Struct("Cpu", ("regs", Regs), ("insn", Byte), ("full", smt.BoolSort()))
-r = smt.Const("r", Regs)
-s, s1, after_fetch, after_execute = smt.Consts("s s1 after_fetch after_execute", Cpu)
-switches, leds, addr = smt.BitVecs("switches leds addr", 4)
-insn = smt.BitVec("insn", 8)
+
+@dataclass(frozen=True)
+class Regs:
+    a: Nibble
+    b: Nibble
+    pc: Nibble
+    out: Nibble
+    carry: bool
+
+
+@dataclass(frozen=True)
+class Cpu:
+    regs: Regs
+    insn: Byte
+    full: bool
+
+
+x, y = smt.BitVec("x", 4), smt.BitVec("y", 8)
+# reflect2 has no conversions between widths
+wide = kd.define("wide", [x], smt.ZeroExt(4, x))
+low = kd.define("low", [y], smt.Extract(3, 0, y))
 
 # ---- one instruction. All but a jump go through the one adder ----
 
 
-def instruction():
-    op, im = bits(7, 4, insn), bits(3, 0, insn)
-    which = bits(1, 0, op)
-    total = im + If(which == 0, r.a, If(which == 1, r.b, If(which == 2, switches, 0)))
-    to_a, to_b, to_out = bits(3, 2, op) == 0, bits(3, 2, op) == 1, Or(op == 9, op == 11)
-    jump = Or(op == 15, And(op == 14, Not(r.carry)))
-    return Regs(
-        If(to_a, total, r.a),
-        If(to_b, total, r.b),
-        If(jump, im, r.pc + 1),
-        If(to_out, total, r.out),
-        If(
-            Or(to_a, to_b, to_out), smt.ULT(total, im), And(r.carry, op != 14, op != 15)
-        ),
+@reflect
+def td4(r: Regs, insn: Byte, switches: Nibble) -> Regs:
+    op, im = (insn >> 4) & 15, insn & 15
+    source = (
+        wide(r.a)
+        if op & 3 == 0
+        else wide(r.b)
+        if op & 3 == 1
+        else wide(switches)
+        if op & 3 == 2
+        else 0
     )
+    total = source + im
+    result, carry = low(total), total >= 16
+    next = replace(r, pc=r.pc + 1, carry=False)
+    match op:
+        case 0 | 1 | 2 | 3:  # ADD A; MOV A, B; IN A; MOV A
+            return replace(next, a=result, carry=carry)
+        case 4 | 5 | 6 | 7:  # MOV B, A; ADD B; IN B; MOV B
+            return replace(next, b=result, carry=carry)
+        case 9 | 11:  # OUT B; OUT
+            return replace(next, out=result, carry=carry)
+        case 14:  # JNC
+            return next if r.carry else replace(next, pc=low(im))
+        case 15:  # JMP
+            return replace(next, pc=low(im))
+    return replace(next, carry=r.carry)
 
-
-td4 = kd.define("td4", [r, insn, switches], instruction())
-
-nat = smt.BV2Int
-
-
-def as_python(r):
-    return python_td4.StateSort(nat(r.a), nat(r.b), nat(r.pc), nat(r.out), r.carry)
-
-
-td4_ok = kd.prove(
-    ForAll([r, insn, switches],
-           as_python(td4(r, insn, switches)) == python_td4.step(as_python(r), nat(insn), nat(switches))),
-    unfold=1, timeout=5000,
-)  # fmt: skip
-"""It is the same CPU as the interpreter written in Python."""
 
 # ---- the steps. A step that can not run now does nothing ----
 
-fetched = s._replace(insn=insn, full=True)
-executed = s._replace(regs=td4(s.regs, s.insn, switches), full=False)
 
-fetch = kd.define("fetch", [s, insn], If(s.full, s, fetched))
-execute = kd.define("execute", [s, switches], If(s.full, executed, s))
+@reflect
+def fetch(s: Cpu, insn: Byte) -> Cpu:
+    if s.full:
+        return s
+    return replace(s, insn=insn, full=True)
+
+
+@reflect
+def execute(s: Cpu, switches: Nibble) -> Cpu:
+    if not s.full:
+        return s
+    return replace(s, regs=td4(s.regs, s.insn, switches), full=False)
+
+
+# ---- two cycles, next to a program ----
+
+
+@reflect
+def single(rom: Rom, switches: Nibble, s: Cpu) -> Cpu:
+    s = fetch(s, rom(s.regs.pc))
+    return execute(s, switches)
+
+
+@reflect
+def pipeline(rom: Rom, switches: Nibble, s: Cpu) -> Cpu:
+    s = execute(s, switches)
+    return fetch(s, rom(s.regs.pc))
+
 
 # ---- the spec is the program running, one instruction at a time ----
 
-rom = smt.Const("rom", smt.ArraySort(Nibble, Byte))
-spec = kd.define("spec", [rom, switches, r], td4(r, rom[r.pc], switches))
-inv = kd.define("inv", [rom, s], Implies(s.full, s.insn == rom[s.regs.pc]))
 
-# ---- what each step does ----
+@reflect
+def spec(rom: Rom, switches: Nibble, r: Regs) -> Regs:
+    return td4(r, rom(r.pc), switches)
 
-s_fetch, s_execute = fetch(s, rom[s.regs.pc]), execute(s, switches)
+
+@reflect
+def inv(rom: Rom, s: Cpu) -> bool:
+    return not s.full or s.insn == rom(s.regs.pc)
+
+
+# ---- the hardware. The program is outside: `addr` goes out, and `insn` comes back in the same clock ----
+
+
+@dataclass(frozen=True)
+class Out:
+    leds: Nibble
+    addr: Nibble
+
+
+@reflect
+def single_cpu(s: Cpu, switches: Nibble, insn: Byte) -> tuple[Out, Cpu]:
+    return Out(s.regs.out, s.regs.pc), execute(fetch(s, insn), switches)
+
+
+@reflect
+def pipeline_cpu(s: Cpu, switches: Nibble, insn: Byte) -> tuple[Out, Cpu]:
+    after = execute(s, switches)
+    return Out(s.regs.out, after.regs.pc), fetch(after, insn)
+
+
+# ---- proofs ----
+
+s, r, rom = (
+    smt.Const("s", smt.sort_of(Cpu)),
+    smt.Const("r", smt.sort_of(Regs)),
+    smt.Const("rom", smt.sort_of(Rom)),
+)
+switches, insn = smt.BitVec("switches", 4), smt.BitVec("insn", 8)
+
+
+def as_python(r):
+    return python_td4.StateSort(
+        *[smt.BV2Int(f) for f in [r.a, r.b, r.pc, r.out]], r.carry
+    )
+
+
+same = as_python(td4(r, insn, switches)) == python_td4.step(
+    as_python(r), smt.BV2Int(insn), smt.BV2Int(switches)
+)
+opcodes = [
+    kd.prove(ForAll([r, insn, switches], smt.Extract(7, 4, insn) == op, same), unfold=2)
+    for op in range(16)
+]
+td4_ok = follows(
+    ForAll([r, insn, switches], same), lambda *xs: [case(*xs) for case in opcodes]
+)
+"""It is the same CPU as the interpreter written with ints."""
+
+fetched, executed = fetch(s, rom[s.regs.pc]), execute(s, switches)
 fetch_ok = kd.prove(
     ForAll(
         [rom, s],
         inv(rom, s),
-        And(inv(rom, s_fetch), s_fetch.full, s_fetch.regs == s.regs),
+        And(inv(rom, fetched), fetched.full, fetched.regs == s.regs),
     ),
-    unfold=[fetch, inv],
+    unfold=[fetch.decl, inv.decl],
 )
 execute_ok = kd.prove(
     ForAll([rom, switches, s], inv(rom, s),
-           And(inv(rom, s_execute), Not(s_execute.full),
-               s_execute.regs == If(s.full, spec(rom, switches, s.regs), s.regs))),
-    unfold=[execute, inv, spec],
+           And(inv(rom, executed), Not(executed.full),
+               executed.regs == If(s.full, spec(rom, switches, s.regs), s.regs))),
+    unfold=[execute.decl, inv.decl, spec.decl],
 )  # fmt: skip
-
-# ---- two cycles, each proved without opening the steps ----
-
-single = kd.define("single", [rom, switches, s], execute(s_fetch, switches))
-pipeline = kd.define(
-    "pipeline", [rom, switches, s], fetch(s_execute, rom[s_execute.regs.pc])
-)
 
 
 def one_instruction(cycle, full, facts):
@@ -119,26 +201,15 @@ single_ok = one_instruction(single, False, lambda rom, switches, s: [
 pipeline_ok = one_instruction(pipeline, True, lambda rom, switches, s: [
     pipeline.defn(rom, switches, s), execute_ok(rom, switches, s), fetch_ok(rom, execute(s, switches))])  # fmt: skip
 
-# ---- the hardware. The program is outside: `addr` goes out, and `insn` comes back in the same clock ----
-
-ports = [switches, insn, leds, addr, s, s1]
-single_cpu = kd.define("single_cpu", ports, smt.Exists([after_fetch], And(
-    leds == s.regs.out,
-    addr == s.regs.pc,
-    after_fetch == fetch(s, insn),
-    s1 == execute(after_fetch, switches))))  # fmt: skip
-pipeline_cpu = kd.define("pipeline_cpu", ports, smt.Exists([after_execute], And(
-    leds == s.regs.out,
-    after_execute == execute(s, switches),
-    addr == after_execute.regs.pc,
-    s1 == fetch(after_execute, insn))))  # fmt: skip
-
 
 def with_program(cpu, cycle):
     """Next to a program that answers, the hardware does `cycle`."""
+    result = cpu(s, switches, insn)
     return kd.prove(
         ForAll(
-            [rom, *ports], cpu(*ports), insn == rom[addr], s1 == cycle(rom, switches, s)
+            [rom, switches, insn, s],
+            insn == rom[result[0].addr],
+            result[1] == cycle(rom, switches, s),
         ),
         by=[cpu.defn, cycle.defn],
     )
@@ -149,19 +220,11 @@ single_cpu_ok, pipeline_cpu_ok = (
     with_program(pipeline_cpu, pipeline),
 )
 
-start = Cpu(
-    Regs(*[smt.BitVecVal(0, 4)] * 4, smt.BoolVal(False)),
-    smt.BitVecVal(0, 8),
-    smt.BoolVal(False),
-)
-SINGLE, PIPELINE = [
-    Module(cpu, [switches, insn], [leds, addr], s, s1, start)
-    for cpu in [single_cpu, pipeline_cpu]
-]
+START = Cpu(Regs(0, 0, 0, 0, False), 0, False)
+SINGLE, PIPELINE = Module(single_cpu, START), Module(pipeline_cpu, START)
 
 if __name__ == "__main__":
-    print(pipeline_ok)
-    print(verilog(PIPELINE))
     for m in [SINGLE, PIPELINE]:
+        print(verilog(m))
         read_back(m)
-        print(m.rel, "read back")
+        print(m.name, "read back")

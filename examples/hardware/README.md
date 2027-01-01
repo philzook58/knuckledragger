@@ -1,29 +1,42 @@
 # Hardware as functions from state to state
 
-- The state is a struct.
-- A **step** is a function from state to state. If it can not run now, it does nothing.
+- The state is a frozen dataclass.
+- A **step** is a Python function from state to state. If it can not run now, it does nothing.
 - A **cycle**, all that happens between two ticks of the clock, is some steps one after the other.
 - The **spec** is a simpler function on a simpler state, and `view` says which of its states we are in.
+
+[`reflect2`](../../src/kdrag/contrib/reflect2.py) turns these functions into definitions:
+
+```python
+@reflect
+def pop(s: Top) -> Top:
+    if not s.b.full:
+        return s
+    return replace(s, b=replace(s.b, full=False), total=s.total + s.b.data)
+```
 
 Each step is proved alone: it does one step of the spec, or nothing that `view` can see. A cycle is then proved
 from those facts, without opening the steps. So the order of the steps is free, and it decides the hardware:
 
 ```python
-single   = execute(fetch(s))   # a whole instruction in one clock
-pipeline = fetch(execute(s))   # execute one instruction while fetching the next
+execute(fetch(s, insn), switches)   # a whole instruction in one clock
+fetch(execute(s, switches), insn)   # a pipeline: execute one instruction while fetching the next
 ```
 
-For Verilog, the cycle is written as a relation with a name for the wires after each step:
+What one step writes and a later step of the same cycle reads is a wire. What is read before it is written comes from
+the cycle before, so it is a register. In the first line that makes `insn` a wire, in the second a register.
+
+A module is a function from the state and the inputs to the outputs and the next state:
 
 ```python
-pipeline_cpu = kd.define("pipeline_cpu", [switches, insn, leds, addr, s, s1], smt.Exists([after_execute], And(
-    leds == s.regs.out,
-    after_execute == execute(s, switches),
-    addr == after_execute.regs.pc,
-    s1 == fetch(after_execute, insn))))
+@reflect
+def pipeline_cpu(s: Cpu, switches: Nibble, insn: Byte) -> tuple[Out, Cpu]:
+    after = execute(s, switches)
+    return Out(s.regs.out, after.regs.pc), fetch(after, insn)
 ```
 
-- [hardware.py](hardware.py) prints such a relation, and proves that Yosys reads the same relation from the text.
+- [hardware.py](hardware.py) prints such a function, and proves that Yosys reads the same function from the text.
+  Each call of a function becomes wires with its name, like `pop_total`.
   So the printer is not trusted, but Yosys and its SMT-LIB output are.
   `read_back(m, by_ebmc)` proves the same with EBMC as the reader. It needs the `solvers` extra.
 - [fifo.py](fifo.py): two fifos in a row. Start here.
@@ -43,10 +56,10 @@ Run `python -m examples.hardware.fifo`. It needs the Knuckledragger `yosys` extr
 
 | question | here | also tried |
 |---|---|---|
-| what is a module? | a relation of one clock | relations on whole signals, Horn clauses, classes with methods |
+| what is a module? | a function from state and inputs to outputs and next state | relations on one clock or on whole signals, Horn clauses, classes with methods |
 | when can a step run? | it is total, and does nothing otherwise | a guard next to each step |
 | who picks the steps of a cycle? | the designer, by composing them | a scheduler that finds conflicts, as in Bluespec |
-| what is syntax? | nothing, only z3 terms | sequences, sets and trees of rules |
+| what is syntax? | nothing, only reflected functions | sequences, sets and trees of rules |
 
 The others also worked, but needed more machinery than these designs use. There are no submodules, and
 each memory is outside, behind ports.
