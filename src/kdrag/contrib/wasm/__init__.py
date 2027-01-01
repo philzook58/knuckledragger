@@ -3,7 +3,8 @@
 Terms over ``Bool``, ``BitVec(w <= 64)``, ``Int``, ``Char``, ``Float32`` and
 ``Float64`` compile, along with algebraic datatypes, sequences (including
 ``String``), function values (``Array``), and calls to functions introduced with
-``kd.define``. Arguments and results must be scalars.
+``kd.define``. Arguments and results are Python values, of the types that
+``smt.sort_of`` knows, except dicts and functions.
 
 >>> import kdrag as kd
 >>> from kdrag import smt
@@ -27,6 +28,12 @@ A tail-recursive definition runs as a loop:
 Traceback (most recent call last):
 ...
 kdrag.contrib.wasm.WasmTrap: ...
+
+Lists, strings, tuples, dataclasses and ``T | None`` can be passed and returned:
+
+>>> xs = smt.Const("xs", list[int])
+>>> WasmFunction([xs], xs + smt.Unit(smt.Length(xs)))([5, 6])
+[5, 6, 2]
 
 A ``Char`` is a one-character ``str`` in Python:
 
@@ -88,18 +95,15 @@ import importlib.metadata
 import struct
 import threading
 import weakref
+from typing import Any
 
 import wasmtime
 
 import kdrag as kd
 import kdrag.smt as smt
-from kdrag.contrib.wasm._compile import (
-    MAX_CHAR,
-    _is_heap,
-    bit_width,
-    compile_module,
-    wasm_type,
-)
+from kdrag.contrib.wasm import _values
+from kdrag.contrib.wasm._compile import compile_module
+from kdrag.contrib.wasm._values import WasmTrap
 
 __all__ = ["WasmFunction", "WasmTrap", "native_decide"]
 
@@ -143,12 +147,6 @@ def _close_all() -> None:
         engine.close()
 
 
-class WasmTrap(Exception):
-    """Compiled code trapped: a case z3 leaves unspecified (``Int`` division by
-    zero, extracting the bits of NaN), ``Int`` overflow, stack exhaustion,
-    or timeout."""
-
-
 class WasmFunction:
     """``params |-> body`` compiled to WebAssembly and callable from Python."""
 
@@ -159,24 +157,22 @@ class WasmFunction:
     ) -> None:
         self.params = list(params)
         self.body = body
-        for sort in [param.sort() for param in self.params] + [body.sort()]:
-            if _is_heap(sort):
-                # wasmtime-py 47 cannot pass a GC reference: anyref fails, externref arrives as None.
-                raise NotImplementedError(
-                    f"{sort} values cannot cross the wasm boundary, only Bool, BitVec, Int, Char and floats"
-                )
-        self.wat, self.definitions = compile_module({"main": (self.params, body)})
+        codecs: _values.Codecs = {}
+        sorts = [param.sort() for param in self.params]
+        self._dumps = [_values.codec(sort, codecs)[0] for sort in sorts]
+        self._load = _values.codec(body.sort(), codecs)[1]
+        self.wat, self.definitions = compile_module(
+            {"main": (self.params, body)}, _values.wat(codecs, sorts, body.sort())
+        )
         self._engine = new_engine()
         self._store = _new_store(self._engine)
         module = wasmtime.Module(self._engine, self.wat)
-        instance = wasmtime.Instance(self._store, module, [])
-        main = instance.exports(self._store)["main"]
-        assert isinstance(main, wasmtime.Func)
-        self._main = main
+        exports = wasmtime.Instance(self._store, module, []).exports(self._store)
+        call, memory = exports["call"], exports["memory"]
+        assert isinstance(call, wasmtime.Func) and isinstance(memory, wasmtime.Memory)
+        self._call, self._memory = call, memory
 
-    def __call__(
-        self, *args: int | bool | float | str, timeout: float = 60.0
-    ) -> int | bool | float | str:
+    def __call__(self, *args: Any, timeout: float = 60.0) -> Any:
         """Run on Python values. Bitvectors are signed ints, and `% 2**w` gives the unsigned value.
 
         A Char is a one-character ``str``.
@@ -185,78 +181,25 @@ class WasmFunction:
         are returned as Python ``float``.
         """
         assert len(args) == len(self.params), "wrong number of arguments"
-        wasm_args = [
-            _to_wasm(arg, param.sort()) for arg, param in zip(args, self.params)
-        ]
-        self._store.set_epoch_deadline(1)
+        words: list[int] = []
+        for dump, arg in zip(self._dumps, args):
+            dump(arg, words)
+        data = struct.pack(f"{len(words)}q", *words)
+        store, memory = self._store, self._memory
+        if (missing := len(data) - memory.data_len(store)) > 0:
+            memory.grow(store, (missing + 0xFFFF) >> 16)
+        memory.write(store, data)
+        store.set_epoch_deadline(1)
         timer = threading.Timer(timeout, self._engine.increment_epoch)
         timer.start()
         try:
-            result = self._main(self._store, *wasm_args)
+            end = self._call(store)
         except (wasmtime.Trap, wasmtime.WasmtimeError) as error:
             raise WasmTrap(str(error).splitlines()[0]) from error
         finally:
             timer.cancel()
-        assert isinstance(result, (int, float))
-        return _of_wasm(result, self.body.sort())
-
-
-def _to_wasm(value: int | bool | float | str, sort: smt.SortRef) -> int | float:
-    """The wasm argument for a Python value of ``sort``."""
-    typ = wasm_type(sort)
-    if isinstance(sort, smt.CharSortRef):
-        assert isinstance(value, str)
-        if ord(value) > MAX_CHAR:
-            raise ValueError(f"{value!r} is above z3's largest Char, {MAX_CHAR:#x}")
-        return ord(value)
-    if isinstance(sort, smt.BitVecSortRef) and not isinstance(value, int):
-        raise TypeError(f"{sort} requires an int, got {type(value).__name__}")
-    assert not isinstance(value, str)
-    if isinstance(sort, smt.FPSortRef):
-        format_name = "Float32" if typ == "f32" else "Float64"
-        try:
-            converted = float(value)
-        except OverflowError as error:
-            raise ValueError(f"integer is out of range for {format_name}") from error
-        if isinstance(value, int) and converted != value:
-            raise ValueError(f"{value} is not a {format_name}")
-        if typ == "f32" and not _is_f32(converted):
-            raise ValueError(f"{value} is not a Float32")
-        return converted
-    if sort == smt.BoolSort(sort.ctx):
-        return int(bool(value))
-    if sort == smt.IntSort(sort.ctx):
-        if not -(1 << 63) <= value < (1 << 63):
-            raise WasmTrap(f"{value} does not fit in i64")
-        return int(value)
-    size = bit_width(sort)
-    top = 1 << (size - 1)
-    if not -top <= value < top:
-        raise OverflowError(f"{value} does not fit in {sort}, from {-top} to {top - 1}")
-    # A narrower one is kept in the low bits, with zeros above
-    return int(value) if size in (32, 64) else int(value) % (2 * top)
-
-
-def _is_f32(value: float) -> bool:
-    """Is ``value`` exactly an ``f32`` (or NaN)?"""
-    try:
-        return value != value or struct.unpack("f", struct.pack("f", value))[0] == value
-    except OverflowError:
-        return False
-
-
-def _of_wasm(result: int | float, sort: smt.SortRef) -> int | bool | float | str:
-    """The Python value of a wasm result of ``sort``."""
-    if isinstance(result, float):
-        return result
-    if sort == smt.BoolSort(sort.ctx):
-        return result != 0
-    if sort == smt.IntSort(sort.ctx):
-        return result
-    if isinstance(sort, smt.CharSortRef):
-        return chr(result)
-    top = 1 << (bit_width(sort) - 1)
-    return (result + top) % (2 * top) - top
+        words = memoryview(memory.read(store, 0, end)).cast("B").cast("q").tolist()
+        return self._load(iter(words).__next__)
 
 
 def _native_axiom(thm: smt.BoolRef, function: WasmFunction) -> kd.Proof:

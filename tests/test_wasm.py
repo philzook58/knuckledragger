@@ -5,6 +5,7 @@ widths around the i32/i64 boundaries, on edge values where z3 and wasm disagree
 natively (division by zero, INT_MIN / -1, shifts past the width).
 """
 
+import dataclasses
 import itertools
 import math
 import random
@@ -13,6 +14,7 @@ import subprocess
 import sys
 import threading
 import time
+import typing
 
 import pytest
 import wasmtime
@@ -542,19 +544,104 @@ def test_accessor_of_wrong_constructor_traps():
         WasmFunction([], IntList.head(IntList.Nil))()
 
 
-def test_heap_values_stay_inside_wasm():
-    l = smt.Const("l", IntList)
-    s = smt.Unit(smt.IntVal(1))
+def test_values_that_cannot_cross():
     f = smt.Const("f", IntFun)
+    l = smt.Const("l", IntList)  # not made from a Python type
     for params, body in [
-        ([l], IntList.is_Nil(l)),
-        ([], int_list([1])),
-        ([], s),
         ([f], f[1]),
         ([], smt.K(smt.IntSort(), smt.IntVal(1))),
+        ([smt.Const("fs", smt.SeqSort(IntFun))], smt.IntVal(1)),
+        ([l], IntList.is_Nil(l)),
+        ([], int_list([1])),
     ]:
         with pytest.raises(NotImplementedError, match="cannot cross the wasm boundary"):
             WasmFunction(params, body)
+
+
+@dataclasses.dataclass(frozen=True)
+class WNum:
+    val: int
+
+
+@dataclasses.dataclass(frozen=True)
+class WAdd:
+    left: "WTerm"
+    right: "WTerm"
+
+
+@dataclasses.dataclass(frozen=True)
+class WZero:
+    pass
+
+
+type WTerm = WNum | WAdd | WZero
+
+
+@dataclasses.dataclass(frozen=True)
+class WRecord:
+    title: str
+    pos: tuple[float, bool]
+    rows: list[list[int]]
+    nick: str | None
+    byte: typing.Annotated[int, smt.BV8]
+    single: typing.Annotated[float, smt.Float32()]
+    term: WTerm
+
+
+def identity(typ) -> WasmFunction:
+    x = smt.Const("x", typ)
+    return WasmFunction([x], x)
+
+
+def test_python_values_cross():
+    record = identity(WRecord)
+    term = WAdd(WAdd(WNum(-(2**63)), WZero()), WNum(2**63 - 1))
+    for value in [
+        WRecord(
+            "n\u00ef\U0001f600", (-0.0, True), [[], [1, -2]], None, -128, 0.5, term
+        ),
+        WRecord("", (math.inf, False), [], "", 127, -2.0, WZero()),
+    ]:
+        assert repr(record(value)) == repr(value)  # unlike ==, sees -0.0 and True
+    unit = identity(tuple)
+    assert unit(()) == ()
+    # Larger than the page that the memory starts with, then small again
+    ints = identity(list[int])
+    for xs in [list(range(30_000)), [], [7]]:
+        assert ints(xs) == xs
+
+    # Several arguments, and a result larger than all of them
+    xs, s, n = smt.Const("xs", list[int]), smt.Const("s", str), smt.Int("n")
+    pair = kd.TupleSort(xs.sort(), s.sort())
+    f = WasmFunction([n, s, xs], pair(xs + smt.Unit(n) + xs, s + "!" + s))
+    assert f(3, "ab", [1, 2]) == ([1, 2, 3, 1, 2], "ab!ab")
+
+
+def test_wrong_python_values_are_rejected():
+    for typ, values in [
+        (int, [1.5, "1", None]),
+        (bool, [1, None]),
+        (float, ["1.5", None]),
+        (str, [1, ["a"]]),
+        (list[int], ["a", (1,), [1.5], None]),
+        (tuple[int, int], [(1,), (1, 2, 3), [1, 2]]),
+        (int | None, ["a"]),
+        (WTerm, [WNum("a"), WAdd(WNum(1), None), 1]),  # type: ignore[ty:invalid-argument-type]
+    ]:
+        f = identity(typ)
+        for value in values:
+            with pytest.raises(TypeError):
+                f(value)
+
+
+def test_deep_values_raise_recursion_error():
+    term: WTerm = WZero()
+    for i in range(10_000):
+        term = WAdd(WNum(i), term)
+    f = identity(WTerm)
+    with pytest.raises(RecursionError):
+        f(term)
+    assert f(WZero()) == WZero()  # still usable
 
 
 # Sequences: Wasm GC arrays.

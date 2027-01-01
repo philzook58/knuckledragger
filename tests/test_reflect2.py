@@ -534,6 +534,24 @@ def test_annotations_of_variables():
     agree(scale, on=[([1, 2, 3], 9), ([1, 2, 3], 0), ([], 0)])
 
 
+def test_agrees_compares_as_z3_does():
+    @reflect
+    def scale(xs: list[float], c: float) -> list[float]:
+        return [x * c for x in xs]
+
+    assert scale.agrees([1.0, float("inf"), float("nan")], 0.0)  # nan, unlike in Python
+
+    @reflect
+    def zero(x: float) -> float:
+        return x
+
+    sign = 1.0
+    zero.__wrapped__ = lambda x: x * sign  # type: ignore[ty:invalid-assignment]
+    assert zero.agrees(0.0)
+    sign = -1.0
+    assert not zero.agrees(0.0) and zero(0.0) == 0.0
+
+
 def test_long_list():
     @reflect
     def running(xs: list[int]) -> list[int]:

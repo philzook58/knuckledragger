@@ -572,7 +572,7 @@ class _Module:
         """Compile ``params |-> body`` into the wasm function ``name``."""
         self.functions.append(_Function(self, params).compile(name, body, export))
 
-    def finish(self) -> str:
+    def finish(self, extra: str = "") -> str:
         """Compile every queued definition and lambda, and return the module text."""
         while self.pending or self.pending_lambdas:
             if self.pending:
@@ -607,7 +607,7 @@ class _Module:
         functions += self.sequence_loops.values()
         functions += self.functions
         functions += [_data(name, chars) for chars, name in self.strings.items()]
-        return "(module" + rec + runtime + "\n" + "\n".join(functions) + ")\n"
+        return "(module" + rec + runtime + "\n" + "\n".join(functions) + extra + ")\n"
 
 
 class _Function:
@@ -1133,15 +1133,17 @@ class _Function:
 
 def compile_module(
     entries: dict[str, tuple[list[smt.ExprRef], smt.ExprRef]],
+    extra: str = "",
 ) -> tuple[str, list[kd.kernel.Unfolding]]:
     """WAT for a module exporting ``name`` as ``params |-> body`` for each entry,
-    and the definitions and code definitions whose bodies it compiled."""
+    and the definitions and code definitions whose bodies it compiled. The module
+    ends with ``extra``."""
     module = _Module()
     for export, (params, body) in entries.items():
         module.add_function(
             module.fresh_name("entry_" + export), list(params), body, export
         )
-    return module.finish(), module.definitions
+    return module.finish(extra), module.definitions
 
 
 # Op tables and runtime helpers.
