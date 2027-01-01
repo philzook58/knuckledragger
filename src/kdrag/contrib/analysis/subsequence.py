@@ -79,7 +79,11 @@ def _exists_upper_tail_of_not_is_late_level(l):
     """A level that is not exceeded arbitrarily late bounds the tail."""
     l.fixes()
     l.unfold(_is_late_level)
-    l.auto()
+    not_late = l.intro()
+    # z3 may need 0.5 s to find the m for which it fails, depending on GC timing (#235)
+    (m0,), late = kd.kernel.herb(not_late.arg(0))
+    l.exists(m0)
+    l.auto(by=[late])
 
 
 _cluster = define(
