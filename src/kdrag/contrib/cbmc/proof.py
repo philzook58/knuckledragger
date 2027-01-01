@@ -115,8 +115,64 @@ def _block_cases(
             )
         except (kd.kernel.LemmaError, TimeoutError) as exc:
             exc.add_note(f"in the case for block {block.name} (PC {block.pc})")
+            if (
+                isinstance(exc, kd.kernel.SolverFailure)
+                and len(exc.args) >= 3
+                and isinstance(exc.args[2], smt.ModelRef)
+            ):
+                note = _format_countermodel(
+                    program, function, before, event, after, exc.args[2]
+                )
+                if note:
+                    exc.add_note(note)
             raise
     return cases
+
+
+def _format_countermodel(
+    program: Program,
+    function: Function,
+    before: StateRef,
+    event: smt.ExprRef,
+    after: StateRef,
+    model: smt.ModelRef,
+) -> str:
+    """Summarize a Z3 countermodel for a failing block proof obligation."""
+    try:
+        ev = model.eval(event, model_completion=True)
+        ev_str = str(ev)
+        if smt.is_int_value(ev) and ev.as_long() > 0:
+            prop = program.properties.get(ev.as_long())
+            if prop is not None:
+                ev_str = f"{ev} (FAILED ASSERTION: {prop})"
+        f_before = program.State.frame(before)
+        f_after = program.State.frame(after)
+        b_pc = model.eval(function.pc(f_before), model_completion=True)
+        a_pc = (
+            model.eval(function.pc(f_after), model_completion=True)
+            if smt.is_true(model.eval(function.recognizer(f_after), model_completion=True))
+            else "?"
+        )
+        b_vals = ", ".join(
+            f"{k}={model.eval(acc(f_before), model_completion=True)}"
+            for k, acc in function.locals.items()
+        )
+        a_vals = ", ".join(
+            f"{k}={model.eval(acc(f_after), model_completion=True)}"
+            for k, acc in function.locals.items()
+        )
+        if function.return_value is not None:
+            b_rv = model.eval(function.return_value(f_before), model_completion=True)
+            a_rv = model.eval(function.return_value(f_after), model_completion=True)
+            b_vals = f"{b_vals}, return_value={b_rv}" if b_vals else f"return_value={b_rv}"
+            a_vals = f"{a_vals}, return_value={a_rv}" if a_vals else f"return_value={a_rv}"
+        return (
+            f"Countermodel: PC {b_pc} -> PC {a_pc} (event={ev_str})\n"
+            f"  before: {b_vals}\n"
+            f"  after:  {a_vals}"
+        )
+    except Exception:
+        return ""
 
 
 @cache
@@ -173,6 +229,8 @@ def finish_meets_spec(
     its steps have no failing event. A returned state has the invariant at
     ``RETURNED_PC``, which, with ``by``, must give ``ensures``.
     """
+    if smt.is_implies(goal.top_goal().goal):
+        goal.intro()
     goal.split()
     goal.unfold(program.no_fail)
     goal.intro()
