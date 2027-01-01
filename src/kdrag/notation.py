@@ -131,27 +131,10 @@ class SortDispatch:
         self.methods[sort] = func
 
     def __getitem__(self, sort):
-        if sort not in self.methods and self.default_factory is not None:
-            self.register(sort, self.default_factory(sort))
         return self.methods[sort]
 
     def __contains__(self, sort):
         return sort in self.methods
-
-    def decls(self) -> set[smt.FuncDeclRef]:
-        """
-        The defined symbols for the sorts so far. `unfold` takes a dispatch to mean these.
-
-        >>> x, p = smt.Int("x"), smt.Bool("p")
-        >>> twice = SortDispatch("twice")
-        >>> _ = twice.define(x, x + x), twice.define(p, p)
-        >>> kd.rewrite.unfold(smt.If(twice(p), twice(x), 0), [twice])
-        If(p, x + x, 0)
-        """
-        fs = self.methods.values()
-        return {
-            f for f in fs if isinstance(f, smt.FuncDeclRef) and f in kd.definitions.defns
-        }
 
     def declare(self, *sorts):
         """
@@ -193,7 +176,9 @@ class SortDispatch:
         elif self.default is not None:
             return self.default(*args, **kwargs)
         elif self.default_factory is not None:
-            return self[sort](*args, **kwargs)
+            res = self.default_factory(sort)
+            self.register(sort, res)
+            return res(*args, **kwargs)
         elif smt.is_set(x0):
             # Sets are unary Boolean arrays. Prefer native set operations to
             # lifting through membership, while preserving explicit overrides.

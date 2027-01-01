@@ -482,9 +482,6 @@ def Guard(cond: smt.BoolRef, body: smt.ExprRef) -> smt.ExprRef:
 def let(S: smt.ArraySortRef) -> smt.FuncDeclRef:
     """
     `let(f, e) == f[e]`, for each sort of `f`. Use `Let` to make one.
-
-    >>> let[smt.IntSort() >> smt.BoolSort()].defn
-    |= ForAll([f, e], let(f, e) == f[e])
     """
     f, e = smt.Const("f", S), smt.Const("e", S.domain())
     return define("let", [f, e], f[e])
@@ -502,14 +499,12 @@ def Let(x: smt.ExprRef, e: smt.ExprRef, body: smt.ExprRef) -> smt.ExprRef:
     >>> pretty_expr(t)
     'let y := x + 1; y * y'
 
-    Unfold `let` to remove the lets of every sort (zeta reduction).
+    z3 needs its definition. The tactic `l.zeta()` removes all lets.
 
-    >>> prove(t == (x + 1) * (x + 1), unfold=[let])
+    >>> t.defn
+    |= ForAll([f, e], let(f, e) == f[e])
+    >>> prove(t == (x + 1) * (x + 1), by=t.defn)
     |= let(Lambda(y, y*y), x + 1) == (x + 1)*(x + 1)
-    >>> p = smt.Bool("p")
-    >>> l = Lemma(Let(y, x + 1, Let(p, y > 0, p)) == (x >= 0))
-    >>> l.unfold(let)
-    [] ?|= (x + 1 > 0) == (x >= 0)
 
     Bind several variables with several lets. Later ones can use the earlier ones.
 
@@ -531,7 +526,8 @@ def is_let(t: smt.ExprRef) -> bool:
         smt.is_app(t)
         and t.num_args() == 2
         and isinstance(t.arg(0), smt.QuantifierRef)
-        and t.decl() in let.decls()
+        and t.arg(0).sort() in let
+        and t.decl() == let[t.arg(0).sort()]
     )
 
 
@@ -680,7 +676,6 @@ __all__ = [
     "Proof",
     "QImplies",
     "cond",
-    "let",
     "Let",
     "Struct",
     "NewType",
