@@ -16,3 +16,7 @@ def test_td4():
 
 def test_hack():
     assert doctest.testmod(hack).failed == 0
+    # Words wrap in Python too
+    add, x, y = hack.Word(0b000010), hack.Word(30000), hack.Word(10000)
+    assert hack.alu(add, x, y) == 40000 - 2**16
+    assert hack.alu.agrees(add, x, y)

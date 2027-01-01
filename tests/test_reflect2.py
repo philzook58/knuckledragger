@@ -16,18 +16,20 @@ from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from types import SimpleNamespace
-from typing import Annotated, Optional
+from typing import Optional
 
 import pytest
 
 import kdrag as kd
 from kdrag import smt
+from kdrag.bv import BV8 as Byte
+from kdrag.bv import BV16
 from kdrag.contrib import seq
 from kdrag.contrib.reflect2 import reflect, store
 from kdrag.contrib.wasm import WasmFunction, WasmTrap
 
 Int, Bool = smt.IntSort(), smt.BoolSort()
-type Byte = Annotated[int, smt.BitVecSort(8)]
+SmtByte = smt.BitVecSort(8)
 Fun = Callable[[int], int]
 
 INTS = range(-4, 5)
@@ -517,21 +519,21 @@ def test_other_decorator():
             return x
 
 
-BV8 = smt.BitVecSort(8)
-
-
 def test_annotations_of_variables():
     def scale(xs: list[Byte], n: int) -> list[Byte]:
         f: Callable[[int], bool] = lambda x: x != n
         out: list[Byte] = []
-        total: Byte = 0
+        total = Byte(0)
         for x in xs:
             if f(len(out)):
                 total += x
                 out = out + [total]
         return out
 
-    agree(scale, on=[([1, 2, 3], 9), ([1, 2, 3], 0), ([], 0)])
+    agree(
+        scale,
+        on=[(xs, n) for xs in ([], [Byte(100), Byte(2), Byte(50)]) for n in (0, 9)],
+    )
 
 
 def test_long_list():
@@ -762,7 +764,7 @@ def test_updates():
 
     @reflect
     def step(s: R2CPU) -> R2CPU:
-        return replace(R2CPU(s.pc + 1, 0), acc=~s.acc)
+        return replace(R2CPU(s.pc + 1, Byte(0)), acc=~s.acc)
 
     s = smt.Const("s", smt.sort_of(R2CPU))
     kd.prove(step(step(s)).acc == s.acc, by=[step.defn])
@@ -920,11 +922,12 @@ def test_python_term_and_wasm_calls():
     def inc(x: Byte) -> Byte:
         return x + 1
 
-    assert less.agrees(1, 2) and less.agrees(1, -100)
-    # Overflow is where the definition and the Python differ
-    assert inc.wasm(127) == -128
+    assert less.agrees(Byte(1), Byte(2)) and less.agrees(Byte(1), Byte(-100))
+    assert inc.wasm(127) == inc(Byte(127)) == -128 and inc.agrees(Byte(127))
     with pytest.raises(OverflowError, match="128 does not fit"):
-        inc.agrees(127)
+        inc.agrees(127)  # a plain int does not wrap in Python
+    with pytest.raises(TypeError, match="got BV16"):
+        inc.agrees(BV16(1))
     for run in (inc.wasm, inc.term, inc.agrees):
         with pytest.raises(TypeError, match="requires an int"):
             run(1.5)
@@ -934,22 +937,37 @@ def test_python_term_and_wasm_calls():
 
 
 def test_bitvecs_are_signed():
-    """Where nothing overflows, a BitVec does what an int does."""
+    """The operators agree, also where they overflow."""
 
     def bits(x: Byte, y: Byte) -> tuple[Byte, Byte, Byte, Byte, Byte]:
-        return ~x, x & y, x | y, x ^ y, x >> (y & 7)
+        return ~x, x & y, x | y, 3 ^ y, x >> y
+
+    def arith(x: Byte, y: Byte) -> tuple[Byte, Byte, Byte, Byte, Byte]:
+        return x + y, 1 - y, x * y, -x, x << y
 
     def order(x: Byte, y: Byte) -> tuple[bool, bool, Byte, Byte, bool]:
         return x < y, x >= y, min(x, y), max(x, y), x == -128
 
     def magnitude(x: Byte) -> Byte:
-        return abs(x) if x != -128 else 0
+        return abs(x)
 
-    edges = [-128, -127, -100, -1, 0, 1, 100, 127]
-    for f in (bits, order):
+    edges = [Byte(x) for x in (-128, -127, -100, -1, 0, 1, 7, 100, 127)]
+    for f in (bits, arith, order):
         agree(f, on=list(itertools.product(edges, repeat=2)))
     fun = agree(magnitude, on=[(x,) for x in edges])
     assert [fun.wasm(x) for x in edges] == [magnitude(x) for x in edges]
+
+
+def test_bitvec_conversions():
+    def convert(x: Byte, y: BV16, n: int) -> tuple[BV16, BV16, Byte, Byte, int, int]:
+        return BV16(x), BV16(x.unsigned()), Byte(y), Byte(n), int(x), y.unsigned()
+
+    def unsigned(x: Byte, y: Byte) -> tuple[bool, bool, Byte, Byte]:
+        return x.ult(y), x.ult(Byte(0x80)), x.lshr(y), x.lshr(3)
+
+    edges = [-(2**15), -129, -128, -1, 0, 1, 8, 127, 128, 255, 2**15 - 1]
+    agree(convert, on=[(Byte(a), BV16(b), b * a) for a in edges for b in edges])
+    agree(unsigned, on=[(Byte(a), Byte(b)) for a in edges for b in edges])
 
 
 def test_loop_proof():
@@ -993,7 +1011,7 @@ def no_result(x: int):
     return x
 
 
-def sort_parameter(x: BV8) -> int:
+def sort_parameter(x: SmtByte) -> int:
     return 0
 
 
@@ -1136,8 +1154,21 @@ def undefined_local(x: int) -> int:
 
 
 def sort_local(x: int) -> int:
-    y: BV8 = 1
+    y: SmtByte = 1
     return x
+
+
+def int_as_byte(x: Byte) -> Byte:
+    y: Byte = 1
+    return x + y
+
+
+def returned_int(x: Byte) -> Byte:
+    return x if x > 0 else 0
+
+
+def mixed_widths(x: Byte, y: BV16) -> bool:
+    return x == y
 
 
 def set_local(x: int) -> int:
@@ -1427,9 +1458,9 @@ def recurses_after_loop(x: int) -> int:
     [
         (no_annotation, "annotate `x` with its type"),
         (no_result, "annotate the result"),
-        (sort_parameter, "not a Python type; use `Annotated`"),
+        (sort_parameter, "not a Python type"),
         (float_result, "has sort Int, expected FPSort"),
-        (set_parameter, "not supported; use `Annotated`"),
+        (set_parameter, "not supported"),
         (no_return, "may reach its end"),
         (float_div, "use `//`"),
         (unbound, "`i` may be unbound"),
@@ -1448,12 +1479,18 @@ def recurses_after_loop(x: int) -> int:
         (float_key, "floats cannot be keys"),
         (stores_at_float, "floats can only be compared directly"),
         (equal_structs_of_floats, "floats can only be compared directly"),
-        (mask_of_sign, "128 does not fit in BitVec\\(8\\), from -128 to 127"),
+        (
+            mask_of_sign,
+            "128 does not fit in BitVec\\(8\\), from -128 to 127; `BV8\\(128\\)` wraps",
+        ),
         (case_above_byte, "200 does not fit"),
         (adds_int_to_float, "has sort Int, expected FPSort"),
         (undefined_local, "define it at module level"),
-        (sort_local, "not a Python type; use `Annotated`"),
-        (set_local, "not supported; use `Annotated`"),
+        (sort_local, "not a Python type"),
+        (int_as_byte, "convert it, like `BV8\\(1\\)`"),
+        (returned_int, "convert it, like `BV8\\(0\\)`"),
+        (mixed_widths, "`y` has sort BitVec\\(16\\), expected BitVec\\(8\\)"),
+        (set_local, "not supported"),
         (equal_functions, "functions and dicts cannot be compared"),
         (unequal_functions, "functions and dicts cannot be compared"),
         (function_in_literal, "functions and dicts cannot be compared"),
@@ -1664,7 +1701,6 @@ def test_type_aliases():
     assert smt.sort_of(R2Points).eq(smt.SeqSort(smt.sort_of(R2Point)))
     type Corner = R2Point
     assert smt.sort_of(Corner).eq(smt.sort_of(R2Point))
-    type Byte = Annotated[int, smt.BitVecSort(8)]
     Bytes = smt.ArraySort(Int, kd.OptionSort(smt.BitVecSort(8)))
     assert smt.sort_of(dict[int, Byte]).eq(Bytes)
 
@@ -2007,9 +2043,9 @@ def test_optional_values():
 def test_optional_signed_bitvec():
     @reflect
     def minimum_or_none(x: Byte | None) -> Byte | None:
-        return -128 if x is not None and x < 0 else None
+        return Byte(-128) if x is not None and x < 0 else None
 
-    for x in (None, -128, -1, 0, 127):
+    for x in (None, *map(Byte, (-128, -1, 0, 127))):
         assert minimum_or_none.agrees(x)
     with pytest.raises(OverflowError, match="128 does not fit"):
         minimum_or_none.term(128)

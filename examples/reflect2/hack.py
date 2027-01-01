@@ -1,21 +1,20 @@
 """
 The Hack CPU of nand2tetris as an interpreter written in Python.
 
-A word is a signed 16-bit bitvector, and a Python int does not wrap. So the interpreter builds terms and
-runs in WebAssembly, but as Python it gives other answers where an instruction overflows.
+A word is a `BV16`, which wraps, so the interpreter gives the same answers as Python, as a term and in
+WebAssembly.
 """
 
 from collections.abc import Callable
 from dataclasses import dataclass, replace
-from typing import Annotated
 
 import kdrag as kd
 from kdrag import Theorem, prove, smt
+from kdrag.bv import BV16 as Word
 from kdrag.contrib.reflect2 import reflect, store
 from kdrag.contrib.wasm import WasmFunction
 from kdrag.smt import ForAll, If
 
-type Word = Annotated[int, smt.BitVecSort(16)]
 type Memory = Callable[[Word], Word]
 
 
@@ -31,11 +30,11 @@ class HackCPU:
 def alu(control: Word, x: Word, y: Word) -> Word:
     """The six control bits are zx, nx, zy, ny, f and no."""
     if control & 0b100000 != 0:
-        x = 0
+        x = Word(0)
     if control & 0b010000 != 0:
         x = ~x
     if control & 0b001000 != 0:
-        y = 0
+        y = Word(0)
     if control & 0b000100 != 0:
         y = ~y
     out = x + y if control & 0b000010 != 0 else x & y
