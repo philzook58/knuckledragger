@@ -669,7 +669,7 @@ class _Function:
             if self.uses[key] == 1:
                 self.module.use_sort(subterm.sort())
                 if kd.is_let(subterm):
-                    value, lam = subterm.children()
+                    lam, value = subterm.children()
                     (x,), body = kd.utils.open_binder(lam)
                     self.lets[key] = x, body
                     todo.extend([value, body])
@@ -719,7 +719,7 @@ class _Function:
         decl, kind, args = term.decl(), term.decl().kind(), term.children()
         if kd.is_let(term):
             x, body = self.lets[term.get_id()]
-            value = self.expr(args[0])
+            value = self.expr(args[1])
             local = self.env[x.get_id()] = self.fresh_local(wasm_type(x.sort()))
             # No (block): wasm forgets reference locals that were set in one
             return f"(local.set {local} {value}) {self.expr(body, tail)}"

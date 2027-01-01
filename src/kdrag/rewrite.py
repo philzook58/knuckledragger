@@ -46,9 +46,13 @@ def simp2(t: smt.ExprRef) -> smt.ExprRef:
 
 
 def unfold(
-    e: smt.ExprRef, decls: Optional[Sequence[smt.FuncDeclRef]] = None, trace=None
+    e: smt.ExprRef,
+    decls: Optional[Sequence[smt.FuncDeclRef | kd.notation.SortDispatch]] = None,
+    trace=None,
 ) -> smt.ExprRef:
     """
+    Unfold definitions once. A `SortDispatch` stands for its definitions at every sort.
+
     >>> x = smt.Int("x")
     >>> f = kd.define("f8903", [x], x + 42)
     >>> trace = []
@@ -60,11 +64,15 @@ def unfold(
     >>> unfold(smt.Lambda([x], f(x)))
     Lambda(x, x + 42)
     """
-    if decls is None:
-        decls = kd.utils.defined_decls(e)
-    if len(decls) == 0:
+    fs: list[smt.FuncDeclRef] = []
+    for d in kd.utils.defined_decls(e) if decls is None else decls:
+        if isinstance(d, kd.notation.SortDispatch):
+            fs.extend(d.decls() & kd.utils.decls(e))
+        else:
+            fs.append(d)
+    if len(fs) == 0:
         return e
-    e1, pf = kd.definitions.unfold(e, decls=decls)
+    e1, pf = kd.definitions.unfold(e, decls=fs)
     if trace is not None and not e1.eq(e):
         trace.append(pf)
     return e1

@@ -235,4 +235,4 @@ def test_let():
     )
     # Applied to something other than a lambda, it is a function like any other
     f = smt.Array("f", smt.IntSort(), smt.IntSort())
-    assert pretty_expr(chain.decl()(x, f)) == "let_Int_Int(x, f)"
+    assert pretty_expr(kd.let(f, x)) == "let(f, x)"

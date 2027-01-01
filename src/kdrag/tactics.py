@@ -136,7 +136,7 @@ def prove(
     # induct=False,
     # simps=simps,
     # intros / fix / herb = False
-    unfold: Optional[int | list[smt.FuncDeclRef]] = None,
+    unfold: Optional[int | list[smt.FuncDeclRef | kd.notation.SortDispatch]] = None,
     *,
     _goal: Optional["Goal"] = None,
 ) -> kd.kernel.Proof:
@@ -1663,10 +1663,15 @@ class ProofState:
         return self.top_goal()
 
     def unfold(
-        self, *decls: smt.FuncDeclRef | smt.ExprRef, at=None, keep=False, beta=True
+        self,
+        *decls: smt.FuncDeclRef | smt.ExprRef | kd.notation.SortDispatch,
+        at=None,
+        keep=False,
+        beta=True,
     ) -> "ProofState":
         """
         Unfold all definitions once. If declarations are given, only those are unfolded.
+        A `SortDispatch` like `kd.let` stands for its definitions at every sort.
         With `beta`, beta normalize afterward, so lambda-valued definitions don't leave
         `(λx. ...)[t]` behind.
 
@@ -1679,7 +1684,11 @@ class ProofState:
         >>> l.unfold()
         [] ?|= If(is(Z, Z), Z, S(Nat.add(pred(Z), Z))) == Z
         """
-        if not all(isinstance(d, smt.FuncDeclRef) or smt.is_const(d) for d in decls):
+        if not all(
+            isinstance(d, (smt.FuncDeclRef, kd.notation.SortDispatch))
+            or smt.is_const(d)
+            for d in decls
+        ):
             raise ValueError(
                 "Unfold tactic only accepts function declarations or defined constants",
                 decls,
@@ -1688,7 +1697,7 @@ class ProofState:
         decls1 = (
             None
             if len(decls) == 0
-            else [d if isinstance(d, smt.FuncDeclRef) else d.decl() for d in decls]
+            else [d.decl() if isinstance(d, smt.ExprRef) else d for d in decls]
         )
         if at is None:
             e = goalctx.goal

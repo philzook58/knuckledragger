@@ -338,7 +338,7 @@ class _Printer:
         lets: list[_Doc] = []
         names = []
         while kd.is_let(expr):
-            value, lam = expr.children()
+            lam, value = expr.children()
             doc = self.expr(value, 0, bound)
             (x,) = self.bind(cast(smt.QuantifierRef, lam))
             lets.append((f"let {x} := ", _Nest(doc), ";", _Break()))
