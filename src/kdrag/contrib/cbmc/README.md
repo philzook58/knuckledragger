@@ -195,10 +195,11 @@ The tests compare concrete reflected executions with GCC and Clang at
 registers, inputs, and wires. `step` constrains the wires in both frames.
 
 The EBMC reflector covers a two-state Boolean and bitvector fragment, including
-packed Verilog vectors and their bit selects and constant slices, and memories of
-2**n words, which become SMT arrays. Other unpacked arrays are outside this
-fragment. Supply clock discipline, RTL assertions, and assumptions separately
-when stating a proof.
+packed Verilog vectors and their bit selects and constant slices. Power-of-two
+memories with at least two words become SMT arrays. The address in EBMC's
+elaborated expression must have the same width as the SMT array index. Supply
+clock discipline, RTL assertions, and assumptions separately when stating a
+proof.
 
 A proof is about the design as EBMC 6.4 reads it, which is not always what Verilog
 says. `reflect` keeps EBMC's reading:
@@ -212,9 +213,9 @@ says. `reflect` keeps EBMC's reading:
 - EBMC can lose the width of a sum of single bits, as in `(a[3] + b[2]) << c`. EBMC
   itself warns `ignoring +` and leaves the value open. `reflect` raises
   `NotImplementedError`.
-- EBMC reads 0 from a memory at an index out of range, where Verilog reads `x`. A
-  signed memory index, which can be negative, raises `NotImplementedError`. Write
-  `$unsigned(i)` instead.
+- EBMC reads 0 from a memory at an index out of range, where Verilog reads `x`.
+  The reflector preserves EBMC's elaborated bounds checks for both signed and
+  unsigned addresses.
 
 Before relying on a proof, compare the design with `kdrag.contrib.yosys` or a
 simulator.
