@@ -145,7 +145,7 @@ def _close_all() -> None:
 
 class WasmTrap(Exception):
     """Compiled code trapped: a case z3 leaves unspecified (``Int`` division by
-    zero, extracting the bits of NaN), ``Int`` overflow, stack exhaustion,
+    zero, a float conversion out of range), ``Int`` overflow, stack exhaustion,
     or timeout."""
 
 
