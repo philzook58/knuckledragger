@@ -239,6 +239,10 @@ class _Lowering:
                 raise NotImplementedError(f"EBMC replication {expr.pretty()}")
             return smt.RepeatBitVec(times, value)
 
+        if op in (cp.ID_plus, cp.ID_minus, cp.ID_mult) and typ.id() == cp.ID_bool:
+            # EBMC lost the width, e.g. of `(a[3] + b[2]) << c`. Its solver ignores this.
+            raise NotImplementedError(f"EBMC arithmetic {op} of type bool")
+
         values = [self.term(arg, allow_next) for arg in args]
         match op:
             case cp.ID_equal:

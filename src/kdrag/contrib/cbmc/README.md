@@ -203,11 +203,15 @@ when stating a proof.
 A proof is about the design as EBMC 6.4 reads it, which is not always what Verilog
 says. `reflect` keeps EBMC's reading:
 
-- EBMC can give an operand the wrong width or sign inside `?:` and shifts. Both of
-  these have a 12-bit result, and Icarus Verilog gives 4. This list is not complete.
-  - `(a[3] + b[2]) << c` is 0 when all three bits are 1. The carry is lost.
-  - `c ^ (c ? k : 4'sd5)` is 12 when `c` is 1 and `k` is the signed `3'b101`. `k` is
-    sign-extended, although `c` makes the expression unsigned.
+- EBMC can give a branch of `?:` the wrong width or sign, without a warning. Both of
+  these have a 12-bit result, and there may be more cases like them.
+  - `c ? a[0] - 8'd3 : a[1] - 8'd3` is 253 when `c` is 1 and `a[0]` is 0. Icarus
+    Verilog and Yosys give 4093.
+  - `c ^ (c ? k : 4'sd5)` is 12 when `c` is 1 and `k` is the signed `3'b101`. Icarus
+    Verilog and Yosys give 4, because `c` makes the expression unsigned.
+- EBMC can lose the width of a sum of single bits, as in `(a[3] + b[2]) << c`. EBMC
+  itself warns `ignoring +` and leaves the value open. `reflect` raises
+  `NotImplementedError`.
 - EBMC reads 0 from a memory at an index out of range, where Verilog reads `x`. A
   signed memory index, which can be negative, raises `NotImplementedError`. Write
   `$unsigned(i)` instead.

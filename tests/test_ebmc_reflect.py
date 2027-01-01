@@ -205,3 +205,15 @@ endmodule
         ebmc.reflect(cp.get_transition_system([str(source)], top="ram"))
     source.write_text(text.replace("[i]", "[$unsigned(i)]"))
     ebmc.reflect(cp.get_transition_system([str(source)], top="ram"))
+
+
+@pytest.mark.parametrize("op", ["+", "-", "*"])
+def test_reflect_refuses_arithmetic_without_a_width(tmp_path: Path, op: str):
+    source = tmp_path / "carry.v"
+    source.write_text(f"""
+module carry(input [7:0] a, b, input c, output [11:0] o);
+  assign o = (a[3] {op} b[2]) << c;
+endmodule
+""")
+    with pytest.raises(NotImplementedError, match="of type bool"):
+        ebmc.reflect(cp.get_transition_system([str(source)], top="carry"))
