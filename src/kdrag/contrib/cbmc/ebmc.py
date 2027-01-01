@@ -48,7 +48,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from functools import reduce
 from itertools import count
-from operator import add, and_, or_, xor
+from operator import add, and_, ge, lshift, lt, mul, or_, sub, xor
 from typing import TYPE_CHECKING
 
 import kdrag as kd
@@ -155,6 +155,14 @@ class _Lowering:
                 return smt.BitVecSort(typ.get_size_t(cp.ID_width))
             case cp.ID_integer:
                 return smt.IntSort()
+            case cp.ID_array:
+                # A memory of 2**n words, indexed by n bits
+                array = cp.to_array_type(typ)
+                size = self.const_int(array.size())
+                if size is None or size < 2 or size & (size - 1):
+                    raise NotImplementedError(f"EBMC array of size {size}")
+                index = smt.BitVecSort(size.bit_length() - 1)
+                return smt.ArraySort(index, self.sort(array.element_type()))
             case _:
                 raise NotImplementedError(f"EBMC type {typ.id()}")
 
@@ -224,6 +232,13 @@ class _Lowering:
                 return sort.cast(number)
             raise NotImplementedError(f"EBMC constant {expr.pretty()}")
 
+        if op == cp.ID_replication:
+            times = self.const_int(args[0])
+            value = self.term(args[1], allow_next)
+            if times is None or times < 1 or not smt.is_bv(value):
+                raise NotImplementedError(f"EBMC replication {expr.pretty()}")
+            return smt.RepeatBitVec(times, value)
+
         values = [self.term(arg, allow_next) for arg in args]
         match op:
             case cp.ID_equal:
@@ -242,14 +257,42 @@ class _Lowering:
                 return smt.Not(values[0])
             case cp.ID_if:
                 return smt.If(*values)
-            case cp.ID_plus | cp.ID_bitand | cp.ID_bitor | cp.ID_bitxor:
+            case (
+                cp.ID_plus
+                | cp.ID_minus
+                | cp.ID_mult
+                | cp.ID_bitand
+                | cp.ID_bitor
+                | cp.ID_bitxor
+            ):
                 operators = {
                     cp.ID_plus: add,
+                    cp.ID_minus: sub,
+                    cp.ID_mult: mul,
                     cp.ID_bitand: and_,
                     cp.ID_bitor: or_,
                     cp.ID_bitxor: xor,
                 }
                 return reduce(operators[op], values)
+            case cp.ID_ge | cp.ID_lt:
+                unsigned = args[0].type().id() == cp.ID_unsignedbv
+                if op == cp.ID_ge:
+                    return (smt.UGE if unsigned else ge)(*values)
+                return (smt.ULT if unsigned else lt)(*values)
+            case cp.ID_shl | cp.ID_lshr:
+                # Shift at the wider width, so a large amount is not cut short
+                value, amount = values
+                width = max(value.size(), amount.size())
+                shift = lshift if op == cp.ID_shl else smt.LShR
+                wide = shift(_resize(value, width), _resize(amount, width))
+                return _resize(wide, value.size())
+            case cp.ID_reduction_or:
+                return smt.Distinct(values[0], 0)
+            case cp.ID_index:
+                memory, index = values
+                return memory[self.address(memory, index)]
+            case cp.ID_with:
+                return self.update(expr, args, values)
             case cp.ID_bitnot:
                 return ~values[0]
             case cp.ID_typecast:
@@ -269,6 +312,31 @@ class _Lowering:
             case cp.ID_extractbit | cp.ID_extractbits:
                 return self.extract(expr, args, values)
         raise NotImplementedError(f"EBMC expression {op} of type {typ.id()}")
+
+    def address(self, memory: smt.ExprRef, index: smt.ExprRef) -> smt.ExprRef:
+        sort = memory.sort().domain()
+        if index.sort() != sort:
+            raise NotImplementedError(f"EBMC index {index.sort()} into {sort} memory")
+        return index
+
+    def update(
+        self, expr: cp.exprt, args: list[cp.exprt], values: list[smt.ExprRef]
+    ) -> smt.ExprRef:
+        """Lower ``old with [index := new]`` for a memory word or one vector bit."""
+        if len(values) != 3:
+            raise NotImplementedError(f"EBMC update {expr.pretty()}")
+        old, index, new = values
+        if smt.is_array(old):
+            return smt.Store(old, self.address(old, index), new)
+        if (
+            not smt.is_bool(new)
+            or args[1].type().id() != self.cp.ID_unsignedbv
+            or index.size() > old.size()
+        ):
+            raise NotImplementedError(f"EBMC update {expr.pretty()}")
+        # An index past the end shifts the bit out, which leaves `old` alone
+        bit = smt.BitVecVal(1, old.size()) << _resize(index, old.size())
+        return smt.If(new, old | bit, old & ~bit)
 
     def cast(self, value: smt.ExprRef, src: cp.typet, dst: cp.typet) -> smt.ExprRef:
         target = self.sort(dst)
@@ -305,6 +373,15 @@ class _Lowering:
             return smt.Extract(offset + width - 1, offset, source)
         if offset is not None and 0 <= offset < source.size():
             return smt.Extract(offset, offset, source) == 1
+
+        if (
+            offset is None
+            and args[1].type().id() == self.cp.ID_unsignedbv
+            and 2 ** index.size() == source.size()
+        ):
+            # Every index is in range. One shift is easier on Z3 than a case per bit.
+            shifted = smt.LShR(source, _resize(index, source.size()))
+            return smt.Extract(0, 0, shifted) == 1
 
         # Use a per-frame choice when the index is outside the vector.
         value = self.choice(expr)

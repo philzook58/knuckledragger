@@ -195,9 +195,10 @@ The tests compare concrete reflected executions with GCC and Clang at
 registers, inputs, and wires. `step` constrains the wires in both frames.
 
 The EBMC reflector covers a two-state Boolean and bitvector fragment, including
-packed Verilog vectors and their bit selects and constant slices. Verilog
-memories and unpacked arrays are outside this fragment. Supply clock discipline,
-RTL assertions, and assumptions separately when stating a proof.
+packed Verilog vectors and their bit selects and constant slices, and memories of
+2**n words, which become SMT arrays. Other unpacked arrays are outside this
+fragment. Supply clock discipline, RTL assertions, and assumptions separately
+when stating a proof.
 
 An out-of-range single-bit select allows either value in each frame. For some
 negative signed indices, EBMC 6.4's native SAT backend aliases the index to an

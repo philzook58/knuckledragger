@@ -144,3 +144,48 @@ def test_reflect_independent_frames_and_invalid_constants(tmp_path: Path):
     lower = ebmc._Lowering(cp)
     with pytest.raises(NotImplementedError):
         lower.term(cp.constant_exprt("unknown", cp.bool_typet()))
+
+
+def test_reflect_memory_and_word_operators(tmp_path: Path):
+    source = tmp_path / "ram.v"
+    source.write_text("""
+module ram(input clk, we, input [1:0] a, input [7:0] d, input [2:0] n,
+           output [7:0] left, right, product, less, output [15:0] twice, output any);
+  reg [7:0] mem [0:3]; reg [7:0] q; reg [3:0] seen;
+  assign left = d << n, right = d >> n, product = d * 8'd3, less = d - 8'd1;
+  assign twice = {2{d}}, any = |d;
+  always @(posedge clk) begin
+    q <= mem[a];
+    if (we) begin mem[a] <= d; seen[a] <= 1; end
+  end
+endmodule
+""")
+    model = ebmc.reflect(cp.get_transition_system([str(source)], top="ram"))
+    x, y = smt.Consts("x y", model.Frame)
+    now, then = ({k: f(s) for k, f in model.signals.items()} for s in (x, y))
+
+    def at(frame, name):
+        return frame[f"ram.{name}"]
+
+    a, d, n = (at(now, name) for name in ("a", "d", "n"))
+    mem, seen, we = (at(now, name) for name in ("mem", "seen", "we"))
+    shift = smt.ZeroExt(5, n)
+    bit = smt.BitVecVal(1, 4) << smt.ZeroExt(2, a)
+    kd.prove(
+        smt.ForAll(
+            [x, y],
+            model.step(x, y),
+            smt.And(
+                at(then, "q") == mem[a],
+                at(then, "mem") == smt.If(we, smt.Store(mem, a, d), mem),
+                at(then, "seen") == smt.If(we, seen | bit, seen),
+                at(now, "left") == d << shift,
+                at(now, "right") == smt.LShR(d, shift),
+                at(now, "product") == d * 3,
+                at(now, "less") == d - 1,
+                at(now, "twice") == smt.Concat(d, d),
+                at(now, "any") == (d != 0),
+            ),
+        ),
+        unfold=[model.step],
+    )
