@@ -10,6 +10,7 @@ import collections.abc
 import dataclasses
 import fractions
 import functools
+import inspect
 import sys
 import types
 import typing
@@ -584,7 +585,8 @@ BV32 = BitVecSort(32)
 BV64 = BitVecSort(64)
 
 
-_datatype_names: set[str] = set()
+_datatype_names: dict[str, bool] = {}
+"""The names of the datatypes made so far, and if they lead only to datatypes that are made."""
 
 
 def _new_names(names: list[str]) -> list[str]:
@@ -616,6 +618,99 @@ def _name_builders(ds: Sequence["RawDatatype"]):
             raise ValueError(f"Duplicate constructor or field name in {d.name}", names)
     for d, name in zip(ds, _new_names([d.name for d in ds])):
         d.name = name
+
+
+def _check_recursion(block: dict[SortRef, list[list[SortRef]]]) -> dict[str, bool]:
+    """
+    Refuse the new datatypes `block`, given by the fields of their constructors, if they lead to a datatype that is
+    in the domain of its own array, which proves `False`, or that has no values.
+    z3 checks only the fields of the new datatypes. It misses a cycle through an older datatype, which can refer
+    to a new one with `DatatypeSort` (#407). The datatype made last closes the cycle.
+    Returns the names that now lead only to datatypes that are made. Later checks do not look into them.
+    """
+
+    def parts(s: SortRef, in_domain=False):
+        """The datatypes in a sort, and if they are in the domain of an array."""
+        if isinstance(s, DatatypeSortRef):
+            # `s` has its fields as attributes, and one called `name` would hide the method
+            yield DatatypeSortRef(s.ast, s.ctx), in_domain
+        elif isinstance(s, ArraySortRef):
+            for d in domains(s):
+                yield from parts(d, True)
+            yield from parts(s.range(), in_domain)
+        elif isinstance(s, (SeqSortRef, ReSortRef)):
+            yield from parts(s.basis(), in_domain)
+        elif isinstance(s, FiniteSetSortRef):
+            yield from parts(s.element_sort(), in_domain)
+
+    fields: dict[SortRef, list[list[SortRef]]] = {}
+    unknown = set()  # not made yet, so checked later, or z3 refuses it
+    done = set()  # leads only to datatypes that are made, so not to `block`
+    todo = list(block)
+    while todo:
+        s = todo.pop()
+        if s in fields:
+            continue
+        if s in block:
+            fields[s] = block[s]
+        elif s.sexpr().startswith("("):
+            # Only raw z3 makes these, so nothing would check a cycle through the parameters
+            raise ValueError(f"{s.sexpr()} has parameters, which is not supported")
+        elif _datatype_names.get(s.name()):
+            fields[s] = []
+            done.add(s)
+        elif s.name() in _datatype_names:
+            fields[s] = [
+                [s.accessor(i, j).range() for j in range(s.constructor(i).arity())]
+                for i in range(s.num_constructors())
+            ]
+        else:
+            # Do not ask z3 for the constructors: it remembers that there are none, and crashes later
+            fields[s] = []
+        if not fields[s] and s not in done:
+            unknown.add(s)
+        todo += [t for c in fields[s] for f in c for t, _ in parts(f)]
+
+    edges = {
+        s: {p for c in cs for f in c for p in parts(f)} for s, cs in fields.items()
+    }
+
+    def reaches(s: SortRef, goal: SortRef) -> bool:
+        seen, todo = {s}, [s]
+        while todo:
+            new = {t for t, _ in edges[todo.pop()]} - seen
+            seen |= new
+            todo += new
+        return goal in seen
+
+    for s in fields:
+        for t, in_domain in edges[s]:
+            if in_domain and reaches(t, s):
+                via = "" if s == t else f", inside {t}"
+                raise ValueError(
+                    f"Datatype {s} is in the domain of an array in its own fields{via}"
+                )
+
+    def has_value(f: SortRef) -> bool:
+        if isinstance(f, ArraySortRef):
+            return has_value(f.range())
+        return not isinstance(f, DatatypeSortRef) or f in inhabited
+
+    inhabited, size = unknown | done, -1
+    while size != len(inhabited):
+        size = len(inhabited)
+        inhabited |= {
+            s for s, cs in fields.items() if any(all(map(has_value, c)) for c in cs)
+        }
+    for s in block:
+        if s not in inhabited:
+            raise ValueError(f"Datatype {s} has no values: its fields always need one")
+
+    pending, size = unknown, -1
+    while size != len(pending):
+        size = len(pending)
+        pending |= {s for s, ps in edges.items() if any(t in pending for t, _ in ps)}
+    return {s.name(): True for s in fields if s not in pending}
 
 
 RawDatatype = Datatype
@@ -653,8 +748,15 @@ def CreateDatatypes(*ds) -> tuple[DatatypeSortRef, ...]:
     if len(ds) == 1 and isinstance(ds[0], (list, tuple)):
         ds = ds[0]
     _name_builders(ds)
+
+    def sort(f):
+        return DatatypeSort(f.name, ctx=f.ctx) if isinstance(f, RawDatatype) else f
+
+    done = _check_recursion(
+        {sort(d): [[sort(f) for _, f in c[2]] for c in d.constructors] for d in ds}
+    )
     sorts = RawCreateDatatypes(*ds)
-    _datatype_names.update(d.name for d in ds)
+    _datatype_names.update(dict.fromkeys((d.name for d in ds), False) | done)
     return sorts
 
 
@@ -665,18 +767,24 @@ CreatePolymorphicDatatype = None
 
 
 def _checks_name(f):
-    """`f`, with a check that no datatype has the name yet."""
+    """`f`, with the checks of `CreateDatatypes`."""
+    signature = inspect.signature(f)
 
     @functools.wraps(f)
     def wrapped(name, *args, **kwargs):
         [name] = _new_names([name])
+        given = signature.bind(name, *args, **kwargs).arguments
+        sorts = given.get("sorts", ())  # `EnumSort` has none
+        fields = [[s] for s in sorts] if f is RawDisjointSum else [list(sorts)]
+        done = _check_recursion({DatatypeSort(name, ctx=given.get("ctx")): fields})
         res = f(name, *args, **kwargs)
-        _datatype_names.add(name)
+        _datatype_names.update({name: False} | done)
         return res
 
     return wrapped
 
 
+RawDisjointSum = DisjointSum
 EnumSort = _checks_name(EnumSort)
 TupleSort = _checks_name(TupleSort)
 DisjointSum = _checks_name(DisjointSum)
