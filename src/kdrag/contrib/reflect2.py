@@ -273,8 +273,8 @@ contains floats can't be compared. Ints are not converted, so write `x + 1.0`.
 >>> relu(-0.5), relu.wasm(0.1), relu.agrees(float("nan"))
 (0.0, 0.1, True)
 
-A `str` is a String, with literals, `+`, `len` and comparisons, but it can't be indexed or looped over.
-WebAssembly has no `<` for them.
+A `str` is a String, with literals, `+`, `len`, comparisons, indexing and slices, but it can't be looped
+over. As in Python, `s[i]` is a `str` too. WebAssembly has no `<` for strings.
 
 >>> @reflect
 ... def arity(f: str) -> int:
@@ -284,6 +284,13 @@ WebAssembly has no `<` for them.
        arity(f) == If(f == "mul", 2, If(f == "inv", 1, 0)))
 >>> arity("mul"), arity.agrees("mul")
 (2, True)
+>>> @reflect
+... def skip_spaces(s: str, i: int) -> int:
+...     while i < len(s) and s[i] == " ":
+...         i += 1
+...     return i
+>>> skip_spaces("a   b", 1), skip_spaces.agrees("a   b", 1)
+(4, True)
 
 A recursive function is checked by `kd.define`: its first argument must decrease in recursive calls,
 unless they are all tail calls. Loops become tail calls, so whether they terminate is not checked.
@@ -1234,7 +1241,7 @@ class _Reflector:
 
     def subscript(self, e, xs, index: ast.expr, env: Env) -> smt.ExprRef:
         sort = xs.sort()
-        if _is_seq(sort):
+        if isinstance(sort, smt.SeqSortRef):
             n = smt.Length(xs)
             match index:
                 case ast.Slice(lo, hi, None):
@@ -1245,7 +1252,8 @@ class _Reflector:
                     return smt.SubSeq(xs, start, stop - start)
                 case ast.Slice():
                     raise self.error(e, "slices with a step are not supported")
-            return xs[self.index(index, n, env)]
+            i = self.index(index, n, env)
+            return xs.at(i) if sort.is_string() else xs[i]
         if sorts := _dict_sorts(sort):
             K, V = sorts
             return V.val(smt.Select(xs, self.check(index, K, env)))
