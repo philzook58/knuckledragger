@@ -284,6 +284,11 @@ def sum_append(pf):
 - A `using=` induction hook should instantiate a pointwise induction lemma and return its `kd.rewrite.beta` reduction. Proving the reduced statement from an instance at a lambda made z3 match `P[k]` under binders; this was seed- and state-dependent (it even changed with `config.timing`).
 - In `contrib.zf`, put the proof of a `have` with no `by=` in a `with l:` block, and each branch after `l.cases(p, q)` in `with l.case(p):`. A `have` closed by a lone `auto` becomes `have(X, by=...)`.
 - Keep a quantified induction hypothesis out of long case analyses: prove the cases as a separate lemma, then `l.specialize` the hypothesis at the end (see `countable.bit_eq_code`).
+- To prove an equality of lambdas pointwise, don't instantiate a lemma at the Python constant used as the binder (`finsum_succ(Lambda([i], F[i, j]), n)`): extensionality picks a fresh witness, not `j`. Pass the quantified lemma, or fix `j` in a sub-lemma.
+- z3 rarely finds congruence under a `Lambda` binder: `finsum(Lambda([k], A[x][k]), p) == finsum(Lambda([k], A[i][k]), p)` from `x == i` timed out inside a larger goal. Keep the shared subterm folded (`M[x]` with `M` a named term or definition) so that congruence is first-order, or prove the step separately.
+- z3 cannot use an asserted equality of two lambdas for congruence (`λ1 == λ2` does not give `f(λ1) == f(λ2)`). Lift local equations with a congruence proved over fresh constants: `l.eq(new, at=old)` (`tactics.cong`).
+- Lambdas that differ only in binder names are different z3 terms. Build repeated subprograms once, or name binders deterministically (`atl._lam`).
+- `rw` solves higher-order patterns only when a pattern variable is applied directly (`F[i, j]` with multi-arity `F`), not curried (`F[i][j]`). State lemmas meant for `rw` under binders with multi-arity arrays.
 
 
 ## Proof instability reports
