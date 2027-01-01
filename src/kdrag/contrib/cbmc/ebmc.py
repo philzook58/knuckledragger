@@ -48,8 +48,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from functools import reduce
 from itertools import count
-from operator import add, and_, or_, xor
-from typing import TYPE_CHECKING
+from operator import add, and_, ge, gt, le, lt, mul, or_, sub, truediv, xor
+from typing import TYPE_CHECKING, Callable
 
 import kdrag as kd
 from kdrag import smt
@@ -105,34 +105,20 @@ def reflect(system: cp.transition_systemt, *, namespace: str = "ebmc") -> Model:
     transition = lower.term(relation.trans(), allow_next=True)
 
     prefix = f"{namespace}.{next(_namespaces)}"
-    slots = list(lower.current)
-    frame = kd.Struct(
-        f"{prefix}.Frame",
-        *((name.removeprefix(root), lower.current[name].sort()) for name in slots),
-    )
-    accessors = {name: frame.accessor(0, i) for i, name in enumerate(slots)}
+    frame, accessors = lower.struct(f"{prefix}.Frame", lambda n: n.removeprefix(root))
     signals = {
-        name.removeprefix(root): accessors[name]
-        for name in slots
+        name.removeprefix(root): accessor
+        for name, accessor in accessors.items()
         if not name.startswith("$choice.")
     }
     before, after = smt.Consts("before after", frame)
-
-    def at_frame(expr: smt.ExprRef, value: smt.ExprRef) -> smt.ExprRef:
-        return smt.substitute(
-            expr,
-            *((term, accessors[name](value)) for name, term in lower.current.items()),
-        )
-
-    transition = smt.substitute(
-        at_frame(transition, before),
-        *((term, accessors[name](after)) for name, term in lower.following.items()),
-    )
-    here, there = at_frame(invariant, before), at_frame(invariant, after)
+    initial = lower.at(initial, accessors, before)
+    transition = lower.at(transition, accessors, before, after)
+    here, there = (lower.at(invariant, accessors, f) for f in (before, after))
     return Model(
         frame,
         signals,
-        kd.define(f"{prefix}.init", before, smt.And(at_frame(initial, before), here)),
+        kd.define(f"{prefix}.init", before, smt.And(initial, here)),
         kd.define(f"{prefix}.invar", before, here),
         kd.define(f"{prefix}.step", [before, after], smt.And(here, transition, there)),
     )
@@ -171,6 +157,28 @@ class _Lowering:
         if name not in self.following:
             self.following[name] = smt.FreshConst(sort, "next_signal")
         return self.following[name]
+
+    def struct(
+        self, name: str, rename: Callable[[str], str]
+    ) -> tuple[smt.DatatypeSortRef, dict[str, smt.FuncDeclRef]]:
+        """Make a struct of every signal seen so far, and its accessors."""
+        frame = kd.Struct(
+            name, *((rename(n), t.sort()) for n, t in self.current.items())
+        )
+        return frame, {n: frame.accessor(0, i) for i, n in enumerate(self.current)}
+
+    def at(
+        self,
+        expr: smt.ExprRef,
+        accessors: dict[str, smt.FuncDeclRef],
+        now: smt.ExprRef,
+        then: smt.ExprRef | None = None,
+    ) -> smt.ExprRef:
+        """Read the current signals from ``now`` and the next ones from ``then``."""
+        signals = [(t, accessors[n](now)) for n, t in self.current.items()]
+        if then is not None:
+            signals += [(t, accessors[n](then)) for n, t in self.following.items()]
+        return smt.substitute(expr, *signals)
 
     def choice(self, expr: cp.exprt) -> smt.ExprRef:
         if expr not in self.choices:
@@ -242,9 +250,35 @@ class _Lowering:
                 return smt.Not(values[0])
             case cp.ID_if:
                 return smt.If(*values)
-            case cp.ID_plus | cp.ID_bitand | cp.ID_bitor | cp.ID_bitxor:
+            case cp.ID_lt | cp.ID_le | cp.ID_gt | cp.ID_ge:
+                signed = args[0].type().id() not in (cp.ID_unsignedbv, cp.ID_bv)
+                comparisons = {
+                    cp.ID_lt: lt if signed else smt.ULT,
+                    cp.ID_le: le if signed else smt.ULE,
+                    cp.ID_gt: gt if signed else smt.UGT,
+                    cp.ID_ge: ge if signed else smt.UGE,
+                }
+                return comparisons[op](*values)
+            case cp.ID_minus:
+                return sub(*values)
+            case cp.ID_unary_minus:
+                return -values[0]
+            case cp.ID_div | cp.ID_mod:
+                # The quotient rounds towards zero and the remainder has the sign
+                # of the dividend. Division by zero gives an arbitrary value.
+                if typ.id() == cp.ID_signedbv:
+                    divide = truediv if op == cp.ID_div else smt.SRem
+                elif typ.id() == cp.ID_unsignedbv:
+                    divide = smt.UDiv if op == cp.ID_div else smt.URem
+                else:
+                    raise NotImplementedError(f"EBMC expression {op} of {typ.id()}")
+                if self.const_int(args[1]):
+                    return divide(*values)
+                return smt.If(values[1] == 0, self.choice(expr), divide(*values))
+            case cp.ID_plus | cp.ID_mult | cp.ID_bitand | cp.ID_bitor | cp.ID_bitxor:
                 operators = {
                     cp.ID_plus: add,
+                    cp.ID_mult: mul,
                     cp.ID_bitand: and_,
                     cp.ID_bitor: or_,
                     cp.ID_bitxor: xor,

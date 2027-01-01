@@ -27,3 +27,12 @@ python -m examples.cbmc.bump_spec
 
 Each command proves and prints its formulas, in about a second
 (`memcpy`, three theorems, takes about four).
+
+## TLA+
+
+[The hour clock](tla/hour_clock.py) proves an invariant of a TLA+ module read
+by EBMC, which comes with `cbmcpy`:
+
+```sh
+python -m examples.cbmc.tla.hour_clock
+```
