@@ -6,8 +6,10 @@ the stack needs no bookkeeping. Parameters are locals. A term z3 shares (its
 terms are DAGs) gets a local at its first use, ``(local.tee $t e)``, and is
 ``(local.get $t)`` after that; without this, code size is exponential in the
 sharing depth. A local first set inside a branch or a short-circuited argument
-is forgotten after it, since that code may not have run. Optimizing is left to
-wasmtime.
+is forgotten after it, since that code may not have run. So what both branches of
+an ``If`` need is computed before them, unless that would turn a tail call into an
+ordinary one. A term needed on only some paths can still be compiled more than once.
+Optimizing is left to wasmtime.
 
 Representation:
 
@@ -618,6 +620,8 @@ class _Function:
         self.params = params
         self.env: dict[int, str] = {}  # term id -> the local holding its value
         self.uses: dict[int, int] = {}  # term id -> number of parents
+        self.stricts: dict[int, dict[int, smt.ExprRef]] = {}  # what strict returned
+        self.calls_last: dict[int, bool] = {}  # what ends_in_call returned
         self.locals: list[tuple[str, str]] = []
         self.counter = 0
         for index, param in enumerate(params):
@@ -672,6 +676,41 @@ class _Function:
         """Give ``term`` a local even if it has one parent, because the caller reads it twice."""
         self.uses[term.get_id()] = 2
 
+    def is_shared(self, term: smt.ExprRef) -> bool:
+        """Does ``term`` get a local?"""
+        # A lambda gets one too: one closure, so == sees one reference.
+        return self.uses.get(term.get_id(), 0) > 1 and (
+            isinstance(term, smt.QuantifierRef) or term.num_args() > 0
+        )
+
+    def strict(self, term: smt.ExprRef) -> dict[int, smt.ExprRef]:
+        """The terms that run whenever ``term`` does, by id, arguments first."""
+        key = term.get_id()
+        if key not in self.stricts:
+            found: dict[int, smt.ExprRef] = {}
+            if smt.is_app(term):
+                kind, args = term.decl().kind(), term.children()
+                for arg in args[:1] if kind in _FIRST_ARGUMENT_RUNS else args:
+                    found |= self.strict(arg)
+                if kind == z3.Z3_OP_ITE:
+                    then, else_ = self.strict(args[1]), self.strict(args[2])
+                    found |= {k: t for k, t in then.items() if k in else_}
+            self.stricts[key] = found | {key: term}
+        return self.stricts[key]
+
+    def ends_in_call(self, term: smt.ExprRef) -> bool:
+        """Is there a call in tail position in ``term``?"""
+        key = term.get_id()
+        if key not in self.calls_last:
+            kind = term.decl().kind() if smt.is_app(term) else None
+            last = term.children()[1:] if kind == z3.Z3_OP_ITE else term.children()[-1:]
+            self.calls_last[key] = bool(last) and (
+                kind in (z3.Z3_OP_UNINTERPRETED, z3.Z3_OP_SELECT)
+                or kind in _FIRST_ARGUMENT_RUNS
+                and any(self.ends_in_call(arg) for arg in last)
+            )
+        return self.calls_last[key]
+
     def branch(self, term: smt.ExprRef, tail: bool = False) -> str:
         """Code for ``term`` on a path that may not run: the locals it sets are forgotten after it."""
         saved = dict(self.env)
@@ -692,9 +731,7 @@ class _Function:
         if key in self.env:
             return f"(local.get {self.env[key]})"
         code = self.compute(term, tail)
-        # A shared lambda gets a local too: one closure, so == sees one reference.
-        shareable = isinstance(term, smt.QuantifierRef) or term.num_args() > 0
-        if tail or self.uses.get(key, 0) < 2 or not shareable:
+        if tail or not self.is_shared(term):
             return code
         local = self.fresh_local(wasm_type(term.sort()))
         self.env[key] = local
@@ -717,8 +754,14 @@ class _Function:
             return f"({op} {name} {' '.join(self.expr(arg) for arg in args)})"
         if kind == z3.Z3_OP_ITE:
             cond, then, else_ = args
+            code, other = self.expr(cond), self.strict(else_)
+            for key, both in self.strict(then).items():
+                if key not in other or key in self.env or not self.is_shared(both):
+                    continue
+                if not (tail and self.ends_in_call(both)):
+                    code += f" (drop {self.expr(both)})"  # sets its local
             return (
-                f"(if (result {wasm_type(term.sort())}) {self.expr(cond)}"
+                f"(if (result {wasm_type(term.sort())}) {code}"
                 f" (then {self.branch(then, tail)}) (else {self.branch(else_, tail)}))"
             )
         if kind in _DATATYPE_OPS:
@@ -1304,6 +1347,13 @@ _DATATYPE_OPS = (
     z3.Z3_OP_DT_IS,
     z3.Z3_OP_DT_RECOGNISER,
     z3.Z3_OP_DT_ACCESSOR,
+    z3.Z3_OP_DT_UPDATE_FIELD,
+)
+_FIRST_ARGUMENT_RUNS = (  # the others run only on some paths
+    z3.Z3_OP_ITE,
+    z3.Z3_OP_AND,
+    z3.Z3_OP_OR,
+    z3.Z3_OP_IMPLIES,
     z3.Z3_OP_DT_UPDATE_FIELD,
 )
 _SEQUENCE_LOOPS = {

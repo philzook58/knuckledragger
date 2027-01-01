@@ -288,6 +288,47 @@ def test_shared_subterms_compile_once():
     assert text.count("(call $square_wasm") == 1
 
 
+def test_terms_both_branches_need_compile_once():
+    # Each level uses the one below in both branches, so copies would double 40 times.
+    x, y, j = smt.BitVecs("x y j", 64)
+    term = x
+    for i in range(40):
+        term = smt.If(smt.UGT(y + i, j), term + j, term)
+    assert len(compile_module({"f": ([x, y, j], term)})[0]) < 30_000
+    function = WasmFunction([x, y, j], term)
+    for a, b, c in [(1, 0, 20), (7, 5, 3), (2, 0, 100)]:
+        assert function(a, b, c) == a + c * sum(b + i > c for i in range(40))
+
+
+def test_terms_both_branches_need_keep_tail_calls():
+    # Computing count(n - 1) before the inner If would use stack at every step.
+    n = smt.Int("n")
+    count = smt.Function("count_wasm", smt.IntSort(), smt.IntSort())
+    rest = count(n - 1)
+    body = smt.If(n <= 0, 0, smt.If(n % 1000 == 7, rest + 1, rest))
+    count = kd.define("count_wasm", [n], body)
+    assert WasmFunction([n], count(n))(1_000_000) == 1000
+
+
+def test_terms_one_branch_needs_stay_in_it():
+    # 1 / x traps when x == 0. Both branches mention it, but not on every path.
+    x, y = smt.Ints("x y")
+    inverse = 1 / x
+    cons = IntList.Cons(y, IntList.Nil)
+    updated = smt.If(x == 0, IntList.Nil, cons).update_field(IntList.head, inverse)
+    for lazy in [
+        smt.If(x == 0, 0, inverse),
+        smt.If(smt.And(x != 0, inverse == 1), 1, 0),
+        smt.If(smt.Or(x == 0, inverse == 1), 1, 0),
+        smt.If(smt.Implies(x != 0, inverse == 1), 1, 0),
+        smt.If(IntList.is_Nil(updated), 0, 1),
+    ]:
+        function = WasmFunction([x, y], smt.If(y > 0, lazy + 1, lazy + inverse * 0))
+        assert function(0, 1) in (1, 2)
+        with pytest.raises(WasmTrap):
+            function(0, 0)
+
+
 def test_native_decide_rejects_false_open_and_non_bool_goals():
     x = smt.BitVec("x", 8)
     with pytest.raises(ValueError):
