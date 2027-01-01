@@ -1662,6 +1662,22 @@ class ProofState:
             )
         return self.top_goal()
 
+    def zeta(self, at=None) -> "ProofState":
+        """
+        Replace each `kd.Let(x, e, body)` in the goal or context by `body` with `e` for `x`
+
+        >>> x, y, p = smt.Int("x"), smt.Int("y"), smt.Bool("p")
+        >>> l = Lemma(kd.Let(y, x + 1, kd.Let(p, y > 0, p)) == (x >= 0))
+        >>> l.zeta()
+        [] ?|= (x + 1 > 0) == (x >= 0)
+        """
+        goalctx = self.top_goal()
+        e = goalctx.goal if at is None else goalctx.ctx_find(at)[1]
+        lets = kd.utils.decls(e) & set(kd.let.methods.values())
+        if not lets:
+            raise ValueError("Zeta tactic failed. There are no lets.", e)
+        return self.unfold(*lets, at=at)
+
     def unfold(
         self, *decls: smt.FuncDeclRef | smt.ExprRef, at=None, keep=False, beta=True
     ) -> "ProofState":

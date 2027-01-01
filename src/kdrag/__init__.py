@@ -478,6 +478,59 @@ def Guard(cond: smt.BoolRef, body: smt.ExprRef) -> smt.ExprRef:
     return guard(body.sort())(cond, body)
 
 
+@notation.GenericDispatch
+def let(S: smt.ArraySortRef) -> smt.FuncDeclRef:
+    """
+    `let(f, e) == f[e]`, for each sort of `f`. Use `Let` to make one.
+    """
+    f, e = smt.Const("f", S), smt.Const("e", S.domain())
+    return define("let", [f, e], f[e])
+
+
+def Let(x: smt.ExprRef, e: smt.ExprRef, body: smt.ExprRef) -> smt.ExprRef:
+    """
+    `let x := e; body`. This is a defined function applied to `Lambda(x, body)` and `e`,
+    so unlike substituting `e` for `x` it does not copy `e`.
+
+    >>> x, y, z = smt.Ints("x y z")
+    >>> t = Let(y, x + 1, y * y)
+    >>> t
+    let(Lambda(y, y*y), x + 1)
+    >>> pretty_expr(t)
+    'let y := x + 1; y * y'
+
+    z3 needs its definition. The tactic `l.zeta()` removes all lets.
+
+    >>> t.defn
+    |= ForAll([f, e], let(f, e) == f[e])
+    >>> prove(t == (x + 1) * (x + 1), by=t.defn)
+    |= let(Lambda(y, y*y), x + 1) == (x + 1)*(x + 1)
+
+    Bind several variables with several lets. Later ones can use the earlier ones.
+
+    >>> pretty_expr(Let(y, x + 1, Let(z, y + y, y * z)))
+    'let y := x + 1; let z := y + y; y * z'
+    """
+    return let(smt.Lambda(x, body), e)
+
+
+def is_let(t: smt.ExprRef) -> bool:
+    """
+    Is this term made by `Let`?
+
+    >>> x = smt.Int("x")
+    >>> is_let(Let(x, 1, x + x)), is_let(x + x)
+    (True, False)
+    """
+    return (
+        smt.is_app(t)
+        and t.num_args() == 2
+        and isinstance(t.arg(0), smt.QuantifierRef)
+        and t.arg(0).sort() in let
+        and t.decl() == let[t.arg(0).sort()]
+    )
+
+
 def _infer_sort(
     F: smt.FuncRef, sort: typing.Optional[smt.ArraySortRef]
 ) -> smt.ArraySortRef:
@@ -623,6 +676,7 @@ __all__ = [
     "Proof",
     "QImplies",
     "cond",
+    "Let",
     "Struct",
     "NewType",
     "Inductive",
