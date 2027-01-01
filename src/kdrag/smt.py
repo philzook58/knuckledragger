@@ -13,7 +13,7 @@ import functools
 import sys
 import types
 import typing
-from . import config
+from . import bv, config
 from typing import TypeAlias, Optional, Sequence, TypeGuard
 
 import z3
@@ -697,7 +697,7 @@ def sort_of(
     >>> sort_of(int | None)
     Option_Int
     >>> from collections.abc import Callable
-    >>> sort_of(Callable[[int, typing.Annotated[int, BitVecSort(8)]], bool])
+    >>> sort_of(Callable[[int, bv.BV8], bool])
     Array(Int, BitVec(8), Bool)
 
     A dataclass is a struct, and a named union of dataclasses is a datatype with them as its constructors.
@@ -723,7 +723,7 @@ def sort_of(
     import kdrag as kd  # it is built on this module
 
     if isinstance(t, SortRef):
-        raise TypeError("a sort is not a Python type; use `Annotated`")
+        raise TypeError("a sort is not a Python type")
     if t is int:
         return IntSort()
     if t is bool:
@@ -737,6 +737,8 @@ def sort_of(
         return RealSort()
     if t is tuple:
         return kd.Unit
+    if isinstance(t, type) and issubclass(t, bv.BV) and t is not bv.BV:
+        return BitVecSort(t.width)
     if isinstance(t, typing.TypeAliasType) or dataclasses.is_dataclass(t):
         if t not in _sorts:
             _sorts[t] = None  # while it is being made
@@ -753,9 +755,6 @@ def sort_of(
             )
         return _sorts[t]
     origin, args = typing.get_origin(t), typing.get_args(t)
-    if origin is typing.Annotated:
-        sorts = [arg for arg in args[1:] if isinstance(arg, SortRef)]
-        return sorts[0] if sorts else sort_of(args[0])
     if origin is list:
         return SeqSort(sort_of(args[0]))
     if origin is tuple:
