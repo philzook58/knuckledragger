@@ -1,0 +1,12 @@
+name = "kdrag"
+defaultTargets = ["Proofs"]
+
+[[lean_lib]]
+name = "Model"
+
+[[lean_lib]]
+name = "Statements"
+
+[[lean_lib]]
+name = "Proofs"
+globs = ["Proofs.+"]
