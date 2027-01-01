@@ -47,7 +47,7 @@ def sint(x):
 
 @pytest.mark.parametrize("w", WIDTHS)
 def test_conversions(w):
-    """`BV(n)` keeps `wrap(n)`, and that is the signed value of z3's `Int2BV`. So is `x.unsigned()`."""
+    """`BV.wrap(n)` keeps `wrap(n)`, and that is the signed value of z3's `Int2BV`. So is `x.unsigned()`."""
     n, x = smt.Int("n"), smt.BitVec("x", w)
     size = smt.IntVal(2**w)
     prove(ForAll([n], sint(Int2BV(n, w)) == wrap(n, size)), by=[wrap.defn])
@@ -85,7 +85,7 @@ def prove_mul(w):
 
 @pytest.mark.parametrize("w", WIDTHS)
 def test_operators(w):
-    """`type(self)(op(int(self), int(other)))` is `op` on bitvectors, and comparisons are those of the ints."""
+    """`self.wrap(op(int(self), int(other)))` is `op` on bitvectors, and comparisons are those of the ints."""
     x, y = smt.BitVecs("x y", w)
     for op in (operator.add, operator.sub):
         prove(ForAll([x, y], Int2BV(op(sint(x), sint(y)), w) == op(x, y)))
@@ -123,6 +123,18 @@ def test_every_bv4(op):
         for got in (op(x, y), op(x, b), op(a, y)):  # an int on either side
             assert type(got) is BV4 and got == want, (x, y)
         assert x.lshr(y) == value(smt.LShR(smt.BitVecVal(a, 4), smt.BitVecVal(b, 4)))
+
+
+def test_out_of_range():
+    """Only the results of operators wrap."""
+    for v in (-129, 128, 2**70):
+        makes = [BV8, lambda v: BV8(1) + v, lambda v: v * BV8(1), lambda v: BV8(1) << v]
+        for make in makes:
+            with pytest.raises(OverflowError, match="does not fit in BV8"):
+                make(v)
+        assert BV8.wrap(v) == value(smt.BitVecVal(v, 8))
+    with pytest.raises(TypeError):
+        BV8(1.5)  # type: ignore[ty:invalid-argument-type]
 
 
 def test_errors():

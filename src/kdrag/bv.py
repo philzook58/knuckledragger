@@ -3,19 +3,27 @@ Bitvectors as Python ints that wrap, with the meaning that z3's operators have.
 
 >>> BV8(100) + BV8(100)
 BV8(-56)
->>> BV8(0xFF), BV8(0xFF).unsigned()
-(BV8(-1), 255)
+>>> BV8(-1).unsigned()
+255
 
 A `BV8` is an int from -128 to 127, so `<`, `>>`, `abs`, `min` and `max` are signed, as in z3. It is equal to
-that int, and can be used as one. The operators also take ints, but not a `BV` of another width.
+that int, and can be used as one. The operators also take ints in that range, but not a `BV` of another width.
 
 >>> BV8(1) < 2, 1 << BV8(7)
 (True, BV8(-128))
 
-Making a `BV` from an int wraps, and that is also how to change the width.
+Only the operators wrap by themselves. An int that does not fit is an error, unless you ask for it to wrap.
+
+>>> BV8(0xFF)
+Traceback (most recent call last):
+OverflowError: 255 does not fit in BV8, from -128 to 127; `BV8.wrap(255)` wraps
+>>> BV8.wrap(0xFF)
+BV8(-1)
+
+That is also how to change the width.
 
 >>> x = BV8(-2)
->>> BV16(x), BV16(x.unsigned()), BV8(BV16(0x1234))  # sign extend, zero extend, truncate
+>>> BV16(x), BV16(x.unsigned()), BV8.wrap(BV16(0x1234))  # sign extend, zero extend, truncate
 (BV16(-2), BV16(254), BV8(52))
 
 `+`, `-`, `*`, `&`, `|`, `^`, `~`, `<<`, `>>` and `abs` give a `BV`. Other operators, like `//`, are those of int,
@@ -55,7 +63,7 @@ def _wrapping[B: "BV"](op: Callable[[int, int], int]) -> Callable[[B, int], B]:
         if not isinstance(other, int):
             return NotImplemented
         self._same_width(other)
-        return type(self)(op(int(self), int(other)))
+        return self.wrap(op(int(self), int(type(self)(other))))
 
     return method
 
@@ -66,7 +74,19 @@ class BV(int):
     width: ClassVar[int]
 
     def __new__(cls, v: int = 0) -> Self:
-        return super().__new__(cls, wrap(int(v), 2**cls.width))
+        v = operator.index(v)  # not a float
+        top = 2 ** (cls.width - 1)
+        if not -top <= v < top:
+            raise OverflowError(
+                f"{v} does not fit in {cls.__name__}, from {-top} to {top - 1}; "
+                f"`{cls.__name__}.wrap({v})` wraps"
+            )
+        return super().__new__(cls, v)
+
+    @classmethod
+    def wrap(cls, v: int) -> Self:
+        """The bitvector that is `v` modulo `2**width`."""
+        return cls(wrap(operator.index(v), 2**cls.width))
 
     def __repr__(self) -> str:
         return f"{type(self).__name__}({int(self)})"
@@ -86,13 +106,13 @@ class BV(int):
     __rsub__ = _wrapping(lambda x, y: y - x)
 
     def __neg__(self) -> Self:
-        return type(self)(-int(self))
+        return self.wrap(-int(self))
 
     def __invert__(self) -> Self:
         return type(self)(~int(self))
 
     def __abs__(self) -> Self:
-        return type(self)(abs(int(self)))
+        return self.wrap(abs(int(self)))
 
     # Shifts
 
@@ -102,7 +122,7 @@ class BV(int):
         return min(type(self)(n).unsigned(), self.width)
 
     def __lshift__(self, n: int) -> Self:
-        return type(self)(int(self) << self._count(n))
+        return self.wrap(int(self) << self._count(n))
 
     def __rshift__(self, n: int) -> Self:
         return type(self)(int(self) >> self._count(n))
@@ -126,7 +146,7 @@ class BV(int):
 
     def lshr(self, n: int) -> Self:
         """`>>` that shifts in zeros"""
-        return type(self)(self.unsigned() >> self._count(n))
+        return self.wrap(self.unsigned() >> self._count(n))
 
 
 class BV1(BV):

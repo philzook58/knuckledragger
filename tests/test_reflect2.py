@@ -960,14 +960,15 @@ def test_bitvecs_are_signed():
 
 def test_bitvec_conversions():
     def convert(x: Byte, y: BV16, n: int) -> tuple[BV16, BV16, Byte, Byte, int, int]:
-        return BV16(x), BV16(x.unsigned()), Byte(y), Byte(n), int(x), y.unsigned()
+        unsigned = BV16.wrap(x.unsigned())
+        return BV16(x), unsigned, Byte.wrap(y), Byte.wrap(n), int(x), y.unsigned()
 
     def unsigned(x: Byte, y: Byte) -> tuple[bool, bool, Byte, Byte]:
-        return x.ult(y), x.ult(Byte(0x80)), x.lshr(y), x.lshr(3)
+        return x.ult(y), x.ult(Byte.wrap(0x80)), x.lshr(y), x.lshr(3)
 
     edges = [-(2**15), -129, -128, -1, 0, 1, 8, 127, 128, 255, 2**15 - 1]
-    agree(convert, on=[(Byte(a), BV16(b), b * a) for a in edges for b in edges])
-    agree(unsigned, on=[(Byte(a), Byte(b)) for a in edges for b in edges])
+    agree(convert, on=[(Byte.wrap(a), BV16(b), b * a) for a in edges for b in edges])
+    agree(unsigned, on=[(Byte.wrap(a), Byte.wrap(b)) for a in edges for b in edges])
 
 
 def test_loop_proof():
@@ -1165,6 +1166,18 @@ def int_as_byte(x: Byte) -> Byte:
 
 def returned_int(x: Byte) -> Byte:
     return x if x > 0 else 0
+
+
+def literal_above_byte(x: Byte) -> Byte:
+    return x + Byte(200)
+
+
+def int_may_not_fit(n: int) -> Byte:
+    return Byte(n)
+
+
+def narrowed(x: BV16) -> Byte:
+    return Byte(x)
 
 
 def mixed_widths(x: Byte, y: BV16) -> bool:
@@ -1481,7 +1494,7 @@ def recurses_after_loop(x: int) -> int:
         (equal_structs_of_floats, "floats can only be compared directly"),
         (
             mask_of_sign,
-            "128 does not fit in BitVec\\(8\\), from -128 to 127; `BV8\\(128\\)` wraps",
+            "128 does not fit in BitVec\\(8\\), from -128 to 127; `BV8.wrap\\(128\\)` wraps",
         ),
         (case_above_byte, "200 does not fit"),
         (adds_int_to_float, "has sort Int, expected FPSort"),
@@ -1489,6 +1502,9 @@ def recurses_after_loop(x: int) -> int:
         (sort_local, "not a Python type"),
         (int_as_byte, "convert it, like `BV8\\(1\\)`"),
         (returned_int, "convert it, like `BV8\\(0\\)`"),
+        (literal_above_byte, "200 does not fit"),
+        (int_may_not_fit, "may not fit in `BV8`; use `BV8.wrap`"),
+        (narrowed, "may not fit in `BV8`; use `BV8.wrap`"),
         (mixed_widths, "`y` has sort BitVec\\(16\\), expected BitVec\\(8\\)"),
         (set_local, "not supported"),
         (equal_functions, "functions and dicts cannot be compared"),

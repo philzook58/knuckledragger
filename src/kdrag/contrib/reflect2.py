@@ -74,12 +74,12 @@ The types in `kdrag.bv` are bitvectors. They are ints that wrap, so the Python a
 (BV8(44), 44, True)
 
 An int literal can be an operand next to a `BV8`, as in `x + 1` or `x == 1`. Anywhere else it would stay an int
-in Python, which does not wrap, so write `BV8(1)`. `BV8(x)` also converts an int or another bitvector, and
-`int(x)` and `x.unsigned()` are the two ways back.
+in Python, which does not wrap, so write `BV8(1)`. `BV8(x)` is for what always fits, a literal or a narrower
+bitvector, and `BV8.wrap(x)` is for any int or bitvector. `int(x)` and `x.unsigned()` are the two ways back.
 
 >>> @reflect
 ... def high_byte(x: BV16) -> BV8:
-...     return BV8(x.lshr(8))
+...     return BV8.wrap(x.lshr(8))
 >>> high_byte.defn
 |= ForAll(x, high_byte(x) == Extract(7, 0, LShR(x, 8)))
 >>> high_byte(BV16(0x1234)) == 0x12
@@ -248,7 +248,8 @@ and these intrinsics, which have a translation built in:
 - `dataclasses.replace(p, x=1)` is the struct `p` with some fields changed.
 - `len`, `abs`, `min` and `max` of two arguments, and `range` in a `for`.
 - `any` and `all` of a list.
-- `int(x)`, `x.unsigned()`, `x.ult(y)` and `x.lshr(n)` of a bitvector, and `BV8(x)` for each type like it.
+- `int(x)`, `x.unsigned()`, `x.ult(y)` and `x.lshr(n)` of a bitvector, and `BV8(x)` and `BV8.wrap(x)` for
+  each type like it.
 
 `x in (1, 2)` is `Or(x == 1, x == 2)`.
 
@@ -482,7 +483,7 @@ def _bitvec(v: int, sort: smt.BitVecSortRef) -> smt.BitVecRef:
 
 
 def _to_bitvec(t: smt.ExprRef, sort: smt.BitVecSortRef) -> smt.ExprRef:
-    """`BV8(t)` for an int or bitvector `t`, if `sort` is that of `BV8`. It keeps the signed value, modulo 2^8."""
+    """`BV8.wrap(t)` for an int or bitvector `t`, if `sort` is that of `BV8`. It keeps the signed value, modulo 2^8."""
     if (n := _numeral(t)) is not None:
         return smt.BitVecVal(n, sort)
     if smt.is_int(t):
@@ -896,7 +897,8 @@ class _Reflector:
         name = name or ast.unparse(node)
         msg = f"`{name}` has sort {t.sort()}, expected {sort}"
         if smt.is_int(t) and isinstance(sort, smt.BitVecSortRef):
-            msg += f"; convert it, like `BV{sort.size()}({name})`"
+            wrap = "" if _numeral(t) is not None else ".wrap"
+            msg += f"; convert it, like `BV{sort.size()}{wrap}({name})`"
         raise self.error(node, msg)
 
     def operand(self, node, t: smt.ExprRef, sort: smt.SortRef) -> smt.ExprRef:
@@ -907,7 +909,8 @@ class _Reflector:
         try:
             return _bitvec(n, sort)
         except OverflowError as err:
-            raise self.error(node, f"{err}; `BV{sort.size()}({n})` wraps") from err
+            hint = f"`BV{sort.size()}.wrap({n})` wraps"
+            raise self.error(node, f"{err}; {hint}") from err
 
     def test(self, e: ast.expr, env: Env) -> tuple[smt.ExprRef, Env, Env]:
         """A condition, and the variables where it holds and where it does not. There `x is None` is known."""
@@ -1246,6 +1249,10 @@ class _Reflector:
         return t.sort().constructor(0)(*fields.values())
 
     def call(self, e, f: object, args: list[ast.expr], env: Env) -> smt.ExprRef:
+        if isinstance(f, types.MethodType) and f.__func__ is BV.wrap.__func__:
+            if len(args) == 1:
+                x = self.convertible(e, self.infer(args[0], env))
+                return _to_bitvec(x, sort_of(f.__self__))  # type: ignore[ty:invalid-argument-type]
         if isinstance(f, type):
             if (f is int or issubclass(f, BV)) and len(args) == 1:
                 return self.convert(e, f, self.infer(args[0], env))
@@ -1288,11 +1295,21 @@ class _Reflector:
 
     def convert(self, e, f: type[int], x: smt.ExprRef) -> smt.ExprRef:
         """`int(x)` or `BV8(x)`"""
+        x = self.convertible(e, x)
+        if not issubclass(f, BV):
+            return smt.BV2Int(x, is_signed=True) if smt.is_bv(x) else x
+        sort = sort_of(f)
+        x = self.operand(e, x, sort)
+        if not isinstance(x, smt.BitVecRef) or x.size() > f.width:
+            # Where Python raises, the definition would wrap
+            name = f.__name__
+            raise self.error(e, f"this may not fit in `{name}`; use `{name}.wrap`")
+        return _to_bitvec(x, sort)  # type: ignore[ty:invalid-argument-type]
+
+    def convertible(self, e, x: smt.ExprRef) -> smt.ExprRef:
         if not smt.is_int(x) and not smt.is_bv(x):
-            raise self.error(e, f"cannot convert {x.sort()} to `{f.__name__}`")
-        if issubclass(f, BV):
-            return _to_bitvec(x, sort_of(f))  # type: ignore[ty:invalid-argument-type]
-        return smt.BV2Int(x, is_signed=True) if smt.is_bv(x) else x
+            raise self.error(e, f"cannot convert {x.sort()} to an int or bitvector")
+        return x
 
     def subscript(self, e, xs, index: ast.expr, env: Env) -> smt.ExprRef:
         sort = xs.sort()
