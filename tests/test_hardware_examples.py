@@ -1,5 +1,8 @@
 """The proofs run when the examples are imported."""
 
+from dataclasses import dataclass
+from typing import Annotated
+
 import pytest
 
 pytest.importorskip("yowasp_yosys")
@@ -7,12 +10,15 @@ pytest.importorskip("yowasp_yosys")
 import kdrag as kd
 from examples.hardware.fifo import FIFOS, START, cycle
 from examples.hardware.hardware import (
+    Module,
     implements,
     reflect_ebmc,
     reflect_yosys,
     verilog,
 )
 from examples.hardware.td4 import PIPELINE, SINGLE
+from kdrag import smt
+from kdrag.contrib.reflect2 import reflect
 
 
 @pytest.mark.parametrize("module", [FIFOS, SINGLE, PIPELINE], ids=lambda m: m.name)
@@ -35,6 +41,28 @@ def test_wrong_verilog_is_caught(right, wrong):
     model = reflect_yosys(FIFOS, text.replace(right, wrong))
     with pytest.raises(kd.kernel.LemmaError):
         implements(model, FIFOS)
+
+
+type Byte = Annotated[int, smt.BitVecSort(8)]
+
+
+@dataclass(frozen=True)
+class Shifted:
+    out: Byte
+
+
+@reflect
+def shifter(s: Byte, by: Byte, arith: bool) -> tuple[Shifted, Byte]:
+    return Shifted(s), s >> by if arith else s & by
+
+
+def test_signed_shift_next_to_unsigned():
+    """In Verilog one unsigned branch makes `>>>` unsigned in the other"""
+    m = Module(shifter, -128)
+    text = verilog(m)
+    implements(reflect_yosys(m, text), m)
+    with pytest.raises(kd.kernel.LemmaError):
+        implements(reflect_yosys(m, text.replace("$unsigned", "")), m)
 
 
 def test_steps_run_as_python():

@@ -192,7 +192,8 @@ def verilog(m: Module) -> str:
             base = args[0] if args[0].isidentifier() else name(e.arg(0), args[0])
             return base + "[{}:{}]".format(*e.params())
         if op in SIGNED:
-            return f"($signed({args[0]}) {SIGNED[op]} $signed({args[1]}))"
+            # next to something unsigned, Verilog takes the operands of `>>>` as unsigned too
+            return f"$unsigned($signed({args[0]}) {SIGNED[op]} $signed({args[1]}))"
         return "(" + f" {INFIX[op]} ".join(args) + ")"
 
     for w, e in wires:
