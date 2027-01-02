@@ -42,6 +42,7 @@ FAST_SKIP = {
     "tests/test_parsers.py",
     "tests/test_pcode.py",
     "tests/test_bisim.py",
+    "tests/test_hardware_pipeline.py",
 }
 
 

@@ -7,7 +7,6 @@ import pytest
 
 pytest.importorskip("yowasp_yosys")
 
-import kdrag as kd
 from examples.hardware.fifo import FIFOS, START, cycle
 from examples.hardware.hardware import (
     Module,
@@ -33,13 +32,14 @@ def test_ebmc_agrees():
 
 
 @pytest.mark.parametrize(
-    "right, wrong", [("+ 8'd1", "+ 8'd2"), ("s_total = 8'd0", "s_total = 8'd1")]
+    "right, wrong, name",
+    [("+ 8'd1", "+ 8'd2", "s_n"), ("s_total = 8'd0", "s_total = 8'd1", "s_total")],
 )
-def test_wrong_verilog_is_caught(right, wrong):
+def test_wrong_verilog_is_caught(right, wrong, name):
     text = verilog(FIFOS)
     assert right in text
     model = reflect_yosys(FIFOS, text.replace(right, wrong))
-    with pytest.raises(kd.kernel.LemmaError):
+    with pytest.raises(ValueError, match=f"{name}$"):
         implements(model, FIFOS)
 
 
@@ -61,8 +61,28 @@ def test_signed_shift_next_to_unsigned():
     m = Module(shifter, -128)
     text = verilog(m)
     implements(reflect_yosys(m, text), m)
-    with pytest.raises(kd.kernel.LemmaError):
+    with pytest.raises(ValueError, match="s$"):
         implements(reflect_yosys(m, text.replace("$unsigned", "")), m)
+
+
+@reflect
+def total(s: Byte, by: Byte) -> Byte:
+    return s + by
+
+
+@dataclass(frozen=True)
+class Total:
+    total: Byte
+
+
+@reflect
+def adder(s: Byte, by: Byte) -> tuple[Total, Byte]:
+    return Total(s), total(s, by)
+
+
+def test_function_with_the_name_of_an_output():
+    m = Module(adder, 0)
+    implements(reflect_yosys(m, verilog(m)), m)
 
 
 def test_steps_run_as_python():
