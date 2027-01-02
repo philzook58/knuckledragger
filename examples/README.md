@@ -6,6 +6,9 @@ Knuckledragger `yosys` extra installed, run `python -m examples.verilog.counter`
 
 The [reflect2 examples](reflect2/README.md) write the TD4 and Hack CPUs as Python functions.
 
+The [hardware examples](hardware/README.md) write a circuit as functions from state to state, prove it, and
+print Verilog.
+
 Continuity and limit lemmas live in
 [real/cont.py](../src/kdrag/real/cont.py).
 Run `uv run pytest tests/test_real_cont.py::test_analysis_proofs -s` for solver timings.
